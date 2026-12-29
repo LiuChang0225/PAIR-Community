@@ -1,0 +1,511 @@
+{
+  "schema": "pair-community-native-source-followup/v1",
+  "publicSource": "61b9d6665b931a30200a611521f040121406ba92",
+  "scope": "source notices and exact publisher evidence only; not final artifact membership, rights or custody approval",
+  "previousEvidenceSha256": "80a37b3a1b8c9c95635de1c6982784f0e7481b57fb9539971bd2f43750af9311",
+  "flags": {
+    "releaseQualified": false,
+    "redistributionAuthorized": false,
+    "publicTransportAuthorized": false,
+    "actualFinalArchiveVerified": false,
+    "compiledSourceClosureComplete": false,
+    "packageLocalNoticeFlagsReclassified": false
+  },
+  "sourceRefs": [
+    {
+      "sourceURL": "https://github.com/Koromix/rygel/blob/31d8e3b36e59b00bd762cc067edd1a6874341c28/src/koffi/CMakeLists.txt",
+      "repository": "Koromix/rygel",
+      "commit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+      "path": "src/koffi/CMakeLists.txt",
+      "bytes": 9375,
+      "sha256": "99270ec05125659937f582c8bd4c2fc095fcc1a02b69bcbbebd7c6608a983749",
+      "gitBlobSha1": "6afbfbb99cd1f96e936135b91f66d26fe148d236"
+    },
+    {
+      "sourceURL": "https://github.com/Koromix/rygel/blob/31d8e3b36e59b00bd762cc067edd1a6874341c28/lib/native/base/base.cc",
+      "repository": "Koromix/rygel",
+      "commit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+      "path": "lib/native/base/base.cc",
+      "bytes": 316345,
+      "sha256": "34fb836ae994d89ca93b1c5b78d7411fe5144edfe7958698bbf6faf6af0ff52c",
+      "gitBlobSha1": "a69284c6d6b9864898312bf92ff633a30315da56"
+    },
+    {
+      "sourceURL": "https://github.com/Koromix/rygel/blob/31d8e3b36e59b00bd762cc067edd1a6874341c28/vendor/node-addon-api/package.json",
+      "repository": "Koromix/rygel",
+      "commit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+      "path": "vendor/node-addon-api/package.json",
+      "bytes": 11005,
+      "sha256": "a0add1135f0e56bcd09f9c113e0eaa0a47e11596a468712552620ac5c5a5f5c8",
+      "gitBlobSha1": "f3d472a06d105d9a7cab609b1261229e767da26c"
+    },
+    {
+      "sourceURL": "https://github.com/Koromix/rygel/blob/31d8e3b36e59b00bd762cc067edd1a6874341c28/vendor/dragonbox/include/dragonbox/dragonbox.h",
+      "repository": "Koromix/rygel",
+      "commit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+      "path": "vendor/dragonbox/include/dragonbox/dragonbox.h",
+      "bytes": 145943,
+      "sha256": "62069918158825f0a7ee98d544789617824fd32ad8f1032978a8b0365fd051c2",
+      "gitBlobSha1": "f1a0ea326b3a86ac9c358e465ae2c895fd675abd"
+    },
+    {
+      "sourceURL": "https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/.github/workflows/npm-addon-win-x64.yaml",
+      "repository": "k2-fsa/sherpa-onnx",
+      "commit": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "path": ".github/workflows/npm-addon-win-x64.yaml",
+      "bytes": 2946,
+      "sha256": "c1530063187a6650ba380405de3904de0bba23e98571ca90d01de40f47e23ad8",
+      "gitBlobSha1": "2b2b847c24a8e2a4e9e42eb0436ffbe9501a34e2"
+    },
+    {
+      "sourceURL": "https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/.github/scripts/node-addon/run.sh",
+      "repository": "k2-fsa/sherpa-onnx",
+      "commit": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "path": ".github/scripts/node-addon/run.sh",
+      "bytes": 1313,
+      "sha256": "c87cec7dbe4bcfb93a602ede19948cde0052c695d88e860c35f8fedff5e2a54d",
+      "gitBlobSha1": "71c716040949f512c2d13b8646f238f9f19e7db2"
+    },
+    {
+      "sourceURL": "https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/.github/scripts/node-addon/package-optional.json",
+      "repository": "k2-fsa/sherpa-onnx",
+      "commit": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "path": ".github/scripts/node-addon/package-optional.json",
+      "bytes": 1464,
+      "sha256": "dd0e06aba46f9fbd1a5ff7ddac71c74cef54b10e6384683fd9f290cb27d06107",
+      "gitBlobSha1": "4f42176a92a19d3b1320207ec57427997c14c477"
+    },
+    {
+      "sourceURL": "https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/CMakeLists.txt",
+      "repository": "k2-fsa/sherpa-onnx",
+      "commit": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "path": "CMakeLists.txt",
+      "bytes": 23792,
+      "sha256": "4df4359dc8ad360eadd0d125059622c12bcac99f32e7cf2aabe44aaa16a0c09c",
+      "gitBlobSha1": "03ed01e977a6bec59a948624ce9ab60063323416"
+    },
+    {
+      "sourceURL": "https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/cmake/espeak-ng-for-piper.cmake",
+      "repository": "k2-fsa/sherpa-onnx",
+      "commit": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "path": "cmake/espeak-ng-for-piper.cmake",
+      "bytes": 3602,
+      "sha256": "d353f2becec6c8a2064e314b7d0d9c4e4388b48c7e5742a3ba8a62355952407c",
+      "gitBlobSha1": "6f6dbd0b298114e8924c0fcca5296fa692fccb6e"
+    },
+    {
+      "sourceURL": "https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/cmake/onnxruntime-win-x64.cmake",
+      "repository": "k2-fsa/sherpa-onnx",
+      "commit": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+      "path": "cmake/onnxruntime-win-x64.cmake",
+      "bytes": 4289,
+      "sha256": "d80f82ef73673dd273533cd3ecb9b8844cbb6cbf20fa65012db17a3d96e2edc0",
+      "gitBlobSha1": "f14120f4f38db37f462f30a33fd6b0f0d5af0b4b"
+    },
+    {
+      "sourceURL": "https://github.com/csukuangfj/onnxruntime-libs/blob/5cc3d2e84d9eade2562cf29a93fa3a520a75ca57/.github/workflows/windows-x64.yaml",
+      "repository": "csukuangfj/onnxruntime-libs",
+      "commit": "5cc3d2e84d9eade2562cf29a93fa3a520a75ca57",
+      "path": ".github/workflows/windows-x64.yaml",
+      "bytes": 7420,
+      "sha256": "bf5d49b6e773c2d26e646dca3701a15fb23595decbf60720b006266b3cdd08df",
+      "gitBlobSha1": "57ea7eba8ebfb0ac94ee3a6a4f52b888eadef3d2"
+    }
+  ],
+  "notices": [
+    {
+      "file": "notices/koffi-node-addon-api-MIT.txt",
+      "sourceURL": "https://github.com/Koromix/rygel/blob/31d8e3b36e59b00bd762cc067edd1a6874341c28/vendor/node-addon-api/LICENSE.md",
+      "repository": "Koromix/rygel",
+      "commit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+      "path": "vendor/node-addon-api/LICENSE.md",
+      "bytes": 1150,
+      "sha256": "89024017b88a9f2b763f79b941a4f2db3b4428edfcacdc0b23866b2da633ad0c",
+      "gitBlobSha1": "819d91a5bd799be3e9444acc9dd1ebe6ee5de529"
+    },
+    {
+      "file": "notices/koffi-dragonbox-Apache2-LLVM.txt",
+      "sourceURL": "https://github.com/Koromix/rygel/blob/31d8e3b36e59b00bd762cc067edd1a6874341c28/vendor/dragonbox/LICENSE-Apache2-LLVM",
+      "repository": "Koromix/rygel",
+      "commit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+      "path": "vendor/dragonbox/LICENSE-Apache2-LLVM",
+      "bytes": 12262,
+      "sha256": "9e45e856bedccee9f67254082ca11851d954de2fed7448c4bed19ad9aab99a91",
+      "gitBlobSha1": "bd8b243dfa02d4e7080150180520f742d2861d15"
+    },
+    {
+      "file": "notices/koffi-dragonbox-Boost.txt",
+      "sourceURL": "https://github.com/Koromix/rygel/blob/31d8e3b36e59b00bd762cc067edd1a6874341c28/vendor/dragonbox/LICENSE-Boost",
+      "repository": "Koromix/rygel",
+      "commit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+      "path": "vendor/dragonbox/LICENSE-Boost",
+      "bytes": 1338,
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "gitBlobSha1": "36b7cd93cdfbac762f5be4c6ce276df2ea6305c2"
+    },
+    {
+      "file": "notices/sherpa-espeak-COPYING.txt",
+      "sourceURL": "https://github.com/csukuangfj/espeak-ng/blob/ed530aa113046142eb5115cf2fc9157854d0ffe1/COPYING",
+      "repository": "csukuangfj/espeak-ng",
+      "commit": "ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "path": "COPYING",
+      "bytes": 35147,
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "gitBlobSha1": "94a9ed024d3859793618152ea559a168bbcbb5e2"
+    },
+    {
+      "file": "../host-notices/sherpa-root-Apache-2.0.txt",
+      "sourceURL": "https://github.com/csukuangfj/espeak-ng/blob/ed530aa113046142eb5115cf2fc9157854d0ffe1/COPYING.APACHE",
+      "repository": "csukuangfj/espeak-ng",
+      "commit": "ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "path": "COPYING.APACHE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "gitBlobSha1": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "reusesExistingExactText": true
+    },
+    {
+      "file": "notices/sherpa-espeak-COPYING.BSD2.txt",
+      "sourceURL": "https://github.com/csukuangfj/espeak-ng/blob/ed530aa113046142eb5115cf2fc9157854d0ffe1/COPYING.BSD2",
+      "repository": "csukuangfj/espeak-ng",
+      "commit": "ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "path": "COPYING.BSD2",
+      "bytes": 1244,
+      "sha256": "a8b0c1c7d7af6c0415c068be8cf373799d1a42b0707b79dc4ccfcaf593cd902d",
+      "gitBlobSha1": "fb5ced2e1d81f7bdf4f4bf32c886b6476ca8b534"
+    },
+    {
+      "file": "notices/sherpa-espeak-COPYING.UCD.txt",
+      "sourceURL": "https://github.com/csukuangfj/espeak-ng/blob/ed530aa113046142eb5115cf2fc9157854d0ffe1/COPYING.UCD",
+      "repository": "csukuangfj/espeak-ng",
+      "commit": "ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "path": "COPYING.UCD",
+      "bytes": 2788,
+      "sha256": "be029c50df83105a810e391778b6edcb522d6cb4b4e142332aca54437a499bf7",
+      "gitBlobSha1": "38ff09a13ab175c8f5f55cd945c064edfaf31bfb"
+    },
+    {
+      "file": "notices/sherpa-onnxruntime-LICENSE.txt",
+      "sourceURL": "https://github.com/microsoft/onnxruntime/blob/33ca9628233dc8f002435e868d4c2e9f82766ca1/LICENSE",
+      "repository": "microsoft/onnxruntime",
+      "commit": "33ca9628233dc8f002435e868d4c2e9f82766ca1",
+      "path": "LICENSE",
+      "bytes": 1073,
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "gitBlobSha1": "48bc6bb4996ac924359e8e28b9ae88970e5ed3fc"
+    },
+    {
+      "file": "notices/sherpa-onnxruntime-ThirdPartyNotices.txt",
+      "sourceURL": "https://github.com/microsoft/onnxruntime/blob/33ca9628233dc8f002435e868d4c2e9f82766ca1/ThirdPartyNotices.txt",
+      "repository": "microsoft/onnxruntime",
+      "commit": "33ca9628233dc8f002435e868d4c2e9f82766ca1",
+      "path": "ThirdPartyNotices.txt",
+      "bytes": 325054,
+      "sha256": "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2",
+      "gitBlobSha1": "fbd9f9a95f6013d8ecaef81e02b0033e5882a675"
+    }
+  ],
+  "koffi": {
+    "name": "@koromix/koffi-win32-x64",
+    "version": "3.1.1",
+    "registryArchive": {
+      "url": "https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.1.1.tgz",
+      "bytes": 399006,
+      "sha256": "b0be9b6a916b9f5de5b97fb5de844efe1121f7ed44cafb481a1479c7c90aec9b",
+      "sha512": "sha512-KqHPmvj6QILhNyI/To8QSihHsijeVGIYYPBOUnXEpcnH2LuLbargY4Hd6dDeTN3Z90uUUxN+1FWz1UnhVzFOiA==",
+      "sha1": "584455952106e264aab69a0720511dce818ae9cb",
+      "manifestSha256": "b38fcff8641d493656ef4153a37fd7389806ae621bb916aca536fd3bbc158690",
+      "members": [
+        {
+          "path": "package/index.js",
+          "bytes": 206,
+          "sha256": "632ab5a01dfc1b519b06275f490d6790100a2f8d71d8f56957091d0fcc5b3e0b"
+        },
+        {
+          "path": "package/package.json",
+          "bytes": 644,
+          "sha256": "b38fcff8641d493656ef4153a37fd7389806ae621bb916aca536fd3bbc158690"
+        },
+        {
+          "path": "package/win32_x64/koffi.lib",
+          "bytes": 1688,
+          "sha256": "581078774d824496b8250bf436f47ef80e1694700c83955d9e9475fcfaebd980"
+        },
+        {
+          "path": "package/README.md",
+          "bytes": 271,
+          "sha256": "4fc87635ba2ce995d9f91401e96c68dd0600ca3db25dae419a9abc4e8e11fcd0"
+        },
+        {
+          "path": "package/win32_x64/koffi.node",
+          "bytes": 1042944,
+          "sha256": "eb0587c804bb76262968bf83028528da4dc2d4322f558845cce205c709e2ba20"
+        }
+      ]
+    },
+    "tag": "koffi/3.1.1",
+    "annotatedTag": "64d31da0cfce50094677ff560acdb4048675cfd9",
+    "sourceCommit": "31d8e3b36e59b00bd762cc067edd1a6874341c28",
+    "sourceScope": "Koffi CMake uses native base and node-addon-api include path, base.cc conditionally includes existing vendored dragonbox header; preserve original source notices, actual final binary correspondence and other obligations remain under review.",
+    "sourceVersionMapProvenance": "publisher tag source only; registry lacks gitHead/attestation",
+    "finalMembershipVerified": false
+  },
+  "sherpa": {
+    "name": "sherpa-onnx-win-x64",
+    "version": "1.13.8",
+    "publisherGitHead": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf",
+    "registry": {
+      "url": "https://registry.npmjs.org/sherpa-onnx-win-x64/-/sherpa-onnx-win-x64-1.13.8.tgz",
+      "sha512": "sha512-oZF1c9VPOKtMwn83Bboc5XSWL+76BRoyB3eUuVnCknBKxwSULZU2Foia9VHWzU+n4I12rPsP6z6H9Rp1hD9o8g==",
+      "sha1": "c3dd2315204847f24a928dc96c30ef203339fd80",
+      "expectedManifestSha256": "c9350c0a65f5ea616ce2ae9233a7f405e9a68766a4d4b941a380b6b3dba451d8",
+      "declaredUnpackedBytes": 23453246,
+      "declaredFileCount": 8
+    },
+    "derivedManifest": {
+      "templateSha256": "dd0e06aba46f9fbd1a5ff7ddac71c74cef54b10e6384683fd9f290cb27d06107",
+      "transform": [
+        [
+          "SHERPA_ONNX_VERSION",
+          "1.13.8"
+        ],
+        [
+          "k2-fsa",
+          "csukuangfj"
+        ],
+        [
+          "PLATFORM2",
+          "win"
+        ],
+        [
+          "PLATFORM",
+          "win32"
+        ],
+        [
+          "ARCH",
+          "x64"
+        ]
+      ],
+      "derivedBytes": 1452,
+      "sha256": "c9350c0a65f5ea616ce2ae9233a7f405e9a68766a4d4b941a380b6b3dba451d8",
+      "exactObservedCensusManifestMatch": true,
+      "actualRegistryArchiveMatch": true
+    },
+    "nativeBuildSource": "Publisher windows shared Release, TTS default ON, BUILD_ESPEAK_NG_EXE=OFF does not disable espeak library, ONNX shared DLL copy; actual native member/link status must be confirmed from retained artifact.",
+    "espeak": {
+      "sourceCommit": "ed530aa113046142eb5115cf2fc9157854d0ffe1",
+      "sourceArchive": "https://github.com/csukuangfj/espeak-ng/archive/ed530aa113046142eb5115cf2fc9157854d0ffe1.zip",
+      "expectedSha256": "e4e262cbe34f7fe21f91f1ba3397f2728e1f30eafbae7853f2b753a9ed13f0dd",
+      "linkedSourceTermsAndCorrespondenceOutstanding": true
+    },
+    "onnx": {
+      "version": "1.28.2",
+      "sourceCommit": "33ca9628233dc8f002435e868d4c2e9f82766ca1",
+      "prebuildSourceCommit": "5cc3d2e84d9eade2562cf29a93fa3a520a75ca57",
+      "sourcePinnedPrebuildURL": "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.28.2/onnxruntime-win-x64-MT-Release-1.28.2.tar.bz2",
+      "expectedBytes": 6272151,
+      "expectedSha256": "cd7f757f7a38ce14238bc9198bee197a9430b42ec3ecadea3408dd2e832eb02e",
+      "releaseAssetDigestMatchesCmake": true,
+      "finalMembershipVerified": false,
+      "publisherPrebuild": {
+        "name": "onnx-prebuild",
+        "verified": true,
+        "bytes": 6272151,
+        "sha256": "cd7f757f7a38ce14238bc9198bee197a9430b42ec3ecadea3408dd2e832eb02e",
+        "count": 30,
+        "unpackedBytes": 19363251,
+        "members": [
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime.dll",
+            "bytes": 17799168,
+            "sha256": "7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25"
+          },
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime.exp",
+            "bytes": 1153,
+            "sha256": "cda5a45dd111a7b15fc094c67a9653c838e24d7a1e0383b33758ad3daaf7d7cc"
+          },
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime.lib",
+            "bytes": 2124,
+            "sha256": "b9fc3cd678257d88a111b0773ede4bfceaf0fe95daab4379f2b2b37348a68781"
+          },
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime_providers_shared.dll",
+            "bytes": 104960,
+            "sha256": "551d0e1fe4c227d8542314ba718d52f4379e0c7bfe729a37c59833a884e27b4d"
+          },
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime_providers_shared.exp",
+            "bytes": 1112,
+            "sha256": "56cea99780a1d86f4cb2479b5f69a9673f8811fb1bbe99f2896da10147bf812d"
+          },
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime_providers_shared.lib",
+            "bytes": 2314,
+            "sha256": "8f8ee251580eabd4374c11f59df8b4bfe397b638a78f0f438df68442e95030a7"
+          },
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/LICENSE",
+            "bytes": 1094,
+            "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+          },
+          {
+            "name": "onnxruntime-win-x64-MT-Release-1.28.2/ThirdPartyNotices.txt",
+            "bytes": 331175,
+            "sha256": "fb0af774b4d7cffc5b9d046f2aaeade2f37df2f80abf8033c95dfffcc77a8866"
+          }
+        ]
+      },
+      "dllCorrespondence": [
+        {
+          "name": "onnxruntime.dll",
+          "sherpaMember": "package/onnxruntime.dll",
+          "onnxMember": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime.dll",
+          "bytes": 17799168,
+          "sha256": "7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25",
+          "exactPublisherByteMatch": true
+        },
+        {
+          "name": "onnxruntime_providers_shared.dll",
+          "sherpaMember": "package/onnxruntime_providers_shared.dll",
+          "onnxMember": "onnxruntime-win-x64-MT-Release-1.28.2/lib/onnxruntime_providers_shared.dll",
+          "bytes": 104960,
+          "sha256": "551d0e1fe4c227d8542314ba718d52f4379e0c7bfe729a37c59833a884e27b4d",
+          "exactPublisherByteMatch": true
+        }
+      ],
+      "noticeLineEndingCorrespondence": [
+        {
+          "sourceText": "notices/sherpa-onnxruntime-LICENSE.txt",
+          "publisherNoticeMember": "onnxruntime-win-x64-MT-Release-1.28.2/LICENSE",
+          "sourceSha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+          "publisherBytes": 1094,
+          "publisherSha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+          "exactTransform": "LF to CRLF"
+        },
+        {
+          "sourceText": "notices/sherpa-onnxruntime-ThirdPartyNotices.txt",
+          "publisherNoticeMember": "onnxruntime-win-x64-MT-Release-1.28.2/ThirdPartyNotices.txt",
+          "sourceSha256": "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2",
+          "publisherBytes": 331175,
+          "publisherSha256": "fb0af774b4d7cffc5b9d046f2aaeade2f37df2f80abf8033c95dfffcc77a8866",
+          "exactTransform": "LF to CRLF"
+        }
+      ]
+    },
+    "publisherArchive": {
+      "name": "sherpa-npm",
+      "verified": true,
+      "bytes": 8894875,
+      "sha256": "fe522f02a5c113c2567a43982107ef41ae517f9a431931e90731e7e4d4341073",
+      "count": 8,
+      "unpackedBytes": 23453246,
+      "members": [
+        {
+          "name": "package/onnxruntime_providers_shared.dll",
+          "bytes": 104960,
+          "sha256": "551d0e1fe4c227d8542314ba718d52f4379e0c7bfe729a37c59833a884e27b4d"
+        },
+        {
+          "name": "package/onnxruntime.dll",
+          "bytes": 17799168,
+          "sha256": "7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25"
+        },
+        {
+          "name": "package/sherpa-onnx-c-api.dll",
+          "bytes": 4605952,
+          "sha256": "b0801cd8eeead83213c60b92cc004de6f3ac4cd4a9ac7c388c16b97c590f1e99"
+        },
+        {
+          "name": "package/sherpa-onnx-cxx-api.dll",
+          "bytes": 259584,
+          "sha256": "e709c46a63e4b84f3862aa0c843a804040b42ea054a398b420142f6c8e58ec77"
+        },
+        {
+          "name": "package/index.js",
+          "bytes": 49,
+          "sha256": "b6db53e997183ee97dd3f565ac0caea4d98f8f8d931c22ba91e0986700f760bc"
+        },
+        {
+          "name": "package/package.json",
+          "bytes": 1452,
+          "sha256": "c9350c0a65f5ea616ce2ae9233a7f405e9a68766a4d4b941a380b6b3dba451d8"
+        },
+        {
+          "name": "package/README.md",
+          "bytes": 97,
+          "sha256": "33cc04186235622d194a4bfe157e50dfa5f99079ceed97d19ace4cb54067d2ed"
+        },
+        {
+          "name": "package/sherpa-onnx.node",
+          "bytes": 681984,
+          "sha256": "f5fd562bdc4bea167eee8ac981c6acd88c05cc8d2792b67d8951566818e293ca"
+        }
+      ],
+      "localNoticeFiles": 0,
+      "actualDistributionMembershipVerified": false
+    }
+  },
+  "privacySourceCandidates": {
+    "scope": "exact public publisher bytes only; actual final finding identity/path/context correlation still required; no raw patterns retained",
+    "providerSeed": {
+      "sha256": "35cf13dbb93dc772d687fc06b31ef6c0b760cc19b3115a8be8e98ebb82bd0e82",
+      "memberCount": 18427,
+      "verifiedKnownDocCounts": {
+        "private-key-marker": 2,
+        "aws-key-format": 2
+      },
+      "additionalMatches": 0,
+      "scope": "exact local publicly built and lock-matched provider seed, not final ZIP"
+    },
+    "hostNestedClients": [
+      {
+        "version": "3.998.6",
+        "archiveSHA": "5a92ff73376a8e6c0e18f8169b2bc2150b62ca2759bd2ccae34fe38d7c57d601",
+        "archiveBytes": 95325,
+        "rows": [
+          {
+            "path": "package/dist-types/submodules/sts/commands/AssumeRoleCommand.d.ts",
+            "sha256": "3d7ab66995737862524d4d9d43da48e60a915fc673042f644dc24db5b0cd03fe",
+            "bytes": 15004
+          },
+          {
+            "path": "package/dist-types/submodules/sts/commands/AssumeRoleWithWebIdentityCommand.d.ts",
+            "sha256": "fcd637ca89b240cc3a7271fcffdbf58c33c87489d92348135d8147649f3bc0b7",
+            "bytes": 19380
+          }
+        ]
+      },
+      {
+        "version": "3.997.46",
+        "archiveSHA": "32c9bfdcdd100106fb86e9c8aae6835030cfde6219acd02c03b547ac7c64a72a",
+        "archiveBytes": 92577,
+        "rows": [
+          {
+            "path": "package/dist-types/submodules/sts/commands/AssumeRoleCommand.d.ts",
+            "sha256": "d6b5f96e31cdfcf6955ca63778db40cbf392b87934b6c0db399b5b71206ff609",
+            "bytes": 14668
+          },
+          {
+            "path": "package/dist-types/submodules/sts/commands/AssumeRoleWithWebIdentityCommand.d.ts",
+            "sha256": "93271217ff1125ad4250d78a14941f3cc59aa477eb10207bc72c709e82790bbe",
+            "bytes": 19434
+          }
+        ]
+      }
+    ],
+    "allMatchingLinesCommentOnly": true,
+    "matchesPerFile": 1,
+    "actualFinalFindingsMatched": false
+  },
+  "remaining": [
+    "Compare actual decrypted same-run final archive bytes with known publisher rosters and notice evidence; this source commit alone does not classify final findings.",
+    "Unknown nested Skill manifest: exact actual Skill archive and member roster required; no guessed identity.",
+    "Sharp/libvips: prior exact archive and source route retained, resolve native source/terms and final membership.",
+    "Sherpa eSpeak and other linked static/native dependencies: actual build correspondence and distribution terms outstanding; original source notices retained, no blanket grant.",
+    "Koffi native compiled correspondence and all linked source terms still outstanding.",
+    "AWS six host exact registry manifestations/root candidate notice retained; version-specific publisher source association incomplete.",
+    "Folio dfa/brotli/fontkit: exact official complete trees lack project MIT copyright/permission text, fontkit 3 test font notices not project rights, embedded Brotli/base64 source obligations pending."
+  ]
+}
