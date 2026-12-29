@@ -2,6 +2,13 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {freshChecks,verify,target} from './community-fresh-receipt.mjs'
+import {createServer} from 'node:http'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {createNativePersonalAuthority} from '../../plugins/kb-lite/host/native-personal-authority.mjs'
+import {createLiteRoute} from '../../plugins/kb-lite/host/lite-route.mjs'
+import {createLiteService} from '../../plugins/kb-lite/host/lite-service.mjs'
+import {readGlobalManagerState,pollStandardKbStatus,standardReasons,summarizeKbFailure} from './kb-gate-observer.mjs'
 const src='a'.repeat(40),dep='b'.repeat(40),tree='c'.repeat(40),manifestHash='d'.repeat(64),digest='e'.repeat(64),pin='f'.repeat(64),nodeSha='86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6'
 const env={GITHUB_REPOSITORY:target.repo,GITHUB_REF:target.ref,GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_ACTIONS:'true',GITHUB_SHA:src,PAIR_SOURCE_SHA:src,GITHUB_RUN_ID:'1234',GITHUB_RUN_ATTEMPT:'1'}
 const make=()=>{
@@ -31,4 +38,65 @@ test('Community native lane has no publishing permissions, private baselines, PR
  assert.match(workflow,/persist-credentials: false/);assert.match(workflow,/--verify-fresh/)
  assert.doesNotMatch(workflow,/contents: write|secrets\.|github\.token|pull_request|upload-artifact|stage-tested-draft|api\.github\.com\/repos|continue-on-error/i)
  assert.deepEqual([...workflow.matchAll(/uses: (\S+)/g)].map(x=>/^actions\/[a-z-]+@[a-f0-9]{40}$/.test(x[1])),[true,true,true])
+})
+
+test('only the actual owner’s existing manager lease can observe profile state; reading does not bind a session or grant access',async t=>{
+ // Real scoped route, manager authority and state contract; the transport's two
+ // identities and empty registry are synthetic. No user profile or credentials.
+ let origin,peer
+ const ctx={on:()=>()=>{},agents:new Map(),sessions:new Map(),workspaceRegistry:{list:()=>[]},webServer:{getOrigin:()=>origin}}
+ const server=createServer((req,res)=>{void route.handler(req,res,peer)})
+ await new Promise((done,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',done)})
+ origin='http://127.0.0.1:'+server.address().port
+ const owner={principal:{kind:'owner'},interactions:'answer',ctx,signal:new AbortController().signal}
+ const authority=createNativePersonalAuthority(ctx,{personalMode:true,unifiedProfileLibraries:true})
+ const service=createLiteService({registry:{listVaults:async()=>[],getVault:async()=>{throw Error('No fixture vault')}},
+  python:join(tmpdir(),'fixture-python'),upstream:join(tmpdir(),'fixture-kc'),resolveUiScope:authority.resolveUiScope,
+  resolveAgentScope:authority.resolveAgentScope,humanApproval:()=>false,humanCapabilities:authority.humanCapabilities,unifiedProfileLibraries:true})
+ const route=createLiteRoute(service,()=>origin,{resolveActor:(p,h)=>authority.actorForRequest(p,h)})
+ t.after(async()=>{authority.close();await service.close();await new Promise(done=>server.close(done))})
+ const fetchLocal=globalThis.fetch,requests=[]
+ t.mock.method(globalThis,'fetch',(url,opts)=>{requests.push([url,opts]);return fetchLocal(new URL(url,origin),opts)})
+ peer=owner
+ await assert.rejects(readGlobalManagerState,/not admitted/);assert.equal(authority.status(owner).managerBound,false)
+ await authority.bind(owner,{manager:true}) // same action the UI completes before the observer runs
+ const bare=await fetchLocal(new URL('/api/pair-kc/v1/state',origin));assert.equal(bare.status,403)
+ const first=await readGlobalManagerState(),again=await readGlobalManagerState()
+ assert.equal(first.scope.surface,'library-manager');assert.equal(first.scope.managerLeaseId,again.scope.managerLeaseId)
+ assert.equal(first.scope.grantGeneration,again.scope.grantGeneration)
+ for(const key of ['sessionId','projectId','taskId'])assert(!Object.hasOwn(first.scope,key))
+ const bound=authority.status(owner);assert.equal(bound.boundSessionId,null);assert.equal(bound.boundWorkspaceId,null)
+ peer={...owner,principal:{kind:'guest'}};await assert.rejects(readGlobalManagerState,/not admitted/)
+ assert.equal(requests.length,4)
+ for(const [path,options] of requests){
+  assert.equal(path,'/api/pair-kc/v1/state');assert.equal(options.method,'GET');assert.equal(options.credentials,'same-origin')
+  assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store')
+  assert.deepEqual(options.headers,{'x-pair-kc':'1',accept:'application/json','x-pair-kc-surface':'library-manager'})
+ }
+})
+
+test('KB diagnostics classify without logging bodies or accepting denial as readiness',async t=>{
+ let reply
+ t.mock.method(globalThis,'fetch',async()=>reply)
+ const check=async(expected,body,status=200)=>{reply=new Response(body,{status});assert.equal(await pollStandardKbStatus(standardReasons),expected)}
+ await check(false,'',404);await check('http-404-nonempty','opaque',404)
+ await check('http-401','opaque',401);await check('http-403','opaque',403);await check('http-5xx','opaque',500);await check('http-other','opaque',400)
+ for(const reason of ['KC_SHARED_DOCUMENT_TOOLBOX_REQUIRED','KC_SHARED_DOCUMENT_TOOLBOX_CHECKING'])await check(false,JSON.stringify({ready:false,reason}))
+ for(const reason of standardReasons)await check(reason,JSON.stringify({ready:false,reason}))
+ await check('invalid-json','synthetic untrusted content');await check('unclassified','{"reason":"synthetic private value"}')
+ await check('ready','{"ready":true,"reason":null}')
+ const sample={step:'standard-status',code:'synthetic private value',body:'opaque',extra:'opaque'}
+ assert.deepEqual(summarizeKbFailure(sample),{step:'standard-status',code:'unclassified'})
+ assert.deepEqual(summarizeKbFailure({...sample,step:'review-draft'}),{step:'review-draft'})
+ assert.equal(summarizeKbFailure({...sample,step:'foreign-step'}),null)
+})
+
+test('manager observer refuses a session/workspace-shaped response even if the server replies 200',async t=>{
+ let scope={}
+ t.mock.method(globalThis,'fetch',async()=>Response.json({scope}))
+ const manager={surface:'library-manager',managerLeaseId:'fixture-lease',grantGeneration:'fixture-gen'}
+ for(const bad of [{},{...manager,sessionId:'session'},{...manager,projectId:'workspace'},{...manager,taskId:'task'},{...manager,managerLeaseId:''},{...manager,surface:'session'}]){
+   scope=bad;await assert.rejects(readGlobalManagerState,/profile-only/)
+ }
+ scope=manager;assert.deepEqual((await readGlobalManagerState()).scope,manager)
 })

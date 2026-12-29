@@ -6,6 +6,7 @@ import {lstat,realpath,readFile,appendFile,readdir} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {execFileSync} from 'node:child_process'
+import {summarizeKbFailure} from './kb-gate-observer.mjs'
 import {summarizeStartupDiagnostic} from './startup-observer.mjs'
 export const target=Object.freeze({repo:'LiuChang0225/PAIR-Community',ref:'refs/heads/main',tag:'community-source-0.4.0-rc.3',name:'PAIR-Community-source-candidate-windows-x64.zip'})
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -95,7 +96,7 @@ async function local(root){
 export async function sanitizedDiagnostics(root){
  const result={}
  for(const name of ['native-lifecycle']){
-  try{const x=JSON.parse(await read(join(root,'receipts',name+'.json')));result[name]={sourceRevision:revision(x.sourceRevision)?x.sourceRevision:null,failedPhase:x.failedPhase===null?null:allowedPhases.has(x.failedPhase)?x.failedPhase:'unclassified',checks:(Array.isArray(x.checks)?x.checks:[]).filter(k=>freshChecks.includes(k)).slice(0,32),startupFailure:summarizeStartupDiagnostic(x.observations?.startupFailure)}}catch{result[name]={receipt:'not available'}}
+  try{const x=JSON.parse(await read(join(root,'receipts',name+'.json')));result[name]={sourceRevision:revision(x.sourceRevision)?x.sourceRevision:null,failedPhase:x.failedPhase===null?null:allowedPhases.has(x.failedPhase)?x.failedPhase:'unclassified',checks:(Array.isArray(x.checks)?x.checks:[]).filter(k=>freshChecks.includes(k)).slice(0,32),startupFailure:summarizeStartupDiagnostic(x.observations?.startupFailure),kbFailure:['global-kb-and-original','cold-reopen'].includes(x.failedPhase)?summarizeKbFailure(x.observations?.kbFailure):null}}catch{result[name]={receipt:'not available'}}
  }
  return result
 }

@@ -10,6 +10,7 @@ import {join,dirname,resolve,relative,isAbsolute,sep} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
 import {connect} from 'node:net'
+import {readGlobalManagerState,kbSteps,summarizeKbFailure,pollStandardKbStatus,standardReasons} from './kb-gate-observer.mjs'
 import {verifyWindowsStandardHost} from '../../plugins/kb-lite/scripts/verify-windows-standard-host.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
 
@@ -84,7 +85,9 @@ const shortcut=join(shortcutDir,'PAIR.lnk'),data=join(installedBase,'data'),prof
 const doc=await readFile(fixtureArg);assert.equal(doc.subarray(0,2).toString(),'PK');const docSha=sha(doc)
 const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0}
 let browser,stage='open',activeHost=null
-const mark=name=>{stage=name;console.log('PAIR actual native product gate '+name)}
+let kbProgress=null
+const kbStep=step=>{assert(kbSteps.includes(step));kbProgress={step}}
+const mark=name=>{kbProgress=null;stage=name;console.log('PAIR actual native product gate '+name)}
 async function contextFor(origin){
  const ctx=await browser.newContext({locale:'en-US',viewport:{width:1440,height:900},acceptDownloads:true,serviceWorkers:'block'})
  let remote=0,errors=0
@@ -208,23 +211,22 @@ async function observeSeedOwner(phase) {
  const bytes=await readFile(join(profileDir,'pair-standard-seeds-v1.json'))
  return sha(bytes)
 }
-async function kbState(p){return p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/state');if(!r.ok)throw Error('State not admitted');return r.json()})}
+async function kbState(p){return p.evaluate(readGlobalManagerState)}
 async function openKb(url){
+ kbStep('open-shell')
  const view=await contextFor(new URL(url).origin),p=view.p
  try{
   await p.goto(url,{waitUntil:'domcontentloaded'})
   // Wait bounded only for initial zero-byte route absence. A real 403/500 or
   // a structured unqualified reason is not converted into success.
-  await p.waitForFunction(async()=>{
-    const r=await fetch('/api/pair-kc/standard/status');
-    if(r.status===404&&(await r.text()).length===0)return false;
-    if(!r.ok)throw Error('Actual standard KB route refused');
-    const x=await r.json();if(x.ready===true)return true;
-    if(['KC_SHARED_DOCUMENT_TOOLBOX_REQUIRED','KC_SHARED_DOCUMENT_TOOLBOX_CHECKING'].includes(x.reason))return false;
-    throw Error('Actual standard KB admission refused');
-  },null,{timeout:120000})
+  kbStep('standard-status')
+  const status=await p.waitForFunction(pollStandardKbStatus,standardReasons,{timeout:120000})
+  try{const code=await status.jsonValue();if(code!=='ready'){kbProgress.code=code;throw Error('Actual standard KB admission refused')}}finally{await status.dispose()}
+  kbStep('verify-native-owner')
   await verifyWindowsStandardHost({page:p,profileRoot:profile})
+  kbStep('authority')
   const authority=await p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/authority/status');if(!r.ok)throw Error('Native KB authority unavailable');return r.json()});assert.equal(authority.profileLibraries,true)
+  kbStep('open-manager')
   await p.locator('button.pairKbLiteFooter').click()
   await p.getByRole('combobox',{name:'当前知识库'}).waitFor()
   assert.equal(await p.getByRole('button',{name:'在当前会话启用知识库'}).count(),0)
@@ -338,18 +340,29 @@ try{
  mark('meeting-and-skill-connector');await meetingMetadataAndSkillCatalog(url)
  mark('global-kb-and-original');const view=await openKb(url),p=view.p
  try{
+   kbStep('create-library')
    await p.getByRole('button',{name:'创建第一个知识库'}).click();await p.getByLabel('知识库名称').fill(label);await p.getByRole('button',{name:'创建',exact:true}).click()
    await p.getByText('还没有已登记的文档').waitFor()
+   kbStep('import-original')
    const file=p.waitForEvent('filechooser');await p.getByRole('button',{name:'导入文档',exact:true}).first().click();await (await file).setFiles({name:docName,mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:doc})
    await p.getByRole('button',{name:'导入这 1 份原件'}).click();await p.getByRole('checkbox',{name:'选择 '+docName}).waitFor()
+   kbStep('selected-state')
    const initial=await kbState(p),v=confirmedVersion(initial);assert.equal(initial.capabilities.kcParity,true)
+   kbStep('prepare-parser')
    await p.getByRole('button',{name:'保存通用解析成果（可选）'}).click();const parser=p.getByRole('dialog',{name:'通用解析成果'});await parser.getByText('SHA-256 '+docSha,{exact:true}).waitFor();await parser.getByLabel('确认仅对上述原件版本进行本机解析').check();await parser.getByRole('button',{name:'准备待审成果'}).click()
+   kbStep('review-draft')
    const review=p.getByRole('dialog',{name:'审阅草稿'}),approve=review.getByRole('button',{name:'批准这批改动'});await approve.waitFor();assert.equal((await kbState(p)).vault.snapshotId,initial.vault.snapshotId)
+   kbStep('read-markdown')
    assert.equal(await approve.isEnabled(),false);await review.getByRole('button',{name:'读取完整 Markdown'}).click();await review.locator('pre[aria-label="Markdown 当前完整页"]').filter({hasText:'PAIR Windows synthetic Office fixture.'}).waitFor()
+   kbStep('read-manifest')
    await review.getByRole('button',{name:'读取完整 清单'}).click();await review.getByRole('button',{name:'完整 清单 已读取'}).waitFor();await review.getByRole('button',{name:'完整 Markdown 已读取'}).waitFor();await review.getByLabel('我已阅读完整 Markdown 与清单，并核对本次成果范围').check()
-   await approve.click();await review.waitFor({state:'hidden'});const published=await kbState(p);assert.notEqual(published.vault.snapshotId,initial.vault.snapshotId)
+   kbStep('publish-reviewed')
+   await approve.click();await review.waitFor({state:'hidden'});
+   kbStep('published-state');const published=await kbState(p);assert.notEqual(published.vault.snapshotId,initial.vault.snapshotId)
    saved=known(published,confirmedVersion(published));assert.equal(saved.version,v.versionId)
+   kbStep('wiki-graph')
    await p.getByRole('tab',{name:'Wiki',exact:true}).click();await p.getByRole('tab',{name:'关系图'}).click();await p.getByTitle('KC 离线关系图与 Wiki 阅读器').waitFor()
+   kbStep('browser-check')
    view.check();checks.push('global-kb-original-approved-parser-wiki-graph-without-session')
  }finally{await view.ctx.close()}
  mark('stop');await stopHost();checks.push('ordinary-stop')
@@ -357,7 +370,9 @@ try{
  mark('cold-reopen');const second=await startHost();assert.equal(await observeSeedOwner('cold'),seedJournal)
  const reopened=await openKb(second)
  try{
+  kbStep('cold-library')
   const p=reopened.p;await p.getByLabel('当前知识库').selectOption({label});await p.getByRole('tab',{name:'文档'}).click();await p.getByRole('checkbox',{name:'选择 '+docName}).waitFor()
+  kbStep('cold-state')
   const state=await kbState(p);assert.deepEqual(known(state,confirmedVersion(state)),saved);reopened.check()
   checks.push('cold-profile-owner-and-global-original-preserved-no-reseed')
  }finally{await reopened.ctx.close()}
@@ -366,7 +381,7 @@ try{
  await installer({mode:'uninstall',expected:'卸载 PAIR'});assert(!await exists(installed.runtime));assert(!await exists(shortcut));assert(!await exists(join(installedBase,'current.json')))
  assert.equal(await fixtureTree(personal),retained);checks.push('actual-web-uninstall-retained-profile-and-removed-shortcut')
  mark('source-unchanged');await verifySource();assert.equal(sha(await readFile(fixtureArg)),docSha);checks.push('exact-distribution-source-and-fixture-unchanged')
-}catch(e){failure=stage;process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
+}catch(e){failure=stage;if(kbProgress)observations.kbFailure=summarizeKbFailure(kbProgress);process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
 finally{
  if(activeHost)try{await stopHost()}catch{observations.normalCleanupUnconfirmed=true;process.exitCode=1;failure??='normal-cleanup'}
  if(browser)await browser.close().catch(()=>{})
