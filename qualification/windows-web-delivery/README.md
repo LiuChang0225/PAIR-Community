@@ -1,0 +1,8 @@
+# Windows Community delivery qualification
+
+The maintained workflow for this source tree is [Community Windows fresh installation](../../.github/workflows/community-windows-fresh.yml). It is maintainer-dispatched against this repository's public main branch, checks out the exact commit without persisted credentials, uses the native Windows x64 toolchain, and neither uploads binaries nor writes releases.
+
+1. Verify upstream source and dependencies, build all five Cordis archives, verify their files, digests, native Python and Node signatures, and generate the actual native runtime inventory and SBOM.
+2. Inspect every nested plugin file roster alongside runtime manifests. The product fails the known proprietary-Claude package or filename checks. For LibreOfficeKit, preserve licenses and notices and identify the exact corresponding source, including engine, modifications and build instructions. These inventory checks are not a legal redistribution grant. Unknown terms, embedded binaries and data are separate reviews.
+3. Run an isolated fresh install, real readiness and product/KB/plugin interactions, same-version repair, verified ordinary stop and uninstall. No existing PAIR profile, credentials or company data is needed. Manufacturer/enterprise device acceptance is separate.
+4. A public release additionally needs distribution clearance for the exact bytes, a distinct Community product/data namespace or explicitly accepted migration, verification of download hashes and explicit publication approval. This source workflow does not authorize or perform any release. It does not qualify upgrades from earlier non-Community builds.

@@ -1,0 +1,276 @@
+/* PAIR owns the visual layer. Cordis retains panel registration, dimensions,
+   focus, docking, resizable columns and the complete native composer. */
+body[data-pair-workbench] {
+  --pair-motion: 180ms cubic-bezier(.2,.78,.22,1);
+  --pair-title: clamp(25px, 2.5vw, 32px);
+  --pair-gutter: clamp(20px, 4vw, 56px);
+  --pair-hairline: var(--dsw-alias-border-l2);
+  --pair-shadow: 0 1px 4px #15171C08, 0 8px 28px #15171C0C;
+  --dsw-mask-blur: blur(10px);
+  accent-color: var(--pair-tint);
+  -webkit-font-smoothing: antialiased;
+}
+body[data-pair-workbench][data-ds-dark-theme] {
+  --pair-shadow: 0 2px 4px #0002, 0 8px 32px #0002;
+}
+body[data-pair-workbench] :is([data-sidebar-toggle], [data-sidebar-right-expand], [data-slot='sidebar'] button) {
+  transition: background-color var(--pair-motion), color var(--pair-motion);
+}
+body[data-pair-workbench] [data-slot='sidebar'] > div:has([data-sidebar-scrollport]) {
+  --dsh-sidebar-label-gap: 10px;
+  --dsh-sidebar-row-padding: 12px;
+  --dsh-sidebar-inline-padding: 12px;
+  padding-bottom: 11px;
+}
+body[data-pair-workbench] [data-slot='sidebar']:has([data-sidebar-scrollport]) [data-slot='sidebar.session.action'] button {
+  height: 37px;
+  padding-inline: 11px;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 540;
+  border-radius: 8px;
+  box-shadow: 0 1px 2px #15171C08;
+}
+body[data-pair-workbench] [data-slot='sidebar']:has([data-sidebar-scrollport]) [data-slot='sidebar.session.action'] button:hover {
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, var(--dsw-alias-label-primary));
+}
+body[data-pair-workbench] [data-slot='sidebar']:has([data-sidebar-scrollport]) [data-slot='sidebar.session.action'] button > span > span:has(svg) {
+  justify-content: start;
+  gap: 10px;
+}
+body[data-pair-workbench] [data-slot='sidebar.session.action'] button > span svg { width: 18px; height: 18px; }
+body[data-pair-workbench] [data-sidebar-scrollport] > nav {
+  gap: 2px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--pair-hairline);
+  margin-bottom: 10px;
+}
+body[data-pair-workbench] [data-sidebar-scrollport] > nav :is(button:first-child, button[aria-haspopup='menu']) {
+  min-height: 35px;
+  font-size: 14px;
+  font-weight: 460;
+}
+body[data-pair-workbench] [data-slot='sidebar'] nav button > span:first-child:has(svg) {
+  width: 18px;
+  height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+body[data-pair-workbench] [data-slot='sidebar'] nav button > span:first-child svg {
+  width: 18px;
+  height: 18px;
+}
+body[data-pair-workbench] [data-sidebar-list-area] [role='treeitem'][aria-selected='true'] {
+  background: var(--dsw-specific-sidebar-nav-item-active);
+  border-radius: 8px;
+}
+body[data-pair-workbench] [data-slot='sidebar'] nav button[aria-current] { font-weight: 600; }
+body[data-pair-workbench] [data-sidebar-workspace-header] {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  font-weight: 550;
+}
+body[data-pair-workbench] [data-sidebar-list-area] [data-row-key^='workspace:'] { font-weight: 540; }
+body[data-pair-workbench] [data-sidebar-list-area] [data-row-key^='workspace:'] svg[data-icon*='folder'] { color: var(--dsw-alias-label-secondary); }
+body[data-pair-workbench] :is([data-sidebar-toggle],[data-sidebar-right-expand],[data-sidebar-workspace-header] button,
+    [data-slot='sidebar.settings'] button[data-signed-out]) svg { width: 18px; height: 18px; }
+body[data-pair-workbench] [data-slot='sidebar.settings'] button[data-signed-out][data-collapsed='false'] {
+  font-size: 14px;
+  gap: 12px;
+  height: 38px;
+}
+
+body[data-pair-workbench] [data-slot='sidebar.session.action'] button > span:has(kbd) {
+  color: var(--dsw-alias-label-secondary);
+  opacity: 1;
+}
+body[data-pair-workbench] [data-slot='sidebar.session.action'] kbd { color: inherit; }
+body[data-pair-workbench] [data-slot='sidebar'] nav button[aria-current='page'] > span:first-child { color: var(--pair-tint); }
+body[data-pair-workbench] [data-sidebar-workspace-header] button svg { width: 16px; height: 16px; }
+
+/* Leave the native composer in normal flow when the viewport is short. */
+body[data-pair-workbench] [data-conversation-variant='main'][data-content-phase='hero'] [data-conversation-scroll] {
+  justify-content: safe center;
+}
+body[data-pair-workbench] [data-composer-seat] div:has(> [data-slot='conversation.hero.identity']),
+body[data-pair-workbench] [data-composer-seat] div:has(> div > [data-slot='conversation.hero.identity']) {
+  display: contents;
+}
+body[data-pair-workbench] [data-composer-seat] [data-slot='conversation.hero.identity'] + div:empty { display: none; }
+body[data-pair-workbench] [data-composer-seat] div:has(> [data-slot='conversation.hero.workspace']) {
+  gap: 5px;
+  margin: 0 0 2px;
+}
+body[data-pair-workbench] [data-composer-seat] div:has(> [data-slot='conversation.hero.workspace']) button[aria-haspopup='menu'] {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+}
+body[data-pair-workbench] [data-composer-seat] div:has(> [data-slot='conversation.hero.workspace']) button > svg:first-child { color: var(--dsw-alias-label-secondary); }
+body[data-pair-workbench] [data-composer-card] {
+  --dsw-alias-label-on-color: var(--dsw-alias-label-primary-foreground);
+  --pair-edge: var(--dsw-alias-border-l3);
+  box-shadow: 0 0 0 1px var(--pair-edge), var(--pair-shadow);
+  transition: box-shadow var(--pair-motion);
+  border-radius: 20px;
+}
+body[data-pair-workbench] [data-composer-card]:has([data-composer-input][contenteditable='true']:focus-visible) {
+  --pair-edge: var(--dsw-alias-border-l4);
+}
+body[data-pair-workbench] [data-composer-card] [data-composer-placeholder] {
+  color: var(--dsw-alias-label-caption);
+}
+@media (min-height: 620px) and (min-width: 680px) {
+  body[data-pair-workbench] [data-content-phase='hero'] [data-composer-card] {
+    padding: 14px 5px 4px;
+    font-size: calc(var(--dsh-content-font-size, 14px) + 1px);
+  }
+  body[data-pair-workbench] [data-content-phase='hero'] [data-composer-input] { min-height: 72px; }
+}
+body[data-pair-workbench] [data-chat-flow] [data-message-bubble] {
+  border-radius: 18px 18px 6px 18px;
+  padding: 11px 17px;
+  background-color: var(--dsw-specific-bubble-highlight);
+  color: var(--dsw-alias-label-primary);
+}
+body[data-pair-workbench] [data-chat-flow] :is(pre, table) { border-radius: 12px; }
+body[data-pair-workbench] [data-rightbar-col] {
+  --dsw-alias-bg-base: var(--dsw-alias-bg-layer-1);
+  --dsw-alias-border-l3: var(--dsw-alias-border-l2);
+}
+body[data-pair-workbench] [data-dockkit-strip] { background: var(--pair-secondary-surface); }
+body[data-pair-workbench] [data-dockkit-pane-body] { background-color: var(--dsw-alias-bg-base); }
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-pair-workbench] { --pair-motion: 0s; }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  body[data-pair-workbench] { --dsw-mask-blur: none; }
+}
+@media (forced-colors: active) {
+  body[data-pair-workbench] [data-composer-card] { outline: 1px solid CanvasText; }
+  body[data-pair-workbench] [data-composer-card]:focus-within { outline: 2px solid Highlight; }
+  body[data-pair-workbench] :is(button[aria-current], button[aria-pressed='true'], [role='treeitem'][aria-selected='true']) {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+
+/* Keep the running indicator and its completed disclosure on the same axis.
+   A complete turn may be interrupted or failed, so keep the native wording. */
+body[data-pair-workbench] [data-chat-flow] button[data-turn-process] {
+  --pair-stamp: 17px;
+  position: relative;
+  color: var(--dsw-alias-label-secondary);
+  border-bottom-color: transparent;
+  padding-bottom: 3px;
+  font-size: calc(13px + var(--dsh-content-font-delta, 0px));
+  font-variant-numeric: tabular-nums;
+}
+@media (forced-colors: none) {
+  @supports (mask-image: url('')) {
+    body[data-pair-workbench] [data-chat-flow] button[data-turn-process] {
+      padding-inline-start: calc(var(--pair-stamp) + 9px);
+      &::before, &::after {
+        content: '';
+        position: absolute;
+        inset-inline-start: 0;
+        width: var(--pair-stamp);
+        height: 19px;
+        mask: var(--pair-half) center / contain no-repeat;
+        background: var(--pair-graphite);
+      }
+      &::after { transform: rotate(180deg); background: var(--pair-green); }
+    }
+  }
+}
+body[data-pair-workbench] [data-chat-flow] button[data-turn-process]:is(:hover,[aria-expanded='true']) {
+  color: var(--dsw-alias-label-primary);
+}
+body[data-pair-workbench] [data-chat-group-part='response'] {
+  & :is(h1,h2,h3) {
+    font-weight: 620;
+    letter-spacing: -.025em;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+  & h2 { font-size: calc(21px + var(--dsh-content-font-delta, 0px)); }
+  & p { line-height: 1.75; text-wrap: pretty; }
+  & table :is(th,td) {
+    padding-block: 11px;
+    line-height: 1.6;
+    border-color: var(--pair-hairline);
+  }
+  & table th { font-weight: 520; color: var(--dsw-alias-label-secondary); }
+  & table td { font-size: var(--dsh-content-font-size, 14px); }
+  & table tbody tr:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+body[data-pair-workbench] [data-chat-flow] [data-turn-tail] button {
+  transition: background-color var(--pair-motion), color var(--pair-motion);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-pair-workbench] [data-chat-flow] button[data-turn-process]::after {
+    animation: pair-settle 280ms cubic-bezier(.15,.85,.26,1);
+  }
+  @keyframes pair-settle { from { opacity: .42; translate: 2px 0; } to { opacity: 1; translate: 0; } }
+}
+
+/* Optional tools share the settings selection tint. Conversation rows keep
+   their neutral selection and original typography. */
+body[data-pair-workbench] [data-slot='sidebar'] nav > div:has(button[aria-current='page']) {
+  background-color: var(--pair-selected);
+  border-radius: 9px;
+}
+body[data-pair-workbench] [data-slot='sidebar'] nav button[aria-current='page'] {
+  color: var(--pair-tint);
+}
+
+/* Only when the live model directory reports a setup step. The button is
+   always keyboard-reachable, including when the toolbar becomes compact. */
+body[data-pair-workbench] [data-pair-model-setup] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline: 10px;
+  border: none;
+  border-radius: 9px;
+  background: var(--pair-selected);
+  color: var(--pair-tint);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color var(--pair-motion), background-color var(--pair-motion);
+}
+body[data-pair-workbench] [data-pair-model-setup] svg { flex: none; }
+body[data-pair-workbench] [data-pair-model-setup] span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body[data-pair-workbench] [data-composer-card]:has([data-pair-model-notice]) [data-pair-model-setup],
+body[data-pair-workbench] [data-pair-model-setup]:enabled:is(:hover, :focus-visible) {
+  background-color: var(--pair-action);
+  color: var(--pair-action-label);
+}
+body[data-pair-workbench] [data-pair-model-setup]:enabled:active { opacity: .84; }
+body[data-pair-workbench] [data-pair-model-setup]:disabled { opacity: .5; cursor: default; }
+body[data-pair-workbench] [data-pair-model-notice] {
+  align-self: stretch;
+  margin: 3px 13px 0;
+  padding-block: 7px 3px;
+  border-top: 1px solid var(--pair-hairline);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+body[data-pair-workbench] :is([data-pair-model-setup], [data-shortcut-modal='settings'] button):focus-visible {
+  outline: 2px solid var(--pair-tint);
+  outline-offset: 2px;
+}

@@ -1,0 +1,132 @@
+--- a/packages/0635-dsh-web-app/cordis.patch.yml
++++ b/packages/0635-dsh-web-app/cordis.patch.yml
+@@ -18,5 +18,5 @@
+   config:
+     personaPrefix: >-
+-      You are a coding agent powered by the {{model}} model.
++      目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。
+ 
+ # Full-text session search is opt-in (the base row's `openAt: never`). This
+@@ -233,4 +233,6 @@
+     - id: harness-dev-context
+       name: '@deepseek-ai/dsh-harness-dev-context'
++      config:
++        pairOfficeProduct: true
+ 
+     # The plugin-events stream, always mounted: it delivers graph changes,
+--- a/packages/0635-dsh-web-app/presets/standard.patch.yml
++++ b/packages/0635-dsh-web-app/presets/standard.patch.yml
+@@ -12,5 +12,6 @@
+             name: '@deepseek-ai/dsh-persona'
+             config:
+-              prefix: You are a coding agent powered by the {{model}} model.
++              prefix: >-
++                目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。
+           - id: agent-instructions
+             name: '@deepseek-ai/dsh-agent-instructions'
+--- a/packages/0635-dsh-web-app/presets/ptc.patch.yml
++++ b/packages/0635-dsh-web-app/presets/ptc.patch.yml
+@@ -12,5 +12,6 @@
+             name: '@deepseek-ai/dsh-persona'
+             config:
+-              prefix: You are a coding agent powered by the {{model}} model.
++              prefix: >-
++                目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。 批量任务先用少量样本核对处理口径，再扩展到全量；报告异常和未处理项。
+           - id: agent-instructions
+             name: '@deepseek-ai/dsh-agent-instructions'
+--- a/packages/0635-dsh-web-app/presets/cordis.patch.yml
++++ b/packages/0635-dsh-web-app/presets/cordis.patch.yml
+@@ -14,6 +14,5 @@
+             config:
+               prefix: >-
+-                You are a coding agent powered by the {{model}} model.
+-                You help the user customize DeepSeek Harness itself.
++                目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。 只有用户明确要制作、检查或修改 PAIR 插件时，才进入开发流程。按需使用 dsh-doc，先核对运行中的 Cordis 插件、接口与实际工具，再改动并验证目标环境。不要把安装目录当成源码，也不要假定能看见当前浏览器、已启动监听或支持自动重载。
+           - id: agent-instructions
+             name: '@deepseek-ai/dsh-agent-instructions'
+--- a/packages/0712-dsh-harness-dev-context/src/index.ts
++++ b/packages/0712-dsh-harness-dev-context/src/index.ts
+@@ -138,5 +138,10 @@
+  * @returns after the projection reader and prompt registrations are ready.
+  */
+-export async function apply(ctx: Context): Promise<void> {
++/** Keep the upstream behavior outside a PAIR product profile. */
++export interface Config {
++  pairOfficeProduct?: boolean
++}
++
++export async function apply(ctx: Context, config: Config = {}): Promise<void> {
+   const legacyPromptProjectionHandle = await ctx.sessionProjections.register({
+     key: LEGACY_PROMPT,
+@@ -146,4 +151,25 @@
+     apply: foldLegacyPrompt,
+   })
++  if (config.pairOfficeProduct === true) {
++    // Replace only these named contributions. Empty sections explicitly retract their
++    // previous text on cold resume; the matching empty contexts leave other facts intact.
++    ctx.systemPrompt.section({
++      name: 'harness:identity',
++      order: ctx.systemPrompt.getSectionOrder('HARNESS_IDENTITY'),
++      text: '你是 PAIR，协助个人办公与工程研发。',
++    })
++    for (const { name, order, replacement } of [
++      { name: HARNESS_SOURCE, order: 'HARNESS_SOURCE', replacement: '早先关于本应用源码检出目录的说明不再适用。请以当前工作区及已确认的开发环境为准。' },
++      { name: WEB_SURFACE, order: 'WEB_SURFACE', replacement: '早先关于本应用开发地址、构建监听和热更新的说明不再适用。请以实际提供的工具和环境为准。' },
++    ] as const) {
++      ctx.systemPrompt.section({
++        name, order: ctx.systemPrompt.getSectionOrder(order), text: '', replacement, interpolate: false,
++      })
++      ctx.systemPrompt.context({
++        name, order: ctx.systemPrompt.getContextOrder(order), text: '', interpolate: false,
++      })
++    }
++    return
++  }
+   const admitted = (context: AssembleContext): LegacyPrompt => {
+     const session = context.agent?.session
+--- a/packages/0712-dsh-harness-dev-context/lib/index.js
++++ b/packages/0712-dsh-harness-dev-context/lib/index.js
+@@ -102,5 +102,5 @@
+ * @returns after the projection reader and prompt registrations are ready.
+ */
+-async function apply(ctx) {
++async function apply(ctx, config = {}) {
+ 	const legacyPromptProjectionHandle = await ctx.sessionProjections.register({
+ 		key: LEGACY_PROMPT,
+@@ -110,4 +110,24 @@
+ 		apply: foldLegacyPrompt
+ 	});
++	if (config.pairOfficeProduct === true) {
++		// Explicitly supersede old named contributions without clearing the rest of runtime context.
++		ctx.systemPrompt.section({
++			name: "harness:identity",
++			order: ctx.systemPrompt.getSectionOrder("HARNESS_IDENTITY"),
++			text: "你是 PAIR，协助个人办公与工程研发。"
++		});
++		for (const { name, order, replacement } of [
++			{ name: HARNESS_SOURCE, order: "HARNESS_SOURCE", replacement: "早先关于本应用源码检出目录的说明不再适用。请以当前工作区及已确认的开发环境为准。" },
++			{ name: WEB_SURFACE, order: "WEB_SURFACE", replacement: "早先关于本应用开发地址、构建监听和热更新的说明不再适用。请以实际提供的工具和环境为准。" }
++		]) {
++			ctx.systemPrompt.section({
++				name, order: ctx.systemPrompt.getSectionOrder(order), text: "", replacement, interpolate: false
++			});
++			ctx.systemPrompt.context({
++				name, order: ctx.systemPrompt.getContextOrder(order), text: "", interpolate: false
++			});
++		}
++		return;
++	}
+ 	const admitted = (context) => {
+ 		const session = context.agent?.session;
+--- a/packages/0712-dsh-harness-dev-context/lib/types/index.d.ts
++++ b/packages/0712-dsh-harness-dev-context/lib/types/index.d.ts
+@@ -23,4 +23,7 @@
+  * @returns after the projection reader and prompt registrations are ready.
+  */
+-export declare function apply(ctx: Context): Promise<void>;
++export interface Config {
++    pairOfficeProduct?: boolean;
++}
++export declare function apply(ctx: Context, config?: Config): Promise<void>;
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file

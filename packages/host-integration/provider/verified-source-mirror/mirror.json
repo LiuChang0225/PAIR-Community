@@ -1,0 +1,71 @@
+{
+  "schema": "pair-community-provider-source/v1",
+  "repository": "LiuChang0225/PAIR-Community",
+  "revision": "d95c53e5e4ddb96bb41b34d604d2b0ef781055bb",
+  "sourcePackageVersion": "0.3.0-rc.2",
+  "license": "MIT",
+  "private": false,
+  "scope": "12 source files; verify the full inventory against the pinned revisions and host/UI source locks",
+  "files": [
+    {
+      "path": "src/dsh-azure-native.mjs",
+      "sha256": "b989b40bd7ad9632a0b9fda7fe59d800b9243ea23744155c347cd63387501f9a",
+      "bytes": 7137
+    },
+    {
+      "path": "src/dsh-live-discovery.mjs",
+      "sha256": "94e95b11db9b6993a1b22589d3b54a9501a114251eb853e9da7f0058e3bc1d2d",
+      "bytes": 9091
+    },
+    {
+      "path": "src/dsh-native-models-editor.mjs",
+      "sha256": "98ef1dac24d81f4ce90cc72700c4e87fd151179e6e4e79d42c1b0af514793fdd",
+      "bytes": 37617
+    },
+    {
+      "path": "src/dsh-native-source.mjs",
+      "sha256": "0d41c02d8c5cf1ba1f8e043b6684007ee2a67d865570ff08736679cd73b19199",
+      "bytes": 16073
+    },
+    {
+      "path": "src/dsh-provider-signin.mjs",
+      "sha256": "7b1491f998adbaa635a3734324ffcb47d1ff93ffe2cc3f8938eb6a5a0e5b7e1e",
+      "bytes": 3329
+    },
+    {
+      "path": "src/model-discovery.mjs",
+      "sha256": "d83d47f98b312cd9f117716badd059c2fc2d6c1b2e6245c3798c5f2052d03017",
+      "bytes": 13888
+    },
+    {
+      "path": "src/native-dsh-auth/ProviderAccountControl.tsx",
+      "sha256": "e7099d18dbae08c980345758f52215072b0feee01b1762872848afe9c8f21c94",
+      "bytes": 20584
+    },
+    {
+      "path": "src/native-dsh-auth/azure-auth.ts",
+      "sha256": "3d60cded9eafe2187535f50855838e924ff7080f18219b04fcea7ac4329c93f8",
+      "bytes": 21110
+    },
+    {
+      "path": "src/native-dsh-auth/provider-account-remotes.ts",
+      "sha256": "211de1415345ade108450cde934f75ff3f9ba9ccd00dacf2c6508687cad25bc3",
+      "bytes": 2683
+    },
+    {
+      "path": "src/native-dsh-auth/provider-account-wire.mjs",
+      "sha256": "c88206f04b3e5bb29da54a6301f731bf8c38f79edd1c6758523f922cbcbacfd6",
+      "bytes": 3045
+    },
+    {
+      "path": "src/provider-connection-test.mjs",
+      "sha256": "75427ac129932277e19b2deff98eafbcbe3dabea31c064165c288d45dc8bafee",
+      "bytes": 8192
+    },
+    {
+      "path": "src/qwen-asr.mjs",
+      "sha256": "444d0e26c160f99b3212a195254ba0f6854628eade54dc06225bc6d8c3b7ae8f",
+      "bytes": 7922
+    }
+  ]
+}

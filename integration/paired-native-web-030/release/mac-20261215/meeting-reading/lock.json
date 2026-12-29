@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "before": {
+    "packages/pair-meeting-notes/lib/client.js": "b56bb88c90f40113ca1269a44209d6a4bae85d5d204e4ed4f69c10ea68e7b161",
+    "packages/pair-meeting-notes/lib/client.js.map": "7d766099c857de88863d93b15c9e9972a4f72a3adae0e10ccdfec5bf9e524335",
+    "packages/pair-meeting-notes/lib/index.js": "68e868adb863aaab530a817405a58d1debd92a6a9be866e779458d4209be1913",
+    "packages/pair-meeting-notes/package.json": "32115ae908d9d17fc7389b819f554b7314668fae8440be1cb21d8447d9cde416"
+  },
+  "after": {
+    "packages/pair-meeting-notes/lib/client.js": "3369fc9a79b4737c5e8c05ea20eb7b3827422019adb249be3a92f97e897adf78",
+    "packages/pair-meeting-notes/lib/client.js.map": "34e389bb72fb5b250609c61de435e92a1538c3a9c310c08f2561ffd69983a5f6"
+  },
+  "inputs": {
+    "meeting-reading.css": "9b86c4c118812af3c2d6f621b5678a735394949a8b71fc300cc6e208953eeba5",
+    "meeting-reading-source.patch": "e2ce970458d57f8a6bea21a9c2528a599f0c5aa36595600b37f0c07f06791dcc",
+    "views.tsx": "a6dbfad4f3bdb8fe92163d336740d9f9c1dc222373fdf600f04076a1397be2a1"
+  }
+}

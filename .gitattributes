@@ -1,0 +1,32 @@
+# Use the same checkout bytes on Windows and macOS for project text.
+* text=auto eol=lf
+
+# Vendor snapshots are verified against upstream Git blobs and raw hashes.
+legacy/** -text
+pair-skills/upstream/** -text
+
+# Preserve the exact bytes covered by the Node.js release signature.
+/scripts/windows/node-release/**/SHASUMS256.txt -text
+/scripts/windows/node-release/**/*.sig -text
+/scripts/windows/node-release/**/*.gpg -text
+
+# Preserve raw bytes of the Win64 DocReader OpenPGP evidence.
+/scripts/windows/docreader/*.zip.asc -text -diff
+/scripts/windows/docreader/*.gpg -text
+
+# Source hunks preserve intentional blank context lines; the reviewed Fetch host is byte-pinned.
+/patches/dsh/native-ui-and-presets.patch whitespace=-blank-at-eol
+
+# Canonical native copies of the original reviewed PAIR assets and skill source.
+/plugins/brand/assets/** -text
+/plugins/skill-center/src/** -text
+/plugins/skill-center/src/http.ts whitespace=-blank-at-eof
+
+# Community Provider sources: retain reviewed raw bytes, including CRLF where present.
+/packages/host-integration/provider/verified-source-mirror/** -text
+
+# Preserve intentional blank unified-diff context in the reviewed chained plugin patch.
+/patches/dsh/plugin-link-removal.patch whitespace=-blank-at-eol
+
+# Verify original wheel members byte for byte on any checkout platform.
+/plugins/document-processing/vendor/standard-runtime/** -text -whitespace

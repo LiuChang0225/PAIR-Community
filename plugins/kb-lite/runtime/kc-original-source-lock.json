@@ -1,0 +1,998 @@
+{
+  "version": "1.4.7",
+  "commit": "d79386923d6ada7de9c1deb3a5ae93e5a688bd59",
+  "archiveSha256": "3bcd3d73bf7699832712ed042dec5b02035cd849d2043ad401e8bdb88aeb5d0d",
+  "source": "https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.7",
+  "files": {
+    ".github/assets/okf-ecosystem-flow.svg": {
+      "sha256": "8e8ba4957fe4069bbeada6602521e5f72b23affe2d682ffbae4fed773f7fe144",
+      "bytes": 11221,
+      "mode": "100644",
+      "type": "file"
+    },
+    ".github/assets/starter-vault-demo.gif": {
+      "sha256": "59357fab0bc86ff8f6f7516e9ceb562ee9c6d3637020d594bdb467f5b243f843",
+      "bytes": 1011463,
+      "mode": "100644",
+      "type": "file"
+    },
+    ".github/assets/vault-layer-topology.svg": {
+      "sha256": "81fe326b3492ced04528b989008ecfd0f4fb39c6e667338582b68e382834efcd",
+      "bytes": 10814,
+      "mode": "100644",
+      "type": "file"
+    },
+    ".github/assets/webgl-search-hub.svg": {
+      "sha256": "7b5ad4d363c45aa5798b5b142bb313ccda9e8f46fed76e22462c78e442d50fe0",
+      "bytes": 6736,
+      "mode": "100644",
+      "type": "file"
+    },
+    ".github/assets/webgl-workbench-preview.svg": {
+      "sha256": "ddcc5488b89c97e422ce3362749e0125c84c7d2dfb60a5d74d6c0444ffa02e2e",
+      "bytes": 18145,
+      "mode": "100644",
+      "type": "file"
+    },
+    ".github/dependabot.yml": {
+      "sha256": "2059b47b29f9511b32bf7ac748bfe598e3b6cc7044cfe6babd2db7ce99f1faf5",
+      "bytes": 827,
+      "mode": "100644",
+      "type": "file"
+    },
+    ".github/workflows/ci.yml": {
+      "sha256": "694195137598694e589af15806906f6fe5c99e610b70c5d1e962f9a9a9bd8c96",
+      "bytes": 4005,
+      "mode": "100644",
+      "type": "file"
+    },
+    ".gitignore": {
+      "sha256": "85396762be6c150bf6602b809c5b684d76ab9e0e2161f0c869a8017db9405afc",
+      "bytes": 490,
+      "mode": "100644",
+      "type": "file"
+    },
+    "CONTRIBUTING.md": {
+      "sha256": "41c9b17217b94e3dd0b290b73d047af8463aacd57bd5956766f9a5d36e52fddf",
+      "bytes": 2086,
+      "mode": "100644",
+      "type": "file"
+    },
+    "LICENSE": {
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "bytes": 11358,
+      "mode": "100644",
+      "type": "file"
+    },
+    "Makefile": {
+      "sha256": "9bf241074e4794f47db3a2bb2f2d3bec393368be0abc52412a1879a7bad76c01",
+      "bytes": 2473,
+      "mode": "100644",
+      "type": "file"
+    },
+    "README.md": {
+      "sha256": "ae6c9a397aecb5461e09ef3fc5024dd8dbbca653df1f30b99cf1c60511e882e9",
+      "bytes": 50687,
+      "mode": "100644",
+      "type": "file"
+    },
+    "SECURITY.md": {
+      "sha256": "e6d87cdc62f0cc68c682f59fb740241abab2286e0f8cb2fade1555c108e3c4a6",
+      "bytes": 462,
+      "mode": "100644",
+      "type": "file"
+    },
+    "STABILITY.md": {
+      "sha256": "8e011e1099da2cf98dee99d8fb75ba69f9e4fb552e9da74849abe246c53a7ac1",
+      "bytes": 16261,
+      "mode": "100644",
+      "type": "file"
+    },
+    "assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "assets/okf-ecosystem-flow.svg": {
+      "sha256": "8e8ba4957fe4069bbeada6602521e5f72b23affe2d682ffbae4fed773f7fe144",
+      "bytes": 11221,
+      "mode": "100644",
+      "type": "file"
+    },
+    "assets/starter-vault-demo.gif": {
+      "sha256": "59357fab0bc86ff8f6f7516e9ceb562ee9c6d3637020d594bdb467f5b243f843",
+      "bytes": 1011463,
+      "mode": "100644",
+      "type": "file"
+    },
+    "assets/vault-layer-topology.svg": {
+      "sha256": "81fe326b3492ced04528b989008ecfd0f4fb39c6e667338582b68e382834efcd",
+      "bytes": 10814,
+      "mode": "100644",
+      "type": "file"
+    },
+    "assets/webgl-search-hub.svg": {
+      "sha256": "7b5ad4d363c45aa5798b5b142bb313ccda9e8f46fed76e22462c78e442d50fe0",
+      "bytes": 6736,
+      "mode": "100644",
+      "type": "file"
+    },
+    "assets/webgl-workbench-preview.svg": {
+      "sha256": "ddcc5488b89c97e422ce3362749e0125c84c7d2dfb60a5d74d6c0444ffa02e2e",
+      "bytes": 18145,
+      "mode": "100644",
+      "type": "file"
+    },
+    "benchmarks/skill_behavior_baseline.json": {
+      "sha256": "6cd97806fdf50f6b8ef66e84e7dbef8e0014d0534c2eb8970aeece97ba755533",
+      "bytes": 6194,
+      "mode": "100644",
+      "type": "file"
+    },
+    "benchmarks/skill_behavior_eval.json": {
+      "sha256": "6b0730475200650e5f195cb59f1b74ef76b81b864fd8fd8f01ae41eb33688b96",
+      "bytes": 33629,
+      "mode": "100644",
+      "type": "file"
+    },
+    "benchmarks/starter_vault_eval.json": {
+      "sha256": "79a8c59e895400d61239a830b65350383f08a31c4a514bb43d48c870b657d0de",
+      "bytes": 26417,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/Dockerfile": {
+      "sha256": "581127dc7f5b492ad47e3fdf8a9b280f2dc412ca7155737625f266e51456ea7a",
+      "bytes": 1552,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/Dockerfile.worker": {
+      "sha256": "32cca3a3dbfd8b9bd8e6eb8a9d12e468a8a75f285d3e92c4637e40d64fbd46b9",
+      "bytes": 1384,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/README.md": {
+      "sha256": "21b49160c449690b142661644e6b7596562ffdc499942a955f4efef773d7f8fa",
+      "bytes": 12199,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/__init__.py": {
+      "sha256": "2f08e02e95bae46c5516a399d61b9d1e5cca4c45894af37f70cd38312b329da0",
+      "bytes": 646,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/cloudbuild.worker.yaml": {
+      "sha256": "351fb653b21282a6d9e436a69a8207ae5e6d6414e9224eaaa5853171e65377fa",
+      "bytes": 1229,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/cloudbuild.yaml": {
+      "sha256": "5acff59adcc6decd356c281f56b41daedf31699c55148306dcfb8753b72c6278",
+      "bytes": 1201,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/compiler_worker.py": {
+      "sha256": "af9d2b4a31ea8814468fae51499fff85783af69aafbf51535497297bae504d29",
+      "bytes": 34654,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/mcp.local.json": {
+      "sha256": "32aa7d422f25663b0f254855ebfe423acf4723dfc41ed41dee10f300cf585a53",
+      "bytes": 255,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/mcp.remote.json": {
+      "sha256": "bf2447f4d29a33d2a1ef6c77b662e80464de433f984eab4fab03d014e1968367",
+      "bytes": 299,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/mcp_server.py": {
+      "sha256": "4231405265a6b37c777c03037443d7708b188846d3be49d3920fa342d31848ff",
+      "bytes": 77194,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/requirements-worker.txt": {
+      "sha256": "b5fb302fcd84ec6703dd69f783fe5c91cfbb12f1c6025468d9f2ab65a9a4759e",
+      "bytes": 883,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/requirements.txt": {
+      "sha256": "a802c22605cd99399349f5767e68673244e6851bde3f61ff1f171003900163a4",
+      "bytes": 659,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/storage_backend.py": {
+      "sha256": "6933ffeadcc4a558071d833a6ea5b3c337d3af063803a7d67da8c175308c1a9e",
+      "bytes": 29481,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/tenant_auth.py": {
+      "sha256": "16d41600b25a3fba3c5619b552a4766c7bd58cdbec2e0199958615bfea07bd5a",
+      "bytes": 21497,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/terraform/main.tf": {
+      "sha256": "d4c046481951c43de9e877432fdc24c9fbac5a4063b72f0d3f7df6c22f260639",
+      "bytes": 9650,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/terraform/outputs.tf": {
+      "sha256": "9ddf00e38c0156f2911b29093ab1fb6b9b07821acc2544efe4f26db8a5f0fb1e",
+      "bytes": 2110,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/terraform/terraform.tfvars.example": {
+      "sha256": "b457528b83dcb865a5cd6a29a1b934581a578ade49b185384433577344165376",
+      "bytes": 2466,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/terraform/variables.tf": {
+      "sha256": "844457f099a5398be4a35d4f241137b73b9b059bd990f6fa67ec92690d049d59",
+      "bytes": 7273,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/terraform/versions.tf": {
+      "sha256": "5f8e5a0d8499df8b344d38cfd06844cbeee59ab254dbe160e5332afee0c1e76b",
+      "bytes": 803,
+      "mode": "100644",
+      "type": "file"
+    },
+    "deploy/cloudrun-mcp/tutorial.md": {
+      "sha256": "06e6b75e510210b3d801163f81508e00bc63606b9dedbed10a9ede7071bcbe06",
+      "bytes": 6793,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/.nojekyll": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/assets/okf-ecosystem-flow.svg": {
+      "sha256": "8e8ba4957fe4069bbeada6602521e5f72b23affe2d682ffbae4fed773f7fe144",
+      "bytes": 11221,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/assets/starter-vault-demo.gif": {
+      "sha256": "59357fab0bc86ff8f6f7516e9ceb562ee9c6d3637020d594bdb467f5b243f843",
+      "bytes": 1011463,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/assets/vault-layer-topology.svg": {
+      "sha256": "81fe326b3492ced04528b989008ecfd0f4fb39c6e667338582b68e382834efcd",
+      "bytes": 10814,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/assets/webgl-search-hub.svg": {
+      "sha256": "7b5ad4d363c45aa5798b5b142bb313ccda9e8f46fed76e22462c78e442d50fe0",
+      "bytes": 6736,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/assets/webgl-workbench-preview.svg": {
+      "sha256": "ddcc5488b89c97e422ce3362749e0125c84c7d2dfb60a5d74d6c0444ffa02e2e",
+      "bytes": 18145,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/benchmarks.md": {
+      "sha256": "27a08b73336debc3279440959d292876d1518fcde53fa01ec0938066259cb5b7",
+      "bytes": 14907,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/demo.html": {
+      "sha256": "0101c60b84dfa3a06ea97a9dc3c89e0b9a2ad25ba6f5c9d82064ab19c90da9c3",
+      "bytes": 488403,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/googlefb90a68b9b51aaf0.html": {
+      "sha256": "f3f130bac87120980f458ada12451153a3612e21863e91aa96d275d5756c9b94",
+      "bytes": 53,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/index.html": {
+      "sha256": "1634e70a4dbb90933e3a3ce281276ae0a3e6dd0f95022b14a50fef18bdc7466e",
+      "bytes": 51381,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/robots.txt": {
+      "sha256": "c1868518cd3548a35bf0a6e375828f155341ed402486268a6c4b5a4c82b89275",
+      "bytes": 101,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/sitemap.xml": {
+      "sha256": "bf11a103ca4f2824f5dcaf409d30c15cfaab2b6dd5614b15a179071e0d70adcb",
+      "bytes": 917,
+      "mode": "100644",
+      "type": "file"
+    },
+    "docs/wikiskill_framework.md": {
+      "sha256": "653de10d08c7b636941742bd37a07cd0fdcbd77bd19c8cb9a169166b02197b80",
+      "bytes": 6199,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/index.md": {
+      "sha256": "e699f9848bb647ce0e7753a9b363f7bc166d631cd41a7e4b31c53d0cb01eb634",
+      "bytes": 7212,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/log.md": {
+      "sha256": "572aecfc4e98cde070b6b41c4c09c2faab5dae376a11b3ff1a3d89b7063313ce",
+      "bytes": 1384,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/purpose.md": {
+      "sha256": "50939ef520d35b08db595a9f897e15d95915e087ea96cbcfc9641f9c24998f07",
+      "bytes": 2405,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/raw/bigquery-governance-notes.md": {
+      "sha256": "f34fad4a5767e9ee21a0cb2f003060dcf6d3ad4e36c3e7e43148ddee26fb45f6",
+      "bytes": 5895,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/raw/event-analytics-design-brief.md": {
+      "sha256": "de7795d98ba229a0fb149adc493fcda9b3b82279738ed871bfbe08f40d4d6c23",
+      "bytes": 10164,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/BigQuery Partition Pruning Check.md": {
+      "sha256": "3b21dc2a59e0537c3fa37febe90771c4d8ae6bee8accc81461d763172255135c",
+      "bytes": 6166,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/BigQuery Partitioning and Clustering.md": {
+      "sha256": "4befda967239f1f81ea9a8e186f64781b07a30cdc97d443ca09c3cd56bb3a51d",
+      "bytes": 6173,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/Cloud Run Serverless Containers.md": {
+      "sha256": "5c5e1a1020a208d9caf926861c765f52a9a408d78c31ecdf660088d9395d1c89",
+      "bytes": 6036,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/Event-Driven PubSub Pipelines.md": {
+      "sha256": "95931f4012058d7dfcda5a8fb35a2178266f8f4a27c76e744d4431dc24fb3f63",
+      "bytes": 8571,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/GKE Autopilot.md": {
+      "sha256": "dd52339a7b94cf1cadf2bb97c914b36bf6196c3984f40f7eb0a32fee35102e3e",
+      "bytes": 5126,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/Legacy Unpartitioned Daily Batch Table.md": {
+      "sha256": "939648b8d4f1fbc10d3d0b17c864b2222c2b87816ecfdb16db397c6b4d5c264a",
+      "bytes": 4860,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/Workload Identity Federation.md": {
+      "sha256": "bd6872d7e25b2996548163f5512171cde3e9ca775b88be7386932990fb187a39",
+      "bytes": 8174,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/concepts/index.md": {
+      "sha256": "df9f638c3ed4cbae9cc0a7721d6fa039faed292a1a3e309b706b84769f0fa239",
+      "bytes": 1915,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/entities/BigQuery.md": {
+      "sha256": "0cd7f0eb9ec74782a28ea50e74cb32a2d4ff711b9c5f0399265b23625bdf142c",
+      "bytes": 6666,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/entities/Cloud PubSub.md": {
+      "sha256": "7f201f97619b1d72c1cfba9e43cb7c95a6dff8f8e4570c34d0ed6f5aa143ddab",
+      "bytes": 6289,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/entities/Cloud Run.md": {
+      "sha256": "228c9468f7ce3cbeaa761fa879fc221e2664b8d29fa62548ccb28b817beedafc",
+      "bytes": 5875,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/entities/Cloud SQL for PostgreSQL.md": {
+      "sha256": "11fefcb3a245d3bd80868110521cc8ae341595a802546ca56222e1f029cf280a",
+      "bytes": 5249,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/entities/Google Kubernetes Engine.md": {
+      "sha256": "95914f16d7abe64ed4966c077d9505263e0b6f07c3d350a89d770e414c826076",
+      "bytes": 5543,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/entities/index.md": {
+      "sha256": "3365e9b4a156bf2e41bd02a06ae430cc1ab796afaaa34393f9412d7828d422b0",
+      "bytes": 1084,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/index.md": {
+      "sha256": "1e02eaa7147632d9ff0a47b8898d0ff763b69aa72e8c39686edd6815fe563a95",
+      "bytes": 455,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/patterns/Idempotent Event Consumer and Dead-Letter Queue.md": {
+      "sha256": "79557524c973d49c2587bea8511cfa2f6a0f76bd0bd614514a4da4bd513f3406",
+      "bytes": 10741,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/patterns/OpenTelemetry Trace Propagation Across Services.md": {
+      "sha256": "c8501916e5e8f6a6ae6747f43a5bd14b7831ef132596a4d629a3da6ed088e5ff",
+      "bytes": 9349,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/patterns/Partition Filter Enforcement Guardrail.md": {
+      "sha256": "b29dad09e35e6db91a8ceeed5a88a042e9d47c9eb732a308dd6eecb3068023e0",
+      "bytes": 7548,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/patterns/Revision Traffic Splitting and Canary Rollback.md": {
+      "sha256": "4f681d793f2ca7dfecb1f18feb5ad47f21150f9e0023cabddab086e22692f3d4",
+      "bytes": 7494,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/patterns/index.md": {
+      "sha256": "001bde939ff8172f5146a650c63bcd953e6342d6cc015bf3bd87921831d47c1c",
+      "bytes": 1228,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/sources/BigQuery Governance Notes Summary.md": {
+      "sha256": "5698ce513360842508459c594fba7e0ce6017dd9d00e0dcdef84529c979b53fd",
+      "bytes": 5062,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/sources/Event Analytics Design Brief Summary.md": {
+      "sha256": "6c8fbfff7b1314726e76e1d389fbb10701fa2a2a9a8090f973731cb1c53468aa",
+      "bytes": 7183,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/sources/index.md": {
+      "sha256": "958e54818ba790e0ff9486ede89b6e33827f2b97aaa8d58b1c159e2e4f271a47",
+      "bytes": 701,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/synthesis/Cloud Run vs GKE Autopilot Decision Matrix.md": {
+      "sha256": "3e7454a138aa2101e1a05d92e4cbeae57d74a44b98187747934a751b4ea7069c",
+      "bytes": 9485,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/synthesis/Google Cloud Serverless Analytics Reference.md": {
+      "sha256": "cf95e2717da33d29434d906cb92b724e75de2ce96b96ed3edce94e9ea4f2a546",
+      "bytes": 9174,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/synthesis/Production Readiness and Observability Checklist.md": {
+      "sha256": "92fac1bf645c5e01d69e685561168387a4c7f842cd751672fa5fa332fdad24c2",
+      "bytes": 8713,
+      "mode": "100644",
+      "type": "file"
+    },
+    "examples/starter-vault/wiki/synthesis/index.md": {
+      "sha256": "65db2e677e36797607ab22514b7d270827e867032ddc1a1c62bdfe7fa5e1581b",
+      "bytes": 962,
+      "mode": "100644",
+      "type": "file"
+    },
+    "gemini-extension.json": {
+      "sha256": "fb271546adc2cdba2e9a8e08548a123646c7c4aeab1219893a5afca968aaafe7",
+      "bytes": 269,
+      "mode": "100644",
+      "type": "file"
+    },
+    "hooks.json": {
+      "sha256": "27143f973ad6b4bc9068005e92b3d1f5f0e1db223a017303948e96dff2089a86",
+      "bytes": 1370,
+      "mode": "100644",
+      "type": "file"
+    },
+    "plugin.json": {
+      "sha256": "b38fdf678e7a1e864f4888e3ad6c6291b21a7e22a63e181386f37b1040341b76",
+      "bytes": 1132,
+      "mode": "100644",
+      "type": "file"
+    },
+    "pyproject.toml": {
+      "sha256": "0ef59741124bf924e96b10bdb541542d2ba7a03e3b210a60981e3597f508ce63",
+      "bytes": 2291,
+      "mode": "100644",
+      "type": "file"
+    },
+    "ruff.toml": {
+      "sha256": "9e4bbda689c57f626f6e52041d84ef9e020e9d5e01137f595f81837d260e7efc",
+      "bytes": 40,
+      "mode": "100644",
+      "type": "file"
+    },
+    "rules/AGENTS.md": {
+      "sha256": "41d591072a7f1b87465571f99e472ccb8c9f450994c3832d7c4d024aef2364fc",
+      "bytes": 1966,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/__init__.py": {
+      "sha256": "5c2f015c049c545f1448233eeadb318b12004e5c07634a9aaab79c8c1c4fa928",
+      "bytes": 679,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/analyze_trace.py": {
+      "sha256": "cf6e94bcf2be57536f0e9e64d991bdba12f10c196ab070b18c01ac51a3a05f6d",
+      "bytes": 23379,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/compile_graph_html.py": {
+      "sha256": "a9f3ad6713ec1f6dd10ea9c85e7b94181ba75a072841da1d23de0b3c1747b4c7",
+      "bytes": 5234,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/extract_source.py": {
+      "sha256": "b7cfe49f39d2bd23f5af6c1b1dfb63b31ff4d651dd301c403a08b8488cbcd28a",
+      "bytes": 69931,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/federation_provider.py": {
+      "sha256": "9f89f6fed6973bc55e86fc6cc88df6b86db268700d72a68d775e757839b2f143",
+      "bytes": 24435,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/hooks/__init__.py": {
+      "sha256": "b8eb261426572f67639c4bdd6fa250ab79217dcd2087d86fc0835b1e2301764d",
+      "bytes": 615,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/hooks/auto_sync_vault.py": {
+      "sha256": "a33966d826f1e81a73f2a59d87b0a3dd828d81b7c22e04570ec17cd67b381b1f",
+      "bytes": 30826,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/hooks/log_tool_failure.py": {
+      "sha256": "7c1150eb2a7e279df64b797c3d425415a107f4483b753bca32cb35a0b82a6395",
+      "bytes": 12937,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/hooks/session_sync.py": {
+      "sha256": "96a2f9a81ec64766412006b503e6e053e3fbb30e9fbdad2680c321d98cdb7974",
+      "bytes": 19878,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/init_vault.py": {
+      "sha256": "1c995a80612754a6a77b5b0ebd39b3d8f723b34baa902b6919d6c1dc0bc628bd",
+      "bytes": 20981,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/install_plugin.py": {
+      "sha256": "0a3193c72e3540602bfa98c0a05345fd8714955e1403d6ec205c366c045355a5",
+      "bytes": 46876,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/mcp_stdio.py": {
+      "sha256": "6e786994941e7fdcfc6eb4045e2014b5ce0a5c984a78e3e0907c0f28c9bae643",
+      "bytes": 22128,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/okf.py": {
+      "sha256": "1dccd8f6f1c30b0f2ee48d9abbf267ec71f7150559ca080370a7438fe693f9cd",
+      "bytes": 160039,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/sanitize_check.py": {
+      "sha256": "724413891da9fd6870c2fbd91c4e4b3f90db0fca500b2fcbf4338189658487ee",
+      "bytes": 47482,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/skill_behavior_eval.py": {
+      "sha256": "e4eeead412d9f6aa9bcb13da161b811020e59a23251cfd3afe3575452b52b34b",
+      "bytes": 43518,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/sync_patterns.py": {
+      "sha256": "c0d499898a4ef3947316b95857faf3beb4be90e0c9ba4fa8e9836443bef99312",
+      "bytes": 119830,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/vault_correct.py": {
+      "sha256": "46cdf382b4db210c4c0bb1ae4771a7736772822c7912e4901623b6517421a716",
+      "bytes": 57429,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/vault_eval.py": {
+      "sha256": "8ce8a328b99995f29ec8441857e41cfbd0ff2569ee1acec033682d924645e21e",
+      "bytes": 66617,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/vault_graph.py": {
+      "sha256": "5a8598e56191a0b62014955ae727ca45d5eb134ea1c884866dd9c3fc045cfa55",
+      "bytes": 381764,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/vault_hooks.py": {
+      "sha256": "58ba7432b03b0a2e93af22a201e60608c246eab8057801335185ce40e25cb700",
+      "bytes": 19591,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/vault_lint.py": {
+      "sha256": "bb7b90f88d2e9bc283f585cd47889d9ee9a6906cf8f141a258a5957b6e7bbb06",
+      "bytes": 150859,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/vault_query.py": {
+      "sha256": "d8509876cd49be5117b4669cced81b5b5340d5d2cdac60b415ed2a54589a347c",
+      "bytes": 55209,
+      "mode": "100644",
+      "type": "file"
+    },
+    "scripts/wikiskill_eval.py": {
+      "sha256": "19a5222d71f1d19c0a77c2e2af6b3b2093e7d217733faa1e65430d6f69eacb30",
+      "bytes": 15876,
+      "mode": "100644",
+      "type": "file"
+    },
+    "sidecars/vault_graph/launcher.mjs": {
+      "sha256": "f8f4d8e5460f4349d7d7280b2f3bec356a1ade7ec438d843fcdb2d047587459e",
+      "bytes": 23957,
+      "mode": "100644",
+      "type": "file"
+    },
+    "sidecars/vault_graph/preload.js": {
+      "sha256": "9d8929718a1e2c44b43cf51f7461ec47b11461e1ed0d4e9154b630f52e4d5ea7",
+      "bytes": 626,
+      "mode": "100644",
+      "type": "file"
+    },
+    "sidecars/vault_graph/server.py": {
+      "sha256": "1f8948ccc7ef19aebf8650e6b1431034d52fa7441fb09c5f14238286f97f2843",
+      "bytes": 1431,
+      "mode": "100755",
+      "type": "file"
+    },
+    "sidecars/vault_graph/sidecar.json": {
+      "sha256": "e6e59b8b62ee71a54b5743f88817ca5ed380c938a72d549e1d9fa9cda1ba0105",
+      "bytes": 511,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/distill-session/SKILL.md": {
+      "sha256": "b1d87118f5219dbe47bf77c95a9c3a622214f2d5613324d3611949c65ab1a658",
+      "bytes": 10853,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/distill-session/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/ingest/SKILL.md": {
+      "sha256": "d5117cb92ad6a30f2893c966e1e5f4becd4f51b1c3ae8aa0b0ea3401a0677a7c",
+      "bytes": 9793,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/ingest/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/ingest/references/compiler_protocol.md": {
+      "sha256": "dcfeb5301b1b34fbfbd041da258fa4964473de5f3487a57e31a47dde649f1fbd",
+      "bytes": 3150,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/ingest/references/okf_spec.md": {
+      "sha256": "834d960e8d5685b5827bd4a8d25f8ce451f4169d0d5c281a66fa37c2238fc226",
+      "bytes": 3445,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/ingest/scripts/extract_source.py": {
+      "sha256": "b7cfe49f39d2bd23f5af6c1b1dfb63b31ff4d651dd301c403a08b8488cbcd28a",
+      "bytes": 69931,
+      "mode": "100755",
+      "type": "file"
+    },
+    "skills/knowledge-compiler/SKILL.md": {
+      "sha256": "4f959bbb8b4814bf89dcca78d5b7a68f46a3d9d7df7115ae7ea6728534f2c692",
+      "bytes": 4684,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/knowledge-compiler/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-correct/SKILL.md": {
+      "sha256": "2bf07054105f432d142175ca81f8d88edfa8f471a59e6575b5ac5133f9198720",
+      "bytes": 9514,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-correct/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-graph/SKILL.md": {
+      "sha256": "54f904ad1384f6fd084d581b09fe6546a5d6298fbf111dfd1f3f55fe12fa40ff",
+      "bytes": 4094,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-graph/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-lint/SKILL.md": {
+      "sha256": "02fc029ac0ee3da5a78da6c3780afe22e31b3923a84279bd55dc5464840bb7a2",
+      "bytes": 11079,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-lint/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-pull/SKILL.md": {
+      "sha256": "fa9d9994359129696c3a6acbfd34c1da17ceedd41711e880d54de0b8ed7c4610",
+      "bytes": 6351,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-pull/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-query/SKILL.md": {
+      "sha256": "e9d3071fb818d4240df1148dfee35f07d8809f3c3fb058bdd175ac13bc37737e",
+      "bytes": 9003,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-query/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-share/SKILL.md": {
+      "sha256": "c86ea295c8e563e2ca88ce0a4fa772147427aa4567db628e449ff8dc7134d242",
+      "bytes": 8547,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/vault-share/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/wikiskill/SKILL.md": {
+      "sha256": "ac91c9f2c2eedf2926aa962cd0ca21a378fa3345c9eee8f3fad91e292dbd9c1d",
+      "bytes": 9136,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/wikiskill/assets/logo.svg": {
+      "sha256": "3fc691f6b2d189067e4eaa3a24508a6bde665aafdeacd76156157f91769832dc",
+      "bytes": 19932,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/wikiskill/references/rollback_protocol.md": {
+      "sha256": "ce453414360425f72dc2992ca6074242ba341afcbec557e6740d7c326d778907",
+      "bytes": 2365,
+      "mode": "100644",
+      "type": "file"
+    },
+    "skills/wikiskill/scripts/analyze_trace.py": {
+      "sha256": "cf6e94bcf2be57536f0e9e64d991bdba12f10c196ab070b18c01ac51a3a05f6d",
+      "bytes": 23379,
+      "mode": "100755",
+      "type": "file"
+    },
+    "tests/test_cloudrun_mcp.py": {
+      "sha256": "fe3d60f0aa1ec037e42ea01e5efaafcbb8b943a2c00297f0ff68330c8834722d",
+      "bytes": 62114,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_compiler_suite.py": {
+      "sha256": "d1f617021f80c51192f8ac724e933ac704d05f1a4980d92ce03abb59af326add",
+      "bytes": 72235,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_extract_hardening.py": {
+      "sha256": "9e67cb75eae24649e300b382667dba419f1396f25faf5d0f38f032df0e5306dd",
+      "bytes": 30783,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_graph_cache_and_edges.py": {
+      "sha256": "fbf382213bcfd11403dc526e626c9a9690adae3f17b8270c9620711210c32aa5",
+      "bytes": 111531,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_okf_conformance.py": {
+      "sha256": "f262afd08be33bdced64be8b4abbbca6f97ff1ff5b9b8d1921a80a13589ca955",
+      "bytes": 44950,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_oss_cross_compliance.py": {
+      "sha256": "05c04d8efdbabc70520f310544de8e7b811419a8ca993328991183527cfa10ae",
+      "bytes": 14119,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_p0_correct_and_hooks.py": {
+      "sha256": "f9bbc335401335eb14fbb2ff2877190f2da3cbe5108aed003cfb01d983961c8e",
+      "bytes": 61482,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_p0_graph_security.py": {
+      "sha256": "21e75a68729e5b00599477c384a923f7802da8e3b2c8752ab476c9fc21084497",
+      "bytes": 38442,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_skill_behavior_eval.py": {
+      "sha256": "f541012b32404f95da10c7ff6d49a1e5a54be9d2fc35f4643a581ebe4a107ea2",
+      "bytes": 24780,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_skill_log_format.py": {
+      "sha256": "f4b785b5f702b26f90bec0d853b31804d386a187ef4ff041a351fdf0314533a7",
+      "bytes": 7404,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_sync_patterns.py": {
+      "sha256": "35db42dd02c380e98123c2906ccb4c0c2a3cc063faf639ea8be22818e19afd5e",
+      "bytes": 55522,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_v11_features.py": {
+      "sha256": "755cc97f16d78e9b0f0f5aad3a7b804e8abc06223a285b3d1a2907ee9973133c",
+      "bytes": 71581,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_v1_release_gates.py": {
+      "sha256": "63d55973f50ad3324ab7ee2c6fe65ba4cf4bc1341f50edd0f9257aee3a1d9211",
+      "bytes": 70621,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_vault_correct.py": {
+      "sha256": "a7c62040e288cc95feefc42c7965a3e80119b910a41c159d919903c3d80557e2",
+      "bytes": 24410,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_vault_eval.py": {
+      "sha256": "f773b8813faf7d3bfa6f17d018615e4349515c8fd7a7ff6f02ec69c9a441e72d",
+      "bytes": 20476,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_vault_lint_v1.py": {
+      "sha256": "a3292221226f615e9c9e840c4ace8458d21439d1ba9d1f5af65182c16f7d0619",
+      "bytes": 49008,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_vault_query_bm25.py": {
+      "sha256": "9fbc1403a40d92ec8f4acb563f85d040ab83dfd7a29b71e15bf0c9552cb394ef",
+      "bytes": 33329,
+      "mode": "100644",
+      "type": "file"
+    },
+    "tests/test_windows_sidecar_portability.py": {
+      "sha256": "e820ee38453636dba0f4a87baf13f230d2cd74390ec46d255d90760a76d21536",
+      "bytes": 12943,
+      "mode": "100644",
+      "type": "file"
+    }
+  }
+}

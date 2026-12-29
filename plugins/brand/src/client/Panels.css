@@ -1,0 +1,242 @@
+/* The package manager measures both header sizes, including when labels wrap.
+   Apply the same type rules to measurement and display nodes. */
+body[data-pair-workbench] [data-plugin-panel] {
+  --plugin-page-inset: var(--pair-gutter);
+  --plugin-page-top-inset: 29px;
+  --pair-title: 26px;
+  --dsw-alias-bg-base: var(--pair-secondary-surface);
+}
+body[data-pair-workbench] [data-plugin-body] > [data-plugin-group],
+body[data-pair-workbench] [data-plugin-bar] > header { max-width: 1040px; }
+body[data-pair-workbench] :is([data-plugin-header-part='title'], [data-testid='task-manager-page'] h1) {
+  font-size: var(--pair-title);
+  font-weight: 650;
+  line-height: 1.22;
+  letter-spacing: -.03em;
+}
+body[data-pair-workbench] [data-plugin-group] h3,
+body[data-pair-workbench] [data-testid='schedule-recommendations'] h2 {
+  font-size: 18px;
+  font-weight: 610;
+  line-height: 1.4;
+  color: var(--dsw-alias-label-primary);
+  margin-bottom: 6px;
+}
+body[data-pair-workbench] [data-plugin-group] > ul {
+  padding: 4px 16px;
+  gap: 0;
+  background: var(--dsw-alias-bg-layer-1);
+  border-radius: 12px;
+  box-shadow: var(--pair-panel-shadow);
+}
+body[data-pair-workbench] [data-plugin-group] li:is([data-plugin-item], [data-plugin-package]) {
+  border-radius: 12px;
+  margin-inline: -10px;
+  padding: 12px 10px;
+  position: relative;
+}
+body[data-pair-workbench] [data-plugin-group] li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: auto 10px 0 74px;
+  height: 1px;
+  background: var(--pair-hairline);
+  pointer-events: none;
+}
+body[data-pair-workbench] [data-plugin-group] li > div > span[aria-hidden]:has(> svg) {
+  border: none;
+  background: var(--pair-secondary-surface);
+  border-radius: 13px;
+}
+body[data-pair-workbench] [data-plugin-toolbar] > button { border-radius: 12px; background-color: var(--dsw-alias-bg-layer-1); }
+body[data-pair-workbench] [data-testid='task-manager-page'] div:has(> div > h1) {
+  max-width: calc(1040px + 2 * var(--pair-gutter));
+  padding-inline: var(--pair-gutter);
+}
+body[data-pair-workbench] [data-testid='task-manager-page'] div:has(> h1) { padding-top: clamp(28px, 3vw, 44px); }
+body[data-pair-workbench] [data-testid='task-manager-page'] [role='group']:has(> button[aria-pressed]) {
+  align-self: start;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background-color: var(--pair-secondary-surface);
+  max-width: 100%;
+}
+body[data-pair-workbench] [data-testid='task-manager-page'] [role='group'] button[aria-pressed] {
+  flex: 1 0 auto;
+  border-radius: 8px;
+  padding-inline: clamp(9px, 1.5vw, 20px);
+  height: 30px;
+}
+body[data-pair-workbench] [data-testid='task-manager-page'] button[aria-pressed='true'] {
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: 0 1px 5px #192A421C;
+  font-weight: 550;
+}
+body[data-pair-workbench] [data-testid='task-manager-page'] [role='status']:has(> h2) {
+  background: var(--pair-secondary-surface);
+  border-radius: 12px;
+  padding-block: 18px 26px;
+  margin-bottom: 24px;
+  gap: 12px;
+}
+body[data-pair-workbench] [data-testid='task-manager-page'] [role='status'] h2 {
+  color: var(--dsw-alias-label-primary);
+  font-size: 17px;
+  font-weight: 550;
+}
+body[data-pair-workbench] [data-testid='task-manager-page'] [role='status'] button {
+  border-radius: 12px;
+  box-shadow: var(--pair-panel-shadow);
+  background: var(--dsw-alias-bg-layer-1);
+}
+body[data-pair-workbench] [data-testid='schedule-recommendations'] ul { gap: 8px 20px; }
+body[data-pair-workbench] [data-testid='schedule-recommendations'] li > button {
+  padding: 14px 10px;
+  border-radius: 14px;
+  gap: 14px;
+  transition: background-color var(--pair-motion);
+}
+body[data-pair-workbench] [data-testid='schedule-recommendations'] li > button > span:first-child {
+  color: var(--dsw-alias-label-primary);
+  background: var(--pair-secondary-surface);
+  border-radius: 10px;
+}
+
+/* One plane for the whole settings window. Reserve the neutral fill for
+   interactive controls. The host still owns popovers and error states. */
+body[data-pair-workbench] [data-shortcut-modal='settings'] {
+  --settings-paper: var(--dsw-alias-bg-base);
+  --settings-field: var(--pair-control);
+  --dsw-alias-settings-card-fill: var(--settings-paper);
+  --dsw-alias-settings-card-stroke: var(--pair-hairline);
+  --dsw-alias-bg-module-platform: var(--settings-field);
+  --dsw-alias-appearance-selected-fill: var(--settings-paper);
+  --dsw-alias-appearance-selected-border: transparent;
+  --dsw-specific-sidebar-nav-item-active: var(--pair-selected);
+  --dsw-alias-border-selected: var(--pair-tint);
+  --dsw-alias-label-tertiary: var(--dsw-alias-label-secondary);
+  --dsw-alias-label-caption: var(--dsw-alias-label-secondary);
+  background: var(--settings-paper);
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] > nav button {
+  gap: 10px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] > nav button[aria-current='true'] {
+  color: var(--pair-tint);
+  background: var(--pair-selected);
+  font-weight: 580;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-slot='settings.section.icon'] svg {
+  color: currentColor;
+  width: 17px;
+  height: 17px;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-slot='settings.section'] h2 {
+  font-size: 19px;
+  line-height: 26px;
+  font-weight: 600;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] section:has(> div > [data-slot='settings.general.group']) {
+  gap: 2px;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] h3:has(+ div > [data-slot='settings.general.group']) {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  font-weight: 570;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] div:has(> [data-slot='settings.general.group']) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-theme'] div:has(> button[aria-pressed] + button[aria-pressed]) {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--settings-field);
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-theme'] button[aria-pressed] {
+  flex-direction: row;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-theme'] button[aria-pressed]:hover {
+  color: var(--dsw-alias-label-primary);
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-theme'] button[aria-pressed='true'] {
+  background: var(--settings-paper);
+  box-shadow: 0 1px 3px var(--dsw-alias-border-l3);
+  color: var(--pair-tint);
+  font-weight: 600;
+}
+@media (min-width: 768px) {
+  body[data-pair-workbench] [data-shortcut-modal='settings'] {
+    width: min(904px, calc(100vw - 48px));
+    border-radius: 18px;
+  }
+  body[data-pair-workbench] [data-shortcut-modal='settings'] > :is(nav, div:has(> [data-slot='settings.header'])) {
+    border-inline-end: 1px solid var(--pair-hairline);
+  }
+  body[data-pair-workbench] [data-shortcut-modal='settings'] > nav button { min-height: 39px; }
+  /* Keep the appearance choices beside their label. At small sizes the
+     native row stacks, so long translations retain their full hit area. */
+  body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-theme'] > div:has(> div > button[aria-pressed]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 62%);
+    align-items: center;
+  }
+}
+
+/* The provider roster is one list. Limit neutral status styling to the
+   identity line so editor errors remain visible in their original colour. */
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-settings-models'] > div > ul {
+  gap: 0;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-settings-models'] > div > ul > li {
+  padding: 14px 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--pair-hairline);
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-plugin='@deepseek-ai/dsh-client-ui-settings-models'] li > div:first-child > span:first-child {
+  --dsw-alias-state-error-primary: var(--dsw-alias-label-secondary);
+  column-gap: 10px;
+}
+body[data-pair-workbench] [data-shortcut-modal='settings'] [data-agent-preset-id]:has(> button[aria-pressed='true']) {
+  background: var(--settings-paper);
+}
+
+/* The right column is a tool list. Keep the full native hit areas and
+   shortcut labels without giving every row a permanent card outline. */
+body[data-pair-workbench] [data-sidebar-right-guide] {
+  gap: 4px;
+  padding-inline: clamp(12px, 1.25vw, 20px);
+  --dsl-guide-entry-radius: 10px;
+}
+body[data-pair-workbench] [data-sidebar-right-guide] > span[aria-hidden] {
+  color: var(--pair-tint);
+  margin-bottom: 18px;
+}
+body[data-pair-workbench] [data-sidebar-right-guide] > span[aria-hidden] svg { width: 34px; height: 34px; }
+body[data-pair-workbench] [data-sidebar-right-guide] button[aria-haspopup='menu'],
+body[data-pair-workbench] [data-sidebar-right-guide-entry] {
+  background: transparent;
+  border-color: transparent;
+  padding: 12px;
+  gap: 12px;
+  transition: background-color var(--pair-motion);
+}
+body[data-pair-workbench] [data-sidebar-right-guide] button:is(:hover, :focus-visible, [aria-expanded='true']) {
+  background-color: var(--pair-secondary-surface);
+}
+body[data-pair-workbench] [data-sidebar-right-guide-entry] > span:first-child svg { width: 21px; height: 21px; }

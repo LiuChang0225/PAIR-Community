@@ -1,0 +1,34 @@
+diff --git a/packages/experimental/inspector/scripts/devtools/vite.ts b/packages/experimental/inspector/scripts/devtools/vite.ts
+index e5a0fec3ded1385616260f77dd1984aff5a3dd3f..6689d5986495fb3b1855a6d5dfb03aa63b54960f 100644
+--- a/packages/experimental/inspector/scripts/devtools/vite.ts
++++ b/packages/experimental/inspector/scripts/devtools/vite.ts
+@@ -39,7 +39,14 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
+       const sourcePath = relative(front, file).split('\\').join('/')
+       if (generated.has(sourcePath)) return `${VIRTUAL}${sourcePath}`
+       if (sourcePath === 'core/platform/node/node.js') return join(front, 'core/platform/browser/browser.ts')
+-      if (file.endsWith('.css.js')) return `${VIRTUAL}css:${file.slice(0, -3)}.mjs`
++      if (file.endsWith('.css.js')) {
++        // Keep virtual module IDs independent of the producer filesystem.
++        // The bundler may retain IDs in non-executable region comments.
++        if (sourcePath === '..' || sourcePath.startsWith('../') || isAbsolute(sourcePath)) {
++          throw new Error('DevTools CSS module is outside front_end')
++        }
++        return `${VIRTUAL}css:${sourcePath.slice(0, -3)}.mjs`
++      }
+       if (file.endsWith('.js')) {
+         const tsFile = file.slice(0, -3) + '.ts'
+         try { if ((await stat(tsFile)).isFile()) return tsFile } catch (error) {
+@@ -51,7 +58,12 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
+     async load(id) {
+       if (id === EMPTY) return 'export {};'
+       if (id.startsWith(`${VIRTUAL}css:`)) {
+-        const path = id.slice(`${VIRTUAL}css:`.length, -4)
++        const name = id.slice(`${VIRTUAL}css:`.length, -4)
++        const path = resolve(front, name)
++        const normalized = relative(front, path).split('\\').join('/')
++        if (!name.endsWith('.css') || isAbsolute(name) || normalized !== name || name.startsWith('../')) {
++          throw new Error('Invalid relative DevTools CSS module')
++        }
+         this.addWatchFile(path)
+         return cssTextModule(await readFile(path, 'utf8'))
+       }

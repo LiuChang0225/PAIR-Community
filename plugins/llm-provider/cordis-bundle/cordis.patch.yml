@@ -1,0 +1,6 @@
+# Additive on BOTH original DSH and PAIR. Never disable or replace a native route.
+- insert:
+    - id: pair-provider-routes
+      name: '@pair/llm-provider-bundle/addon'
+    - id: pair-provider-studio
+      name: '@pair/llm-provider-bundle'

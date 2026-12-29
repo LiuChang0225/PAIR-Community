@@ -1,0 +1,1215 @@
+diff --git a/packages/client/ui-workspace/src/client/WorkspacePicker.module.css b/packages/client/ui-workspace/src/client/WorkspacePicker.module.css
+index f283a067cd6d4c238ccd68e5d35f704c11c6dd7a..296fcee91dadca7cfe7e6ec98fe332efa5bb2843 100644
+--- a/packages/client/ui-workspace/src/client/WorkspacePicker.module.css
++++ b/packages/client/ui-workspace/src/client/WorkspacePicker.module.css
+@@ -39,3 +39,9 @@
+   flex: none;
+   max-width: 75%;
+ }
++
++.adoptionStatus {
++  font-size: 14px;
++  line-height: 1.5;
++  overflow-wrap: anywhere;
++}
+diff --git a/packages/client/ui-workspace/src/client/WorkspacePicker.tsx b/packages/client/ui-workspace/src/client/WorkspacePicker.tsx
+index 0292dfa61734317ea8b55cd7e7bd3cd48f4ecfa4..ff60600b542753a5919ee5028c43d63161205f88 100644
+--- a/packages/client/ui-workspace/src/client/WorkspacePicker.tsx
++++ b/packages/client/ui-workspace/src/client/WorkspacePicker.tsx
+@@ -12,14 +12,44 @@ import type {
+   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+ } from '@deepseek-ai/dsh-api-workspace-controller/client'
+ import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
++import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+ import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
+ import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
+-import type { DirectoryFlowOwnerProps, WorkspacePickerFactoryProps, WorkspacePickerProps } from './contract/slots.ts'
++import type { AdoptionContext, DirectoryFlowOwnerProps, WorkspacePickerFactoryProps, WorkspacePickerProps } from './contract/slots.ts'
+ import { distinguishingPathSuffixes } from './path-suffix.ts'
+ import css from './WorkspacePicker.module.css'
+ 
+ const ADD_WORKSPACE = '::add-workspace'
+ const VISIBLE_WORKSPACE_ROWS = 6
++const ADOPTION_WAIT_MS = 10_000
++
++type AdoptionAttempt = { path: string; selectedId: WorkspaceId | undefined; navigationKey: string | undefined; timer?: ReturnType<typeof setTimeout>; slow: boolean; resolve: (picked: boolean) => void }
++type AdoptionNotice =
++  | { kind: 'waiting' | 'slow' }
++  | { kind: 'unconfirmed'; path: string; reason: 'folderOrRegistry' | 'unknown'; selectedId: WorkspaceId | undefined; navigationKey: string | undefined }
++  | { kind: 'confirmed'; workspaceId: WorkspaceId }
++
++/** Share an in-flight adoption for the same picked path across all picker slots.
++ * Host create alone defines canonical paths and idempotence; never normalize here.
++ */
++export function coalesceWorkspaceAdoption(create: WorkspacePickFlowProps['createWorkspace']): WorkspacePickFlowProps['createWorkspace'] {
++  const pending = new Map<string, Promise<WorkspaceView>>()
++  return ({ path }) => {
++    const current = pending.get(path)
++    if (current !== undefined) return current
++    const task = Promise.resolve().then(() => create({ path })).finally(() => {
++      if (pending.get(path) === task) pending.delete(path)
++    })
++    pending.set(path, task)
++    return task
++  }
++}
++
++/** The actual main Session identity, not the sidebar ancestor row or Workspace id. */
++export function adoptionNavigationKey(sessions: SessionListState): string | undefined {
++  const retained = Object.values(sessions.byId).filter(row => (row.retainedBy.mainView ?? 0) > 0)
++  return retained.length === 1 ? retained[0]?.id : undefined
++}
+ 
+ /** Core flow props: the owner supplies popover control and pick semantics. */
+ export interface WorkspacePickFlowProps {
+@@ -51,17 +81,19 @@ export interface WorkspacePickFlowProps {
+   side?: 'bottom' | 'top' | 'right'
+   /** Currently active workspace (trailing check in the picker list). */
+   selectedId?: WorkspaceId | undefined
++  /** Actual main Session identity, including same-workspace/subagent navigation. */
++  navigationKey?: string | undefined
++  /** Read actual services at settle/open, guarding against React's subscription render lag. */
++  getAdoptionContext?: (() => AdoptionContext) | undefined
+ }
+ 
+ /** What the surface around a flow can ask of it. */
+ export interface WorkspacePickFlowHandle {
+   /**
+-   * Adopt a directory the surface obtained outside the directory flow, as a picked directory is adopted: the flow
+-   * is busy until the Host answers, the surface's `onPick` receives the Workspace, and a failure lands in the
+-   * folder-error dialog without the retry, which could only reopen the directory flow. One interaction adds a
+-   * workspace at a time: a call while the directory flow is open or a directory is being adopted is refused.
+-   * @returns true once the Workspace was picked; false after the failure was shown, and for a refused call, which
+-   *   changes nothing.
++   * Adopt a directory obtained outside the flow using the same guarded pending adoption.
++   * @returns true only when the surface requested the Workspace; false on refused, failed, stopped or
++   *   superseded waiting, or later confirmation that requires an explicit Open workspace action.
++   *   False does not imply that the Host did not register the directory.
+    */
+   adopt: (path: string) => Promise<boolean>
+ }
+@@ -86,6 +118,8 @@ export function WorkspacePickFlow({
+   side = 'bottom',
+   selectedId,
+   ref,
++  navigationKey,
++  getAdoptionContext,
+ }: WorkspacePickFlowProps) {
+   // Without an owner-provided anchor, the menu remains hidden.
+   const absentAnchor = useRef<HTMLElement>(null)
+@@ -99,15 +133,52 @@ export function WorkspacePickFlow({
+   // "Choose again" reopens the directory flow, so only a failure of that flow offers it.
+   const [errorRetryable, setErrorRetryable] = useState(true)
+   const [flowOpen, setFlowOpen] = useState(false)
+-  const [pickingFolder, setPickingFolder] = useState(false)
++  const [adoption, setAdoption] = useState<AdoptionNotice | null>(null)
++  const attemptRef = useRef<AdoptionAttempt | null>(null)
++  const alive = useRef(false)
++  const selectedRef = useRef(selectedId)
++  selectedRef.current = selectedId
++  const previousSelected = useRef(selectedId)
++  const navigationRef = useRef(navigationKey)
++  navigationRef.current = navigationKey
++  const previousNavigation = useRef(navigationKey)
++  const liveContext = useRef(getAdoptionContext)
++  liveContext.current = getAdoptionContext
++  const readNavigationKey = () => liveContext.current === undefined ? navigationRef.current : liveContext.current().navigationKey
++  const pickRef = useRef(onPick)
++  pickRef.current = onPick
++  const autoOpenConsumed = useRef(false)
++  const pickingFolder = adoption?.kind === 'waiting' || adoption?.kind === 'slow'
++  const detachAttempt = useCallback((settle = true) => {
++    const attempt = attemptRef.current
++    attemptRef.current = null
++    if (attempt?.timer !== undefined) clearTimeout(attempt.timer)
++    if (settle) attempt?.resolve(false)
++  }, [])
++  const stopWaiting = useCallback(() => {
++    detachAttempt()
++    setAdoption(null)
++  }, [detachAttempt])
++  useEffect(() => {
++    alive.current = true
++    return () => { alive.current = false; detachAttempt() }
++  }, [detachAttempt])
++  useEffect(() => {
++    if (previousSelected.current !== selectedId || previousNavigation.current !== navigationKey) {
++      previousSelected.current = selectedId
++      previousNavigation.current = navigationKey
++      stopWaiting()
++    }
++  }, [selectedId, navigationKey, stopWaiting])
+   // One picking interaction at a time: while the flow is open (native chooser
+   // pending, browse dialog up) or its pick is being adopted, every other
+   // menu action stays disabled — a late outcome must not race a concurrent
+   // selection or adoption.
+   const flowBusy = flowOpen || pickingFolder
++  const busyCallback = useRef(onBusyChange)
++  busyCallback.current = onBusyChange
+   useEffect(() => { onBusyChange?.(flowBusy) }, [flowBusy, onBusyChange])
+-  // Set with the request itself: a second request can arrive before the render that shows the first as busy.
+-  const adopting = useRef(false)
++  useEffect(() => () => { busyCallback.current?.(false) }, [])
+ 
+   // The occupied hole gates the picking affordance: with no composed flow the
+   // entry simply is not there (the seam's documented no-flow default). The
+@@ -173,36 +244,100 @@ export function WorkspacePickFlow({
+     setModalError(null)
+   }, [])
+ 
+-  /**
+-   * Adopt a directory, busy until the Host answers; a failure lands in the folder-error dialog, where Choose again
+-   * reopens the flow when the flow picked the directory.
+-   */
+-  const adoptDirectory = (path: string, pickedInFlow: boolean): Promise<boolean> => {
+-    adopting.current = true
+-    setPickingFolder(true)
+-    return createWorkspace({ path }).then((workspace) => {
+-      setFlowOpen(false)
+-      onPick(workspace.workspaceId)
+-      return true
+-    }).catch((reason: unknown) => {
+-      setModalError(reason instanceof Error ? reason.message : String(reason))
+-      setErrorRetryable(pickedInFlow)
+-      setFlowOpen(false)
+-      setErrorOpen(true)
+-      return false
+-    }).finally(() => {
+-      adopting.current = false
+-      setPickingFolder(false)
+-    })
++  /** Accept authoritative success only while the attempt still owns this surface. */
++  const acceptAdoption = useCallback((attempt: AdoptionAttempt, workspace: WorkspaceView, source: 'unary' | 'feed' = 'unary'): void => {
++    if (!alive.current || attemptRef.current !== attempt) return
++    const context = liveContext.current?.()
++    const activeNavigation = context === undefined ? navigationRef.current : context.navigationKey
++    if (attempt.selectedId !== selectedRef.current || attempt.navigationKey !== activeNavigation) {
++      stopWaiting()
++      return
++    }
++    const currentRow = context?.workspaceSnapshot.phase === 'ready' && context.workspaceSnapshot.state === 'idle'
++      && context.workspaceSnapshot.items.some(row => row.workspaceId === workspace.workspaceId)
++    // A feed-only confirmation must still be backed by the newest exact path.
++    // A successful unary response, unlike a stale projection, confirms the mutation.
++    if (source === 'feed' && context !== undefined && (!currentRow
++      || !context.workspaceSnapshot.items.some(row => row.workspaceId === workspace.workspaceId && row.path === attempt.path))) return
++    detachAttempt(false)
++    if (attempt.slow || attempt.navigationKey === undefined || !currentRow) {
++      setAdoption({ kind: 'confirmed', workspaceId: workspace.workspaceId })
++      attempt.resolve(false)
++    } else {
++      setAdoption(null)
++      try { pickRef.current(workspace.workspaceId); attempt.resolve(true) }
++      catch (reason: unknown) {
++        // Registration is already confirmed, even if opening the workspace fails.
++        console.warn('opening adopted workspace failed:', reason)
++        attempt.resolve(false)
++        setAdoption({ kind: 'confirmed', workspaceId: workspace.workspaceId })
++      }
++    }
++  }, [detachAttempt, stopWaiting])
++
++  // The model also merges the subscription while the unary create may be slow.
++  // Only an exact ready path proves the workspace now exists; never guess aliases.
++  useEffect(() => {
++    const context = liveContext.current?.()
++    const snapshot = context?.workspaceSnapshot ?? workspaceSnapshot
++    if (snapshot.phase !== 'ready' || snapshot.state !== 'idle') return
++    const attempt = attemptRef.current
++    if (attempt !== null) {
++      const row = snapshot.items.find(item => item.path === attempt.path)
++      if (row !== undefined) acceptAdoption(attempt, row, 'feed')
++    } else if (adoption?.kind === 'unconfirmed') {
++      const ownerNavigation = context === undefined ? navigationRef.current : context.navigationKey
++      if (adoption.selectedId !== selectedRef.current || adoption.navigationKey !== ownerNavigation) return
++      const row = snapshot.items.find(item => item.path === adoption.path)
++      if (row !== undefined) setAdoption({ kind: 'confirmed', workspaceId: row.workspaceId })
++    }
++  }, [workspaceSnapshot, adoption, acceptAdoption])
++
++  const adoptDirectory = (path: string): Promise<boolean> => {
++    if (attemptRef.current !== null) return Promise.resolve(false)
++    const receipt = Promise.withResolvers<boolean>()
++    const attempt: AdoptionAttempt = { path, selectedId: selectedRef.current, navigationKey: readNavigationKey(), slow: false, resolve: receipt.resolve }
++    attemptRef.current = attempt
++    setFlowOpen(false)
++    setAdoption({ kind: 'waiting' })
++    attempt.timer = setTimeout(() => {
++      if (!alive.current || attemptRef.current !== attempt) return
++      attempt.slow = true
++      setAdoption({ kind: 'slow' })
++    }, ADOPTION_WAIT_MS)
++    // Stopping the wait detaches this UI only. Remote create has no AbortSignal.
++    // Its authoritative model result/feed must still be allowed to settle.
++    void Promise.resolve().then(() => createWorkspace({ path })).then(
++      workspace => acceptAdoption(attempt, workspace),
++      (reason: unknown) => {
++        if (!alive.current || attemptRef.current !== attempt) return
++        if (attempt.selectedId !== selectedRef.current || attempt.navigationKey !== readNavigationKey()) {
++          stopWaiting()
++          return
++        }
++        detachAttempt()
++        const code = reason instanceof Error && reason.name === 'WorkspaceCreateError'
++          ? (reason as Error & { rpcError?: { code?: string } }).rpcError?.code : undefined
++        // Host create currently folds path, registry and carrier failures into
++        // the same refusal code. None proves that no durable registration occurred.
++        setAdoption({ kind: 'unconfirmed', path, reason: code === 'workspace/invalid-path' ? 'folderOrRegistry' : 'unknown',
++          selectedId: attempt.selectedId, navigationKey: attempt.navigationKey })
++      },
++    )
++    return receipt.promise
+   }
++  // Preserve RC1's native header action seam using the same guarded owner.
+   useImperativeHandle(ref, () => ({
+-    adopt: path => flowOpen || adopting.current ? Promise.resolve(false) : adoptDirectory(path, false),
++    adopt: path => flowOpen || attemptRef.current !== null || adoption !== null || errorOpen
++      ? Promise.resolve(false) : adoptDirectory(path),
+   }))
+ 
+   const openDirectoryFlow = useCallback((): void => {
++    autoOpenConsumed.current = true
+     onClose()
+     setErrorOpen(false)
+     setModalError(null)
++    setAdoption(null)
+     setFlowOpen(true)
+   }, [onClose])
+ 
+@@ -213,23 +348,36 @@ export function WorkspacePickFlow({
+   // `flowBusy` gates this exactly as it disables the equivalent menu entry: a
+   // pick still being adopted owns the surface until it settles.
+   useEffect(() => {
+-    if (open && addIsTheOnlyEntry && !flowBusy) openDirectoryFlow()
+-  }, [open, addIsTheOnlyEntry, flowBusy, openDirectoryFlow])
++    if (!open) autoOpenConsumed.current = false
++    if (open && addIsTheOnlyEntry && !flowBusy && adoption === null && !errorOpen && !autoOpenConsumed.current) {
++      autoOpenConsumed.current = true
++      openDirectoryFlow()
++    }
++  }, [open, addIsTheOnlyEntry, flowBusy, openDirectoryFlow, adoption, errorOpen])
+ 
+   /** Owner side of the flow conversation: adopt keeps the flow open (busy) until the Host answers. */
+   const flowOwner: DirectoryFlowOwnerProps = {
+     open: flowOpen,
+     busy: pickingFolder,
+-    onPicked: (path) => { void adoptDirectory(path, true) },
++    onPicked: (path) => {
++      if (!flowOpen || attemptRef.current !== null) return
++      void adoptDirectory(path)
++    },
+     onCancel: () => { setFlowOpen(false) },
+     onError: (message) => {
+-      setFlowOpen(false)
++      if (!flowOpen) return
++        setFlowOpen(false)
+       setModalError(message)
+       setErrorRetryable(true)
+       setErrorOpen(true)
+     },
+   }
+ 
++  const listAuthoritative = workspaceSnapshot.phase === 'ready' && workspaceSnapshot.state === 'idle'
++  const confirmedAvailable = adoption?.kind === 'confirmed' && listAuthoritative
++    && workspaceSnapshot.items.some(item => item.workspaceId === adoption.workspaceId)
++  const confirmedUnavailable = adoption?.kind === 'confirmed' && listAuthoritative && !confirmedAvailable
++
+   const handleSelect = useCallback((id: string): void => {
+     if (id === ADD_WORKSPACE) {
+       openDirectoryFlow()
+@@ -262,6 +410,42 @@ export function WorkspacePickFlow({
+       />
+       {open && !addIsTheOnlyEntry && !menuIsEmpty && workspaceSnapshot.phase === 'pending' && <div className={css.menuStatus} role="status">{t('picker.loading')}</div>}
+       {renderDirectoryFlow(flowOwner)}
++      <Modal
++        open={adoption !== null}
++        onClose={stopWaiting}
++        closeLabel={t('close')}
++        title={adoption?.kind === 'confirmed' ? t(confirmedUnavailable ? 'adoption.unavailableTitle' : 'adoption.confirmedTitle')
++          : adoption?.kind === 'unconfirmed' ? t('adoption.unconfirmedTitle') : t('adoption.waitTitle')}
++        footer={(
++          <>
++            <Button variant={adoption?.kind === 'confirmed' ? 'outline' : 'primary'} className={css.modalAction} onClick={stopWaiting}>
++              {adoption?.kind === 'waiting' || adoption?.kind === 'slow' ? t('adoption.stopWaiting') : t('close')}
++            </Button>
++            {adoption?.kind === 'confirmed' && !confirmedUnavailable && <Button variant="primary" className={css.modalAction} disabled={!confirmedAvailable} onClick={() => {
++              if (!confirmedAvailable) return
++              const workspaceId = adoption.workspaceId
++              const context = liveContext.current?.()
++              if (context !== undefined && (context.navigationKey !== navigationKey || context.workspaceSnapshot.phase !== 'ready' || context.workspaceSnapshot.state !== 'idle'
++                || !context.workspaceSnapshot.items.some(row => row.workspaceId === workspaceId))) {
++                stopWaiting()
++                return
++              }
++              stopWaiting()
++              pickRef.current(workspaceId)
++            }}>{t('adoption.openWorkspace')}</Button>}
++          </>
++        )}
++      >
++        <div className={css.adoptionStatus} role="status">
++          {adoption?.kind === 'waiting' ? t('adoption.waitMessage')
++          : adoption?.kind === 'slow' ? t('adoption.slowMessage')
++          : adoption?.kind === 'unconfirmed' ? t('adoption.unconfirmedMessage')
++          : adoption?.kind === 'confirmed' ? t(confirmedUnavailable ? 'adoption.unavailableMessage'
++            : confirmedAvailable ? 'adoption.confirmedMessage' : 'adoption.listUncertainMessage') : null}
++        </div>
++        {adoption?.kind === 'unconfirmed' && <div className={css.adoptionStatus}>{t(adoption.reason === 'folderOrRegistry'
++          ? 'adoption.folderOrRegistry' : 'adoption.unknownReason')}</div>}
++      </Modal>
+       <Modal
+         open={errorOpen}
+         onClose={closeModal}
+@@ -290,12 +474,13 @@ export function WorkspacePickFlow({
+  */
+ type PickerSurfaceProps = Pick<
+   WorkspacePickFlowProps,
+-  't' | 'open' | 'anchorRef' | 'useWorkspaces' | 'createWorkspace' | 'useDirectoryFlow' | 'selectedId' | 'onPick' | 'onClose'
++  't' | 'open' | 'anchorRef' | 'useWorkspaces' | 'createWorkspace' | 'useDirectoryFlow' | 'selectedId' | 'onPick' | 'onClose' | 'getAdoptionContext'
+ >
+ 
+ function surfaceFlow(
+-  { t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, selectedId, onPick, onClose }: PickerSurfaceProps,
++  { t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, selectedId, onPick, onClose, getAdoptionContext }: PickerSurfaceProps,
+   renderDirectoryFlow: WorkspacePickFlowProps['renderDirectoryFlow'],
++  navigationKey: string | undefined,
+ ): ReactElement {
+   return (
+     <WorkspacePickFlow
+@@ -307,6 +492,8 @@ function surfaceFlow(
+       useDirectoryFlow={useDirectoryFlow}
+       renderDirectoryFlow={renderDirectoryFlow}
+       selectedId={selectedId}
++      navigationKey={navigationKey}
++      getAdoptionContext={getAdoptionContext}
+       onPick={onPick}
+       onClose={onClose}
+     />
+@@ -321,7 +508,8 @@ function surfaceFlow(
+  */
+ export function WorkspacePicker(props: WorkspacePickerProps) {
+   const { renderSlot } = props
+-  return surfaceFlow(props, owner => renderSlot('conversation.hero.workspace.directoryFlow', owner))
++  const navigationKey = props.useSessions(adoptionNavigationKey)
++  return surfaceFlow(props, owner => renderSlot('conversation.hero.workspace.directoryFlow', owner), navigationKey)
+ }
+ 
+ /**
+@@ -332,5 +520,6 @@ export function WorkspacePicker(props: WorkspacePickerProps) {
+  */
+ export function WorkspacePickerFactory(props: WorkspacePickerFactoryProps) {
+   const { renderSlot } = props
+-  return surfaceFlow(props, owner => renderSlot('workspace.picker.directoryFlow', owner))
++  const navigationKey = props.useSessions(adoptionNavigationKey)
++  return surfaceFlow(props, owner => renderSlot('workspace.picker.directoryFlow', owner), navigationKey)
+ }
+diff --git a/packages/client/ui-workspace/src/client/contract/slots.ts b/packages/client/ui-workspace/src/client/contract/slots.ts
+index 27026cd785d60a371f400628f6bb373e999316f3..1ad50096c1a4d5d151a9959dbc74dce0c8858403 100644
+--- a/packages/client/ui-workspace/src/client/contract/slots.ts
++++ b/packages/client/ui-workspace/src/client/contract/slots.ts
+@@ -17,7 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+ import type { SessionSearchFrame, SessionSearchStreamRequest } from '@deepseek-ai/dsh-api-session-controller/client'
+ import type { RemoteHostFacts } from '@deepseek-ai/dsh-api-remotes/client'
+ import type {
+-  EnvironmentResource, EnvironmentView, SessionActivity, WorkspaceId, WorkspaceView,
++  EnvironmentResource, EnvironmentView, SessionActivity, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+ } from '@deepseek-ai/dsh-api-workspace-controller/client'
+ import type { SessionId } from '@deepseek-ai/dsh-session/types'
+ import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
+@@ -71,9 +71,9 @@ export interface WorkspaceHeaderActionOwnerProps {
+    * directory already is one, and a new Session opens in it. `busy` is true until the Host answers. One interaction
+    * adds a workspace at a time, so a call is refused while the region's directory flow is open or a directory is
+    * being adopted, whether or not `busy` has reached the action yet.
+-   * @returns true once the Workspace was added and its Session requested. False in two cases: the Host refused the
+-   *   directory, which the region's folder-error dialog shows without a retry; or the call was refused and changed
+-   *   nothing, because another interaction is in progress or the region is not rendered. The promise never rejects.
++   * @returns true once the Workspace was added and its Session requested. False if adoption is refused, unconfirmed, detached by navigation or stop-waiting, or requires an explicit
++   *   Open workspace action after registration. False does not prove that a remote mutation did not happen.
++   *   The promise never rejects.
+    */
+   addWorkspace: (path: string) => Promise<boolean>
+ }
+@@ -301,7 +301,11 @@ export type DirectoryFlowSlotName =
+  * "Add workspace…" entry reactively and the surface withdraws an open
+  * flow whose occupant unloaded mid-interaction (nobody is left to cancel).
+  */
++/** Current authoritative owner and Workspace projection at adoption completion. */
++export type AdoptionContext = { navigationKey: string | undefined; workspaceSnapshot: WorkspaceSnapshot }
++
+ export type DirectoryPickingInjected = {
++  getAdoptionContext?: (() => AdoptionContext) | undefined
+   hooks: {
+     /** True while this surface's directory-flow hole is occupied. */
+     directoryFlow: HostObservable<boolean>
+@@ -317,6 +321,7 @@ export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']
+  * browsing region drives.
+  */
+ export type WorkspaceBrowserInjected = {
++  getAdoptionContext?: (() => AdoptionContext) | undefined
+   /** Dismiss the settled Workspace dialog. */
+   settleWorkspaceAction: () => void
+   hooks: DirectoryPickingInjected['hooks'] & {
+diff --git a/packages/client/ui-workspace/src/client/index.ts b/packages/client/ui-workspace/src/client/index.ts
+index bd6a8798e672afdffcaede05a84aae6bf5bd62b6..75b276e346efbfc464e3a0abf441746250e16b54 100644
+--- a/packages/client/ui-workspace/src/client/index.ts
++++ b/packages/client/ui-workspace/src/client/index.ts
+@@ -50,7 +50,7 @@ import { PinSessionRowButton } from './session-actions/PinSession.tsx'
+ import { SessionRenameDialog } from './session-actions/RenameSession.tsx'
+ import { RowActionToast } from './session-actions/RowActionToast.tsx'
+ import { registerToasts } from './toast/register.ts'
+-import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
++import { adoptionNavigationKey, coalesceWorkspaceAdoption, WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
+ import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
+ 
+ export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
+@@ -399,6 +399,12 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+         run: () => { archiveAllSessions(workspaceId) } }]
+     },
+   }), 'workspace: archive sessions menu action')
++  // The plugin instance owns one coordinator for all three directory flows.
++  const createWorkspace = coalesceWorkspaceAdoption(input => workspaces.create(input))
++  const getAdoptionContext = () => ({
++    navigationKey: adoptionNavigationKey(sessions.list.getSnapshot()),
++    workspaceSnapshot: workspaces.list.getSnapshot(),
++  })
+   const browserInjected = (): WorkspaceBrowserInjected => ({
+     settleWorkspaceAction: () => { workspaceActionRequest.set(null) },
+     // Explicit group actions keep their target; unscoped New Session inherits
+@@ -414,7 +420,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+       await workspaces.insertBefore(workspaceId, beforeWorkspaceId)
+     },
+     unarchiveSession: async (sessionId) => { await uiWorkspace.unarchiveSession(sessionId) },
+-    createWorkspace: input => workspaces.create(input),
++    createWorkspace,
++    getAdoptionContext,
+     requestSearch: shortcutControls.search,
+     requestAddWorkspace: shortcutControls.add,
+     closeAddWorkspace: shortcutControls.closeAdd,
+@@ -425,7 +432,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
+       workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
+   })
+   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
+-    createWorkspace: input => workspaces.create(input),
++    createWorkspace,
++    getAdoptionContext,
+     hooks: { directoryFlow },
+   })
+   // Each registration declares its owned children in the same call; slot
+diff --git a/packages/client/ui-workspace/src/client/locales.ts b/packages/client/ui-workspace/src/client/locales.ts
+index e4d8b3b46d09fcfa400f558d871a39c34f6c70cd..e0043abb9027eb9291a63db0ffedf2b889e599ed 100644
+--- a/packages/client/ui-workspace/src/client/locales.ts
++++ b/packages/client/ui-workspace/src/client/locales.ts
+@@ -57,6 +57,20 @@ export const zh = {
+   'picker.noResults': '未找到匹配的工作区',
+   'folderError.title': '无法打开文件夹',
+   'folderError.retry': '重新选择',
++  'adoption.waitTitle': "正在添加工作区",
++  'adoption.waitMessage': "正在确认所选文件夹并添加工作区。",
++  'adoption.slowMessage': "尚未收到确认结果，操作可能仍在进行。停止等待不会取消服务器上的操作。",
++  'adoption.stopWaiting': "停止等待",
++  'adoption.unconfirmedTitle': "尚未确认添加结果",
++  'adoption.unconfirmedMessage': "请查看工作区列表；在确认结果前不必重复添加。",
++  'adoption.folderOrRegistry': "服务报告文件夹或工作区保存异常，但没有确认最终结果。",
++  'adoption.unknownReason': "操作返回异常，没有确认最终结果。",
++  'adoption.confirmedTitle': "工作区已添加",
++  'adoption.confirmedMessage': "已确认所选文件夹对应的工作区。",
++  'adoption.unavailableTitle': "工作区当前不可用",
++  'adoption.unavailableMessage': "已确认添加，但当前工作区列表中找不到此工作区。请返回列表查看。",
++  'adoption.listUncertainMessage': "当前工作区列表尚未同步，暂时无法打开。请等待列表恢复。",
++  'adoption.openWorkspace': "打开工作区",
+   'rename': '重命名',
+   'rename.session.title': '重命名会话',
+   'field.workspaceName': '工作区名称',
+@@ -214,6 +228,20 @@ export const en = {
+   'picker.noResults': 'No matching workspaces',
+   'folderError.title': 'Couldn’t open folder',
+   'folderError.retry': 'Choose again',
++  'adoption.waitTitle': "Adding workspace",
++  'adoption.waitMessage': "Confirming the selected folder and adding the workspace.",
++  'adoption.slowMessage': "No confirmation yet. The operation may still be running. Stopping the wait does not cancel it on the host.",
++  'adoption.stopWaiting': "Stop waiting",
++  'adoption.unconfirmedTitle': "Workspace addition unconfirmed",
++  'adoption.unconfirmedMessage': "Check the workspace list before trying to add it again.",
++  'adoption.folderOrRegistry': "The host reported a folder or workspace storage error without confirming the final result.",
++  'adoption.unknownReason': "The operation returned an error without confirming the final result.",
++  'adoption.confirmedTitle': "Workspace added",
++  'adoption.confirmedMessage': "The workspace for the selected folder is confirmed.",
++  'adoption.unavailableTitle': "Workspace no longer available",
++  'adoption.unavailableMessage': "Addition was confirmed, but this workspace is not in the current list. Check the workspace list.",
++  'adoption.listUncertainMessage': "The workspace list is not synchronized yet. Wait for it to reconnect before opening.",
++  'adoption.openWorkspace': "Open workspace",
+   'rename': 'Rename',
+   'rename.session.title': 'Rename session',
+   'field.workspaceName': 'Workspace name',
+@@ -368,6 +396,20 @@ export const ja = {
+   'picker.noResults': '一致するワークスペースがありません',
+   'folderError.title': 'フォルダーを開けませんでした',
+   'folderError.retry': '選び直す',
++  'adoption.waitTitle': "ワークスペースを追加中",
++  'adoption.waitMessage': "選択したフォルダーを確認してワークスペースを追加しています。",
++  'adoption.slowMessage': "まだ確認できていません。処理は進行中の場合があります。待機をやめてもホスト側の処理は取り消されません。",
++  'adoption.stopWaiting': "待機をやめる",
++  'adoption.unconfirmedTitle': "ワークスペースの追加は未確認",
++  'adoption.unconfirmedMessage': "再度追加する前にワークスペース一覧を確認してください。",
++  'adoption.folderOrRegistry': "ホストはフォルダーまたはワークスペース保存のエラーを報告しましたが、最終結果は未確認です。",
++  'adoption.unknownReason': "処理でエラーが返され、最終結果は確認できていません。",
++  'adoption.confirmedTitle': "ワークスペースを追加しました",
++  'adoption.confirmedMessage': "選択したフォルダーのワークスペースが確認できました。",
++  'adoption.unavailableTitle': "ワークスペースは現在利用できません",
++  'adoption.unavailableMessage': "追加は確認済みですが、現在の一覧にワークスペースがありません。一覧を確認してください。",
++  'adoption.listUncertainMessage': "ワークスペース一覧がまだ同期されていません。再接続を待ってから開いてください。",
++  'adoption.openWorkspace': "ワークスペースを開く",
+   'rename': '名前を変更',
+   'rename.session.title': 'セッション名を変更',
+   'field.workspaceName': 'ワークスペース名',
+@@ -522,6 +564,20 @@ export const es = {
+   'picker.noResults': 'No se encontraron espacios de trabajo',
+   'folderError.title': 'No se pudo abrir la carpeta',
+   'folderError.retry': 'Elige de nuevo',
++  'adoption.waitTitle': "Añadiendo espacio de trabajo",
++  'adoption.waitMessage': "Confirmando la carpeta seleccionada y añadiendo el espacio de trabajo.",
++  'adoption.slowMessage': "Aún no hay confirmación. La operación puede seguir en curso. Dejar de esperar no la cancela en el host.",
++  'adoption.stopWaiting': "Dejar de esperar",
++  'adoption.unconfirmedTitle': "Adición sin confirmar",
++  'adoption.unconfirmedMessage': "Consulta la lista de espacios de trabajo antes de volver a añadirlo.",
++  'adoption.folderOrRegistry': "El host informó de un error de carpeta o almacenamiento sin confirmar el resultado final.",
++  'adoption.unknownReason': "La operación devolvió un error sin confirmar el resultado final.",
++  'adoption.confirmedTitle': "Espacio de trabajo añadido",
++  'adoption.confirmedMessage': "Se ha confirmado el espacio de trabajo de la carpeta seleccionada.",
++  'adoption.unavailableTitle': "Espacio de trabajo no disponible",
++  'adoption.unavailableMessage': "Se confirmó la adición, pero el espacio ya no figura en la lista. Consulta la lista.",
++  'adoption.listUncertainMessage': "La lista aún no está sincronizada. Espera a que se restablezca la conexión antes de abrir.",
++  'adoption.openWorkspace': "Abrir espacio de trabajo",
+   'rename': 'Cambiar nombre',
+   'rename.session.title': 'Cambiar nombre de sesión',
+   'field.workspaceName': 'Nombre del espacio de trabajo',
+@@ -676,6 +732,20 @@ export const fr = {
+   'picker.noResults': 'Aucun espace de travail correspondant',
+   'folderError.title': "Impossible d'ouvrir le dossier",
+   'folderError.retry': 'Choisir à nouveau',
++  'adoption.waitTitle': "Ajout de l’espace de travail",
++  'adoption.waitMessage': "Vérification du dossier sélectionné et ajout de l’espace de travail.",
++  'adoption.slowMessage': "Pas encore de confirmation. L’opération peut être en cours. Arrêter d’attendre ne l’annule pas sur l’hôte.",
++  'adoption.stopWaiting': "Arrêter d’attendre",
++  'adoption.unconfirmedTitle': "Ajout non confirmé",
++  'adoption.unconfirmedMessage': "Consultez la liste des espaces de travail avant de réessayer.",
++  'adoption.folderOrRegistry': "L’hôte a signalé une erreur de dossier ou de stockage sans confirmer le résultat final.",
++  'adoption.unknownReason': "L’opération a renvoyé une erreur sans confirmer le résultat final.",
++  'adoption.confirmedTitle': "Espace de travail ajouté",
++  'adoption.confirmedMessage': "L’espace de travail du dossier sélectionné est confirmé.",
++  'adoption.unavailableTitle': "Espace de travail indisponible",
++  'adoption.unavailableMessage': "L’ajout a été confirmé, mais cet espace ne figure pas dans la liste actuelle. Consultez la liste.",
++  'adoption.listUncertainMessage': "La liste n’est pas encore synchronisée. Attendez son rétablissement avant d’ouvrir.",
++  'adoption.openWorkspace': "Ouvrir l’espace de travail",
+   'rename': 'Renommer',
+   'rename.session.title': 'Renommer la session',
+   'field.workspaceName': "Nom de l'espace de travail",
+@@ -830,6 +900,20 @@ export const de = {
+   'picker.noResults': 'Keine passenden Arbeitsbereiche',
+   'folderError.title': 'Der Ordner konnte nicht geöffnet werden',
+   'folderError.retry': 'Wählen Sie erneut',
++  'adoption.waitTitle': "Arbeitsbereich wird hinzugefügt",
++  'adoption.waitMessage': "Der ausgewählte Ordner wird geprüft und der Arbeitsbereich hinzugefügt.",
++  'adoption.slowMessage': "Noch keine Bestätigung. Der Vorgang läuft möglicherweise weiter. Das Beenden des Wartens bricht ihn auf dem Host nicht ab.",
++  'adoption.stopWaiting': "Warten beenden",
++  'adoption.unconfirmedTitle': "Hinzufügen nicht bestätigt",
++  'adoption.unconfirmedMessage': "Prüfen Sie vor einem erneuten Hinzufügen die Arbeitsbereichsliste.",
++  'adoption.folderOrRegistry': "Der Host meldete einen Ordner- oder Speicherfehler, ohne das Endergebnis zu bestätigen.",
++  'adoption.unknownReason': "Der Vorgang meldete einen Fehler, ohne das Endergebnis zu bestätigen.",
++  'adoption.confirmedTitle': "Arbeitsbereich hinzugefügt",
++  'adoption.confirmedMessage': "Der Arbeitsbereich für den ausgewählten Ordner ist bestätigt.",
++  'adoption.unavailableTitle': "Arbeitsbereich nicht verfügbar",
++  'adoption.unavailableMessage': "Das Hinzufügen wurde bestätigt, der Arbeitsbereich fehlt jedoch in der aktuellen Liste. Prüfen Sie die Liste.",
++  'adoption.listUncertainMessage': "Die Arbeitsbereichsliste ist noch nicht synchronisiert. Warten Sie vor dem Öffnen auf die Verbindung.",
++  'adoption.openWorkspace': "Arbeitsbereich öffnen",
+   'rename': 'Umbenennen',
+   'rename.session.title': 'Sitzung umbenennen',
+   'field.workspaceName': 'Name des Arbeitsbereichs',
+@@ -984,6 +1068,20 @@ export const ru = {
+   'picker.noResults': 'Подходящие рабочие пространства не найдены',
+   'folderError.title': 'Не удалось открыть папку',
+   'folderError.retry': 'Выбрать еще раз',
++  'adoption.waitTitle': "Добавление рабочей области",
++  'adoption.waitMessage': "Проверка выбранной папки и добавление рабочей области.",
++  'adoption.slowMessage': "Подтверждения пока нет. Операция может продолжаться. Прекращение ожидания не отменяет её на хосте.",
++  'adoption.stopWaiting': "Прекратить ожидание",
++  'adoption.unconfirmedTitle': "Добавление не подтверждено",
++  'adoption.unconfirmedMessage': "Перед повторным добавлением проверьте список рабочих областей.",
++  'adoption.folderOrRegistry': "Хост сообщил об ошибке папки или сохранения рабочей области без подтверждения результата.",
++  'adoption.unknownReason': "Операция вернула ошибку без подтверждения результата.",
++  'adoption.confirmedTitle': "Рабочая область добавлена",
++  'adoption.confirmedMessage': "Рабочая область выбранной папки подтверждена.",
++  'adoption.unavailableTitle': "Рабочая область недоступна",
++  'adoption.unavailableMessage': "Добавление подтверждено, но рабочей области нет в текущем списке. Проверьте список.",
++  'adoption.listUncertainMessage': "Список рабочих областей ещё не синхронизирован. Дождитесь его восстановления перед открытием.",
++  'adoption.openWorkspace': "Открыть рабочую область",
+   'rename': 'Переименовать',
+   'rename.session.title': 'Переименовать сессию',
+   'field.workspaceName': 'Название рабочего пространства',
+@@ -1138,6 +1236,20 @@ export const pt = {
+   'picker.noResults': 'Nenhum espaço de trabalho correspondente',
+   'folderError.title': 'Não foi possível abrir a pasta',
+   'folderError.retry': 'Escolha novamente',
++  'adoption.waitTitle': "Adicionando área de trabalho",
++  'adoption.waitMessage': "Confirmando a pasta selecionada e adicionando a área de trabalho.",
++  'adoption.slowMessage': "Ainda não há confirmação. A operação pode continuar em andamento. Parar de aguardar não a cancela no host.",
++  'adoption.stopWaiting': "Parar de aguardar",
++  'adoption.unconfirmedTitle': "Adição não confirmada",
++  'adoption.unconfirmedMessage': "Consulte a lista de áreas de trabalho antes de tentar adicioná-la novamente.",
++  'adoption.folderOrRegistry': "O host informou um erro de pasta ou armazenamento sem confirmar o resultado final.",
++  'adoption.unknownReason': "A operação retornou um erro sem confirmar o resultado final.",
++  'adoption.confirmedTitle': "Área de trabalho adicionada",
++  'adoption.confirmedMessage': "A área de trabalho da pasta selecionada foi confirmada.",
++  'adoption.unavailableTitle': "Área de trabalho indisponível",
++  'adoption.unavailableMessage': "A adição foi confirmada, mas a área não está na lista atual. Consulte a lista.",
++  'adoption.listUncertainMessage': "A lista ainda não está sincronizada. Aguarde a reconexão antes de abrir.",
++  'adoption.openWorkspace': "Abrir área de trabalho",
+   'rename': 'Renomear',
+   'rename.session.title': 'Renomear sessão',
+   'field.workspaceName': 'Nome do espaço de trabalho',
+diff --git a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
+index e735db8625f75157385a6e8b04e139996a197ff6..cfc5e6a9fbadfdffa8096d8572e5e14105f9e553 100644
+--- a/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
++++ b/packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx
+@@ -32,7 +32,7 @@ import {
+ import { ProjectRowItem, SessionNodeItem } from './Rows.tsx'
+ import { SearchResultItem } from './SearchResultItem.tsx'
+ import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
+-import { WorkspacePickFlow, type WorkspacePickFlowHandle } from '../WorkspacePicker.tsx'
++import { adoptionNavigationKey, WorkspacePickFlow, type WorkspacePickFlowHandle } from '../WorkspacePicker.tsx'
+ import css from './WorkspaceBrowser.module.css'
+ 
+ /** Pause between the latest keystroke and a Host content-search request. */
+@@ -967,6 +967,7 @@ export function WorkspaceBrowser({
+   insertWorkspaceBefore,
+   unarchiveSession,
+   createWorkspace,
++  getAdoptionContext,
+   searchSessions,
+   searchResultLimit,
+   useDirectoryFlow,
+@@ -1455,6 +1456,8 @@ export function WorkspaceBrowser({
+           renderDirectoryFlow={renderDirectoryFlow}
+           addOnly
+           ref={pickFlow}
++          navigationKey={adoptionNavigationKey(list)}
++          getAdoptionContext={getAdoptionContext}
+           onBusyChange={setDirectoryBusy}
+           side="right"
+           onPick={pickWorkspace}
+diff --git a/packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx b/packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx
+index 281d1873c121d8cf8076165715c3ef177872c26f..008a9ab2f9f1eff14dc04563c3b82f7a61eada6c 100644
+--- a/packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx
++++ b/packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx
+@@ -1,8 +1,10 @@
+ // @vitest-environment jsdom
+ import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
++import { createRef } from 'react'
+ import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
+ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
++import type { SessionId } from '@deepseek-ai/dsh-session/types'
+ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+ import type {
+   EnvironmentId, WorkspaceId, WorkspaceSnapshot, WorkspaceView,
+@@ -12,14 +14,14 @@ import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-a
+ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
+ import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+ import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from '../src/client/contract/slots.ts'
+-import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
++import { adoptionNavigationKey, coalesceWorkspaceAdoption, WorkspacePickFlow, type WorkspacePickFlowHandle, WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
+ import { zh } from '../src/client/locales.ts'
+ 
+ // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
+ const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
+ const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
+ 
+-afterEach(cleanup)
++afterEach(() => { cleanup(); vi.useRealTimers() })
+ 
+ // The seat's key domain is workspace ∪ common; the stub mirrors the real
+ // lookup chain (namespace, then common vocabulary, then the key).
+@@ -58,11 +60,12 @@ function anchor(): { current: HTMLElement } {
+  */
+ function flowProbe() {
+   const probe: { owner: DirectoryFlowOwnerProps | undefined } = { owner: undefined }
+-  const renderSlot = ((_name: string, owner: DirectoryFlowOwnerProps) => {
++  const renderDirectoryFlow = (owner: DirectoryFlowOwnerProps) => {
+     probe.owner = owner
+     return owner.open ? <div data-testid="directory-flow" data-busy={owner.busy} /> : null
+-  }) as never
+-  return { probe, renderSlot }
++  }
++  const renderSlot = ((_name: string, owner: DirectoryFlowOwnerProps) => renderDirectoryFlow(owner)) as never
++  return { probe, renderSlot, renderDirectoryFlow }
+ }
+ 
+ /** Manual occupancy source bound like the renderer would: flip() drives the hook like a real registration change. */
+@@ -89,29 +92,62 @@ function mount(
+   items: readonly WorkspaceView[] = [workspace('alpha', 'Alpha')],
+   createWorkspace = vi.fn(),
+   occupancy = occupancySource(),
++  sidebar = false,
+ ) {
++  const handle = createRef<WorkspacePickFlowHandle>()
+   const onPick = vi.fn()
+   const onClose = vi.fn()
+   const anchorRef = anchor()
+   document.body.append(anchorRef.current)
+   onTestFinished(() => { anchorRef.current.remove() })
+-  const { probe, renderSlot } = flowProbe()
++  const { probe, renderSlot, renderDirectoryFlow } = flowProbe()
+   let open = true
+   let currentItems = items
+-  const renderPicker = () => (
++  let currentState: WorkspaceSnapshot['state'] = 'idle'
++  let liveSnapshotOverride: WorkspaceSnapshot | undefined
++  const currentSnapshot = (): WorkspaceSnapshot => ({ ...workspaceState(currentItems), state: currentState })
++  let currentSession = 'visible-session' as SessionId
++  let liveSession: SessionId | undefined = currentSession
++  const visibleSessions = (): SessionListState => ({
++    ...sessions, ids: [currentSession], byId: {
++      [currentSession]: { id: currentSession, retainedBy: { mainView: 1 } } as SessionListState['byId'][SessionId],
++    },
++  })
++  const getAdoptionContext = () => ({ navigationKey: liveSession, workspaceSnapshot: liveSnapshotOverride ?? currentSnapshot() })
++  const adopt = async (input: { path: string }): Promise<WorkspaceView> => {
++    const created = await createWorkspace(input)
++    if (created !== undefined) {
++      // Actual Workspace model merges the successful unary row before resolving.
++      currentItems = [...currentItems.filter(item => item.workspaceId !== created.workspaceId), created]
++      view.rerender(renderPicker())
++    }
++    return created
++  }
++  const renderPicker = () => sidebar ? (
++    <WorkspacePickFlow
++      ref={handle} t={t} open={open} anchorRef={anchorRef} addOnly
++      useWorkspaces={hook(currentSnapshot())}
++      navigationKey={adoptionNavigationKey(visibleSessions())}
++      getAdoptionContext={getAdoptionContext}
++      createWorkspace={adopt} useDirectoryFlow={occupancy.useDirectoryFlow}
++      renderDirectoryFlow={renderDirectoryFlow}
++      onPick={onPick} onClose={onClose}
++    />
++  ) : (
+     <WorkspacePicker
+       open={open}
+       anchorRef={anchorRef}
+-      useSessions={hook(sessions)}
++      useSessions={hook(visibleSessions())}
++      getAdoptionContext={getAdoptionContext}
+       useSessionStatus={hook(noPendingInteraction)}
+       useSessionRetainInfo={() => undefined}
+       usePanelInfo={usePanelInfo} useContextMenu={contextMenuHook()} useResource={useResource}
+-      useWorkspaces={hook(workspaceState(currentItems))}
++      useWorkspaces={hook(currentSnapshot())}
+       {...allowAllAccess}
+       {...responsiveHooks()} {...themeHooks()}
+       onPick={onPick}
+       onClose={onClose}
+-      createWorkspace={createWorkspace}
++      createWorkspace={adopt}
+       useDirectoryFlow={occupancy.useDirectoryFlow}
+       renderSlot={renderSlot}
+       t={t}
+@@ -119,7 +155,11 @@ function mount(
+   )
+   const view = render(renderPicker())
+   return {
+-    view, onPick, onClose, createWorkspace, probe, occupancy, anchor: anchorRef.current,
++    handle, view, onPick, onClose, createWorkspace, probe, occupancy, anchor: anchorRef.current,
++    setLiveSession: (id: SessionId | undefined) => { liveSession = id },
++    setLiveSnapshot: (snapshot: WorkspaceSnapshot | undefined) => { liveSnapshotOverride = snapshot },
++    setProjectionState: (nextState: WorkspaceSnapshot['state']) => { currentState = nextState; view.rerender(renderPicker()) },
++    switchSession: (id: SessionId) => { currentSession = id; liveSession = id; view.rerender(renderPicker()) },
+     rerenderItems: (nextItems: readonly WorkspaceView[]) => {
+       currentItems = nextItems
+       view.rerender(renderPicker())
+@@ -135,6 +175,27 @@ function chooseAdd(): void {
+   fireEvent.click(screen.getByRole('menuitem', { name: '添加工作区…' }))
+ }
+ 
++describe('coalesceWorkspaceAdoption', () => {
++  it('joins outstanding exact paths across callers and releases each entry after settlement', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const source = vi.fn().mockReturnValueOnce(pending)
++      .mockRejectedValueOnce(new Error('test refusal')).mockResolvedValue(workspace('adopted'))
++    const create = coalesceWorkspaceAdoption(source)
++    const first = create({ path: '/one/project' })
++    const same = create({ path: '/one/project' })
++    expect(same).toBe(first)
++    const distinct = create({ path: '/one/PROJECT' })
++    expect(distinct).not.toBe(first)
++    await expect(distinct).rejects.toThrow('test refusal')
++    resolve(workspace('adopted'))
++    await expect(first).resolves.toEqual(workspace('adopted'))
++    await create({ path: '/one/project' })
++    await create({ path: '/one/PROJECT' })
++    expect(source).toHaveBeenCalledTimes(4)
++  })
++})
++
+ describe('WorkspacePicker', () => {
+   it('shows the sole workspace without search and clears a query when the list shrinks', () => {
+     const alpha = workspace('alpha', 'Alpha')
+@@ -341,17 +402,17 @@ describe('WorkspacePicker', () => {
+     expect(screen.queryByRole('dialog')).toBeNull()
+   })
+ 
+-  it('reports a non-Error adoption failure in the folder-error surface', async () => {
++  it('reports a non-Error adoption failure as unconfirmed, without inviting a duplicate retry', async () => {
+     const b = mount([workspace('alpha', 'Alpha')], vi.fn(async () => { throw 'permission denied' }))
+     chooseAdd()
+     await act(async () => { b.probe.owner!.onPicked('/one/project') })
+     await waitFor(() => {
+-      expect(screen.getByRole('dialog', { name: '无法打开文件夹' })).toBeTruthy()
++      expect(screen.getByRole('dialog', { name: '尚未确认添加结果' })).toBeTruthy()
+     })
+-    expect(screen.getByRole('alert').textContent).toBe('permission denied')
++    expect(screen.getByText('操作返回异常，没有确认最终结果。')).toBeTruthy()
++    expect(screen.queryByText('permission denied')).toBeNull()
+     expect(b.probe.owner!.open).toBe(false)
+-    fireEvent.click(screen.getByRole('button', { name: '重新选择' }))
+-    expect(b.probe.owner!.open).toBe(true)
++    expect(screen.queryByRole('button', { name: '重新选择' })).toBeNull()
+     expect(b.onPick).not.toHaveBeenCalled()
+   })
+ 
+@@ -367,12 +428,150 @@ describe('WorkspacePicker', () => {
+     expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: '添加工作区…' }).disabled).toBe(true)
+     act(() => { b.probe.owner!.onPicked('/tmp/project') })
+     expect(b.probe.owner!.busy).toBe(true)
+-    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Alpha' }).disabled).toBe(true)
+-    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: '添加工作区…' }).disabled).toBe(true)
++    expect(screen.queryByTestId('directory-flow')).toBeNull()
++    expect(screen.getByRole('dialog', { name: '正在添加工作区' })).toBeTruthy()
++    const rows = screen.queryAllByRole<HTMLButtonElement>('menuitem')
++    expect(rows.every(row => row.disabled)).toBe(true)
+     await act(async () => { resolve(created); await pending })
+     expect(b.probe.owner!.busy).toBe(false)
+   })
+ 
++  it('keeps a slow addition honest and requires an explicit open after late confirmation', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('adopted'), path: '/tmp/project' }
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
++    vi.useFakeTimers()
++    chooseAdd()
++    await act(async () => { b.probe.owner!.onPicked(created.path); await Promise.resolve() })
++    expect(screen.getByRole('dialog', { name: '正在添加工作区' })).toBeTruthy()
++    act(() => { vi.advanceTimersByTime(10_000) })
++    expect(screen.getByText(/尚未收到确认结果/)).toBeTruthy()
++    expect(b.onPick).not.toHaveBeenCalled()
++    await act(async () => { resolve(created); await pending })
++    expect(screen.getByRole('dialog', { name: '工作区已添加' })).toBeTruthy()
++    expect(b.onPick).not.toHaveBeenCalled()
++    fireEvent.click(screen.getByRole('button', { name: '打开工作区' }))
++    expect(b.onPick).toHaveBeenCalledExactlyOnceWith(created.workspaceId)
++  })
++
++  it('stops only the UI wait and never navigates on the outstanding create result', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('adopted'), path: '/tmp/project' }
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
++    chooseAdd()
++    await act(async () => { b.probe.owner!.onPicked(created.path); await Promise.resolve() })
++    fireEvent.click(screen.getByText('停止等待'))
++    expect(screen.queryByRole('dialog')).toBeNull()
++    expect(b.probe.owner!.busy).toBe(false)
++    expect(b.createWorkspace).toHaveBeenCalledTimes(1)
++    act(() => { b.rerenderItems([workspace('alpha', 'Alpha'), created]) })
++    await act(async () => { resolve(created); await pending })
++    expect(screen.queryByRole('dialog')).toBeNull()
++    expect(b.onPick).not.toHaveBeenCalled()
++  })
++
++  it('reconciles an authoritative exact-path Workspace row when the unary response is still pending', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('adopted'), path: '/tmp/project' }
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
++    vi.useFakeTimers()
++    chooseAdd()
++    await act(async () => { b.probe.owner!.onPicked(created.path); await Promise.resolve() })
++    act(() => { vi.advanceTimersByTime(10_000) })
++    act(() => { b.rerenderItems([workspace('alpha', 'Alpha'), created]) })
++    expect(screen.getByRole('dialog', { name: '工作区已添加' })).toBeTruthy()
++    expect(b.onPick).not.toHaveBeenCalled()
++    await act(async () => { resolve(created); await pending })
++    expect(b.onPick).not.toHaveBeenCalled()
++    fireEvent.click(screen.getByRole('button', { name: '打开工作区' }))
++    expect(b.onPick).toHaveBeenCalledExactlyOnceWith(created.workspaceId)
++  })
++
++  it('does not use stale ready rows while the list reconnects or reports an error', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('adopted'), path: '/tmp/project' }
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
++    vi.useFakeTimers()
++    chooseAdd()
++    await act(async () => { b.probe.owner!.onPicked(created.path); await Promise.resolve() })
++    act(() => { vi.advanceTimersByTime(10_000) })
++    act(() => { b.setProjectionState('loading'); b.rerenderItems([workspace('alpha', 'Alpha'), created]) })
++    expect(screen.getByText(/尚未收到确认结果/)).toBeTruthy()
++    act(() => { b.setProjectionState('error') })
++    expect(screen.getByText(/尚未收到确认结果/)).toBeTruthy()
++    act(() => { b.setProjectionState('idle') })
++    expect(screen.getByRole('dialog', { name: '工作区已添加' })).toBeTruthy()
++    await act(async () => { resolve(created); await pending })
++    expect(b.onPick).not.toHaveBeenCalled()
++  })
++
++  it('does not confirm from a rendered idle row when the newer live projection has disconnected', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('adopted'), path: '/tmp/project' }
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
++    vi.useFakeTimers()
++    chooseAdd()
++    await act(async () => { b.probe.owner!.onPicked(created.path); await Promise.resolve() })
++    act(() => { vi.advanceTimersByTime(10_000) })
++    b.setLiveSnapshot({ ...workspaceState([created]), state: 'error' })
++    act(() => { b.rerenderItems([workspace('alpha', 'Alpha'), created]) })
++    expect(screen.getByText(/尚未收到确认结果/)).toBeTruthy()
++    b.setLiveSnapshot(undefined)
++    act(() => { b.rerenderItems([workspace('alpha', 'Alpha'), created]) })
++    expect(screen.getByRole('dialog', { name: '工作区已添加' })).toBeTruthy()
++    await act(async () => { resolve(created); await pending })
++    expect(b.onPick).not.toHaveBeenCalled()
++  })
++
++  it('does not steal the sidebar main view when the same-workspace Session changes before React observes it', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('adopted'), path: '/tmp/project' }
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending), occupancySource(), true)
++    // Sidebar add-only directly opens its flow, with no selected Workspace id.
++    expect(screen.getByTestId('directory-flow')).toBeTruthy()
++    await act(async () => { b.probe.owner!.onPicked(created.path); await Promise.resolve() })
++    b.setLiveSession('other-session' as SessionId)
++    await act(async () => { resolve(created); await pending })
++    expect(b.onPick).not.toHaveBeenCalled()
++    expect(screen.queryByRole('dialog')).toBeNull()
++  })
++
++  it('does not open a confirmed workspace that disappeared from the current ready projection', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('adopted'), path: '/tmp/project' }
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
++    vi.useFakeTimers()
++    chooseAdd()
++    await act(async () => { b.probe.owner!.onPicked(created.path); await Promise.resolve() })
++    act(() => { vi.advanceTimersByTime(10_000) })
++    await act(async () => { resolve(created); await pending })
++    expect(screen.getByRole('dialog', { name: '工作区已添加' })).toBeTruthy()
++    act(() => { b.rerenderItems([workspace('alpha', 'Alpha')]) })
++    expect(screen.getByRole('dialog', { name: '工作区当前不可用' })).toBeTruthy()
++    expect(screen.queryByRole('button', { name: '打开工作区' })).toBeNull()
++    expect(b.onPick).not.toHaveBeenCalled()
++  })
++
++  it('keeps folded Host invalid-path failures unconfirmed because Registry write failure uses the same code', async () => {
++    const refused = Object.assign(new Error('registry write failed'), {
++      name: 'WorkspaceCreateError', rpcError: { code: 'workspace/invalid-path' },
++    })
++    const b = mount([workspace('alpha', 'Alpha')], vi.fn(async () => { throw refused }))
++    chooseAdd()
++    await act(async () => { b.probe.owner!.onPicked('/one/project') })
++    expect(screen.getByRole('dialog', { name: '尚未确认添加结果' })).toBeTruthy()
++    expect(screen.getByText('服务报告文件夹或工作区保存异常，但没有确认最终结果。')).toBeTruthy()
++    expect(screen.queryByText('registry write failed')).toBeNull()
++    expect(screen.queryByRole('button', { name: '重新选择' })).toBeNull()
++  })
++
+   it('shows the flow-reported failure in the folder-error surface', () => {
+     const b = mount([workspace('alpha', 'Alpha')])
+     chooseAdd()
+@@ -455,6 +654,7 @@ describe('WorkspacePicker', () => {
+     // The list empties under the still-settling adoption (the workspace was
+     // deleted elsewhere), which would otherwise make add the only entry.
+     act(() => { b.rerenderItems([]) })
++    await act(async () => { await Promise.resolve() })
+     expect(b.createWorkspace).toHaveBeenCalledTimes(1)
+     await act(async () => { resolve(created); await pending })
+     expect(b.probe.owner!.busy).toBe(false)
+@@ -475,9 +675,9 @@ describe('WorkspacePicker', () => {
+   })
+ 
+   it('keeps Choose again inert while the flow occupant is gone, and snaps back a flow opened over an empty hole', async () => {
+-    const b = mount([workspace('alpha', 'Alpha')], vi.fn(async () => { throw new Error('adoption failed') }))
++    const b = mount([workspace('alpha', 'Alpha')])
+     chooseAdd()
+-    await act(async () => { b.probe.owner!.onPicked('/one/project') })
++    act(() => { b.probe.owner!.onError('chooser failed before adoption') })
+     await waitFor(() => { expect(screen.getByRole('dialog', { name: '无法打开文件夹' })).toBeTruthy() })
+     // The occupant unloads while the error dialog is up: retrying would open
+     // a flow nobody can serve or cancel, so the button goes inert.
+@@ -500,3 +700,29 @@ describe('WorkspacePicker', () => {
+     expect(screen.queryByRole('menuitem', { name: '添加工作区…' })).toBeNull()
+   })
+ })
++
++
++describe('RC1 external header workspace adoption', () => {
++  it('coalesces the imperative interaction, detaches on stop-waiting, and never auto-navigates late', async () => {
++    let resolve!: (workspace: WorkspaceView) => void
++    const pending = new Promise<WorkspaceView>(settle => { resolve = settle })
++    const created = { ...workspace('external'), path: '/tmp/external' }
++    const b = mount([workspace('alpha')], vi.fn(() => pending), occupancySource(), true)
++    b.setOpen(false)
++    act(() => { b.probe.owner!.onCancel() })
++    let receipt!: Promise<boolean>
++    let duplicate!: Promise<boolean>
++    await act(async () => {
++      receipt = b.handle.current!.adopt(created.path)
++      duplicate = b.handle.current!.adopt(created.path)
++      await Promise.resolve()
++    })
++    await expect(duplicate).resolves.toBe(false)
++    expect(b.createWorkspace).toHaveBeenCalledTimes(1)
++    expect(screen.getByRole('dialog', { name: '正在添加工作区' })).toBeTruthy()
++    fireEvent.click(screen.getByText('停止等待'))
++    await expect(receipt).resolves.toBe(false)
++    await act(async () => { resolve(created); b.rerenderItems([workspace('alpha'), created]); await pending })
++    expect(b.onPick).not.toHaveBeenCalled()
++  })
++})
+diff --git a/packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx b/packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx
+index 46b60e8fdfd3603579f786679d453c71417c731b..3f84d1892d91b921761cfeb0d69b8f0be9720bb8 100644
+--- a/packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx
++++ b/packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx
+@@ -11,7 +11,7 @@
+  */
+ import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+-import { act, cleanup, fireEvent, screen } from '@testing-library/react'
++import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+ import { useRef, useState } from 'react'
+ import type { Context } from '@deepseek-ai/cordis'
+ import type { EnvironmentId, WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+@@ -123,7 +123,7 @@ describe('workspace.picker Factory', () => {
+     }
+   })
+ 
+-  it('creates the Workspace from the directory flow occupant before reporting it through onPick', async () => {
++  it('adopts once from the Factory flow and opens only an authoritative registration on explicit confirmation', async () => {
+     const runtime = await bench()
+     try {
+       await runtime.mount(probeFlowPlugin)
+@@ -131,23 +131,99 @@ describe('workspace.picker Factory', () => {
+       runtime.workspaces.stub('create', () => new Promise<WorkspaceView>((settle) => { resolve = settle }))
+       openMenu()
+       fireEvent.click(screen.getByRole('menuitem', { name: ADD }))
+-      // Raising the flow closes the menu; the occupant's pick starts the adoption.
+       expect(screen.queryByRole('menu')).toBeNull()
+-      fireEvent.click(screen.getByRole('button', { name: 'probe pick' }))
+-      expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toEqual([
++      const picker = screen.getByRole('button', { name: 'probe pick' })
++      // A synchronous duplicate gesture may arrive before React withdraws the flow.
++      await act(async () => { fireEvent.click(picker); fireEvent.click(picker); await Promise.resolve() })
++      await waitFor(() => expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toEqual([
+         { method: 'create', args: [{ path: '/tmp/project' }] },
+-      ])
+-      // The occupant sees the adoption in flight, and the caller hears nothing yet.
+-      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'probe pick' }).disabled).toBe(true)
++      ]))
++      // The owning surface withdraws the directory chooser and displays its
++      // own pending notice; no caller pick until registration is confirmed.
++      expect(screen.queryByRole('button', { name: 'probe pick' })).toBeNull()
++      expect(screen.getByRole('dialog', { name: '正在添加工作区' })).toBeTruthy()
++      expect(screen.getByText('none')).toBeTruthy()
++      const created = {
++        workspaceId: 'w-project' as WorkspaceId, defaultEnvironmentId: 'env-project' as EnvironmentId, title: 'project', path: '/tmp/project',
++        sessionIds: [], createdAt: '0', updatedAt: '0',
++      }
++      await act(async () => { resolve(created) })
++      expect(await screen.findByRole('dialog', { name: '工作区当前不可用' })).toBeTruthy()
++      expect(screen.getByText('none')).toBeTruthy()
++      // An RPC result proves registration, but the native current list is the
++      // authority for opening. This fixture has no current Session to own an
++      // automatic navigation; only the explicit action may pick the new row.
++      expect(screen.queryByRole('button', { name: '打开工作区' })).toBeNull()
++      await act(async () => {
++        await runtime.workspaces.update(draft => { draft.items.push(created as never) })
++      })
++      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '打开工作区' }).disabled).toBe(false))
++      expect(screen.getByText('none')).toBeTruthy()
++      fireEvent.click(screen.getByRole('button', { name: '打开工作区' }))
++      expect(screen.getByRole('status').textContent).toBe('w-project')
++      expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toHaveLength(1)
++    } finally {
++      await runtime.dispose()
++    }
++  })
++
++  it('stops the Factory wait without claiming cancellation or picking a late registration', async () => {
++    const runtime = await bench()
++    try {
++      await runtime.mount(probeFlowPlugin)
++      let resolve!: (workspace: WorkspaceView) => void
++      runtime.workspaces.stub('create', () => new Promise<WorkspaceView>((settle) => { resolve = settle }))
++      openMenu()
++      fireEvent.click(screen.getByRole('menuitem', { name: ADD }))
++      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'probe pick' })); await Promise.resolve() })
++      expect(screen.getByRole('dialog', { name: '正在添加工作区' })).toBeTruthy()
++      fireEvent.click(screen.getByRole('button', { name: '停止等待' }))
++      const created = {
++        workspaceId: 'w-project' as WorkspaceId, defaultEnvironmentId: 'env-project' as EnvironmentId, title: 'project', path: '/tmp/project',
++        sessionIds: [], createdAt: '0', updatedAt: '0',
++      }
++      await act(async () => {
++        await runtime.workspaces.update(draft => { draft.items.push(created as never) })
++        resolve(created)
++      })
++      expect(screen.queryByRole('dialog', { name: '工作区已添加' })).toBeNull()
+       expect(screen.getByRole('status').textContent).toBe('none')
++      expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toHaveLength(1)
++    } finally {
++      await runtime.dispose()
++    }
++  })
++
++  it('does not report an old Factory adoption after the current native Session changes', async () => {
++    const runtime = await bench()
++    try {
++      await runtime.mount(probeFlowPlugin)
++      let resolve!: (workspace: WorkspaceView) => void
++      runtime.workspaces.stub('create', () => new Promise<WorkspaceView>((settle) => { resolve = settle }))
++      openMenu()
++      fireEvent.click(screen.getByRole('menuitem', { name: ADD }))
++      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'probe pick' })); await Promise.resolve() })
++      expect(screen.getByRole('dialog', { name: '正在添加工作区' })).toBeTruthy()
++      const next = 'session-next' as SessionId
+       await act(async () => {
+-        resolve({
+-          workspaceId: 'w-project' as WorkspaceId, defaultEnvironmentId: 'env-project' as EnvironmentId, title: 'project', path: '/tmp/project',
+-          sessionIds: [], createdAt: '0', updatedAt: '0',
++        await runtime.sessions.add({
++          id: next,
++          summary: { title: 'Another Session', displayTitle: 'Another Session', cwd: '/projects/alpha' },
+         })
++        await runtime.sessions.retainFor(runtime.ctx, next, { source: 'mainView', facets: { conversation: true } }).ready
+       })
+-      expect(screen.getByRole('status').textContent).toBe('w-project')
+-      expect(screen.queryByRole('button', { name: 'probe pick' })).toBeNull()
++      await waitFor(() => expect(screen.queryByRole('dialog', { name: '正在添加工作区' })).toBeNull())
++      const created = {
++        workspaceId: 'w-project' as WorkspaceId, defaultEnvironmentId: 'env-project' as EnvironmentId, title: 'project', path: '/tmp/project',
++        sessionIds: [], createdAt: '0', updatedAt: '0',
++      }
++      await act(async () => {
++        await runtime.workspaces.update(draft => { draft.items.push(created as never) })
++        resolve(created)
++      })
++      expect(screen.queryByRole('dialog', { name: '工作区已添加' })).toBeNull()
++      expect(screen.getByRole('status').textContent).toBe('none')
++      expect(runtime.workspaces.calls.filter(call => call.method === 'create')).toHaveLength(1)
+     } finally {
+       await runtime.dispose()
+     }

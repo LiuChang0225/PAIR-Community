@@ -1,0 +1,18 @@
+{
+  "packages/boot/plugin-manager/src/index.ts": [
+    "4f93ea7fbd673db1bff170ad85d5a2cdf7f826d32cfe5ba401b00b779e9c98cb",
+    "3d194d21a66c908c17f9a4cc7a480ff2e4941207082d9fe230f9b71b54d9402b"
+  ],
+  "packages/boot/plugin-manager/src/operations.ts": [
+    "aae3169361850294a1a88af561ea47fdf8fe83217ed29f4baafbb014f60c9996",
+    "6ea7875af03fec654327c3b547f32f6374d9481613f2715b1cebc0f49fb6d69d"
+  ],
+  "packages/boot/plugin-manager/tests/manager.spec.ts": [
+    "426bb91fbb861bb84177d57fab504e4bc84c756380c371a86bda215c9f128bb6",
+    "b5f9652ae0d3a1c30d51f0800c2298076fe068bbb08b9d7fd2bb958e12209700"
+  ],
+  "packages/boot/plugin-manager/tests/operations.spec.ts": [
+    "a48be4351314157e425a25f839ca7d743e1591a61850c3fe79b8b96351977a7a",
+    "e4b4ed1c1393496ac341e791c8b68d53cbf9864d4ef05f5f78b6618a55b6af97"
+  ]
+}

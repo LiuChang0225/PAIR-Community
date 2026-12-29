@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "scope": "Original PAIR Community tool-category illustrations. Filenames identify compatibility slots; they do not contain official logos or imply endorsement or an installed connector.",
+  "assets": [
+    {
+      "file": "adams.png",
+      "label": "Multibody motion",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "f84cc1d8da52def38f2aa9e22c77a5c30d68dc948051ed86cd1697c4782b25a9"
+    },
+    {
+      "file": "ansa.svg",
+      "label": "Mesh preparation",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "55dd74331017e3bdc465c1e3b5b2b4d7f275fd40cb4674d1b6db7ccc612c1448"
+    },
+    {
+      "file": "ansys.png",
+      "label": "Numerical analysis",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "887c50339c3ffb4a278f950263c699188d8f911d7d6f1594103b960b3d058680"
+    },
+    {
+      "file": "comsol.ico",
+      "label": "Coupled fields",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "21937a16e20c8f49e42d4198f00172d86aad80d278fdc931a1dea21c2c129f82"
+    },
+    {
+      "file": "confluence.svg",
+      "label": "Knowledge pages",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "72290fee5e561b00044bccebdfab91572cb0ac28dd71984ff8b9025146f28666"
+    },
+    {
+      "file": "creo.svg",
+      "label": "Solid modelling",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "10275619a545ac7b037dc32248d89fd8d2362b35ef042f5c60f95bcffc0dd730"
+    },
+    {
+      "file": "elmer.png",
+      "label": "Field solver",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "6f0997b73459753f0cd14e4d13f16b2bf84508fc8f96b98118ff9e04086598db"
+    },
+    {
+      "file": "enterprise-architect.ico",
+      "label": "Architecture diagrams",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "d522d7a6630920f587dcaa03b5c4da163090ec4c356475ad11fb218111e63b27"
+    },
+    {
+      "file": "freecad.svg",
+      "label": "Parametric geometry",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "768cff2b9e0f5b5fa64867926589834455d214d4334d6223986a8c40b82af03a"
+    },
+    {
+      "file": "github.svg",
+      "label": "Code repository",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "5bbfeba1426e3f1ab6ad6d4c99fe6e91352f96dcfac213866dd4d2167c376c7d"
+    },
+    {
+      "file": "hyperworks-icon.png",
+      "label": "Engineering analysis",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "317c4371dc6043bcb0adff7f355a37b1a88ddf7fa1a66c80303d1eff33892938"
+    },
+    {
+      "file": "kicad.png",
+      "label": "Electronics layout",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "2f55d7337da259bbf7de8bd3eaf8cba734163ac1f9fb1d2f0ba74674cd47bd49"
+    },
+    {
+      "file": "lammps.png",
+      "label": "Particle dynamics",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "751ebd4a87854e13378bc403d50f30e597c75ac2281bb58db6e03277e2a956d1"
+    },
+    {
+      "file": "matlab.png",
+      "label": "Numerical computing",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "f3427e4c161d696ef8b7b796924d9b29ac378222c6ecfc59223bb7328e9d48ff"
+    },
+    {
+      "file": "outlook.svg",
+      "label": "Mail",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "b4eb3da8360420a41f5f9d28de0c1954f7bc193f49dd20261d7ee87a2f5aa4b3"
+    },
+    {
+      "file": "ovito.png",
+      "label": "Particle visualization",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "ea2476cfb0519eadf7d492a4367c8da77d5026ba6435218241361a1f21c5c897"
+    },
+    {
+      "file": "paraview.png",
+      "label": "Scientific visualization",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "f48ff496c8063be85d401c131166b826fc383210836cbe604588b81c18d54916"
+    },
+    {
+      "file": "peridigm.png",
+      "label": "Material interactions",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "0daa7e4ea97f092ab1a25b51d1390686dc7f9c75f7f1e4677a34d3d888e6d6ce"
+    },
+    {
+      "file": "ptc.svg",
+      "label": "Requirements trace",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "57981017373889773c61c89ed8db87af03c0065a2ce7fbf4ab079e84a557963f"
+    },
+    {
+      "file": "pyansys.png",
+      "label": "Analysis scripting",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "b27a7a9b1e9f8e8dc477e22270893de246a3198dad8c12dd9f956b2265190962"
+    },
+    {
+      "file": "sharepoint.svg",
+      "label": "Shared files",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "189e847236189bfa44873f04a422cb2e9c8bb3a7492874aae0c981556fd13bd6"
+    },
+    {
+      "file": "simulia-mark.png",
+      "label": "Mechanical simulation",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "6760e485d6160435986a22b161b1ef6145008d3803b91347f86569366e204e53"
+    },
+    {
+      "file": "teams.svg",
+      "label": "Discussion",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "681b940fd4a882dc1a52f3ab4cb7567f274efc90baab39f0a35370bbd62bd238"
+    },
+    {
+      "file": "tessy.svg",
+      "label": "Test suite",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "43f885a886d8cfd628afdb45cb45bc075e34a5c4a186cd07fd21f397e4cf8727"
+    },
+    {
+      "file": "vector.svg",
+      "label": "Signal capture",
+      "owner": "PAIR contributors",
+      "license": "MIT",
+      "markType": "community schematic",
+      "sha256": "a2582eaa6c4b46e2b31efce0a74b88c15ce662f4b22fa7b181b824ef071298f5"
+    }
+  ]
+}

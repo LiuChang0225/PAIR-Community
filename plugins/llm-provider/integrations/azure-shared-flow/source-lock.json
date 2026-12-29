@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "pair-v4-native-azure-shared-source-delta",
+  "baseProviderCommit": "387931e",
+  "v4SourceLockSha256": "effdde47be47c87e925f226714e4e2a6da17be86c894382c71010b5ba427068f",
+  "patchSha256": "dda06979a779e01a9a4cabf75df6caeee6345c5587896495d480472b49ae8aa5",
+  "files": {
+    "ProviderEditor.tsx": {
+      "inputSha256": "293c6e3e7d0571d6318975d1b7285c1bb385251857d0e70c95058d9fd915a781",
+      "outputSha256": "c46c7c90d5464687dc65948dbc4e8f8b537ea1eec66c824575b2e54e0f6f9b03"
+    },
+    "ProviderAccountControl.tsx": {
+      "inputSha256": "945052d64964e2475ceac51cc1419141f94749ca91be800d375df990c1ff29cc",
+      "outputSha256": "b2cc1f5177feca1a539ba7de03407b5fe16e72440be6a0d5359b845522435d11"
+    },
+    "operations.ts": {
+      "inputSha256": "a66ceafb5747777c8a1e7df1e9b7c5c2814758ffd9490b91d7aa1609c3ed8dfa",
+      "outputSha256": "1e2d235a27a1d2ce8e58ca13d1552ee165b789a8183563f0baa8d30b807f895b"
+    },
+    "ModelsSection.module.css": {
+      "inputSha256": "9c2d7fed3c77f574c3b7e3eea00b8b379ce0fec45ab2db0858291894284375cd",
+      "outputSha256": "020a6c33eb8d6c1759ca2dfb03336a168ccd439182bcf13c2d9b4cdd0bb17cbf"
+    },
+    "provider-account-wire.d.mts": {
+      "inputSha256": "a1fe2372721f29307c70863e4c9b351faff03975e1dba5365150be1149ade825",
+      "outputSha256": "ad9314b908cf82ae2144d6e6a0d883dee83a13cef820adb7baead43b0a8e841b",
+      "copyFrom": "integrations/azure-shared-flow/provider-account-wire.d.mts",
+      "allowAbsent": true
+    },
+    "provider-account-wire.mjs": {
+      "inputSha256": "ebdbf2c8b4474c252b78ce174da4a4b0c4af849fae44016e34e83123ee9c4760",
+      "outputSha256": "44b4a1a1544fc40680455614266cb3e67413524cd1e99371fc0f43d5d795f98e",
+      "copyFrom": "src/native-dsh-auth/provider-account-wire.mjs"
+    },
+    "azure-setup-wire.mjs": {
+      "inputSha256": null,
+      "outputSha256": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef",
+      "copyFrom": "src/native-dsh-auth/azure-setup-wire.mjs"
+    },
+    "AzureSetupControl.tsx": {
+      "inputSha256": null,
+      "outputSha256": "8cb32cf1f1cdcf53369da459ae8b1b664c41cef7dbb69f2514561104069facdb",
+      "copyFrom": "src/native-dsh-auth/AzureSetupControl.tsx"
+    }
+  }
+}

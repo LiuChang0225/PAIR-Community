@@ -1,0 +1,73 @@
+{
+  "scope": "Mac native PAIR, synthetic library plus KC public sample",
+  "receipts": [
+    {
+      "name": "light-2d",
+      "scheme": "light",
+      "canvas": "#f7f8f6",
+      "toolbar": "rgb(255, 255, 255)",
+      "selected": "Google Cloud Serverless Analytics Reference",
+      "counts": "30 个节点 · 289 条关系",
+      "mode3D": false,
+      "width": 1110
+    },
+    {
+      "name": "light-3d-reader",
+      "scheme": "light",
+      "canvas": "#f7f8f6",
+      "toolbar": "rgb(255, 255, 255)",
+      "selected": "Cloud SQL for PostgreSQL",
+      "counts": "30 个节点 · 289 条关系",
+      "mode3D": true,
+      "width": 1110
+    },
+    {
+      "name": "dark-3d-reader",
+      "scheme": "dark",
+      "canvas": "#141918",
+      "toolbar": "rgb(32, 38, 36)",
+      "selected": "Cloud SQL for PostgreSQL",
+      "counts": "30 个节点 · 289 条关系",
+      "mode3D": true,
+      "width": 1110
+    },
+    {
+      "name": "dark-search",
+      "scheme": "dark",
+      "canvas": "#141918",
+      "toolbar": "rgb(32, 38, 36)",
+      "selected": "Cloud SQL for PostgreSQL",
+      "counts": "30 个节点 · 289 条关系",
+      "mode3D": false,
+      "width": 1110
+    },
+    {
+      "name": "compact-reader",
+      "scheme": "dark",
+      "canvas": "#141918",
+      "toolbar": "rgb(32, 38, 36)",
+      "selected": "BigQuery Partitioning and Clustering",
+      "counts": "30 个节点 · 289 条关系",
+      "mode3D": false,
+      "width": 606
+    },
+    {
+      "name": "system-light-retained",
+      "scheme": "light",
+      "canvas": "#f7f8f6",
+      "toolbar": "rgb(255, 255, 255)",
+      "selected": "BigQuery Partitioning and Clustering",
+      "counts": "30 个节点 · 289 条关系",
+      "mode3D": false,
+      "width": 1110
+    }
+  ],
+  "errors": [],
+  "external": [],
+  "zoom": {
+    "frozen2DBefore": 1712998847,
+    "afterWheel": 727582019
+  },
+  "downloadBytes": 514572,
+  "downloadSha256": "6631a42e5417dac28c55aa6779eab5fa49d4dc9ea8c13889fbc10eaccb4262a4"
+}

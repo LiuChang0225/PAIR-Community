@@ -1,0 +1,134 @@
+{
+  "scope": "Isolated macOS source package, actual DSH standard manager and real Node24 profile resolver; no company identity, cloud inference, production profile or Windows full product test.",
+  "sourceRevision": "a828d361535b1af8d79fafa9a3bd8d615443c5be",
+  "providerSource": "929b245b408a2099cde08101f5ffe4dac6807ed8",
+  "canonicalNativeEntrySHA256": "b60700c6b74bb5c2488aac74cc89b59bd1dc0d0dce7f498a945849420e8ae0f9",
+  "candidate": {
+    "name": "@pair/llm-provider-canonical",
+    "version": "0.4.0-alpha.13",
+    "sha256": "cfcd7b93fc31f04a8bd4370aeddbb4df353d56578437f8a64ade893c9d6684dc",
+    "sizeBytes": 19811703,
+    "note": "initial QA tar used exact public dependency trees from pinned authorized alpha12 archive; no addon runtime code",
+    "build": "Shared audited pinned SDK island staging + offline npm pack; byte-identical to initial QA tar",
+    "runtimeIslands": [
+      {
+        "name": "@earendil-works/pi-ai",
+        "version": "1.12.0",
+        "lockSha256": "e04e6dcf4dbb9c5c7cf4a41f55e7a15d7669bd6b3fa85004233b3ce3791e1fe3",
+        "sha256": "54098778fefd09e6c21a4403b8ed01327370792d898dfa13a69b2b4fda660402",
+        "files": 11620,
+        "bytes": 79721469
+      },
+      {
+        "name": "@azure/identity",
+        "version": "4.13.1",
+        "lockSha256": "d157e37de230f8abfc3d1febcb2d67b322d00f7ee8a9e5769f21bc9cb78357d9",
+        "sha256": "a793411e138ab8cfc5d432d9365384980a0188e35d35f8356e5cc7b47e2f1bbe",
+        "files": 6798,
+        "bytes": 33856886
+      }
+    ],
+    "verifiedReproducible": true
+  },
+  "actualNativeProbe": "PASS real SDK module import, synthetic ASR and old/new Azure schema",
+  "sourceTests": "3/3",
+  "nativeManager": {
+    "installExit": 0,
+    "noOpStockRowUnchanged": true,
+    "stockProfilePatchNameGuardRejectedWrongName": true,
+    "removeExit": 0,
+    "removePatchPreserved": true,
+    "reinstallExit": 0,
+    "reinstallPatchPreserved": true,
+    "syntheticUpgradeExit": 0,
+    "syntheticUpgradePatchPreserved": true,
+    "restore13Exit": 0,
+    "restore13PatchPreserved": true
+  },
+  "resolver": {
+    "resolver-absent": {
+      "mode": "absent",
+      "profileOnlyMissing": true,
+      "noInstallationFallback": true
+    },
+    "resolver-reinstalled": {
+      "mode": "installed",
+      "version": "0.4.0-alpha.13",
+      "actualManagerProfilePath": "node_modules/@pair/llm-provider-canonical/native-dsh.mjs",
+      "profileOnlySelectsProfile": true,
+      "baseDependencyBindsInstallation": true,
+      "basePeerSelectsProfile": true,
+      "unclaimedSelectsProfile": true
+    },
+    "resolver-upgrade-fixture": {
+      "mode": "installed",
+      "version": "0.4.0-alpha.14-fixture",
+      "actualManagerProfilePath": "node_modules/@pair/llm-provider-canonical/native-dsh.mjs",
+      "profileOnlySelectsProfile": true,
+      "baseDependencyBindsInstallation": true,
+      "basePeerSelectsProfile": true,
+      "unclaimedSelectsProfile": true
+    },
+    "resolver-restored13": {
+      "mode": "installed",
+      "version": "0.4.0-alpha.13",
+      "actualManagerProfilePath": "node_modules/@pair/llm-provider-canonical/native-dsh.mjs",
+      "profileOnlySelectsProfile": true,
+      "baseDependencyBindsInstallation": true,
+      "basePeerSelectsProfile": true,
+      "unclaimedSelectsProfile": true
+    }
+  },
+  "actualSourceHost": {
+    "scope": "Isolated actual DSH RC1 stock source clone with RC2 UI donor, exact RC3 canonical provider row source migration and reviewed native UI delta; not integrated PAIR RC3 or Windows.",
+    "sourceBuilder": "buildCanonicalProvider full audited donor rebuild PASS",
+    "exactUIHelper": "prepare-rc3-models-ui.mjs applied PASS (16 files)",
+    "UITypecheckExit": 0,
+    "UIBundleExit": 0,
+    "rootCanonicalRemovedBeforeStart": true,
+    "nativeManagerInstallExit": 0,
+    "nativeHostReceipt": {
+      "canonicalRows": [
+        "azure",
+        "github-copilot",
+        "qwen-bailian",
+        "opencode-go"
+      ],
+      "sameNamespace": "llm-pi-ai",
+      "originalModelAndCredentialReference": true,
+      "ASR": true,
+      "actualProfileOwned": true,
+      "unique": true
+    },
+    "browserReceipt": {
+      "results": [
+        {
+          "scheme": "light",
+          "settings": true,
+          "sharedSetup": true,
+          "oldDeployment": true,
+          "retainedEndpoint": true
+        },
+        {
+          "scheme": "dark",
+          "settings": true,
+          "sharedSetup": true,
+          "oldDeployment": true,
+          "retainedEndpoint": true
+        }
+      ],
+      "unchanged": true,
+      "pageErrors": 0,
+      "externalRequestsBlocked": 0
+    },
+    "browserScreenshotsSHA256": {
+      "dark-azure-models.png": "afbfa56f5fa5a1783eddf6217b83d1edce6ffb12fa3f39214718e316010ab992",
+      "dark-azure-setup.png": "0b6b5c55ff1a058eb9f5a9bbf1c7ca95dca45a4d2ad4daec4e99df946cacfbc1",
+      "dark-provider-overview.png": "fef8878e58686d00c7753fd8e094db9a3cbf5df1b3523d864b7250986a4c75ca",
+      "light-azure-models.png": "7ad56c774b19e58a85feed6751794d72b4bbe5c347726ce717061b407e73d278",
+      "light-azure-setup.png": "f1a738249530589562c41feb404860f7434689b30c2476411f11b0f029efc12a",
+      "light-provider-overview.png": "27ff07fc38667476b3c7a6139e58106052363ba6e4b25efca0791030442ed256"
+    },
+    "notes": "Actual Gateway and local Chrome, synthetic saved legacy Entra/endpoint/deployment and Qwen credential reference/ASR. No cloud setup, discovery, paid inference, profile real secrets, or actual enterprise device. First-run stock preview confirmation saved normally before read-only settings test. Explicit row name override from old profile requires preflight and user-supported migration; old name is rejected by native patch name guard."
+  }
+}

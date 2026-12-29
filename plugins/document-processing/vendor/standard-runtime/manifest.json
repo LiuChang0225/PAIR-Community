@@ -1,0 +1,370 @@
+{
+  "files": {
+    "pypdf/pypdf-7.2.0.dist-info/METADATA": {
+      "sha256": "7988b2841172a68fe9fc7cd3a20de6607953ddc3b8e4598eeff19730318f9917",
+      "size": 7589
+    },
+    "pypdf/pypdf-7.2.0.dist-info/RECORD": {
+      "sha256": "e6588e23612c25f0b954c0b7966082feef735f7df4fb165e7b764eced2dfb5e1",
+      "size": 5390
+    },
+    "pypdf/pypdf-7.2.0.dist-info/WHEEL": {
+      "sha256": "acb244f0e2cf0596f3eedab1b35c83fb003e0036b511ce4fb9853e63f3cd5832",
+      "size": 81
+    },
+    "pypdf/pypdf-7.2.0.dist-info/licenses/LICENSE": {
+      "sha256": "a97ac230e5f33ef10a5367a850eb01f91f1a0b064e34742c7794d2294557f524",
+      "size": 1605
+    },
+    "pypdf/pypdf/__init__.py": {
+      "sha256": "d7786f1b3cb2e52e28b1085f0ea150fa7f029baad252b29af7415c790871f7df",
+      "size": 1494
+    },
+    "pypdf/pypdf/_cmap.py": {
+      "sha256": "9d0f3dfd42b2294fd1aa7295037b6d6b8bddb9ce45e205ec525a499da6f1e1ee",
+      "size": 23073
+    },
+    "pypdf/pypdf/_codecs/__init__.py": {
+      "sha256": "574b0332eb98897f512be3fafb06e7724b81618c1f03014ca49823e13683dffe",
+      "size": 1519
+    },
+    "pypdf/pypdf/_codecs/_codecs.py": {
+      "sha256": "5744ef86f7ef96e42cc02aa0582d508a8abf04aa020a367a60e12bf4a73bf95c",
+      "size": 10980
+    },
+    "pypdf/pypdf/_codecs/adobe_glyphs.py": {
+      "sha256": "69ac4e46ea50409ee46cb0c76e35a280b67aa60f06f7fe5ea832a2349c72923e",
+      "size": 577665
+    },
+    "pypdf/pypdf/_codecs/core_font_metrics.py": {
+      "sha256": "dbb26cac9a39511246215ed90ce09427259f066e8b0567aaeefdce5b3a05f21f",
+      "size": 114976
+    },
+    "pypdf/pypdf/_codecs/pdfdoc.py": {
+      "sha256": "c5f4af30562cbf1b9a490d14bbdbd90ca681d16bbce61d6e0a20758bdac07145",
+      "size": 4269
+    },
+    "pypdf/pypdf/_codecs/std.py": {
+      "sha256": "0f240cb84a40184a52f6ecb58d67f87278fe92a4a13ce0228f9b08ed0d580fc1",
+      "size": 2630
+    },
+    "pypdf/pypdf/_codecs/symbol.py": {
+      "sha256": "a65c125f9a8d5a4cd750fa4104621dc2ff75238b305f7176566c50f507ef4272",
+      "size": 6668
+    },
+    "pypdf/pypdf/_codecs/zapfding.py": {
+      "sha256": "bb42160371dcf65235b4bdbeeadcddd2df733f281bc2ca103915484425b0c0ba",
+      "size": 6695
+    },
+    "pypdf/pypdf/_configuration.py": {
+      "sha256": "55254ded8f405e6440dce9fd1094056126bd73cd3d3d7a746bd479bf15702250",
+      "size": 12630
+    },
+    "pypdf/pypdf/_crypt_providers/__init__.py": {
+      "sha256": "c5441b160310bca31a38e4f7454756ddb4bc7d94a147c3c13b3eab7ac7f05855",
+      "size": 2770
+    },
+    "pypdf/pypdf/_crypt_providers/_base.py": {
+      "sha256": "34505711d85bae0f64d353d57cd37f93b94401897606481720e8b9a1f53ff91f",
+      "size": 1735
+    },
+    "pypdf/pypdf/_crypt_providers/_cryptography.py": {
+      "sha256": "fa2dc3a3180416c24f902a06c24f0528eada8423966634b11cfbd9f9cc585e8b",
+      "size": 8102
+    },
+    "pypdf/pypdf/_crypt_providers/_fallback.py": {
+      "sha256": "8ea49f2cd05a99bbbaebe38e0ab5067c0632470af4f55caed3bcdb934a456230",
+      "size": 3648
+    },
+    "pypdf/pypdf/_crypt_providers/_pycryptodome.py": {
+      "sha256": "bd9102129a13f4ebe9a46ebb74aec456de51e5aa491bd5fce588a3479ed2a6f6",
+      "size": 4050
+    },
+    "pypdf/pypdf/_doc_common.py": {
+      "sha256": "1e7fd1d2b16e7d94eb315699eac457d9e4f67a39e9ea3548bc6975c42a2e5e0e",
+      "size": 71157
+    },
+    "pypdf/pypdf/_encryption.py": {
+      "sha256": "8c0598a2f4443ab927b38d93fa29a0dd3ef7a02f9bc77af453f66eda81591b6c",
+      "size": 60201
+    },
+    "pypdf/pypdf/_page.py": {
+      "sha256": "0a4f1cac1524cb5456a499e7281005a878585fa79aa6c322edda26910995ea35",
+      "size": 107594
+    },
+    "pypdf/pypdf/_page_labels.py": {
+      "sha256": "b3e08124f734f3f2faa57dc260ed48f0694b131012f2b02738b5a34f4e132592",
+      "size": 24763
+    },
+    "pypdf/pypdf/_protocols.py": {
+      "sha256": "d577878c10086fbda7ffc2a894cf70cd0aa896cb801023c1eb55d4b93a25f508",
+      "size": 2305
+    },
+    "pypdf/pypdf/_reader.py": {
+      "sha256": "8dd3549d12cfd1fa4351bf7f654c489eecba708b0988c959308fe3ae3143c19e",
+      "size": 81995
+    },
+    "pypdf/pypdf/_text_extraction/__init__.py": {
+      "sha256": "0baaa3c81e616e96d859c0a55022cd0b2b5b9bd6588651b401629aec0d0a0f60",
+      "size": 15224
+    },
+    "pypdf/pypdf/_text_extraction/_layout_mode/__init__.py": {
+      "sha256": "56adb80f37575f9af91995d319579011c9212ed332099acdf207db4a506efecc",
+      "size": 348
+    },
+    "pypdf/pypdf/_text_extraction/_layout_mode/_fixed_width_page.py": {
+      "sha256": "23e232c98ab0700d7269b88b517e0e3bfeb3e9cc6bf7d04def28b05901e692b6",
+      "size": 19932
+    },
+    "pypdf/pypdf/_text_extraction/_layout_mode/_text_state_manager.py": {
+      "sha256": "f1a9e114381df0118eef2d0673c25eff8499a3c44d1dcd26ab8989e81899cfb8",
+      "size": 9651
+    },
+    "pypdf/pypdf/_text_extraction/_layout_mode/_text_state_params.py": {
+      "sha256": "cc6e956be1c726402d30864df688ec3740c109ee74f64f73babdd94bf465cdab",
+      "size": 6587
+    },
+    "pypdf/pypdf/_text_extraction/_text_extractor.py": {
+      "sha256": "8b29679183597d2935d3853eddde04b41f8b7f8915eba4ffa1aa94bb0a8a5c6e",
+      "size": 19880
+    },
+    "pypdf/pypdf/_utils.py": {
+      "sha256": "f15174ab8e7e62db8d089b95a8fda22351a237ca5bafc7a661c5749caaf353fb",
+      "size": 27421
+    },
+    "pypdf/pypdf/_version.py": {
+      "sha256": "2e5b6029aad1100bc4ba2da7ac43f86697ba08f169aaf4bf1e9d76373f57822e",
+      "size": 22
+    },
+    "pypdf/pypdf/_writer.py": {
+      "sha256": "60a42ec8e69d20dcdd856a7faddf85a89386ad6b78bd9e1d9d97ebb9a6db2d8d",
+      "size": 150356
+    },
+    "pypdf/pypdf/actions/__init__.py": {
+      "sha256": "d8bdd81ef60846bab097640490991e4b63bd6b521eb0356ed696e24854299518",
+      "size": 391
+    },
+    "pypdf/pypdf/actions/_actions.py": {
+      "sha256": "669a3c3f08082d586031c3bd26331bac6a0914e1beb884d8c8d7b7a8da35a67a",
+      "size": 7702
+    },
+    "pypdf/pypdf/annotations/__init__.py": {
+      "sha256": "7f693ffa3027dfd082076ecac50fdef771a29e7ce40076d49e749e1899758f21",
+      "size": 990
+    },
+    "pypdf/pypdf/annotations/_base.py": {
+      "sha256": "608453cd3764aa3f035164939b2d1fae47d3af88e87b91d41b344e5287f8a08a",
+      "size": 961
+    },
+    "pypdf/pypdf/annotations/_markup_annotations.py": {
+      "sha256": "db21daaa564b2547fddd9be8466cb938ed64412dd762a2a837991ed3f5b04177",
+      "size": 11730
+    },
+    "pypdf/pypdf/annotations/_non_markup_annotations.py": {
+      "sha256": "3c515ef1b6916d0be44272cc928e43cd3ed5c37307f6cd5abd8d241da66c9806",
+      "size": 3654
+    },
+    "pypdf/pypdf/constants.py": {
+      "sha256": "1e5caf05a85f11829bc848473aa3ea78793ed684073a3591d341f2ceb2d8d687",
+      "size": 24528
+    },
+    "pypdf/pypdf/errors.py": {
+      "sha256": "070d56f61c4eb03830ab053a628436974f89894c93aba979423542afe5b81850",
+      "size": 1947
+    },
+    "pypdf/pypdf/filters.py": {
+      "sha256": "55aeacb764acc80b971454574026c2f7dc5073f7d1edac26df4f9c8db977e6cf",
+      "size": 40717
+    },
+    "pypdf/pypdf/generic/__init__.py": {
+      "sha256": "3bbfbe5ca9a0e6fd1f3f7718960def531794e3c35ceec6b204cb03119eb546b5",
+      "size": 3525
+    },
+    "pypdf/pypdf/generic/_appearance_stream.py": {
+      "sha256": "2ac70acb750562c4f2b35d15c40144d4877993b282cfae158459a5ad0a33646a",
+      "size": 45049
+    },
+    "pypdf/pypdf/generic/_base.py": {
+      "sha256": "5d35fe57ee1c92f85f069ad1df6eb9be5473a2ff3e21eaba176e42b28e411978",
+      "size": 32243
+    },
+    "pypdf/pypdf/generic/_color.py": {
+      "sha256": "8477a7e6d03331cc6ab8b1eaeaa31a5192f244e24070de99f039f35d926f7745",
+      "size": 3175
+    },
+    "pypdf/pypdf/generic/_data_structures.py": {
+      "sha256": "3ff4531972d17f9c32ced8404a41dd6d09cb5f78ed1556365ac7aa1984a457e9",
+      "size": 78535
+    },
+    "pypdf/pypdf/generic/_files.py": {
+      "sha256": "1309289bb8c5ff6812400236207092cee0c00c547a73cf43cba95b12c35c5f62",
+      "size": 19926
+    },
+    "pypdf/pypdf/generic/_fit.py": {
+      "sha256": "1bf721b67435d40fdc2b7187ee56eff7b7aa6da2d7d66a2b6c2ff1ebac17d7ae",
+      "size": 5490
+    },
+    "pypdf/pypdf/generic/_font.py": {
+      "sha256": "1d77d2318b45392ce15b2c2cf10ab3bdbb5f1ae5da7fa5eb485a7e06d6a84592",
+      "size": 44606
+    },
+    "pypdf/pypdf/generic/_image_inline.py": {
+      "sha256": "513b65fd094e97942791a01d75a297da87152b607962f2655ffd1bc7faa99f1b",
+      "size": 21608
+    },
+    "pypdf/pypdf/generic/_image_xobject.py": {
+      "sha256": "70b038c55ae5fe31f5b22a8e338c5f8da2d0a849164c0fa3d6e1e85be43cbf45",
+      "size": 35112
+    },
+    "pypdf/pypdf/generic/_link.py": {
+      "sha256": "9211c1c190aa9a9b8cab95d3ad08d3c27212e73ba90fc5af99e7bd216092701e",
+      "size": 6992
+    },
+    "pypdf/pypdf/generic/_outline.py": {
+      "sha256": "298a30b6ccb2ac056b4590b822d29e3c63132d0927274d239a1a626c39a7034f",
+      "size": 796
+    },
+    "pypdf/pypdf/generic/_rectangle.py": {
+      "sha256": "393006cf361f7cd918869193e3184edb15223c9c2cd306f05e609a51a1926824",
+      "size": 3956
+    },
+    "pypdf/pypdf/generic/_utils.py": {
+      "sha256": "5ea93f195d58fc4c57407b3dc1971543fcd32af0a3589c9be1434d778957bacb",
+      "size": 9379
+    },
+    "pypdf/pypdf/generic/_viewerpref.py": {
+      "sha256": "9f80f69a056b97ae6b49fe8333a5950dee860cc767299c3f37187579658081b5",
+      "size": 8004
+    },
+    "pypdf/pypdf/pagerange.py": {
+      "sha256": "f2e5f3ca7b224a3032bca21b018a458b8ed8dfcf31e067061d22ef8d9562db62",
+      "size": 8623
+    },
+    "pypdf/pypdf/papersizes.py": {
+      "sha256": "e93cf9b1f34dff724e51aa58f3753e95a928867a57600d2148440d98e54b14bf",
+      "size": 1413
+    },
+    "pypdf/pypdf/py.typed": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size": 0
+    },
+    "pypdf/pypdf/types.py": {
+      "sha256": "eb283ad86ea4e5206e8ded325cd7e0eaf4f6951b997e68dd72e86a949f4185a1",
+      "size": 1699
+    },
+    "pypdf/pypdf/xmp.py": {
+      "sha256": "6ba9e56b86fc84da9ddbca6daa9c1e999aaf6c939d430d2749e803d5db6fe2bc",
+      "size": 32517
+    },
+    "pyyaml-cp312/_yaml/__init__.py": {
+      "sha256": "d3801eff9a2cc5a8692476b75c165401fe308ba5d7df6811f03e97ea9eb81840",
+      "size": 1402
+    },
+    "pyyaml-cp312/pyyaml-6.0.3.dist-info/METADATA": {
+      "sha256": "03c3b415ed38d09faedc49360e930769b40c58f68585e6de00e2e4916a858d34",
+      "size": 2351
+    },
+    "pyyaml-cp312/pyyaml-6.0.3.dist-info/RECORD": {
+      "sha256": "715146d21711444bc73c3137d18cffb6e38ace40e8998c5a9dfa69bd7dc46e3e",
+      "size": 1812
+    },
+    "pyyaml-cp312/pyyaml-6.0.3.dist-info/WHEEL": {
+      "sha256": "57596843a4e9c4006ed403d48343284d104ecd2293e7155cdec922cd7fa8bc25",
+      "size": 136
+    },
+    "pyyaml-cp312/pyyaml-6.0.3.dist-info/licenses/LICENSE": {
+      "sha256": "8d3928f9dc4490fd635707cb88eb26bd764102a7282954307d3e5167a577e8a4",
+      "size": 1101
+    },
+    "pyyaml-cp312/pyyaml-6.0.3.dist-info/top_level.txt": {
+      "sha256": "ae98f42153138ac02387fd6f1b709c7fdbf98e9090c00cfa703d48554e597614",
+      "size": 11
+    },
+    "pyyaml-cp312/yaml/__init__.py": {
+      "sha256": "b19dfcc333d6a75dfd73073901164507252f271b41d3b5f7d85510033a0547a7",
+      "size": 12311
+    },
+    "pyyaml-cp312/yaml/_yaml.cpython-312-darwin.so": {
+      "sha256": "e22e20c9ba0922aea16158d839a651b58226eb0e86544879b7d5f5229135d928",
+      "size": 381768
+    },
+    "pyyaml-cp312/yaml/composer.py": {
+      "sha256": "fcaa37d16afa783594794a5ab94193dcb720f503c19ce3d59539c8311189f453",
+      "size": 4883
+    },
+    "pyyaml-cp312/yaml/constructor.py": {
+      "sha256": "90d8247da78b524c10618fd0e857f54f3d97570fe91b5c5513d024ef3faf88b0",
+      "size": 28639
+    },
+    "pyyaml-cp312/yaml/cyaml.py": {
+      "sha256": "e99ac01bd7c062f7557b614aff0d21997a06ed962ca185306a91bc0a20bbd87d",
+      "size": 3851
+    },
+    "pyyaml-cp312/yaml/dumper.py": {
+      "sha256": "3cb72d66563064ba7b5e679477046ebf89d8399d940670c8532f3e94a7cb17ea",
+      "size": 2837
+    },
+    "pyyaml-cp312/yaml/emitter.py": {
+      "sha256": "8e086d694ede170837d5b1b407b45979aff6f40762f422a65eafd08e04290a44",
+      "size": 43006
+    },
+    "pyyaml-cp312/yaml/error.py": {
+      "sha256": "021f73fada072546c4f63f8cf18a7181244ce4280b09cc15cc980b2d1176171a",
+      "size": 2533
+    },
+    "pyyaml-cp312/yaml/events.py": {
+      "sha256": "e74fd392c810884e2ea7e94aa3f57e9c1cbeb402319083d0c58e6a0e1282787c",
+      "size": 2445
+    },
+    "pyyaml-cp312/yaml/loader.py": {
+      "sha256": "5156becc8aa6905482218abf3e04869b835226db4763645fff3438fdbd5f1cdd",
+      "size": 2061
+    },
+    "pyyaml-cp312/yaml/nodes.py": {
+      "sha256": "80f28d8fca4a09d87677882bde021820d9cf39a3b11a12405226211919cf13ce",
+      "size": 1440
+    },
+    "pyyaml-cp312/yaml/parser.py": {
+      "sha256": "8a55a9e6fbe0a07146cef3990c8b45a068c3e83e369e1959ad9ca30306b4a09a",
+      "size": 25495
+    },
+    "pyyaml-cp312/yaml/reader.py": {
+      "sha256": "d1d9b38ab3a20c6e17a38d519ee412ecaf6b918df18c78956ac7c330d4ea08dc",
+      "size": 6794
+    },
+    "pyyaml-cp312/yaml/representer.py": {
+      "sha256": "22e58ff9c016f6c1ca1274b4802a926bcf78935060e1c813c5a0f021c6d143e6",
+      "size": 14190
+    },
+    "pyyaml-cp312/yaml/resolver.py": {
+      "sha256": "f4bf9561f9b89961f1503d558385fbae30d12bfed565de9bf76c33abb63620a6",
+      "size": 9004
+    },
+    "pyyaml-cp312/yaml/scanner.py": {
+      "sha256": "60433788b652690c17710460da5d91e0c753d3318fd85f5e1e42862a71f25906",
+      "size": 51279
+    },
+    "pyyaml-cp312/yaml/serializer.py": {
+      "sha256": "0a1b85826854d35863e31808f0668abfabdf33606e8f06bd8bb7761401e3edc0",
+      "size": 4165
+    },
+    "pyyaml-cp312/yaml/tokens.py": {
+      "sha256": "953408cd2570f0c83dc2fe39f7e4e388e41eeb05738aa69196a5f6ffcf6ba79e",
+      "size": 2573
+    }
+  },
+  "platform": "darwin-arm64",
+  "schema": 1,
+  "wheelSource": {
+    "pypdf": {
+      "name": "pypdf-7.2.0-py3-none-any.whl",
+      "sha256": "5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1",
+      "url": "https://pypi.org/project/pypdf/7.2.0/"
+    },
+    "pyyaml-cp312": {
+      "name": "pyyaml-6.0.3-cp312-cp312-macosx_11_0_arm64.whl",
+      "sha256": "fc09d0aa354569bc501d4e787133afc08552722d3ab34836a80547331bb5d4a0",
+      "url": "https://pypi.org/project/PyYAML/6.0.3/"
+    }
+  }
+}

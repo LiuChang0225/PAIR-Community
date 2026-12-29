@@ -1,0 +1,50 @@
+{
+  "upstream": "https://github.com/deepseek-ai/deepseek-harness.git",
+  "commit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+  "sourcePairCommit": "6da6b717647fc1e51e9982310468e97c59c38133",
+  "rc1": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "files": {
+    "UPSTREAM-LICENSE.txt": {
+      "upstreamPath": "LICENSE",
+      "gitBlob": "c1f7a78e89e4e4dc7b86664c3b3c76eb5eee1785",
+      "originalSha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+      "currentSha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+      "byteIdentical": true
+    },
+    "WorkflowRunPanel.module.css": {
+      "upstreamPath": "packages/client/ui-workflow-run/src/client/WorkflowRunPanel.module.css",
+      "gitBlob": "452d71928b5f6b1210b03b4dbe99c6f02625abf6",
+      "originalSha256": "43428d8858fbafe0bf3224471e90ffeecd8ac0372f030c15a27b14420b539b4a",
+      "currentSha256": "43428d8858fbafe0bf3224471e90ffeecd8ac0372f030c15a27b14420b539b4a",
+      "byteIdentical": true
+    },
+    "WorkflowRunPanel.tsx": {
+      "upstreamPath": "packages/client/ui-workflow-run/src/client/WorkflowRunPanel.tsx",
+      "gitBlob": "c1537abf5a8a2f1578eae2000e7d191278b27fcb",
+      "originalSha256": "2d6b9d454da03045288be84f5051e69f2d4bd9294c25954d800a1c13dfa1f720",
+      "currentSha256": "b17ea12df2f4eaeef32950a3da3049336cd5fccec44e11b454e8d9924b89f2c0",
+      "byteIdentical": false
+    },
+    "index.ts": {
+      "upstreamPath": "packages/client/ui-workflow-run/src/client/index.ts",
+      "gitBlob": "92bf8b917b7908665c9ba7990d6fc89dfc938bf5",
+      "originalSha256": "9dd438fdf65febcc51accee86615a37d8615c3384dd012a35e283f769be7e282",
+      "currentSha256": "2c0809e55364228bfea72dce43e1f90144c946e630dc1c89eff7b79791e08c33",
+      "byteIdentical": false
+    },
+    "locales.ts": {
+      "upstreamPath": "packages/client/ui-workflow-run/src/client/locales.ts",
+      "gitBlob": "ad0224ecc7174487d67e1d39d35feb978a5750da",
+      "originalSha256": "1ff393e5fa186dacce3ccea869207a7609d5c57fc20b16265429c26f788fdf61",
+      "currentSha256": "8340dba94caa97b524a4478a6f03174d6d876e30489b0aeb17fe6031fdc8e643",
+      "byteIdentical": false
+    },
+    "workflow-definition.ts": {
+      "upstreamPath": "packages/client/ui-workflow-run/src/client/workflow-definition.ts",
+      "gitBlob": "f842cba9378e0a4cd149bb2e58c884f64d9d8355",
+      "originalSha256": "9377c9588c29d4b0e2b8245efe327a84f27bb8de6e414333892988c3edc5d57a",
+      "currentSha256": "ad573ce9d50ff42e28730c5467d657a259018671187bae2de9f63f5cd6686e2c",
+      "byteIdentical": false
+    }
+  }
+}

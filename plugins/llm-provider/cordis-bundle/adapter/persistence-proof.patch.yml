@@ -1,0 +1,3 @@
+- insert:
+    - id: offline-persistence-proof
+      name: ./persistence-proof.mjs

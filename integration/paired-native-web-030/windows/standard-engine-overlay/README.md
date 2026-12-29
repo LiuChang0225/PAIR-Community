@@ -1,0 +1,7 @@
+# Standard Windows owned-engine overlay (development)
+
+Apply only after the previously reviewed WeKnora Standard 0.9.1 owner overlay, exact source tree `52d378d421c0d0167f8e8a2ab998fa09e0b6ff01`. This reviewed delta produces `62e48fdc43157accfed88cb7a563ca02517e42b8`; its SHA-256 is `0c7405f53f19a31ce2c000b7f56454d9e93e28cba7779323185d450accd009d9`. It leaves go.mod and go.sum unchanged; default non-owned builds are unaffected.
+
+The Windows x64 build explicitly opts in with `sqlite_fts5,pairkb_windows_owned`. It requires the owner's connected private inherited input pipe and loopback bind. EOF triggers the native HTTP drain and resource cleanup; malformed traffic or uncertain cleanup is not reported as a clean stop. Handle/Job shape is only a sanity check, never an identity or signing grant. Do not treat the existing standalone engine as the owner's readiness-protocol worker or reuse the generic fixture's two-second stop budget for application drain.
+
+Go 1.26.0 cross-built AMD64 development PE: 277,990,912 bytes, SHA-256 `a073cdc20efa1d66df7434aa49d6df19a48018a8c9a427208039600f580b7a55`. It is not signed or Windows-run. This exact overlay/tree and the resulting independently approved post-signing bytes must be admitted by a separate release review before shipping. No installer, trust catalog, base product change, prior signing approval reuse, or native activation is added by this directory.

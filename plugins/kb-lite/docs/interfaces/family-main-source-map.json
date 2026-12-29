@@ -1,0 +1,40 @@
+{
+  "scope": "PAIR KB Lite Standard-family library view (not sidebar)",
+  "standardCommit": "b0148f6465e22f388d8409b3df818be4641cbc51",
+  "standardFiles": {
+    "src/original/ProjectKnowledgeWorkspace.tsx": "14c7bc3250d09086c44a4bf6023bb2ef28c4feff41dc659b4276e8936f06a553",
+    "src/original/PairKBPreview.tsx": "37aa1a08fe63aa8b8c3daf8b8d78d35bad8671d714ff2bc694179d898919b71a",
+    "src/original/PairKBDocuments.tsx": "db65eaee5eb138e599f72190ee649c21af83482d6a8b328b28d14ac030b37204",
+    "src/original/PairKBReaders.tsx": "5561d44e1c581a210f74b03884bedfd8a2c12749572c62fe8e31f6e88ed1236d",
+    "src/original/PairKBWikiArticle.tsx": "0af815dd42ca4dcb555891dfc2162007432c987c34a634e307a50304eff732d2",
+    "src/original/PairKBWikiHistory.tsx": "4f06db427b7c34e68efa0fc6cdde561c41bbadbe276bd7cde181f4e7a3f8ea79",
+    "src/original/PairKBGraphCanvas.tsx": "fc6331d5ff4e3a2c0c99ed03b9907670c5c9f3f33653d04fc0650338e08cfadb",
+    "src/original/KnowledgeAnswerSources.tsx": "a1a86fcee454fd3bcf13aec9a0dc68b7ef75a44d80849bdc63eb845a24a4ed08",
+    "src/original/KnowledgePdfPage.tsx": "7be300c7455e36b1faa0f75e7d4c3c2ed7729e5b1e2fe71ab9d289e9af112a2e"
+  },
+  "standardVueStage": "standard-workspace/stage/frontend/src (PairKB-Cordis-P2-QA-20261224)",
+  "originalStandardVueFiles": {
+    "views/knowledge/KnowledgeBase.vue": "352936dd9cac2397b2eadefdac06656c4e36e5b112a38a6367cb210cc084c162",
+    "components/icons/ResourceIcon.vue": "04fecd64857c7a16315ea12d0e0a51723167a5504fedf30843312b6f9b0bf77e",
+    "assets/img/zhishiku.svg": "f951ef75a6da05e165900ba871a79c8ecc6499d3aa6b0c440461396cc4ffb5f4",
+    "utils/artifactFileIcon.ts": "15e17c9ddc691cd54451b6a701c977d92f3799605a78df52f3a740e17857d239",
+    "components/css/artifact-file-icon.less": "c37f2e98335b20a1c64c01b244548239249ac8ad610ec5f49cc384abaf3513fd",
+    "views/knowledge/components/KbFolderTree.vue": "185e44e011656ce7aa869cc41361f16b0584ace0c1eb5632ea320ad8ade0d6aa",
+    "views/knowledge/components/DocumentListView.vue": "8b21b0ce30a916a014f68d4a698cc51f7d8115395b0ef2e3132cc5574231e3d9",
+    "views/knowledge/components/DocumentBatchBar.vue": "e37de09e2808fc08a523a4b712c9d819f5cf501f2d6f9dd5985b02834633393d",
+    "views/knowledge/wiki/WikiBrowser.vue": "9ffd7377b68af742808b1ee6069a22fadfa149d137a66ca1617d4c408552f685",
+    "views/knowledge/wiki/WikiRevisionDrawer.vue": "6d172c9d2160ef87de40e2eab4df64a6d9e63042845630529e2aff34c97cd4bc"
+  },
+  "approvedDesignFiles": {
+    "assets/knowledge.svg": "f951ef75a6da05e165900ba871a79c8ecc6499d3aa6b0c440461396cc4ffb5f4",
+    "prototype.html": "643cb9b7d1f64f16fe3953959656ed1ccd10893013054717be4d79b0261e2164"
+  },
+  "artifacts": {
+    "family-browser.json": "19463224c1985ffe1a05c9c0a1aa391ba97a6cc5ef53776ba7e7eb954fc6cc93",
+    "family-docs.png": "5dde0d3fa4c13241eec8d3794d9d2500e599baf3d60a7593ff16ddae89a756d3",
+    "family-mobile-docs.png": "51e7b8bba93b2085441e0d9c24bffab5b8d405b82832bb38b1e8f080265de16a",
+    "family-wiki.png": "8c879c2aae839f21da211dd6397641236257b2cc9963852b8d566be4d055dac5",
+    "graph-proof/family-graph-light.png": "d53ba7be01efe04a2e1bf85344630e32e3e8389d16558dc92541a756e3e04169",
+    "graph-proof/graph-inspect.json": "d774bfe10d67f9c20c324b41fb1a5fc8cbc37fed317f274a2cf9c434ea9a2cc3"
+  }
+}

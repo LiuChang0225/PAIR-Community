@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "kind": "pair-composed-host-source-delta",
+  "productSource": "a828d361535b1af8d79fafa9a3bd8d615443c5be",
+  "scope": "presentation and saved-route safety gates; no routing, inference or stored-credential ownership change",
+  "patchSha256": "84b1cd825f87d97912f7ec167ff693fd975ec5902b231a0279a93e16a3630f9c",
+  "files": {
+    "ModelsSection.tsx": {
+      "inputSha256": "4cecea9d161653674e379981d15f16f0a3518d1ca37d204b51930bbaacf17eea",
+      "outputSha256": "39fbfef68bde95d8ec14a236ce0309b32b6c472f0a9f5234743050bc52914f60"
+    },
+    "ProviderEditor.tsx": {
+      "inputSha256": "eb96e6198d00a75e5596333fc6b14363447123f6ba47d62a932208248a8a6843",
+      "outputSha256": "293c6e3e7d0571d6318975d1b7285c1bb385251857d0e70c95058d9fd915a781"
+    },
+    "useInvalidFocus.ts": {
+      "inputSha256": "6e0bef29e5261535b7b136263cf25a74dc15590b0e1074140b796db0991462dc",
+      "outputSha256": "d63da87939dbdf845f8050c84e9be5a3478b0ee464f9b22a2c602b202d72417e"
+    },
+    "ModelsSection.module.css": {
+      "inputSha256": "39175bcea94b2dfb95e7f5cf554ea4711d509b878c184f5761db17f9d81abfac",
+      "outputSha256": "9c2d7fed3c77f574c3b7e3eea00b8b379ce0fec45ab2db0858291894284375cd"
+    },
+    "locales.ts": {
+      "inputSha256": "2d004b458a74b8117e72f82e6d145ebfec405ce2eb155960a4dc24360fb4d6a4",
+      "outputSha256": "f333354307fcb2e3956ffff6951def15f71fe21c4073d5eb6f3cfb8afe205ad5"
+    },
+    "ProviderAccountControl.tsx": {
+      "inputSha256": "e7099d18dbae08c980345758f52215072b0feee01b1762872848afe9c8f21c94",
+      "outputSha256": "945052d64964e2475ceac51cc1419141f94749ca91be800d375df990c1ff29cc"
+    },
+    "ModelListEditor.tsx": {
+      "inputSha256": "c7889f775010cc648ddab9a042c9570ba5bbacacd0132e5a9eb57345f08c0cd5",
+      "outputSha256": "c9cebfeb6f19f2abc109bf4b2e5d8b0b69774183e8ff98e81f2126c27199fa59"
+    },
+    "ModelRow.tsx": {
+      "inputSha256": "6f5c8db27959e78584fd5cb09fae1cf1a184a1bc2f918ad43c6e2cf8b0fcc34c",
+      "outputSha256": "286ca5d75b8b7e50d5f87b63a179845363b4c32bc9474e327fb5137f18b793db"
+    }
+  }
+}

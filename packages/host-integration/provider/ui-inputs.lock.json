@@ -1,0 +1,6 @@
+{
+  "src/dsh-native-models-editor.mjs": "98ef1dac24d81f4ce90cc72700c4e87fd151179e6e4e79d42c1b0af514793fdd",
+  "src/native-dsh-auth/ProviderAccountControl.tsx": "e7099d18dbae08c980345758f52215072b0feee01b1762872848afe9c8f21c94",
+  "src/native-dsh-auth/provider-account-wire.mjs": "c88206f04b3e5bb29da54a6301f731bf8c38f79edd1c6758523f922cbcbacfd6",
+  "src/dsh-live-discovery.mjs": "94e95b11db9b6993a1b22589d3b54a9501a114251eb853e9da7f0058e3bc1d2d"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "pair-web-source-build-tools",
+  "version": "0.3.0-dev.0",
+  "private": true,
+  "description": "Pinned pnpm bootstrap for building PAIR Web from its reviewed sources",
+  "dependencies": { "pnpm": "11.28.5" }
+}

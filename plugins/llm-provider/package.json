@@ -1,0 +1,76 @@
+{
+  "name": "@pair/llm-provider",
+  "version": "0.3.0-rc.2",
+  "description": "PAIR enterprise model provider and Cordis adapter",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:pack": "node scripts/verify-packed-azure.mjs && node scripts/verify-packed-copilot.mjs && node scripts/verify-packed-http.mjs && node scripts/verify-packed-cordis.mjs",
+    "test:pack:http": "node scripts/verify-packed-http.mjs",
+    "build:react": "node scripts/build-react-models.mjs"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "exports": {
+    ".": "./src/core.mjs",
+    "./cordis": "./src/cordis.mjs",
+    "./http": {
+      "node": "./src/http.mjs"
+    },
+    "./model-discovery": "./src/model-discovery.mjs",
+    "./bailian": "./src/bailian.mjs",
+    "./opencode-go": "./src/opencode-go.mjs",
+    "./azure-openai": {
+      "node": "./src/azure-openai.mjs"
+    },
+    "./github-copilot": {
+      "node": "./src/github-copilot.mjs"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.mjs"
+    },
+    "./react/styles.css": {
+      "types": "./dist/react/styles.d.ts",
+      "default": "./dist/react/index.css"
+    }
+  },
+  "private": true,
+  "dependencies": {
+    "@azure/identity": "4.13.1",
+    "@earendil-works/pi-ai": "1.12.0"
+  },
+  "peerDependencies": {
+    "@microsoft/copilot-sdk": "2.0.4",
+    "react": "^18.3.1 || ^19.0.0",
+    "react-dom": "^18.3.1 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@microsoft/copilot-sdk": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@microsoft/copilot-sdk": "2.0.4",
+    "cordis": "4.0.0-rc.12",
+    "typescript": "5.9.3"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "examples/node-host/host.mjs",
+    "examples/node-host/README.md",
+    "examples/python/provider_sse.py",
+    "examples/python/README.md",
+    "dist/react",
+    "LICENSE"
+  ]
+}

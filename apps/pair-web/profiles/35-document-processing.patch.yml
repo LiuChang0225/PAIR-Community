@@ -1,0 +1,14 @@
+# Only mounted by the verified shared document-runtime composition.
+# Reuse original OfficeKit and the original skill-office environment mode.
+# The PAIR native component registers one accurate in-place
+# load_workspace_dependencies tool; do not enable the stock copying tool.
+- id: skill-office
+  config:
+    pythonEnvironment: workspace-dependencies
+- insert:
+    - id: pair-document-processing
+      name: '@pair/document-processing'
+      config:
+        runtimeRoot: !!js process.env.PAIR_RUNTIME_ROOT
+        manifestSha256: !!js process.env.PAIR_DOCUMENT_RUNTIME_MANIFEST_SHA256
+        dataRoot: !!js dshHomePath('pair-document-processing')

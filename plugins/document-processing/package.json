@@ -1,0 +1,71 @@
+{
+  "name": "@pair/document-processing",
+  "version": "0.1.3-community.1",
+  "private": true,
+  "type": "module",
+  "description": "PAIR shared local document runtime and source-traceable native Agent processing",
+  "main": "./host/native-plugin.mjs",
+  "exports": {
+    ".": "./host/native-plugin.mjs",
+    "./artifact": "./host/artifact.mjs",
+    "./processor": "./host/document-processor.mjs",
+    "./runtime": "./host/runtime-resolver.mjs",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-tool-workspace-dependencies": "0.4.0-rc.1"
+  },
+  "engines": {
+    "dsh": "0.4.0-rc.1"
+  },
+  "files": [
+    "host/native-plugin.mjs",
+    "host/native-tools.mjs",
+    "host/runtime-resolver.mjs",
+    "host/windows-runtime-contract.mjs",
+    "host/document-processor.mjs",
+    "host/artifact.mjs",
+    "runtime/document_processor.py",
+    "README.md",
+    "docs/processor-contract.md",
+    "cordis.patch.yml",
+    "host/standard-runtime.mjs",
+    "vendor/standard-runtime",
+    "NOTICE-standard.md",
+    "host/windows-standard-owner.mjs",
+    "host/windows-standard-storage.mjs",
+    "runtime/win_profile_acl.py",
+    "runtime/win_profile_handles.py",
+    "runtime/win_profile_observer.py",
+    "host/windows-standard-launcher-pin.mjs",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LiuChang0225/PAIR-Community.git",
+    "directory": "plugins/document-processing"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-workspace-dependencies": {
+      "optional": true
+    }
+  },
+  "license": "MIT"
+}

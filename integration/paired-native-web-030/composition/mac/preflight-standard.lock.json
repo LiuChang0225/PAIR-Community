@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "sourceBase": "7d1591d6244fa1df49c0fac8b716affb0ead83d4",
+  "upstreamDsh": "741a7ae1a55f760398cf93ae3fd9dbd97cb07e90",
+  "product": "@pair/agent-runtime@0.3.0-alpha.1",
+  "platform": "darwin-arm64",
+  "web": {
+    "manifest": "a37d8dd31e424d953246d1153a72985a3c43b11697da3dbe222e58901cf9ac42",
+    "verified": "c7af2bc8f44952f50662ca22e8f8d217d8bf68e34464f5aaacfd3f819a9bcb5e",
+    "closure": "fa52b25ca77258f25a5806fec739b68cd60d010e7028f3c9fe0013b3812d2335",
+    "inventory": "c71900bb208fb0d065cb824a0034c266d2b92879932f38374b71799aef24edf7",
+    "tree": "eff548d7c58a1a9d18601dfb276949041fe729df735ca76b3ce6614d79644082",
+    "factory": "a1beb1d89f6eac81db6d6c37dd70ff61199f9d37dfa87fea2e0908cb88237b52",
+    "paths": 77004
+  },
+  "standard": {
+    "descriptor": "66595ce05cb448aa6d238d39f266b12284d5780b35f4e7ac41c586710455a518",
+    "engine": "5f7e5029a0375316ab9521d078954e70393a80b9bf1d0cfd62ffa8706b926c18",
+    "readerIndex": "8fa69679da447793cc6435e445b249984281bd39a64b8a7d3d114bdb4961731f",
+    "upstream": "71c32af9273482e0dad013d0e3bea2f4d719516c",
+    "engineSource": "3b254e031f04407d9b95c29c4defaffb3beac28e",
+    "presealReceiptReference": "2e5cb49edcecb5e969248c0b7476221b51e13c49b04f8bb4b8e0002e6376e96d",
+    "reviewedGraphProjectionSource": "8fd95c9469de979342a0f90074a21e5c0eb50a893eec25ec2ae028e33459b9f9",
+    "reviewedVueManifest": "eacc6e9022e49218a447523196bdb053ae926d5951c1fdb22936704e0350c216",
+    "sidecarMap": "a825cee2d8be5544dd8bf37b24dcc13b278a9e73b82605f655b05e0db38663dc",
+    "descriptorFiles": 770,
+    "readerFiles": 19079,
+    "graphFiles": 543,
+    "vueFiles": 97,
+    "wikiAssets": 13,
+    "migrations": 108
+  }
+}

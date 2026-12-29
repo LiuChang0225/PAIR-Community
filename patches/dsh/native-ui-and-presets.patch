@@ -1,0 +1,1669 @@
+diff --git a/packages/bundle/web-app/cordis.patch.yml b/packages/bundle/web-app/cordis.patch.yml
+index 799d1fb21f425d84f98df66e441df217ab1a55c0..c1aca7f32917dc570a5739cea3210ce527aa9a62 100644
+--- a/packages/bundle/web-app/cordis.patch.yml
++++ b/packages/bundle/web-app/cordis.patch.yml
+@@ -17,7 +17,7 @@
+ - id: system-prompt
+   config:
+     personaPrefix: >-
+-      You are a coding agent powered by the {{model}} model.
++      目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。
+ 
+ # The session-query index stays closed (the base row's `openAt: never`); this
+ # restatement keeps the Web values on one ephemeral in-memory index.
+@@ -26,11 +26,11 @@
+     path: ':memory:'
+     openAt: never
+ 
+-# The sidebar searches through ctx.sessionSearch; the Web Host brings its
+-# index up to date in the background at startup.
++# Retain the sidebar's local on-demand search, not RC1's new eager scan of
++# stored Session content at startup. The base search service stays installed.
+ - id: session-search-sqlite
+   config:
+-    warmup: true
++    warmup: false
+ 
+ - id: typert-loader
+   config:
+@@ -43,7 +43,7 @@
+ - insert:
+     - id: desktop-product-telemetry
+       name: '@deepseek-ai/dsh-host-product-telemetry-otel'
+-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' && (ctx.get('profileContext')?.name !== 'web' || !ctx.get('profileContext')?.runtimeVersion)"
++      disabled: true
+       config:
+         scheduledDelayMillis: 30000
+         timeoutMillis: 15000
+@@ -55,9 +55,9 @@
+ 
+     - id: product-analytics
+       name: '@deepseek-ai/dsh-client-product-analytics'
+-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' && (ctx.get('profileContext')?.name !== 'web' || !ctx.get('profileContext')?.runtimeVersion)"
++      disabled: true
+       config:
+-        enabled: true
++        enabled: false
+         appVersion: !!js "ctx.get('profileContext')?.name === 'web' ? ctx.get('profileContext').runtimeVersion : process.env.DSH_CLIENT_VERSION"
+ 
+     # Host-owned default child route and route authorization, read at each
+@@ -235,6 +235,8 @@
+     # also drops the two value lines.
+     - id: harness-dev-context
+       name: '@deepseek-ai/dsh-harness-dev-context'
++      config:
++        pairOfficeProduct: true
+ 
+     # The plugin-events stream, always mounted: it delivers graph changes,
+     # synced configuration, and rebuilt bundles (the last only while a rebuild
+diff --git a/packages/bundle/web-app/presets/cordis.patch.yml b/packages/bundle/web-app/presets/cordis.patch.yml
+index 5ec11514e51b860d895b7acebafe985eb039664d..d17c0dd7b0f6ab33e3287fdb2092d7804f5ed34d 100644
+--- a/packages/bundle/web-app/presets/cordis.patch.yml
++++ b/packages/bundle/web-app/presets/cordis.patch.yml
+@@ -13,8 +13,7 @@
+             name: '@deepseek-ai/dsh-persona'
+             config:
+               prefix: >-
+-                You are a coding agent powered by the {{model}} model.
+-                You help the user customize DeepSeek Harness itself.
++                目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。 只有用户明确要制作、检查或修改 PAIR 插件时，才进入开发流程。按需使用 dsh-doc，先核对运行中的 Cordis 插件、接口与实际工具，再改动并验证目标环境。不要把安装目录当成源码，也不要假定能看见当前浏览器、已启动监听或支持自动重载。
+           - id: progress-updates
+             name: '@deepseek-ai/dsh-progress-updates'
+           - id: agent-instructions
+@@ -113,6 +112,8 @@
+           - id: skill-filesystem
+             name: '@deepseek-ai/dsh-skill-filesystem'
+             config:
++              agentsHome: !!js dshHomePath('pair-shared-agents')
++              bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-web-app/package.json')), 'pair-skill-baseline', 'pair-bundled-skills')
+               customSkillDirs:
+                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+           - id: tool-skill
+diff --git a/packages/bundle/web-app/presets/ptc.patch.yml b/packages/bundle/web-app/presets/ptc.patch.yml
+index 6aaacff81ff606b3f3e092feb78e254722cdb2a2..147733535cd571d9ca4e8d345176e50eeb74b9e2 100644
+--- a/packages/bundle/web-app/presets/ptc.patch.yml
++++ b/packages/bundle/web-app/presets/ptc.patch.yml
+@@ -11,7 +11,8 @@
+           - id: persona
+             name: '@deepseek-ai/dsh-persona'
+             config:
+-              prefix: You are a coding agent powered by the {{model}} model.
++              prefix: >-
++                目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。 批量任务先用少量样本核对处理口径，再扩展到全量；报告异常和未处理项。
+           - id: progress-updates
+             name: '@deepseek-ai/dsh-progress-updates'
+           - id: agent-instructions
+@@ -39,6 +40,8 @@
+           - id: skill-filesystem
+             name: '@deepseek-ai/dsh-skill-filesystem'
+             config:
++              agentsHome: !!js dshHomePath('pair-shared-agents')
++              bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-web-app/package.json')), 'pair-skill-baseline', 'pair-bundled-skills')
+               customSkillDirs:
+                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+           - id: tool-skill
+diff --git a/packages/bundle/web-app/presets/standard.patch.yml b/packages/bundle/web-app/presets/standard.patch.yml
+index 278eca6a1db4cd94571d3bd1607d2776b70997ba..a2185832d4415cc6b7f1fec52a6a433d500abe49 100644
+--- a/packages/bundle/web-app/presets/standard.patch.yml
++++ b/packages/bundle/web-app/presets/standard.patch.yml
+@@ -11,7 +11,8 @@
+           - id: persona
+             name: '@deepseek-ai/dsh-persona'
+             config:
+-              prefix: You are a coding agent powered by the {{model}} model.
++              prefix: >-
++                目标明确就动手，用当前会话中实际可用、已授权的工具。处理文档默认保留原件，交付能打开、能核对的结果；区分原文事实、推断和未核实之处。能自行核对的先核对，缺少关键信息或需要额外授权时再问。
+           - id: progress-updates
+             name: '@deepseek-ai/dsh-progress-updates'
+           - id: agent-instructions
+@@ -39,6 +40,8 @@
+           - id: skill-filesystem
+             name: '@deepseek-ai/dsh-skill-filesystem'
+             config:
++              agentsHome: !!js dshHomePath('pair-shared-agents')
++              bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-web-app/package.json')), 'pair-skill-baseline', 'pair-bundled-skills')
+               customSkillDirs:
+                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+           - id: tool-skill
+diff --git a/packages/client/ui-agent-preset/src/client/locales.ts b/packages/client/ui-agent-preset/src/client/locales.ts
+index 5533fd8897dc1f923af671f5ef7b3df4b1aded83..9a34b9079fc85ff18d01346f2a34688a6dc42407 100644
+--- a/packages/client/ui-agent-preset/src/client/locales.ts
++++ b/packages/client/ui-agent-preset/src/client/locales.ts
+@@ -44,7 +44,7 @@ export type AgentPresetSettingsKey =
+ export const en: Record<AgentPresetSettingsKey, string> = {
+   ...guideEn,
+   builtInGroup: 'Built-in', customGroup: 'Custom',
+-  sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to DSH.',
++  sectionIntro: 'Choose the agent’s tools and how it works. Use Standard mode for everyday tasks, or Creator mode to add capabilities to PAIR.',
+ 
+   seatHint: 'Choose the agent preset for your new task',
+   composerSeatHint: 'Choose the agent preset this task continues with',
+@@ -72,7 +72,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
+     'The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance.',
+   presetCordisName: 'Creator mode',
+   presetCordisDescription:
+-    'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
++    'Customize PAIR through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
+ 
+   inUse: 'New task default',
+ 
+@@ -86,7 +86,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
+ 
+   creatorDraft: 'Let the agent help me create a preset',
+   createPlugin: 'Let the agent create a plugin',
+-  createPluginDescription: 'Enter Creator mode and make your own DSH plugin',
++  createPluginDescription: 'Enter Creator mode and make your own PAIR plugin',
+   createPluginChecking: 'Checking whether Creator mode is available',
+   createPluginUnavailable: 'Temporarily unavailable. Reopen this menu to retry',
+   createPluginMissing: 'Creator mode is not included in this configuration',
+@@ -97,7 +97,7 @@ export const en: Record<AgentPresetSettingsKey, string> = {
+ export const zh: Record<AgentPresetSettingsKey, string> = {
+   ...guideZh,
+   builtInGroup: '内置', customGroup: '自定义',
+-  sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 DSH 的能力用「创造模式」。',
++  sectionIntro: '选择 Agent 的工具和工作方式。日常任务用「标准模式」，扩展 PAIR 的能力用「创造模式」。',
+ 
+   seatHint: '选择新任务使用的 Agent 预设',
+   composerSeatHint: '选择继续本任务使用的 Agent 预设',
+@@ -120,7 +120,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
+   presetMinimalName: '极简模式',
+   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
+   presetCordisName: '创造模式',
+-  presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
++  presetCordisDescription: '用对话定制 PAIR：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
+ 
+   inUse: '新任务默认',
+ 
+@@ -134,7 +134,7 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
+ 
+   creatorDraft: '让 Agent 帮我创建预设模式',
+   createPlugin: '让 Agent 创建插件',
+-  createPluginDescription: '进入创造模式，制作属于你的 DSH 插件',
++  createPluginDescription: '进入创造模式，制作属于你的 PAIR 插件',
+   createPluginChecking: '正在确认创造模式是否可用',
+   createPluginUnavailable: '暂时不可用，请重新打开菜单重试',
+   createPluginMissing: '当前配置未提供创造模式',
+@@ -152,7 +152,7 @@ export const ja = {
+   ...guideJa,
+   'builtInGroup': '組み込み',
+   'customGroup': 'カスタム',
+-  'sectionIntro': 'エージェントのツールと動作を選択します。日々のタスクには標準モードを、DSH に機能を追加するにはクリエイターモードを使用してください。',
++  'sectionIntro': 'エージェントのツールと動作を選択します。日々のタスクには標準モードを、PAIR に機能を追加するにはクリエイターモードを使用してください。',
+   'seatHint': '新しいタスクで使用するエージェントプリセットを選択',
+   'composerSeatHint': 'このタスクを続けるエージェントプリセットを選択',
+   'composerSeatLabel': 'エージェントプリセット: {name}',
+@@ -173,7 +173,7 @@ export const ja = {
+   'presetMinimalName': '最小モード',
+   'presetMinimalDescription': 'エージェントはターミナルと画像読み取りを使用し、コンテキスト圧縮にも対応します。基本的な性能のテストや比較に役立ちます。',
+   'presetCordisName': 'クリエイターモード',
+-  'presetCordisDescription': '会話を通じて DSH をカスタマイズします。機能や UI を追加するプラグインをエージェントに書かせたり、ツールとプロンプトを組み合わせて独自のモードを作成したりできます。',
++  'presetCordisDescription': '会話を通じて PAIR をカスタマイズします。機能や UI を追加するプラグインをエージェントに書かせたり、ツールとプロンプトを組み合わせて独自のモードを作成したりできます。',
+   'inUse': '新しいタスクの既定',
+   'noDescription': '説明はありません。',
+   'brokenBadge': '読み込みに失敗',
+@@ -182,7 +182,7 @@ export const ja = {
+   'close': '閉じる',
+   'creatorDraft': 'エージェントにプリセット作成を手伝ってもらう',
+   'createPlugin': 'エージェントにプラグインを作成してもらう',
+-  'createPluginDescription': 'クリエイターモードに入り、独自の DSH プラグインを作成',
++  'createPluginDescription': 'クリエイターモードに入り、独自の PAIR プラグインを作成',
+   'createPluginChecking': 'クリエイターモードが利用可能か確認中',
+   'createPluginUnavailable': '一時的に利用できません。このメニューを開き直して再試行してください',
+   'createPluginMissing': 'この構成にはクリエイターモードが含まれていません',
+@@ -192,7 +192,7 @@ export const ja = {
+ export const es = {
+   ...guideEs,
+   builtInGroup: 'Incorporado', customGroup: 'personalizado',
+-  sectionIntro: 'Elija las herramientas del agente y cómo funciona. Utilice el modo Estándar para las tareas diarias o el modo Creador para agregar capacidades a DSH.',
++  sectionIntro: 'Elija las herramientas del agente y cómo funciona. Utilice el modo Estándar para las tareas diarias o el modo Creador para agregar capacidades a PAIR.',
+ 
+   seatHint: 'Elija el agente preestablecido para su nueva tarea',
+   composerSeatHint: 'Elija el agente preestablecido con el que continúa esta tarea',
+@@ -220,7 +220,7 @@ export const es = {
+     'El agente utiliza un terminal y lectura de imágenes, con compactación de contexto. Útil para probar y comparar su rendimiento básico.',
+   presetCordisName: 'Modo creador',
+   presetCordisDescription:
+-    'Personaliza DSH a través de la conversación. Deje que el agente escriba complementos que agreguen funciones o interfaz de usuario, o combine herramientas e indicaciones para crear su propio modo.',
++    'Personaliza PAIR a través de la conversación. Deje que el agente escriba complementos que agreguen funciones o interfaz de usuario, o combine herramientas e indicaciones para crear su propio modo.',
+ 
+   inUse: 'Nueva tarea predeterminada',
+ 
+@@ -234,7 +234,7 @@ export const es = {
+ 
+   creatorDraft: 'Deja que el agente me ayude a crear un preset',
+   createPlugin: 'Deje que el agente cree un complemento',
+-  createPluginDescription: 'Ingrese al modo Creador y cree su propio complemento DSH',
++  createPluginDescription: 'Ingrese al modo Creador y cree su propio complemento PAIR',
+   createPluginChecking: 'Comprobando si el modo Creador está disponible',
+   createPluginUnavailable: 'Temporalmente no disponible. Vuelve a abrir este menú para volver a intentarlo.',
+   createPluginMissing: 'El modo creador no está incluido en esta configuración.',
+@@ -245,7 +245,7 @@ export const es = {
+ export const fr = {
+   ...guideFr,
+   builtInGroup: 'Intégré', customGroup: 'Personnalisé',
+-  sectionIntro: 'Choisissez les outils de l’agent et son fonctionnement. Utilisez le mode Standard pour les tâches quotidiennes ou le mode Créateur pour ajouter des fonctionnalités à DSH.',
++  sectionIntro: 'Choisissez les outils de l’agent et son fonctionnement. Utilisez le mode Standard pour les tâches quotidiennes ou le mode Créateur pour ajouter des fonctionnalités à PAIR.',
+ 
+   seatHint: "Choisissez le préréglage d'agent pour votre nouvelle tâche",
+   composerSeatHint: "Choisissez le préréglage d'agent avec lequel cette tâche continue",
+@@ -273,7 +273,7 @@ export const fr = {
+     "L'agent utilise un terminal et une lecture d'image, avec compactage du contexte. Utile pour tester et comparer ses performances de base.",
+   presetCordisName: 'Mode Créateur',
+   presetCordisDescription:
+-    "Personnalisez DSH via la conversation. Laissez l'agent écrire des plugins qui ajoutent des fonctionnalités ou une interface utilisateur, ou combinez des outils et des invites pour créer votre propre mode.",
++    "Personnalisez PAIR via la conversation. Laissez l'agent écrire des plugins qui ajoutent des fonctionnalités ou une interface utilisateur, ou combinez des outils et des invites pour créer votre propre mode.",
+ 
+   inUse: 'Nouvelle tâche par défaut',
+ 
+@@ -287,7 +287,7 @@ export const fr = {
+ 
+   creatorDraft: "Laissez l'agent m'aider à créer un préréglage",
+   createPlugin: "Laissez l'agent créer un plugin",
+-  createPluginDescription: 'Entrez en mode Créateur et créez votre propre plugin DSH',
++  createPluginDescription: 'Entrez en mode Créateur et créez votre propre plugin PAIR',
+   createPluginChecking: 'Vérifier si le mode Créateur est disponible',
+   createPluginUnavailable: 'Temporairement indisponible. Rouvrez ce menu pour réessayer',
+   createPluginMissing: "Le mode Créateur n'est pas inclus dans cette configuration",
+@@ -298,7 +298,7 @@ export const fr = {
+ export const de = {
+   ...guideDe,
+   builtInGroup: 'Eingebaut', customGroup: 'Benutzerdefiniert',
+-  sectionIntro: 'Wählen Sie die Tools des Agenten und deren Funktionsweise aus. Verwenden Sie den Standardmodus für alltägliche Aufgaben oder den Creator-Modus, um DSH Funktionen hinzuzufügen.',
++  sectionIntro: 'Wählen Sie die Tools des Agenten und deren Funktionsweise aus. Verwenden Sie den Standardmodus für alltägliche Aufgaben oder den Creator-Modus, um PAIR Funktionen hinzuzufügen.',
+ 
+   seatHint: 'Wählen Sie die Agentenvoreinstellung für Ihre neue Aufgabe',
+   composerSeatHint: 'Wählen Sie die Agentenvoreinstellung, mit der diese Aufgabe fortgesetzt wird',
+@@ -326,7 +326,7 @@ export const de = {
+     'Der Agent verwendet ein Terminal und das Lesen von Bildern mit Kontextkomprimierung. Nützlich zum Testen und Vergleichen der Grundleistung.',
+   presetCordisName: 'Erstellermodus',
+   presetCordisDescription:
+-    'Passen Sie DSH durch Gespräche an. Lassen Sie den Agenten Plugins schreiben, die Funktionen oder Benutzeroberflächen hinzufügen, oder kombinieren Sie Tools und Eingabeaufforderungen, um Ihren eigenen Modus zu erstellen.',
++    'Passen Sie PAIR durch Gespräche an. Lassen Sie den Agenten Plugins schreiben, die Funktionen oder Benutzeroberflächen hinzufügen, oder kombinieren Sie Tools und Eingabeaufforderungen, um Ihren eigenen Modus zu erstellen.',
+ 
+   inUse: 'Neuer Aufgabenstandard',
+ 
+@@ -340,7 +340,7 @@ export const de = {
+ 
+   creatorDraft: 'Lassen Sie sich vom Agenten beim Erstellen einer Voreinstellung helfen',
+   createPlugin: 'Lassen Sie den Agenten ein Plugin erstellen',
+-  createPluginDescription: 'Wechseln Sie in den Erstellermodus und erstellen Sie Ihr eigenes DSH-Plugin',
++  createPluginDescription: 'Wechseln Sie in den Erstellermodus und erstellen Sie Ihr eigenes PAIR-Plugin',
+   createPluginChecking: 'Prüfen, ob der Creator-Modus verfügbar ist',
+   createPluginUnavailable: 'Vorübergehend nicht verfügbar. Öffnen Sie dieses Menü erneut, um es erneut zu versuchen',
+   createPluginMissing: 'Der Creator-Modus ist in dieser Konfiguration nicht enthalten',
+@@ -351,7 +351,7 @@ export const de = {
+ export const ru = {
+   ...guideRu,
+   builtInGroup: 'Встроенный', customGroup: 'Пользовательский',
+-  sectionIntro: 'Выберите инструменты агента и то, как он работает. Используйте стандартный режим для повседневных задач или режим создателя, чтобы расширить возможности DSH.',
++  sectionIntro: 'Выберите инструменты агента и то, как он работает. Используйте стандартный режим для повседневных задач или режим создателя, чтобы расширить возможности PAIR.',
+ 
+   seatHint: 'Выберите пресет агента для вашей новой задачи',
+   composerSeatHint: 'Выберите пресет агента, с которым продолжится эта задача',
+@@ -379,7 +379,7 @@ export const ru = {
+     'Агент использует терминал и чтение изображений, а также поддерживает сжатие контекста. Полезно для тестирования и сравнения его базовой производительности.',
+   presetCordisName: 'Режим создателя',
+   presetCordisDescription:
+-    'Позволяет настраивать DSH в диалоге. Агент может писать плагины, которые добавляют функции или элементы интерфейса, а также комбинировать инструменты и промпты, чтобы создать ваш собственный режим.',
++    'Позволяет настраивать PAIR в диалоге. Агент может писать плагины, которые добавляют функции или элементы интерфейса, а также комбинировать инструменты и промпты, чтобы создать ваш собственный режим.',
+ 
+   inUse: 'По умолчанию для новых задач',
+ 
+@@ -393,7 +393,7 @@ export const ru = {
+ 
+   creatorDraft: 'Создать пресет с помощью агента',
+   createPlugin: 'Создать плагин с помощью агента',
+-  createPluginDescription: 'Войдите в режим создателя и создайте свой собственный плагин DSH',
++  createPluginDescription: 'Войдите в режим создателя и создайте свой собственный плагин PAIR',
+   createPluginChecking: 'Проверка доступности режима создателя',
+   createPluginUnavailable: 'Временно недоступно. Откройте это меню еще раз, чтобы повторить попытку',
+   createPluginMissing: 'Режим создателя не включен в эту конфигурацию',
+@@ -404,7 +404,7 @@ export const ru = {
+ export const pt = {
+   ...guidePt,
+   builtInGroup: 'Integrado', customGroup: 'Personalizado',
+-  sectionIntro: 'Escolha as ferramentas do agente e como funciona. Use o modo Padrão para tarefas diárias ou o modo Criador para adicionar recursos ao DSH.',
++  sectionIntro: 'Escolha as ferramentas do agente e como funciona. Use o modo Padrão para tarefas diárias ou o modo Criador para adicionar recursos ao PAIR.',
+ 
+   seatHint: 'Escolha a predefinição de agente para sua nova tarefa',
+   composerSeatHint: 'Escolha a predefinição de agente com a qual esta tarefa continua',
+@@ -432,7 +432,7 @@ export const pt = {
+     'O agente utiliza terminal e leitura de imagens, com compactação de contexto. Útil para testar e comparar seu desempenho básico.',
+   presetCordisName: 'Modo criador',
+   presetCordisDescription:
+-    'Personalize DSH por meio de conversa. Deixe o agente escrever plug-ins que adicionem recursos ou UI, ou combine ferramentas e prompts para criar seu próprio modo.',
++    'Personalize PAIR por meio de conversa. Deixe o agente escrever plug-ins que adicionem recursos ou UI, ou combine ferramentas e prompts para criar seu próprio modo.',
+ 
+   inUse: 'Novo padrão de tarefa',
+ 
+@@ -446,7 +446,7 @@ export const pt = {
+ 
+   creatorDraft: 'Deixe o agente me ajudar a criar uma predefinição',
+   createPlugin: 'Deixe o agente criar um plugin',
+-  createPluginDescription: 'Entre no modo Criador e crie seu próprio plug-in DSH',
++  createPluginDescription: 'Entre no modo Criador e crie seu próprio plug-in PAIR',
+   createPluginChecking: 'Verificando se o modo Criador está disponível',
+   createPluginUnavailable: 'Temporariamente indisponível. Reabra este menu para tentar novamente',
+   createPluginMissing: 'O modo criador não está incluído nesta configuração',
+diff --git a/packages/client/ui-conversation/src/client/apply.ts b/packages/client/ui-conversation/src/client/apply.ts
+index 51bd13862d69d16344cd8a90179eb16bac3f6a87..969d8cf8b751609af293d2d4b87a8257fcabfd58 100644
+--- a/packages/client/ui-conversation/src/client/apply.ts
++++ b/packages/client/ui-conversation/src/client/apply.ts
+@@ -350,6 +350,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
+       'conversation.composer.bar': { kind: 'single', scope: 'session-maybe' },
+       'conversation.input.dock': { kind: 'list', scope: 'session' },
+       'conversation.hero.frame': { kind: 'hoc', scope: 'root' },
++      'conversation.hero.identity': { kind: 'single', scope: 'root' },
+       'conversation.hero.brand.mark': { kind: 'single', scope: 'root' },
+       'conversation.hero.headline': { kind: 'hoc', scope: 'root', inline: true },
+       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
+diff --git a/packages/client/ui-conversation/src/client/contract/input.ts b/packages/client/ui-conversation/src/client/contract/input.ts
+index 1c45612751078a0a684a4b330fb000cbaf92dbde..3e0d1fd2c80323fb8fb54bc3b74035a6376f8693 100644
+--- a/packages/client/ui-conversation/src/client/contract/input.ts
++++ b/packages/client/ui-conversation/src/client/contract/input.ts
+@@ -126,6 +126,12 @@ export interface SessionInput extends InputTarget {
+    * @param mode - delivery intent retained through asynchronous adjudication and serialization.
+    */
+   submit(mode?: InputSubmitMode, source?: 'click' | 'enter'): void
++  /**
++   * PAIR embedded reader: submit an exact current, plain non-command draft once.
++   * Reports acceptance only from the normal Host sink. Does not bypass native gates.
++   * 'unconfirmed' means an attempted transport may have arrived: never auto retry.
++   */
++  submitPlainWithReceipt?(expectedDraft: string): Promise<'accepted' | 'not-started' | 'unconfirmed'>
+   /**
+    * Surface a notice outside the machine's own effect stream: detached
+    * command results and business notifications render through here.
+diff --git a/packages/client/ui-conversation/src/client/contract/slots.ts b/packages/client/ui-conversation/src/client/contract/slots.ts
+index 40258300d97dc1f4206805f6cbf4bd3824fcd6a8..05c9c65eca2e0accd3ec67ea3c3df773c041aa89 100644
+--- a/packages/client/ui-conversation/src/client/contract/slots.ts
++++ b/packages/client/ui-conversation/src/client/contract/slots.ts
+@@ -297,6 +297,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+     /** Layers wrapping the Conversation scroll body; `hero` reports a blank, standalone home. */
+     'conversation.hero.frame': { kind: 'hoc'; scope: 'root'; owner: HeroFrameOwnerProps }
+     /** Brand mark shown before the blank-session headline. */
++    'conversation.hero.identity': { kind: 'single'; scope: 'root' }
+     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
+     /**
+      * Layers wrapping the default headline text of the standalone blank home; a layer that omits `children`
+@@ -418,7 +419,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+      * --dsh-composer-model-icon-display to block for an occupant's compact display.
+      * Fixed overlays must portal to the document body because the docked composer contains them.
+      */
+-    'conversation.input.model': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
++    'conversation.input.model': {
++      kind: 'single'; scope: 'session'
++      owner: InputControlOwnerProps & {
++        /** Localized send guidance, empty when ready. The editor stays writable. */
++        onPromptNotice?: (notice: string | null) => void
++        canOpenSettings?: boolean
++      }
++    }
+   }
+ 
+   interface SlotFactoryMap {
+@@ -432,6 +440,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+         'conversation.composer.bar': { kind: 'single'; scope: 'session-maybe' }
+         'conversation.input.dock': { kind: 'list'; scope: 'session' }
+         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
++        'conversation.hero.identity': { kind: 'single'; scope: 'root' }
+         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
+         'conversation.hero.headline': { kind: 'hoc'; scope: 'root'; inline: true }
+         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
+diff --git a/packages/client/ui-conversation/src/client/input/facade.ts b/packages/client/ui-conversation/src/client/input/facade.ts
+index 5e1d213aa6a8caa541407d4303d612568f692781..6083451a0421b7b7111f0673599d8bc686284f4b 100644
+--- a/packages/client/ui-conversation/src/client/input/facade.ts
++++ b/packages/client/ui-conversation/src/client/input/facade.ts
+@@ -161,6 +161,11 @@ const EMPTY_LEXICON: ReadonlyMap<'/' | '@', readonly string[]> = new Map()
+  * setDraft/submit + the published InputState store, over a shell-owned
+  * Lexical editor.
+  */
++type NativePromptReceiptObserver = {
++  submission?: MessageSubmission
++  finish: (outcome: 'accepted' | 'not-started' | 'unconfirmed') => void
++}
++
+ export class SessionInputShell implements SessionInput {
+   /** Published editor projection + submit-plane state + queue overlay (the InputZone currency source). */
+   readonly state: SnapshotStore<InputState>
+@@ -187,6 +192,8 @@ export class SessionInputShell implements SessionInput {
+     submit: () => { this.submit('queue') },
+   }
+ 
++  // One short-lived observer of this shell's exact ordinary send attempt.
++  private trackedReceipt: NativePromptReceiptObserver | undefined
+   private readonly core = new SubmitMachine()
+   private readonly draftEditor: DraftEditorRuntime
+   private get projection(): EditorProjection {
+@@ -457,7 +464,34 @@ export class SessionInputShell implements SessionInput {
+    * popup dismisses and the menu tracks frozen.
+    * @param allowEmpty - explicitly admit empty continuation input through the default sink.
+    */
+-  submit(mode: InputSubmitMode = 'queue', source?: 'click' | 'enter', allowEmpty = false): void {
++  submitPlainWithReceipt(expectedDraft: string): Promise<'accepted' | 'not-started' | 'unconfirmed'> {
++    const before = this.snapshot
++    if (!this.canInsertReferences() || this.trackedReceipt || before.phase !== 'plain' ||
++      before.draft !== expectedDraft || expectedDraft.trim() === '' || expectedDraft.trimStart().startsWith('/') ||
++      this.attachmentIds.length || this.projection.occurrences.length || this.projection.quotes.length) {
++      return Promise.resolve('not-started')
++    }
++    return new Promise(resolve => {
++      const observer: NativePromptReceiptObserver = { finish: (outcome: 'accepted' | 'not-started' | 'unconfirmed') => {
++        if (this.trackedReceipt !== observer) return
++        clearTimeout(timer)
++        this.trackedReceipt = undefined
++        resolve(outcome)
++      } }
++      const timer = setTimeout(() => observer.finish('unconfirmed'), 30_000)
++      this.trackedReceipt = observer
++      try {
++        this.submit('queue', 'click', false, observer)
++        if (!this.core.sendingAttempt || this.core.sendingAttempt.submission !== this.trackedReceipt?.submission) observer.finish('not-started')
++      } catch (_error) {
++        // A synchronous failure might follow dispatch; be conservative.
++        observer.finish('unconfirmed')
++      }
++    })
++  }
++
++  submit(mode: InputSubmitMode = 'queue', source?: 'click' | 'enter', allowEmpty = false,
++    observer?: NativePromptReceiptObserver): void {
+     if (this.disposed) return
+     const timestamp = Date.now()
+     let state: MessageSubmissionState | undefined
+@@ -467,6 +501,7 @@ export class SessionInputShell implements SessionInput {
+     const submission: MessageSubmission = Object.freeze({
+       timestamp, mode, ...source === undefined ? {} : { source }, ...state === undefined ? {} : { state },
+     })
++    if (observer !== undefined && this.trackedReceipt === observer) observer.submission = submission
+     // Claimed pre-gate: a claim that does not declare attachment acceptance never
+     // submits while attachments are present — one notice, everything retained.
+     // Enter-time adjudication applies the same policy for unclaimed lines
+@@ -695,6 +730,7 @@ export class SessionInputShell implements SessionInput {
+     if (this.disposed) return []
+     const retained = [...this.attachmentIds]
+     this.disposed = true
++    this.trackedReceipt?.finish('unconfirmed')
+     this.cancelCommandRestore()
+     this.dispatchRun(({ type: 'release' }))
+     this.unsubscribeInbox?.()
+@@ -825,6 +861,8 @@ export class SessionInputShell implements SessionInput {
+     const send = (text: string): void => {
+       if (this.dead(attempt)) return
+       if (text === '' && draft !== '' && attachmentIds.length === 0) {
++        // A transformed empty draft is a local no-op, not Host acceptance.
++        if (this.trackedReceipt?.submission === attempt.submission) this.trackedReceipt?.finish('not-started')
+         this.settleSink(attempt, Promise.resolve({ kind: 'success' }))
+         return
+       }
+@@ -863,6 +901,11 @@ export class SessionInputShell implements SessionInput {
+ 
+   private applySinkOutcome(attempt: SubmitAttempt, outcome: SubmitOutcome): void {
+     const accepted = outcome.kind === 'success'
++    // Exact submit identity and the current native sending attempt are both
++    // required. Neither draft clearing nor analytics is an acceptance receipt.
++    if (this.core.sendingAttempt === attempt && this.trackedReceipt?.submission === attempt.submission) {
++      this.trackedReceipt?.finish(accepted ? 'accepted' : 'unconfirmed')
++    }
+     if (accepted && attempt.attachmentIds.length > 0) {
+       const sent = new Set(attempt.attachmentIds)
+       this.attachmentIds = this.attachmentIds.filter(id => !sent.has(id))
+@@ -873,6 +916,9 @@ export class SessionInputShell implements SessionInput {
+   /** Settle a send that ended without a Host outcome; the draft stays for correction. */
+   private failSink(attempt: SubmitAttempt, error: unknown): void {
+     if (this.dead(attempt)) return
++    if (this.core.sendingAttempt === attempt && this.trackedReceipt?.submission === attempt.submission) {
++      this.trackedReceipt?.finish('unconfirmed')
++    }
+     this.dispatchRun(({ type: 'sink-settled', attempt, ok: false, message: errorText(error) }))
+   }
+ 
+diff --git a/packages/client/ui-conversation/src/client/input/hub.ts b/packages/client/ui-conversation/src/client/input/hub.ts
+index 0b56a4c7ec7b9a920e4367ed7612e178829d093f..9cdebf2145d8ff4d3a2525c98a09cfa6ae2c4a31 100644
+--- a/packages/client/ui-conversation/src/client/input/hub.ts
++++ b/packages/client/ui-conversation/src/client/input/hub.ts
+@@ -28,6 +28,11 @@ import { SessionInputShell } from './facade.ts'
+ import { reportMessageSubmission } from './submission-analytics.ts'
+ import { readConversationDraft } from '../stores.ts'
+ 
++// Optional service, resolved lazily like the command and trigger services.
++interface ModelDirectoriesFace {
++  directoryFor(id: SessionId): { canPrompt(): boolean }
++}
++
+ /** Attachment-send face resolved lazily to keep hub/service construction acyclic. */
+ interface ConversationAttachmentFace {
+   readonly blocks: ComposerBlocks
+@@ -356,6 +361,15 @@ export class InputHub implements SessionInputResolver {
+     signal: AbortSignal,
+     accept: () => void,
+   ): Promise<SubmitOutcome> {
++    // Run after local command adjudication. A refused sink preserves the rich
++    // draft and attachments on Enter as well as click. Keep steering intact.
++    const snapshot = session.getSnapshot()
++    if (!snapshot.running && snapshot.subagent === null) {
++      const models = this.rootCtx.get('modelDirectories') as ModelDirectoriesFace | undefined
++      if (models && !models.directoryFor(session.sessionId).canPrompt()) {
++        return Promise.resolve({ kind: 'error' })
++      }
++    }
+     if (text === '' && attachmentIds.length === 0) {
+       return session.prompt([], mode, signal).then(result => result.ok ? { kind: 'success' } : { kind: 'error' })
+     }
+diff --git a/packages/client/ui-conversation/src/client/skeleton/EmptyHero.tsx b/packages/client/ui-conversation/src/client/skeleton/EmptyHero.tsx
+index ce4da7d9cdb2826479a2e301f54c60278830aa90..7da4060f0d2eb6f73b59d697ba431e7b91e55ca5 100644
+--- a/packages/client/ui-conversation/src/client/skeleton/EmptyHero.tsx
++++ b/packages/client/ui-conversation/src/client/skeleton/EmptyHero.tsx
+@@ -160,7 +160,7 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
+   return (
+     <div className={css.root}>
+       <div className={css.stack}>
+-        <div className={css.headline}>
++        {renderSlot('conversation.hero.identity', {}, { fallback: <div className={css.headline}>
+           {/* figma 34:10412: fish 34×25 leading the headline, gap 10. */}
+           <span
+             className={css.fishHitbox}
+@@ -180,7 +180,7 @@ export function HeroShell({ t, renderSlot, headline, standalone = false, childre
+             {title}
+             {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
+           </span>
+-        </div>
++        </div> })}
+         <div className={css.body}>
+           {/* The composer remains mounted outside this component. */}
+         </div>
+diff --git a/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx b/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
+index bea761a6e3148a56306b3efd359ae487b2fb9dc3..34894c50e79061d135923081bd75c1b67409f9ad 100644
+--- a/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
++++ b/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx
+@@ -59,8 +59,10 @@ export const InputBar = memo(function InputBar({
+   const cancelDenied = useAccess('session/cancel') === false
+   const uploadDenied = useAccess('fileUploads/upload') === false
+   const resumeQueueDenied = useAccess('session/resumeQueue') === false
++  const canOpenSettings = useAccess('settings/describe') !== false
++  const [modelNotice, setModelNotice] = useState<string | null>(null)
+   const stopAction = cancelDenied ? undefined : stop
+-  void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
++  const skillNames = useLexicon(lexicon => lexicon.get('/'))
+   const commandMenuOpen = useMenuLauncher(source => source === 'command')
+   const [activity, setActivity] = useState(false)
+   const [resumingQueue, setResumingQueue] = useState(false)
+@@ -365,8 +367,14 @@ export const InputBar = memo(function InputBar({
+     && input.phase === 'plain' && input.queue.length > 0 && resumeQueue !== undefined && !resumeQueueDenied
+   const primaryContinues = primaryRetries || primaryResumesQueue
+   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
++  // Local commands do not require a model. Their ordinary prompt fallback
++  // still goes through the same final gate as Enter in InputHub.
++  const needsModel = modelNotice !== null && !running && subagent === null && !disabled
++  const bareCommand = /^\/([^\s/]+)$/.exec(draft.trim())
++  const localCommand = input?.phase === 'claimed' || (bareCommand !== null && !skillNames?.includes(bareCommand[1]!))
++  const holdPrompt = needsModel && !localCommand
+   const primaryDisabled = primaryStops ? stopAction === undefined
+-    : (!primaryContinues && empty) || disabled || machineBusy || uploadsPending || (primaryResumesQueue && resumingQueue)
++    : holdPrompt || (!primaryContinues && empty) || disabled || machineBusy || uploadsPending || (primaryResumesQueue && resumingQueue)
+   const interruptible = running && steeringAvailable && sending
+   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
+   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
+@@ -508,6 +516,9 @@ export const InputBar = memo(function InputBar({
+           hint={hint}
+           showPlaceholder={draft === '' && attachments.length === 0 && !claimActive}
+         />
++        {holdPrompt && (!empty || primaryContinues) && !activity && (
++          <div data-pair-model-notice="" role="status">{modelNotice}</div>
++        )}
+         <div ref={rowRef} className={css.row}>
+           <div className={css.tools} hidden={activity}>
+             <Tooltip label={t('input.commands')} side="top" delayMs={500} portal>
+@@ -547,7 +558,9 @@ export const InputBar = memo(function InputBar({
+                 ? null
+                 : renderSlot('conversation.input.right', {})}
+               {sessionId !== undefined && (
+-                <div className={css.model}>{renderSlot('conversation.input.model', { locked: modelSeatLocked })}</div>
++                <div className={css.model}>{renderSlot('conversation.input.model', {
++                  locked: modelSeatLocked, onPromptNotice: setModelNotice, canOpenSettings,
++                })}</div>
+               )}
+             </div>
+             {input === undefined || sessionId === undefined ? null : <div className={activity ? css.activityExpanded : css.activity}>
+diff --git a/packages/client/ui-layout/src/client/AppFrame.tsx b/packages/client/ui-layout/src/client/AppFrame.tsx
+index cff7b12c3c5944d5e1df909b523022e66b63ff4e..2c295d5d8426bb87f81f971773eaf51b48aa759c 100644
+--- a/packages/client/ui-layout/src/client/AppFrame.tsx
++++ b/packages/client/ui-layout/src/client/AppFrame.tsx
+@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
+ import type {
+   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
+ } from '@deepseek-ai/dsh-client-ui-slots/client'
+-import { CENTER_MIN, clampWidth, computeColumns, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT } from './columns.ts'
++import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT } from './columns.ts'
+ import { DocumentTitle } from './DocumentTitle.tsx'
+ import type { createLayoutStore } from './stores.ts'
+ import css from './AppFrame.module.css'
+@@ -25,7 +25,7 @@ export interface AppFrameInjected {
+ /** Full composed props: runtime, child slots, store, locale, and injected posture. */
+ export type AppFrameProps =
+   & PropsRuntime<'root'>
+-  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.overlay' | 'shell.leading'>
++  & PropsRenderSlots<'sidebar' | 'main' | 'rightbar' | 'shell.bottom' | 'shell.overlay' | 'shell.leading' | 'shell.document-title'>
+   & PropsStore<ReturnType<typeof createLayoutStore>>
+   & PropsLocale<'common'>
+   & InjectFace<AppFrameInjected>
+@@ -191,7 +191,7 @@ export function AppFrame({
+   const sidebarPreference = sidebarCollapsed
+     ? 0
+     : layoutInfo.sidebar === 0 ? SIDEBAR_DEFAULT : layoutInfo.sidebar
+-  const rightbarPreference = layoutInfo.rightbar ?? viewport * RIGHTBAR_DEFAULT_RATIO
++  const rightbarPreference = layoutInfo.rightbar ?? defaultRightbarWidth(viewport)
+   // Desktop reopen controls occupy the frame's shell.leading seat (macOS) or
+   // the Windows caption row; neither platform keeps an icon rail.
+   const darwin = document.documentElement.dataset.platform === 'darwin'
+@@ -310,11 +310,9 @@ export function AppFrame({
+       data-dragging={dragging || undefined}
+       data-animating={animateTracks || undefined}
+     >
+-      <DocumentTitle
+-        productTitle={productTitle}
+-        useSessions={useSessions}
+-        usePanelInfo={usePanelInfo}
+-      />
++      {renderSlot('shell.document-title', { productTitle }, {
++        fallback: <DocumentTitle productTitle={productTitle} useSessions={useSessions} usePanelInfo={usePanelInfo} />,
++      })}
+       {drawer && <div className={css.drawerMask} data-sidebar-mask aria-hidden="true"
+         onClick={drawerOpen ? () => { actions.toggleSidebar() } : undefined} />}
+       <div className={css.sidebarCol}
+diff --git a/packages/client/ui-layout/src/client/columns.ts b/packages/client/ui-layout/src/client/columns.ts
+index 6e99e6f91098767f2a5eaa535508eeb6c12caeca..51e8fcfc2373fe2d047b5954990f296e92949e03 100644
+--- a/packages/client/ui-layout/src/client/columns.ts
++++ b/packages/client/ui-layout/src/client/columns.ts
+@@ -27,8 +27,13 @@ export const SIDEBAR_AUTO_COLLAPSE = 1024
+ export const RIGHTBAR_MIN = 300
+ /** Maximum normal right panel width as a fraction of the frame. */
+ export const RIGHTBAR_MAX_RATIO = 0.7
+-/** First-open right panel preference as a fraction of the frame. */
+-export const RIGHTBAR_DEFAULT_RATIO = 0.45
++/** Fit auxiliary tools without taking over the writing pane.
++ * @param viewport - current frame width.
++ * @returns automatic width until the first explicit drag.
++ */
++export function defaultRightbarWidth(viewport: number): number {
++  return clampWidth(viewport * 0.29, RIGHTBAR_MIN, 400)
++}
+ 
+ /**
+  * Clamp a panel width into its contract range.
+diff --git a/packages/client/ui-layout/src/client/index.ts b/packages/client/ui-layout/src/client/index.ts
+index 827b351d7962e568f8380715a76f1da86c22c7a0..9e3db7fb35fa371e61f18fc9171d830d68a8d46c 100644
+--- a/packages/client/ui-layout/src/client/index.ts
++++ b/packages/client/ui-layout/src/client/index.ts
+@@ -30,6 +30,11 @@ export type { ILayout, MainPanelId, PanelInfo } from './service.ts'
+ /** Selector hook over root-scoped panel selection. */
+ export type UsePanelInfo = SnapshotSelectorHook<PanelInfo>
+ 
++/** Build-configured or localized fallback product title supplied to an occupant. */
++export interface DocumentTitleOwnerProps {
++  productTitle: string
++}
++
+ declare module '@deepseek-ai/cordis' {
+   interface Context {
+     /** The outward face only; the concrete service stays inside this plugin. */
+@@ -49,6 +54,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+   }
+ 
+   interface SlotMap {
++    'shell.document-title': { kind: 'single'; scope: 'root'; owner: DocumentTitleOwnerProps }
+     // The 'root' entry itself is the runtime's built-in slot (declared
+     // there); these are the frame's children, declared by the same
+     // register() call that contributes AppFrame. Session owners never pass
+@@ -207,6 +213,7 @@ export function apply(ctx: ClientContext): void {
+         'shell.bottom': { kind: 'single', scope: 'root' },
+         'shell.overlay': { kind: 'list', scope: 'root' },
+         'shell.leading': { kind: 'single', scope: 'root' },
++        'shell.document-title': { kind: 'single', scope: 'root' },
+       },
+       store,
+       inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied } }),
+diff --git a/packages/client/ui-layout/src/client/stores.ts b/packages/client/ui-layout/src/client/stores.ts
+index bb5dc608c984997abc9859a0ffb7c5bd608cfad4..1e4a50c4787b5589963be60446237364bc3ee94d 100644
+--- a/packages/client/ui-layout/src/client/stores.ts
++++ b/packages/client/ui-layout/src/client/stores.ts
+@@ -6,7 +6,7 @@
+ import { defineStore, type EngineStoreHandle, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+ import type { MainPanelId } from './service.ts'
+ import {
+-  clampWidth, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN,
++  clampWidth, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN,
+   SIDEBAR_AUTO_COLLAPSE, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT, SIDEBAR_MAX, SIDEBAR_MIN,
+ } from './columns.ts'
+ 
+@@ -32,7 +32,7 @@ type LayoutInfo = {
+   viewportWidth: number
+   narrowExpanded: boolean
+   /**
+-   * Saved right panel width in px, or null before its first opening. Resizing
++   * Saved right panel width in px, or null for automatic sizing. Resizing
+    * the frame and closing the panel preserve this preference.
+    */
+   rightbar: number | null
+@@ -102,7 +102,7 @@ function restoreWidths(saved: unknown): LayoutWidths {
+ /**
+  * Create the layout panel store handle. For the sidebar the preference IS the
+  * width, so closing it forgets its drag width — reopening restores the contract
+- * default. The right panel initializes at 45% of the frame on first opening
++ * default. The right panel uses the automatic width until dragged
+  * and keeps that px preference across resizes and close. Drag writes clamp to
+  * the current frame's range. Narrow sidebar toggles change only the expansion
+  * override; opening the right panel clears that override.
+@@ -167,7 +167,6 @@ export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutStat
+           d.layoutInfo.rightbarInstant = d.layoutInfo.rightbarFullscreen && !fullscreen
+         }
+         if (!d.layoutInfo.rightbarShown && d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE) d.layoutInfo.narrowExpanded = false
+-        d.layoutInfo.rightbar ??= Math.max(RIGHTBAR_MIN, Math.round(d.layoutInfo.viewportWidth * RIGHTBAR_DEFAULT_RATIO))
+         d.layoutInfo.rightbarShown = true
+         d.layoutInfo.rightbarTrack = track
+         d.layoutInfo.rightbarFullscreen = fullscreen
+@@ -186,24 +185,17 @@ export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutStat
+ 
+ /**
+  * Write a layout instance's sidebar and right panel widths whenever either
+- * changes, including on every frame of a drag. The right panel's first-open
+- * default (45% of the frame) stays unsaved, so a later reload computes it from
+- * the frame at that time; only widths the panel takes after that are saved.
++ * changes, including the first manual right-panel drag.
+  * @param instance - the live layout store instance.
+  * @param target - persisted store that receives `{ sidebar, rightbar }`.
+  * @returns a disposer that stops saving.
+  */
+ export function saveLayoutWidths(instance: ObservableSnapshot<LayoutState>, target: SnapshotStore<unknown>): () => void {
+   const initial = instance.getSnapshot().layoutInfo
+-  // The in-memory right panel width before the current change; null until the first opening.
+-  let rightbar = initial.rightbar
+   let saved: LayoutWidths = { sidebar: initial.sidebar, rightbar: initial.rightbar }
+   return instance.subscribe(() => {
+     const next = instance.getSnapshot().layoutInfo
+-    // Filling null with the first-open default is not a resize.
+-    const resized = rightbar !== null && next.rightbar !== rightbar
+-    const widths = { sidebar: next.sidebar, rightbar: resized ? next.rightbar : saved.rightbar }
+-    rightbar = next.rightbar
++    const widths = { sidebar: next.sidebar, rightbar: next.rightbar }
+     if (widths.sidebar === saved.sidebar && widths.rightbar === saved.rightbar) return
+     saved = widths
+     target.set(saved)
+diff --git a/packages/client/ui-model-selection/src/client/ModelSelect.module.css b/packages/client/ui-model-selection/src/client/ModelSelect.module.css
+index 6c93471bfb1e25540737d7dc8553eb46a768189f..37efe48e68ec14dd0f88f3e7edcc75939b9d9289 100644
+--- a/packages/client/ui-model-selection/src/client/ModelSelect.module.css
++++ b/packages/client/ui-model-selection/src/client/ModelSelect.module.css
+@@ -420,3 +420,38 @@
+   height: 12px;
+   color: var(--dsw-alias-label-tertiary);
+ }
++
++/* PAIR model-family mark leaves native compact/desktop sizing in control. */
++.pairModelLabel {
++  display: inline-flex;
++  align-items: center;
++  min-width: 0;
++  max-width: 100%;
++  gap: 6px;
++  vertical-align: middle;
++}
++.pairModelCopy {
++  min-width: 0;
++  max-width: 100%;
++  overflow: hidden;
++  text-overflow: ellipsis;
++}
++.pairModelGlyph {
++  width: 16px;
++  height: 16px;
++  flex: none;
++}
++
++/* The two monochrome source marks should retain contrast in both themes. */
++img[data-pair-model-glyph='openai'],
++img[data-pair-model-glyph='grok'] {
++  background: #fff;
++  border-radius: 3px;
++}
++
++/* Kimi's official monochrome mark has the same paths as the color artwork.
++   Keep the purple/blue detail by default; display the preserved silhouette in white in dark mode. */
++:global(body[data-ds-dark-theme]) img[data-pair-model-glyph='kimi'],
++:global(body[data-ds-dark-theme]) img[data-pair-model-glyph='mimo'] {
++  filter: brightness(0) invert(1);
++}
+diff --git a/packages/client/ui-model-selection/src/client/ModelSelect.tsx b/packages/client/ui-model-selection/src/client/ModelSelect.tsx
+index 520c8d911ffade739e5ff5352f4216d4229fbdc4..d4e7c16a2a8334e021373af2506fa774ef734538 100644
+--- a/packages/client/ui-model-selection/src/client/ModelSelect.tsx
++++ b/packages/client/ui-model-selection/src/client/ModelSelect.tsx
+@@ -17,6 +17,7 @@ import {
+   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular,
+   IconDataOutlineRegular, IconWarningOutlineRegular, Input, StateDot, Tag, Toast,
+ } from '@deepseek-ai/dsh-client-ui-primitives/client'
++import { promptRequirement } from './directory.ts'
+ import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+ // Type-only: the `useMobile` standard prop merge.
+ import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
+@@ -39,6 +40,35 @@ const ROOT_PANE: Pane = { kind: 'root' }
+ const MODEL_PANE: DrilledPane = { kind: 'model' }
+ const EFFORT_PANE: DrilledPane = { kind: 'effort' }
+ 
++// PAIR marks an identifiable model family, never a provider or an opaque deployment alias.
++const PAIR_MODEL_FAMILIES = [
++  ['openai', /^(?:gpt|chatgpt|o[134])(?:$|[-.0-9])/],
++  ['claude', /^claude(?:$|[-.0-9])/],
++  ['gemini', /^gemini(?:$|[-.0-9])/],
++  ['deepseek', /^deepseek(?:$|[-.0-9])/],
++  ['qwen', /^(?:qwen|qwq|qvq)(?:$|[-.0-9])/],
++  ['kimi', /^(?:kimi|moonshot)(?:$|[-.0-9])/],
++  ['glm', /^(?:glm|chatglm)(?:$|[-.0-9])/],
++  ['minimax', /^minimax(?:$|[-.0-9])/],
++  ['grok', /^grok(?:$|[-.0-9])/],
++  ['mistral', /^(?:mistral|codestral|devstral|mixtral)(?:$|[-.0-9])/],
++  ['mimo', /^mimo(?:$|[-._0-9])/],
++  ['llama', /^(?:llama|meta-llama)(?:$|[-.0-9])/],
++] as const
++
++function pairModelFamily(id: string) {
++  const model = id.trim().toLowerCase().split('/').pop() ?? ''
++  return PAIR_MODEL_FAMILIES.find(([, matches]) => matches.test(model))?.[0]
++}
++
++function pairModelGlyph(id: string | undefined, className: string | undefined) {
++  const family = id === undefined ? undefined : pairModelFamily(id)
++  return family === undefined
++    ? <IconDataOutlineRegular className={className} aria-hidden="true" size={16} />
++    : <img className={className} data-pair-model-glyph={family}
++        src={'/pair/models/' + family + '.svg'} alt="" width={16} height={16} />
++}
++
+ // DeepSeek's own routes accept `off` in requests, but conversations with thinking
+ // disabled give poor results, so the seat offers it only as the model's default.
+ const OFF_HIDDEN_PROVIDERS: ReadonlySet<string> = new Set(['deepseek-account', 'deepseek-official'])
+@@ -56,9 +86,10 @@ interface EffortChoice {
+  * @returns the trigger and, while open, the two-level menu.
+  */
+ export function ModelSelect(
+-  { locked, available, directory, load, select, resolveText, t, renderSlot, useProjection, useMobile, useDocumentPortal }:
++  { locked, available, directory, load, select, resolveText, t, renderSlot, useProjection, useMobile, useDocumentPortal,
++    onPromptNotice, openSettings, canOpenSettings }:
+   ModelSelectInjected & PropsLocale<'model'>
+-    & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useProjection' | 'useMobile' | 'useDocumentPortal'>
++    & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useProjection' | 'useMobile' | 'useDocumentPortal' | 'onPromptNotice' | 'canOpenSettings'>
+     & Omit<PropsRenderSlots<'conversation.input.model.label' | 'conversation.input.model.teamIcon' | 'conversation.input.model.options' | 'conversation.input.model.pane'>, 'SessionProvider'>,
+ ) {
+   const state = useSyncExternalStore(
+@@ -147,6 +178,11 @@ export function ModelSelect(
+     load()
+   }
+ 
++  const retryProvider = (): void => {
++    lastActionRef.current = 'load'
++    load('retry-failures')
++  }
++
+   useEffect(() => {
+     if (!open) return
+     const closeOutside = (event: MouseEvent): void => {
+@@ -229,7 +265,28 @@ export function ModelSelect(
+   }, [changeQuery])
+   const dismissToast = useCallback((): void => { setToast(null) }, [])
+ 
++  const requirement = available ? promptRequirement(state) : null
++  const notice = requirement === 'setup' ? t('setup.hint')
++    : requirement === 'choose' ? t('setup.choose')
++      : requirement === 'retry' ? t('setup.retry')
++        : requirement === 'wait' ? t('trigger.loading') : null
++  useLayoutEffect(() => {
++    onPromptNotice?.(notice)
++    return () => { onPromptNotice?.(null) }
++  }, [onPromptNotice, notice])
++
+   if (!available) return null
++  if (requirement === 'setup' && openSettings && canOpenSettings && !open) {
++    return (
++      <button type="button" data-pair-model-setup="" disabled={locked} onClick={openSettings} aria-haspopup="dialog">
++        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
++          <path d="M2 5h3m3 0h6M2 11h6m3 0h3" />
++          <circle cx="6.5" cy="5" r="1.75" /><circle cx="9.5" cy="11" r="1.75" />
++        </svg>
++        <span>{t('setup.action')}</span>
++      </button>
++    )
++  }
+ 
+   const show = (): void => {
+     setSelectionFocus(false)
+@@ -424,7 +481,7 @@ export function ModelSelect(
+     : currentChoice?.model.name
+       ?? t('trigger.fallback')
+   const showTeam = teamEnabled && !waiting
+-  const modelsIcon = <IconDataOutlineRegular size={16} />
++  const modelsIcon = pairModelGlyph(currentChoice?.model.id, undefined)
+   const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
+   const triggerDescription = showTeam ? `${triggerLabel} · ${t('trigger.team')}` : triggerLabel
+   let triggerAria: string
+@@ -436,18 +493,21 @@ export function ModelSelect(
+     provider: ModelLabelOwner['provider'], model: ModelLabelOwner['model'],
+     placement: ModelLabelOwner['placement'], selected: boolean,
+   ) => (
+-    <span data-provider-id={provider.id} data-model-id={model.id}>
+-      {renderSlot('conversation.input.model.label', {
+-        provider, model, placement, selected,
+-      }, {
+-        fallback: model.badge === undefined ? model.name : (
+-          <span className={css.badgedName}>
+-            {placement === 'trigger' ? <><Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag>{' '}</> : null}
+-            <span className={css.badgedNameText}>{model.name}</span>
+-            {placement === 'trigger' ? null : <>{' '}<Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag></>}
+-          </span>
+-        ),
+-      })}
++    <span className={css.pairModelLabel} data-provider-id={provider.id} data-model-id={model.id}>
++      {pairModelGlyph(model.id, css.pairModelGlyph)}
++      <span className={css.pairModelCopy}>
++        {renderSlot('conversation.input.model.label', {
++          provider, model, placement, selected,
++        }, {
++          fallback: model.badge === undefined ? model.name : (
++            <span className={css.badgedName}>
++              {placement === 'trigger' ? <><Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag>{' '}</> : null}
++              <span className={css.badgedNameText}>{model.name}</span>
++              {placement === 'trigger' ? null : <>{' '}<Tag className={css.badge} tone={model.badge.tone}>{resolveText(model.badge.text)}</Tag></>}
++            </span>
++          ),
++        })}
++      </span>
+     </span>
+   )
+   let itemIndex = 0
+@@ -594,7 +654,7 @@ export function ModelSelect(
+               {state.failures.map(failure => (
+                 <div className={css.warning} key={failure.id}>
+                   <span>{t('warning.groupLoad', { name: failure.id === 'deepseek-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
+-                  <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
++                  <button type="button" className={css.retry} onClick={retryProvider}>{t('retry')}</button>
+                 </div>
+               ))}
+               <div
+diff --git a/packages/client/ui-model-selection/src/client/catalog.ts b/packages/client/ui-model-selection/src/client/catalog.ts
+index b2f7d85feddd5b81eb20335b2147c927edf8442d..af7345b260bc79a2dbaf7eb829092eac13b08049 100644
+--- a/packages/client/ui-model-selection/src/client/catalog.ts
++++ b/packages/client/ui-model-selection/src/client/catalog.ts
+@@ -45,11 +45,13 @@ export class ModelCatalogDirectory {
+ 
+   /**
+    * Return the current generation's catalog, sharing its one in-flight load.
++   * @param mode - retry a partially failed catalog only on an explicit provider retry.
+    * @returns the loaded global catalog.
+    */
+-  load(): Promise<ModelCatalog> {
++  load(mode?: 'retry-failures'): Promise<ModelCatalog> {
+     const state = this.store.getSnapshot()
+-    if (state.status === 'ready' && state.value !== null) return Promise.resolve(state.value)
++    if (state.status === 'ready' && state.value !== null
++      && (mode !== 'retry-failures' || state.value.failures.length === 0)) return Promise.resolve(state.value)
+     if (this.inflight !== undefined) return this.inflight
+     const generation = this.generation
+     const operation = this.ctx.remote.models.catalog().then((response) => {
+diff --git a/packages/client/ui-model-selection/src/client/directory.ts b/packages/client/ui-model-selection/src/client/directory.ts
+index 859ba6b4a0ef6878db7812dec2163052934c8373..4e23b8ca620aa0a2c755f06531042b2a56d28e42 100644
+--- a/packages/client/ui-model-selection/src/client/directory.ts
++++ b/packages/client/ui-model-selection/src/client/directory.ts
+@@ -37,6 +37,18 @@ export interface ModelDirectoryState {
+   error: string | null
+ }
+ 
++/**
++ * @param state - shared live model directory for this session.
++ * @returns required next step, or null if the selection is usable.
++ */
++export function promptRequirement(state: ModelDirectoryState): 'wait' | 'setup' | 'choose' | 'retry' | null {
++  if (state.status === 'selecting' || state.status === 'loading' || state.status === 'idle') return 'wait'
++  if (state.routable) return null
++  if (state.groups.some(group => group.models.length > 0)) return 'choose'
++  if (state.status === 'error' || state.failures.length > 0) return 'retry'
++  return 'setup'
++}
++
+ /**
+  * Whether a Session offers model selection: ordinary Sessions and continuable subagents do.
+  * @param address - direct-parent address for a child, absent for an ordinary Session.
+@@ -86,11 +98,12 @@ export class ModelDirectory {
+ 
+   /**
+    * Ensure the Host generation's shared available catalog is loaded.
++   * @param mode - forward an explicit provider retry to the shared catalog.
+    * @returns the fresh directory value.
+    */
+-  async load(): Promise<ModelDirectoryState> {
++  async load(mode?: 'retry-failures'): Promise<ModelDirectoryState> {
+     this.assertAvailable()
+-    await this.catalog.load()
++    await this.catalog.load(mode)
+     this.syncInputs()
+     return this.store.getSnapshot()
+   }
+@@ -155,6 +168,11 @@ export class ModelDirectory {
+     this.unsubscribeCatalog()
+   }
+ 
++  /** @returns whether an ordinary prompt can reach its selected model now. */
++  canPrompt(): boolean {
++    return promptRequirement(this.store.getSnapshot()) === null
++  }
++
+   private assertAvailable(): void {
+     if (!modelSelectable(this.address())) {
+       throw new Error('model selection is unavailable for addressed subagent sessions')
+diff --git a/packages/client/ui-model-selection/src/client/index.ts b/packages/client/ui-model-selection/src/client/index.ts
+index 702fe66a10c1866a5d2073003f34f5fa7a4a857d..add785ffed58b7d00806dbe0177bd3402c832d6c 100644
+--- a/packages/client/ui-model-selection/src/client/index.ts
++++ b/packages/client/ui-model-selection/src/client/index.ts
+@@ -31,6 +31,10 @@ export { ModelDirectoryResolver } from './service.ts'
+ export type { ModelLabelOwner, ModelSelectInjected, ModelTeamIconOwner } from './slots.ts'
+ export type { ModelKey } from './locales.ts'
+ 
++declare module '@deepseek-ai/cordis' {
++  interface Context { pairModelSettings: { open(): void } }
++}
++
+ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+   interface LocaleNamespaceMap {
+     /** The model selection surfaces' copy (/model popup + composer seat). */
+@@ -181,8 +185,9 @@ export function apply(ctx: ClientContext): void {
+         return {
+           available,
+           directory: directory.store,
+-          load: () => {
+-            if (available) directory.load().catch(() => { /* surfaced on the store */ })
++          openSettings: () => { ctx.get('pairModelSettings')?.open() },
++          load: mode => {
++            if (available) directory.load(mode).catch(() => { /* surfaced on the store */ })
+           },
+           resolveText: text => ctx.locale.resolveText(text),
+           select: (selection: ModelSelection) => available
+diff --git a/packages/client/ui-model-selection/src/client/locales.ts b/packages/client/ui-model-selection/src/client/locales.ts
+index 71ec819fde85342d0a6522a9ac35abd64499ae57..baef9b97422065e34fbdcf0d03a8ae71d720af6c 100644
+--- a/packages/client/ui-model-selection/src/client/locales.ts
++++ b/packages/client/ui-model-selection/src/client/locales.ts
+@@ -10,6 +10,10 @@
+ 
+ /** Simplified Chinese dictionary (the key-set source of truth). */
+ export const zh = {
++  'setup.action': '设置对话模型',
++  'setup.hint': '设置模型后就能发送，草稿会保留。',
++  'setup.choose': '选择一个可用的对话模型即可发送。',
++  'setup.retry': '模型列表加载失败，请打开模型菜单重试。',
+   'provider.account': 'DeepSeek 账号',
+   'command.label': '模型',
+   'command.description': '选择本会话使用的模型',
+@@ -41,6 +45,10 @@ export type ModelKey = keyof typeof zh
+ 
+ /** English dictionary, checked complete against the zh key set. */
+ export const en = {
++  'setup.action': 'Set up a model',
++  'setup.hint': 'Set up a model to send. Your draft will stay here.',
++  'setup.choose': 'Choose an available model to send.',
++  'setup.retry': 'Open the model menu to retry loading models.',
+   'provider.account': 'DeepSeek Account',
+   'command.label': 'Model',
+   'command.description': 'Select the model for this conversation',
+@@ -69,6 +77,10 @@ export const en = {
+ 
+ /** Japanese copy, checked against the English keys. */
+ export const ja = {
++  'setup.action': 'モデルを設定',
++  'setup.hint': 'モデルを設定すると送信できます。下書きは保持されます。',
++  'setup.choose': '利用可能なモデルを選択してください。',
++  'setup.retry': 'モデルメニューから再読み込みしてください。',
+   'provider.account': 'DeepSeek アカウント',
+   'command.label': 'モデル',
+   'command.description': 'この会話で使用するモデルを選択',
+@@ -97,6 +109,10 @@ export const ja = {
+ 
+ /** Spanish dictionary, checked against the English keys. */
+ export const es = {
++  'setup.action': 'Configurar modelo',
++  'setup.hint': 'Configura un modelo para enviar. Tu borrador se conservará.',
++  'setup.choose': 'Selecciona un modelo disponible para enviar.',
++  'setup.retry': 'Abre el menú de modelos para volver a cargar la lista.',
+   'provider.account': 'Cuenta DeepSeek',
+   'command.label': 'modelo',
+   'command.description': 'Selecciona el modelo para esta conversación',
+@@ -125,6 +141,10 @@ export const es = {
+ 
+ /** French dictionary, checked against the English keys. */
+ export const fr = {
++  'setup.action': 'Configurer un modèle',
++  'setup.hint': 'Configurez un modèle pour envoyer. Votre brouillon sera conservé.',
++  'setup.choose': 'Sélectionnez un modèle disponible pour envoyer.',
++  'setup.retry': 'Ouvrez le menu des modèles pour réessayer.',
+   'provider.account': 'Compte DeepSeek',
+   'command.label': 'Modèle',
+   'command.description': 'Sélectionnez le modèle pour cette conversation',
+@@ -153,6 +173,10 @@ export const fr = {
+ 
+ /** German dictionary, checked against the English keys. */
+ export const de = {
++  'setup.action': 'Modell einrichten',
++  'setup.hint': 'Richte ein Modell ein, um zu senden. Dein Entwurf bleibt erhalten.',
++  'setup.choose': 'Wähle zum Senden ein verfügbares Modell.',
++  'setup.retry': 'Öffne das Modellmenü, um die Liste erneut zu laden.',
+   'provider.account': 'DeepSeek-Konto',
+   'command.label': 'Modell',
+   'command.description': 'Wählen Sie das Modell für dieses Gespräch aus',
+@@ -181,6 +205,10 @@ export const de = {
+ 
+ /** Russian dictionary, checked against the English keys. */
+ export const ru = {
++  'setup.action': 'Настроить модель',
++  'setup.hint': 'Настройте модель для отправки. Черновик сохранится.',
++  'setup.choose': 'Выберите доступную модель для отправки.',
++  'setup.retry': 'Откройте меню моделей, чтобы загрузить список ещё раз.',
+   'provider.account': 'Аккаунт DeepSeek',
+   'command.label': 'Модель',
+   'command.description': 'Выбрать модель для этого диалога',
+@@ -209,6 +237,10 @@ export const ru = {
+ 
+ /** Portuguese dictionary, checked against the English keys. */
+ export const pt = {
++  'setup.action': 'Configurar modelo',
++  'setup.hint': 'Configure um modelo para enviar. O rascunho será mantido.',
++  'setup.choose': 'Selecione um modelo disponível para enviar.',
++  'setup.retry': 'Abra o menu de modelos para tentar novamente.',
+   'provider.account': 'DeepSeek Conta',
+   'command.label': 'Modelo',
+   'command.description': 'Selecione o modelo para esta conversa',
+diff --git a/packages/client/ui-model-selection/src/client/slots.ts b/packages/client/ui-model-selection/src/client/slots.ts
+index 9db6297ecb2ab81d9bac64407a1b781ffcec0204..7ab86b4ed2d8734d648b9f668269803be7c154c6 100644
+--- a/packages/client/ui-model-selection/src/client/slots.ts
++++ b/packages/client/ui-model-selection/src/client/slots.ts
+@@ -113,10 +113,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+ export interface ModelSelectInjected {
+   /** Whether this session supports Agent-bound model inspection and selection. */
+   available: boolean
++  /** Open settings without replacing the draft session. */
++  openSettings?: () => void
+   /** The session's shared directory store (same instance the /model popup reads). */
+   directory: SnapshotStore<ModelDirectoryState>
+   /** Ensure the shared advisory catalog is loaded (errors land on the store). */
+-  load: () => void
++  load: (mode?: 'retry-failures') => void
+   /**
+    * Choose a catalog badge's provider-authored text for the active locale.
+    * @param text - the badge's literal text or translations.
+diff --git a/packages/client/ui-primitives/src/client/UserMessageBubble.module.css b/packages/client/ui-primitives/src/client/UserMessageBubble.module.css
+index b004e223746b9591c6ab413db6022807a65616f5..3f240665dd93e6cae927905b4478a2b9d352ffa4 100644
+--- a/packages/client/ui-primitives/src/client/UserMessageBubble.module.css
++++ b/packages/client/ui-primitives/src/client/UserMessageBubble.module.css
+@@ -1,6 +1,6 @@
+ .bubble {
+   max-width: 100%;
+-  background: var(--dsw-specific-bubble);
++  background: #F1F6F2;
+   border-radius: var(--dsw-radius-xl);
+   padding: 10px 16px;
+   font-size: var(--dsh-content-font-size, 14px);
+@@ -9,3 +9,7 @@
+   white-space: pre-wrap;
+   word-break: break-word;
+ }
++
++:global(body[data-ds-dark-theme]) .bubble {
++  background: #143A26;
++}
+diff --git a/packages/client/ui-settings-models/src/client/index.ts b/packages/client/ui-settings-models/src/client/index.ts
+index 6844270c460ad6a6502902114a4028cf43dcb4a4..24d90407ff6440866a7d6dc844121f2ad609008b 100644
+--- a/packages/client/ui-settings-models/src/client/index.ts
++++ b/packages/client/ui-settings-models/src/client/index.ts
+@@ -164,7 +164,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
+       'settings.models.footer': { kind: 'list', scope: 'root' },
+     },
+   }, ModelsSection))
+-  if (!nativeShell) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
++  if (!nativeShell && (config.welcomeNotice?.get() ?? true)) ctx.slots.inject('settings.onboarding', () => ctx.slots.register({
+     name: 'settings.onboarding',
+     id: 'welcome-notice',
+     order: -100,
+diff --git a/packages/client/ui-settings-models/src/index.ts b/packages/client/ui-settings-models/src/index.ts
+index 7ed142770f17bf90d01d995b7242cbf32a62606d..47816120cd6ccefef00d6aa706a4426cae48ece2 100644
+--- a/packages/client/ui-settings-models/src/index.ts
++++ b/packages/client/ui-settings-models/src/index.ts
+@@ -9,6 +9,7 @@ export type Config = ModelsConfig
+ /** Credential-onboarding choice synced to the browser. */
+ export const Config = z.object({
+   credentialOnboarding: z.boolean().default(true).volatile(),
++  welcomeNotice: z.boolean().default(true).volatile(),
+ })
+ 
+ /**
+diff --git a/packages/client/ui-settings-models/src/types.ts b/packages/client/ui-settings-models/src/types.ts
+index 6d0341d4771edf63cd2e3d58017b9a32d43ca256..59642a9f44edbcb1887553aabb960fae0a02715e 100644
+--- a/packages/client/ui-settings-models/src/types.ts
++++ b/packages/client/ui-settings-models/src/types.ts
+@@ -5,4 +5,6 @@ import type { Volatile } from '@deepseek-ai/cordis'
+ export interface ModelsConfig {
+   /** Offer the browser API-key step automatically when no native shell owns credential onboarding. */
+   credentialOnboarding: Volatile<boolean>
++  /** Show the upstream Web preview notice. Composed products can supply their own first-run experience. */
++  welcomeNotice?: Volatile<boolean>
+ }
+diff --git a/packages/client/ui-sidebar/src/client/SidebarRoot.tsx b/packages/client/ui-sidebar/src/client/SidebarRoot.tsx
+index c29dda8c03718dc784e3d663d005c0052f9f6537..3f19ff95905062cd5ddff51b4177e3ec43b6810d 100644
+--- a/packages/client/ui-sidebar/src/client/SidebarRoot.tsx
++++ b/packages/client/ui-sidebar/src/client/SidebarRoot.tsx
+@@ -295,7 +295,7 @@ export function SidebarRoot({
+             the collapsed rail's logo is the expand toggle below instead.
+             Mouse clicks on the local-build fallbacks copy the version instead. */}
+         {wide && (() => {
+-          const identity = (
++          const identity = renderSlot('sidebar.brand.lockup', {}, { fallback: (
+             <span className={css.brandIdentity} aria-hidden="true">
+               <span className={css.brandMark}>
+                 {renderSlot('sidebar.brand.mark', { size: 24 }, {
+@@ -317,7 +317,7 @@ export function SidebarRoot({
+                 })}
+               </span>
+             </span>
+-          )
++          ) })
+           return darwinDesktop || !canStartSession
+             ? <span className={clsx(css.brand, css.wide)}>{identity}</span>
+             : (
+diff --git a/packages/client/ui-sidebar/src/client/contract/slots.ts b/packages/client/ui-sidebar/src/client/contract/slots.ts
+index b6c39da9dc1fd78bcc3a0730e9189e2b8c0c0caa..e9720b3a4feaba1af6502965b5b3d1cd2cc56463 100644
+--- a/packages/client/ui-sidebar/src/client/contract/slots.ts
++++ b/packages/client/ui-sidebar/src/client/contract/slots.ts
+@@ -33,6 +33,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+     }
+   }
+   interface SlotMap {
++    /** Complete identity in the expanded sidebar; the stock mark and name remain its fallback. */
++    'sidebar.brand.lockup': { kind: 'single'; scope: 'root' }
+     /** Non-interactive notification inside the collapsed sidebar expand button. */
+     'sidebar.toggle.badge': { kind: 'single'; scope: 'root'; owner: Record<never, never> }
+     /**
+@@ -274,6 +276,7 @@ export type SidebarRootComponentProps =
+   & PropsRenderSlots<
+     | 'sidebar.brand.mark'
+     | 'sidebar.brand.name'
++    | 'sidebar.brand.lockup'
+     | 'sidebar.toggle.badge'
+     | 'sidebar.panellist.actions'
+     | 'sidebar.workspaces'
+diff --git a/packages/client/ui-sidebar/src/client/index.ts b/packages/client/ui-sidebar/src/client/index.ts
+index 878f3b5754528452138dde869d88cae85ec823ac..1aa17f06152e85e60b544c2debd5e41925e087b1 100644
+--- a/packages/client/ui-sidebar/src/client/index.ts
++++ b/packages/client/ui-sidebar/src/client/index.ts
+@@ -100,6 +100,7 @@ export function apply(ctx: ClientContext): void {
+       children: {
+         'sidebar.brand.mark': { kind: 'single', scope: 'root' },
+         'sidebar.brand.name': { kind: 'single', scope: 'root' },
++        'sidebar.brand.lockup': { kind: 'single', scope: 'root' },
+         'sidebar.toggle.badge': { kind: 'single', scope: 'root' },
+         'sidebar.panellist.actions': { kind: 'list', scope: 'root' },
+         'sidebar.workspaces': { kind: 'single', scope: 'root', inject: SIDEBAR_SECTION_INJECT },
+diff --git a/packages/context/harness-dev-context/src/index.ts b/packages/context/harness-dev-context/src/index.ts
+index 6d8b2484f12934afc584a09d7950d11c7116b763..06d6e3374b3904570c99f5debe9302b1e3e3b21f 100644
+--- a/packages/context/harness-dev-context/src/index.ts
++++ b/packages/context/harness-dev-context/src/index.ts
+@@ -137,7 +137,12 @@ const ADMITS_NOTHING: LegacyPrompt = { source: null, web: null }
+  * @param ctx - plugin context with every {@link inject} service.
+  * @returns after the projection reader and prompt registrations are ready.
+  */
+-export async function apply(ctx: Context): Promise<void> {
++/** Keep the upstream behavior outside a PAIR product profile. */
++export interface Config {
++  pairOfficeProduct?: boolean
++}
++
++export async function apply(ctx: Context, config: Config = {}): Promise<void> {
+   const legacyPromptProjectionHandle = await ctx.sessionProjections.register({
+     key: LEGACY_PROMPT,
+     stateVersion: 2,
+@@ -145,6 +150,27 @@ export async function apply(ctx: Context): Promise<void> {
+     init: () => ADMITS_NOTHING,
+     apply: foldLegacyPrompt,
+   })
++  if (config.pairOfficeProduct === true) {
++    // Replace only these named contributions. Empty sections explicitly retract their
++    // previous text on cold resume; the matching empty contexts leave other facts intact.
++    ctx.systemPrompt.section({
++      name: 'harness:identity',
++      order: ctx.systemPrompt.getSectionOrder('HARNESS_IDENTITY'),
++      text: '你是 PAIR，协助个人办公与工程研发。',
++    })
++    for (const { name, order, replacement } of [
++      { name: HARNESS_SOURCE, order: 'HARNESS_SOURCE', replacement: '早先关于本应用源码检出目录的说明不再适用。请以当前工作区及已确认的开发环境为准。' },
++      { name: WEB_SURFACE, order: 'WEB_SURFACE', replacement: '早先关于本应用开发地址、构建监听和热更新的说明不再适用。请以实际提供的工具和环境为准。' },
++    ] as const) {
++      ctx.systemPrompt.section({
++        name, order: ctx.systemPrompt.getSectionOrder(order), text: '', replacement, interpolate: false,
++      })
++      ctx.systemPrompt.context({
++        name, order: ctx.systemPrompt.getContextOrder(order), text: '', interpolate: false,
++      })
++    }
++    return
++  }
+   const admitted = (context: AssembleContext): LegacyPrompt => {
+     const session = context.agent?.session
+     return session === undefined ? ADMITS_NOTHING : legacyPromptProjectionHandle.stateOf(session)
+diff --git a/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts b/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts
+index 62cf84f1939825c60670ff6d1e79b9b2cb3b3fa6..515a4583d80e12a3be6344bca9faa5abe41662d0 100644
+--- a/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts
++++ b/packages/client/ui-conversation/tests/service-orchestration.client.spec.ts
+@@ -1223,3 +1223,56 @@ it('reports nothing for a submission whose Session facts were not captured', ()
+   reportMessageSubmission(ctx, { timestamp: 1, mode: 'queue', source: 'click' })
+   expect(track).not.toHaveBeenCalled()
+ })
++
++
++// PAIR's KB UI uses this native tracked receipt, not an analytics event or draft clear.
++// Bind the actual RC1 model directory to the same InputHub with a local-only
++// catalog fixture so a stale selection cannot masquerade as Host acceptance.
++it('PAIR tracked receipt preserves a blocked draft and requires one fresh send when the directory becomes routable', async () => {
++  const b = await bench()
++  const { ModelCatalogDirectory } = await import('../../ui-model-selection/src/client/catalog.ts')
++  const { ModelDirectory } = await import('../../ui-model-selection/src/client/directory.ts')
++  const catalog = new ModelCatalogDirectory(b.runtime.ctx)
++  const selection = { provider: 'fixture', model: 'qa-model' }
++  const projected = createSnapshotStore({ next: selection, lastUsed: null })
++  const directory = new ModelDirectory(vi.fn(), 's1' as SessionId, () => undefined, catalog, projected, () => true)
++  try {
++    await b.runtime.sessions.updateSessionSnapshot('s1', st => { st.running = false; st.blank = true; st.subagent = null })
++    catalog.store.set({ value: { default: selection, routableProviders: [], groups: [], failures: [] }, status: 'ready', error: null })
++    b.runtime.ctx.provide('modelDirectories', { directoryFor: () => directory } as never)
++    expect(directory.canPrompt()).toBe(false)
++    b.shell.setDraft('quoted local evidence')
++    await expect(b.shell.submitPlainWithReceipt('different stale draft')).resolves.toBe('not-started')
++    await expect(b.shell.submitPlainWithReceipt('quoted local evidence')).resolves.toBe('unconfirmed')
++    expect(b.prompt).not.toHaveBeenCalled()
++    expect(b.shell.snapshot.draft).toBe('quoted local evidence')
++    catalog.store.set({ value: { default: selection, routableProviders: ['fixture'], groups: [{ id: 'fixture', name: 'Local QA', models: [{ id: 'qa-model', name: 'Synthetic' }] }], failures: [] }, status: 'ready', error: null })
++    expect(directory.canPrompt()).toBe(true)
++    expect(b.prompt).not.toHaveBeenCalled()
++    const receipt = b.shell.submitPlainWithReceipt('quoted local evidence')
++    await expect(b.shell.submitPlainWithReceipt('quoted local evidence')).resolves.toBe('not-started')
++    await expect(receipt).resolves.toBe('accepted')
++    expect(b.prompt).toHaveBeenCalledTimes(1)
++    expect(b.prompt.mock.calls[0]?.[0]).toEqual([{ type: 'text', text: 'quoted local evidence' }])
++    expect(b.shell.snapshot.draft).toBe('')
++  } finally { directory.dispose(); await b.runtime.dispose() }
++})
++
++it('PAIR tracked receipt distinguishes a refused or lost native response from acceptance and never auto-retries', async () => {
++  const b = await bench()
++  try {
++    b.shell.setDraft('first local question')
++    b.prompt.mockResolvedValueOnce({ ok: false, error: new RemoteError('session/agent-busy', 'busy', { reason: 'busy' }) } as never)
++    await expect(b.shell.submitPlainWithReceipt('first local question')).resolves.toBe('unconfirmed')
++    expect(b.prompt).toHaveBeenCalledOnce()
++    expect(b.shell.snapshot.draft).toBe('first local question')
++    b.prompt.mockRejectedValueOnce(new Error('fixture disconnected'))
++    await expect(b.shell.submitPlainWithReceipt('first local question')).resolves.toBe('unconfirmed')
++    expect(b.prompt).toHaveBeenCalledTimes(2)
++    expect(b.shell.snapshot.draft).toBe('first local question')
++    await new Promise(resolve => setTimeout(resolve, 50))
++    expect(b.prompt).toHaveBeenCalledTimes(2)
++    await expect(b.shell.submitPlainWithReceipt('first local question')).resolves.toBe('accepted')
++    expect(b.prompt).toHaveBeenCalledTimes(3)
++  } finally { await b.runtime.dispose() }
++})
+diff --git a/packages/client/ui-model-selection/tests/model-select.client.spec.tsx b/packages/client/ui-model-selection/tests/model-select.client.spec.tsx
+index 198143320abc651e674803a08ba39c9ac8c0e8ca..d1b61f7a9c62676f32a66e6f356ff210dbe026b6 100644
+--- a/packages/client/ui-model-selection/tests/model-select.client.spec.tsx
++++ b/packages/client/ui-model-selection/tests/model-select.client.spec.tsx
+@@ -224,15 +224,27 @@ describe('ModelSelect catalog badges', () => {
+ })
+ 
+ describe('ModelSelect reasoning effort', () => {
+-  it('keeps the compact Models icon when teamwork is enabled without an icon contribution', () => {
++  it('keeps the model-family glyph when teamwork is enabled without an icon contribution', () => {
+     render(<ModelSelect {...responsiveHooks()} renderSlot={(_name, _owner, options) => options?.fallback ?? null}
+       locked={false} available directory={createSnapshotStore(state())} load={vi.fn()} resolveText={resolveText}
+       select={vi.fn()} t={t} team />)
+     const trigger = screen.getByRole('button', { name: '选择模型，当前 DeepSeek-V4-Flash · High · Team' })
+-    expect(trigger.querySelector('[data-icon="dsw-icon-data-outline-regular"]')?.getAttribute('width')).toBe('16')
++    expect(trigger.querySelector('img[data-pair-model-glyph="deepseek"]')?.getAttribute('width')).toBe('16')
++    expect(trigger.querySelector('img[data-pair-model-glyph="deepseek"]')?.getAttribute('src')).toBe('/pair/models/deepseek.svg')
+     expect(trigger.textContent).toBe('DeepSeek-V4-FlashHigh')
+   })
+ 
++  it('keeps a generic compact glyph for opaque deployments without a model-family identity', () => {
++    const current = { provider: 'private', model: 'opaque-deployment' }
++    const groups = [{ id: 'private', name: 'Private', models: [{ id: 'opaque-deployment', name: 'Opaque' }] }]
++    render(<ModelSelect {...responsiveHooks()} renderSlot={(_name, _owner, options) => options?.fallback ?? null}
++      locked={false} available directory={createSnapshotStore(state({ current, groups }))}
++      load={vi.fn()} resolveText={resolveText} select={vi.fn()} t={t} team />)
++    const trigger = screen.getByRole('button', { name: '选择模型，当前 Opaque · Team' })
++    expect(trigger.querySelector('[data-icon="dsw-icon-data-outline-regular"]')?.getAttribute('width')).toBe('16')
++    expect(trigger.querySelector('img[data-pair-model-glyph]')).toBeNull()
++  })
++
+   it('shows the Team icon beside the effort while keeping the effort editable in the menu', async () => {
+     const directory = createSnapshotStore(state())
+     const select = vi.fn(async (selection: ModelSelection) => {
+diff --git a/packages/client/ui-chat/src/client/locale.ts b/packages/client/ui-chat/src/client/locale.ts
+index bf50dc7f0032240beea23cf9f10cf03642f3fe35..fa5a5081431c61500d18735a57537ecd461e2d27 100644
+--- a/packages/client/ui-chat/src/client/locale.ts
++++ b/packages/client/ui-chat/src/client/locale.ts
+@@ -98,8 +98,8 @@
+   'chat.retryOlder': '重新加载',
+   'chat.historyStart': '已到会话开头',
+   'chat.toBottom': '回到底部',
+-  'chat.deepDiving': '深度求索中',
+-  'chat.deepDivingFor': '深度求索中，用时 {duration} ···',
++  'chat.deepDiving': 'PAIR 工作中',
++  'chat.deepDivingFor': 'PAIR 工作中，用时 {duration} ···',
+   'chat.turnNavigation.label': '轮次导航',
+   'chat.turnNavigation.jump': '跳转到第 {turn} 轮',
+   'chat.turnNavigation.jumpLoad': '加载并跳转到第 {turn} 轮',
+diff --git a/packages/client/ui-chat/tests/running-status.client.spec.tsx b/packages/client/ui-chat/tests/running-status.client.spec.tsx
+index c7e5f0f0b206a72634ece87589f542cf569d5196..1a94e48934bad503397c8e4150e27136c18052a3 100644
+--- a/packages/client/ui-chat/tests/running-status.client.spec.tsx
++++ b/packages/client/ui-chat/tests/running-status.client.spec.tsx
+@@ -26,14 +26,14 @@
+ describe('RunningStatus', () => {
+   it('waits for an open Turn start before allocating its clock', () => {
+     const view = statusHarness()
+-    expect(view.content()?.textContent).toBe('深度求索中')
++    expect(view.content()?.textContent).toBe('PAIR 工作中')
+     expect(vi.getTimerCount()).toBe(0)
+     view.set(1_000)
+-    expect(view.content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(view.content()?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     expect(view.content()?.querySelectorAll('[data-shimmer="true"]')).toHaveLength(1)
+     expect(vi.getTimerCount()).toBe(1)
+     view.set()
+-    expect(view.content()?.textContent).toBe('深度求索中')
++    expect(view.content()?.textContent).toBe('PAIR 工作中')
+     expect(vi.getTimerCount()).toBe(0)
+   })
+ 
+@@ -43,40 +43,40 @@
+     const status = view.getByRole('status')
+     const initialText = content?.textContent
+     act(() => { vi.advanceTimersByTime(2_000) })
+-    expect(content?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(content?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     expect(content?.textContent).not.toBe(initialText)
+     view.set(7_000)
+     expect(view.content()).toBe(content)
+-    expect(content?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(content?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     expect(vi.getTimerCount()).toBe(1)
+     const nextTurnText = content?.textContent
+     act(() => { vi.advanceTimersByTime(2_000) })
+-    expect(content?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(content?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     expect(content?.textContent).not.toBe(nextTurnText)
+     expect(view.getByRole('status')).toBe(status)
+-    expect(status.textContent).toBe('深度求索中')
++    expect(status.textContent).toBe('PAIR 工作中')
+     view.unmount()
+     expect(vi.getTimerCount()).toBe(0)
+   })
+ 
+   it('keeps the duration nonnegative when the start is ahead of the local clock', () => {
+     const view = statusHarness(6_000)
+-    expect(view.content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(view.content()?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     expect(view.content()?.textContent).not.toContain('-')
+     act(() => { vi.advanceTimersByTime(3_000) })
+-    expect(view.content()?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(view.content()?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     expect(view.content()?.textContent).not.toContain('-')
+   })
+ 
+   it('freezes the duration while paused and resumes from the Turn start', () => {
+     const view = statusHarness(1_000)
+-    expect(view.content()?.textContent).toBe('深度求索中，用时 4秒 ···')
++    expect(view.content()?.textContent).toBe('PAIR 工作中，用时 4秒 ···')
+     view.set(1_000, true)
+     expect(vi.getTimerCount()).toBe(0)
+     act(() => { vi.advanceTimersByTime(5_000) })
+-    expect(view.content()?.textContent).toBe('深度求索中，用时 4秒 ···')
++    expect(view.content()?.textContent).toBe('PAIR 工作中，用时 4秒 ···')
+     view.set(1_000)
+-    expect(view.content()?.textContent).toBe('深度求索中，用时 9秒 ···')
++    expect(view.content()?.textContent).toBe('PAIR 工作中，用时 9秒 ···')
+     expect(vi.getTimerCount()).toBe(1)
+   })
+ })
+diff --git a/packages/client/ui-chat/tests/chat-view.client.spec.tsx b/packages/client/ui-chat/tests/chat-view.client.spec.tsx
+index 58e309356953c8ede494d022a1b2d445cb360f98..2bd9c570ad6b44a8eb7f9596a19aa44388a0b6a1 100644
+--- a/packages/client/ui-chat/tests/chat-view.client.spec.tsx
++++ b/packages/client/ui-chat/tests/chat-view.client.spec.tsx
+@@ -2201,7 +2201,7 @@
+     expect(writeText).toHaveBeenCalledWith('interrupt now')
+     expect(within(pendingBubble as HTMLElement).queryByRole('button', { name: '在新对话中分支' })).toBeNull()
+     expect(turnProcessControl(view.container)).toBeNull()
+-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(runningContent(view.container)?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     // The status stays on the running Turn's tail; the steering waiting for the next Step follows it.
+     expect(view.getByRole('status').compareDocumentPosition(view.getByText('interrupt now'))
+       & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+@@ -3048,7 +3048,7 @@
+     const view = render(<h.ChatView {...h.props} />)
+     expect(renderedFlowKinds(view.container)).toEqual(['user', 'turn-process', 'context'])
+     expect(turnProcessControl(view.container)).toBeNull()
+-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(runningContent(view.container)?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     expect(view.container.querySelector('[data-chat-flow-kind="system-prompt"]')).toBeNull()
+ 
+     act(() => {
+@@ -3195,7 +3195,7 @@
+     })
+     const view = render(<h.ChatView {...h.props} />)
+     expect(turnProcessControl(view.container)).toBeNull()
+-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(runningContent(view.container)?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+     const processRow = view.getByText('inspect').closest('[data-chat-flow-kind="assistant-step"]') as HTMLElement
+     expect(processRow.getAttribute('hidden')).toBeNull()
+ 
+@@ -4093,9 +4093,9 @@
+     const view = render(<h.ChatView {...h.props} />)
+     expect(view.getByTestId('tool-seat-r1')).toBeTruthy()
+     expect(h.toolOwners[0]?.block).toMatchObject({ callId: 'r1', argsRaw: '{"command":"cmd-r1"}' })
+-    expect(view.getByRole('status').textContent).toBe('深度求索中')
++    expect(view.getByRole('status').textContent).toBe('PAIR 工作中')
+     expect(turnProcessControl(view.container)).toBeNull()
+-    expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
++    expect(runningContent(view.container)?.textContent).toMatch(/^PAIR 工作中，用时 \d+秒 ···$/)
+   }))
+ 
+   it('keeps the Tool renderer mounted when a running call settles into log order', () => {
+@@ -4155,9 +4155,9 @@
+     const view = render(<h.ChatView {...h.props} />)
+     const status = view.getByRole('status')
+     const content = runningContent(view.container)!
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+分\d+秒 ···$/)
+     expect(turnProcessControl(view.container)).toBeNull()
+-    expect(status.textContent).toBe('深度求索中')
++    expect(status.textContent).toBe('PAIR 工作中')
+     expect(status.getAttribute('aria-live')).toBe('polite')
+     expect(status.getAttribute('aria-atomic')).toBe('true')
+     expect(content.closest('[aria-live]')).toBeNull()
+@@ -4170,23 +4170,23 @@
+         role: 'user', source: { kind: 'user' },
+       }] } })
+     })
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+分\d+秒 ···$/)
+     const beforeTick = content.textContent
+     act(() => { vi.advanceTimersByTime(2_000) })
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+分\d+秒 ···$/)
+     expect(content.textContent).not.toBe(beforeTick)
+     expect(view.getByRole('status')).toBe(status)
+-    expect(status.textContent).toBe('深度求索中')
++    expect(status.textContent).toBe('PAIR 工作中')
+     act(() => {
+       h.setSession({ testInbox: { 'next-turn': [], 'next-step': [] } })
+       h.setChat({ nodes: [trigger, { ...steering(2, 'also', 1), time: 128_000 }] })
+     })
+     expect(runningContent(view.container)).toBe(content)
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+分\d+秒 ···$/)
+     expect(view.getByText('also').closest('[data-pending-steering]')).toBeNull()
+     act(() => { vi.advanceTimersByTime(1_000) })
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
+-    expect(status.textContent).toBe('深度求索中')
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+分\d+秒 ···$/)
++    expect(status.textContent).toBe('PAIR 工作中')
+     view.unmount()
+     expect(vi.getTimerCount()).toBe(0)
+   }))
+@@ -4198,15 +4198,15 @@
+     )
+     const view = render(<h.ChatView {...h.props} />)
+     const content = runningContent(view.container)!
+-    expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
++    expect(content.textContent).toBe('PAIR 工作中，用时 9秒 ···')
+     act(() => { h.setConnection('connecting') })
+     act(() => { vi.advanceTimersByTime(5_000) })
+-    expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
++    expect(content.textContent).toBe('PAIR 工作中，用时 9秒 ···')
+     act(() => { h.setConnection('disconnected') })
+     act(() => { vi.advanceTimersByTime(5_000) })
+-    expect(content.textContent).toBe('深度求索中，用时 9秒 ···')
++    expect(content.textContent).toBe('PAIR 工作中，用时 9秒 ···')
+     act(() => { h.setConnection('connected') })
+-    expect(content.textContent).toBe('深度求索中，用时 19秒 ···')
++    expect(content.textContent).toBe('PAIR 工作中，用时 19秒 ···')
+   }))
+ 
+   it('the running clock reads hours once the turn passes an hour', withClock(3_600_000, () => {
+@@ -4218,14 +4218,14 @@
+     )
+     const view = render(<h.ChatView {...h.props} />)
+     const content = runningContent(view.container)!
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+分\d+秒 ···$/)
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+分\d+秒 ···$/)
+     act(() => { vi.advanceTimersByTime(1_000) })
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+小时\d+分\d+秒 ···$/)
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+小时\d+分\d+秒 ···$/)
+     const hourlyText = content.textContent
+     act(() => { vi.advanceTimersByTime(303_000) })
+-    expect(content.textContent).toMatch(/^深度求索中，用时 \d+小时\d+分\d+秒 ···$/)
++    expect(content.textContent).toMatch(/^PAIR 工作中，用时 \d+小时\d+分\d+秒 ···$/)
+     expect(content.textContent).not.toBe(hourlyText)
+-    expect(view.getByRole('status').textContent).toBe('深度求索中')
++    expect(view.getByRole('status').textContent).toBe('PAIR 工作中')
+     view.unmount()
+     expect(vi.getTimerCount()).toBe(0)
+   }))
+@@ -5129,8 +5129,8 @@
+     const column = view.container.querySelector('[data-chat-flow]')!
+     const status = column.querySelector('[data-chat-running]')
+     expect([...column.children].filter(child => !child.hasAttribute('data-text-interaction-surface')).at(-1)).toBe(status)
+-    expect(within(status as HTMLElement).getByRole('status').textContent).toBe('深度求索中')
+-    expect(status?.lastElementChild?.textContent).toBe('深度求索中')
++    expect(within(status as HTMLElement).getByRole('status').textContent).toBe('PAIR 工作中')
++    expect(status?.lastElementChild?.textContent).toBe('PAIR 工作中')
+     const icon = status?.querySelector('svg')?.parentElement
+     expect(icon?.getAttribute('aria-hidden')).toBe('true')
+     expect(icon?.firstElementChild?.tagName).toBe('SPAN')

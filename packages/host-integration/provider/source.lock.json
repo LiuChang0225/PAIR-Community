@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "providerRevision": "d95c53e5e4ddb96bb41b34d604d2b0ef781055bb",
+  "uiRevision": "d95c53e5e4ddb96bb41b34d604d2b0ef781055bb",
+  "upstreamCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "upstreamAdapterSha256": "d4138071d53feeb831299499e786668fe31db082180d6a4814d18e686f5aaed1",
+  "releaseAdapterSha256": "f4bad9ff1ad6e82fb4cbad01fe0b50a4984e498d7a8205fc30eafa6f29fa060f",
+  "providerInputs": {
+    "src/dsh-native-source.mjs": "0d41c02d8c5cf1ba1f8e043b6684007ee2a67d865570ff08736679cd73b19199",
+    "src/dsh-provider-signin.mjs": "7b1491f998adbaa635a3734324ffcb47d1ff93ffe2cc3f8938eb6a5a0e5b7e1e",
+    "src/dsh-azure-native.mjs": "b989b40bd7ad9632a0b9fda7fe59d800b9243ea23744155c347cd63387501f9a",
+    "src/native-dsh-auth/azure-auth.ts": "3d60cded9eafe2187535f50855838e924ff7080f18219b04fcea7ac4329c93f8",
+    "src/native-dsh-auth/provider-account-remotes.ts": "211de1415345ade108450cde934f75ff3f9ba9ccd00dacf2c6508687cad25bc3",
+    "src/native-dsh-auth/provider-account-wire.mjs": "c88206f04b3e5bb29da54a6301f731bf8c38f79edd1c6758523f922cbcbacfd6",
+    "src/qwen-asr.mjs": "444d0e26c160f99b3212a195254ba0f6854628eade54dc06225bc6d8c3b7ae8f",
+    "src/dsh-live-discovery.mjs": "94e95b11db9b6993a1b22589d3b54a9501a114251eb853e9da7f0058e3bc1d2d",
+    "src/model-discovery.mjs": "d83d47f98b312cd9f117716badd059c2fc2d6c1b2e6245c3798c5f2052d03017",
+    "src/provider-connection-test.mjs": "75427ac129932277e19b2deff98eafbcbe3dabea31c064165c288d45dc8bafee"
+  },
+  "output": {
+    "native-dsh.mjs": "fe916439572cf60dd2c349c328b4d0cce8cf144248a4ad583b9b1f71a20974db",
+    "dsh-provider-signin.mjs": "8455607bfe8905052fc0241e4c3d4f8b2ef5c0d763cd30b9d8ae71ff91a6f0ec",
+    "dsh-azure-native.mjs": "b989b40bd7ad9632a0b9fda7fe59d800b9243ea23744155c347cd63387501f9a",
+    "qwen-asr.mjs": "444d0e26c160f99b3212a195254ba0f6854628eade54dc06225bc6d8c3b7ae8f",
+    "model-discovery.mjs": "d83d47f98b312cd9f117716badd059c2fc2d6c1b2e6245c3798c5f2052d03017",
+    "provider-connection-test.mjs": "75427ac129932277e19b2deff98eafbcbe3dabea31c064165c288d45dc8bafee",
+    "provider-account-remotes.mjs": "a77243fc4a9b1d610b1f8166a74605c21565dc67ef9c97f09dce73aae5020acb",
+    "provider-account-wire.mjs": "c88206f04b3e5bb29da54a6301f731bf8c38f79edd1c6758523f922cbcbacfd6",
+    "azure-auth.mjs": "2970fd75a25620a59041a7bbb5db17c56c9994e00b49f5d985e6e1334d7457b7",
+    "package.json": "b81c128296aa45ac9354673e561cba25807aa6897a4a1a41332eeb21b86bff42"
+  },
+  "azureLockSha256": "d157e37de230f8abfc3d1febcb2d67b322d00f7ee8a9e5769f21bc9cb78357d9",
+  "localCandidate": false,
+  "reviewedCompositionSha256": "4dee9329595da394c5b25e9fdc9b4660925deaf8b713cd66ec410f89c650aa09",
+  "providerPublishedRef": "refs/heads/integration/pi-core-0.3-rc1-test",
+  "piRuntime": {
+    "version": "1.12.0",
+    "upstreamTag": "v1.12.0",
+    "upstreamCommit": "145f6b3a1f9239e82e587ad60a17290227ae1b55",
+    "files": {
+      "package.json": "6f3ad0f60cfe7c1d5f973af22094197658d5ec8c38dcf73cfa7e83c4261b7a73",
+      "package-lock.json": "e04e6dcf4dbb9c5c7cf4a41f55e7a15d7669bd6b3fa85004233b3ce3791e1fe3",
+      "compat-patch.mjs": "0d9eff4dd64617efa0bea1aa3f79542a2988bca6520e21aedc50bc845f32b436",
+      "runtime.mjs": "e87a9aa4aebfc3c81d46a3aa3f15e143253835b37959bbe4067b8ce20f4d28fc",
+      "PI-MIT.txt": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7"
+    },
+    "compatOrigin": "vendor/dsh/patches/@earendil-works__pi-ai@1.11.0.patch",
+    "licenseBlob": "84a048b9045e3c033b64f816af23a8cfde001e06",
+    "standaloneCandidateRevision": "2c87f71ff348fcf8efc56f650bb40ea8cd57bd07",
+    "standaloneCandidatePublished": false,
+    "compatOriginSha256": "ea28b0076c337ea67a1d01770a0b0721856143f595eb6ce3db9ea5699bb899da",
+    "compatPreviousOrigin": {
+      "pairRevision": "6da6b717647fc1e51e9982310468e97c59c38133",
+      "path": "vendor/dsh/patches/@earendil-works__pi-ai@1.9.0.patch"
+    }
+  },
+  "rc4Reference": {
+    "upstreamCommit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+    "upstreamAdapterSha256": "ed9e91ce1ee502cf9838a6ccd9dc718fe9ec46b49d99eeb3134135e14b19e83d",
+    "reviewedCompositionSha256": "dfc21547b3fe58901f7a4aee58968a709fb8e4630c14c0b95c854ab64fd2148f",
+    "native-dsh.mjs": "e475873e6b3c2efd72ac6c2ed2c2bbbef2ef0e1f6c9fd885ee5930c449ecf450"
+  },
+  "stage3Reference": {
+    "reviewedCompositionSha256": "cd54ec38ac3031911de8dbfd6d4f1176e688be22adc66e08b8d49c2d519194bb",
+    "piRuntime": {
+      "version": "1.9.0",
+      "source": "Official @earendil-works registry packages; exact DSH RC4 OpenAI-compatible Gemini patch",
+      "files": {
+        "PI-MIT.txt": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
+        "compat-patch.mjs": "de5aa3dff7aa3f0053fb036c7700e244a7a43e13ab20f37696f56612ce4cb525",
+        "package-lock.json": "3d284177982687e347af31424d7e8dfaebaaa3641aa45cc77a336f3f2d690216",
+        "package.json": "e61091eb6f999eafa407bd1d5aebebd8d71b9ea1515b704ae363c0061b02d073",
+        "runtime.mjs": "2544e2653eed443f46414e4673ddb781336a4320076e3af0fefb142fc28986f3"
+      }
+    },
+    "native-dsh.mjs": "40323b03d942c34ed07157548cb3dfd1a7baf57c051079bee2bccbc98ed1a6ba"
+  }
+}

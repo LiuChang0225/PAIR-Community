@@ -1,0 +1,7 @@
+.dialog { width: min(560px, 100%); max-height: 100%; }
+.footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.pickerRow { display: flex; align-items: center; gap: 8px; }
+.pickerRow > span { flex: 1; min-width: 0; }
+.file { width: 100%; color: var(--dsw-alias-label-primary); font: inherit; }
+
+.formScroll { max-height: min(62vh, 560px); overflow: auto; padding-right: 4px; }

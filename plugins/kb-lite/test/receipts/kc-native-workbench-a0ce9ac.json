@@ -1,0 +1,121 @@
+{
+  "runtime": "actual isolated native PAIR product, stock pinned KC, synthetic physical vault",
+  "checks": [
+    "actual native user-confirmed export includes current library even when sample viewed",
+    "same downloaded bytes open as a standalone offline Chrome file and sample/reader work",
+    "native approved snapshot changed while graph mounted; automatic live refresh displays new source without manual tab",
+    "explicit real same-task revoke clears prior graph and open export dialog"
+  ],
+  "downloadSha256": "d7391e598c77194124fe48e77b0d4e7f097823e750ee722f3da57e196761d9ac",
+  "rawSha256": "42f787a09f26e559227718c1a39468c0789d04e9d6f80cff184f36149a30223a",
+  "initialSnapshotId": "snap_08553905241046ee8eaf36d0947576d8",
+  "finalSnapshotId": "snap_692cf0dd4c714c1fb8766f5f26e230aa",
+  "responses": [
+    [
+      "/api/pair-kc/v1/scope",
+      403
+    ],
+    [
+      "/api/pair-kc/v1/scope",
+      403
+    ],
+    [
+      "/api/pair-kc/v1/scope",
+      403
+    ],
+    [
+      "/api/pair-kc/v1/authority/status",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/authority/bind",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/scope",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/select",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/graph",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/kc/info",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/scope",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/kc/read",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/kc/prepare",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/draft/preview",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/draft/approve",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/graph",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/scope",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/revoke",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/scope",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ],
+    [
+      "/api/pair-kc/v1/state",
+      200
+    ]
+  ],
+  "errors": [],
+  "external": []
+}

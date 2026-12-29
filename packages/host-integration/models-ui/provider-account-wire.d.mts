@@ -1,0 +1,27 @@
+// Type the literal routes registered by the pinned, schema-validating
+// provider-account-wire.mjs. Its generic upstream builder can't infer a
+// discriminated method table from dynamically constructed JavaScript keys.
+import type { Context } from '@deepseek-ai/cordis'
+import type { AccountProvider, CheckProvider, ProviderAccountOperations } from './ProviderAccountControl.tsx'
+
+type Client = Context['remote']
+type Contribution = Parameters<Client['$mount']>[0]
+type Args = { provider: AccountProvider }
+type AccountState = Awaited<ReturnType<ProviderAccountOperations['status']>>
+type CliState = Awaited<ReturnType<ProviderAccountOperations['azureCliStatus']>>
+type CliReply = {ok:true;value:CliState}|{ok:false;error:unknown}
+type Feed = Awaited<ReturnType<ProviderAccountOperations['login']>>
+type ReadReply = { ok: true; value: AccountState } | { ok: false; error: unknown }
+type CheckArgs = {provider: CheckProvider; model: string}
+type CheckState = Awaited<ReturnType<ProviderAccountOperations['checkConnection']>>
+type CheckReply = {ok:true;value:CheckState}|{ok:false;error:unknown}
+type Method<T,A=Args> = { invoke(client: Client, args: A, signal: AbortSignal): Promise<T> }
+
+export declare const accountRemote: Contribution & {
+  readonly methods: {
+    readonly 'pairProviderAccounts/checkConnection': Method<CheckReply,CheckArgs>
+    readonly 'pairProviderAccounts/status': Method<ReadReply>
+    readonly 'pairProviderAccounts/azureCliStatus': Method<CliReply>
+    readonly 'pairProviderAccounts/login': Method<Feed>
+  }
+}

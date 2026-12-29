@@ -1,0 +1,51 @@
+# Optional native Knowledge Lite composition; the trusted PAIR source
+# launcher supplies approved local interpreter, exact vendor and profile.
+# This deliberately does not mount a second knowledge plugin or enable any
+# remote connector, shared patterns or user hook by default.
+- insert:
+    - id: pair-kb-lite
+      name: '@pair/kb-lite'
+      # Cordis Loader merges these requirements into the native root fiber.
+      # Inventory becomes active only after BOTH shared providers and both
+      # owner/library HTTP routes are ready.
+      inject:
+        - pairDocumentRuntime
+        - pairDocumentProcessing
+      config:
+        personalMode: true
+        unifiedProfileLibraries: true
+        profileOwnerId: local-profile-owner
+        dataRoot: !!js process.env.PAIR_KB_LITE_DATA_ROOT
+        sharedDocumentRuntime: true
+        upstream: !!js process.env.PAIR_KB_LITE_UPSTREAM
+        nativeModuleRoot: !!js process.env.PAIR_KB_LITE_NATIVE_MODULE_ROOT
+        platformCapabilities:
+          wikiRead: true
+          rawRead: true
+          ingest: true
+          review: true
+          formats:
+            - pdf
+            - docx
+            - xlsx
+            - pptx
+            - md
+            - txt
+            - csv
+            - html
+            - mhtml
+            - xls
+        p1Capabilities:
+          kcParity: true
+          context: true
+          projectBinding: true
+          taskBinding: true
+          documentBinding: true
+          listAvailableDocuments: true
+          manualEdit: true
+          templateEdit: true
+          impact: true
+          documentLifecycle: true
+          nativeCitation: true
+          nativeMessageDistill: true
+          distill: true

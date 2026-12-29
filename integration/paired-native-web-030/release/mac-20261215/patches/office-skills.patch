@@ -1,0 +1,36 @@
+diff --git a/packages/0635-dsh-web-app/presets/standard.patch.yml b/packages/0635-dsh-web-app/presets/standard.patch.yml
+--- a/packages/0635-dsh-web-app/presets/standard.patch.yml
++++ b/packages/0635-dsh-web-app/presets/standard.patch.yml
+@@ -37,6 +37,8 @@
+           - id: skill-filesystem
+             name: '@deepseek-ai/dsh-skill-filesystem'
+             config:
++              agentsHome: !!js dshHomePath('pair-shared-agents')
++              bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-web-app/package.json')), 'pair-skill-baseline', 'pair-bundled-skills')
+               customSkillDirs:
+                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+           - id: tool-skill
+diff --git a/packages/0635-dsh-web-app/presets/ptc.patch.yml b/packages/0635-dsh-web-app/presets/ptc.patch.yml
+--- a/packages/0635-dsh-web-app/presets/ptc.patch.yml
++++ b/packages/0635-dsh-web-app/presets/ptc.patch.yml
+@@ -37,6 +37,8 @@
+           - id: skill-filesystem
+             name: '@deepseek-ai/dsh-skill-filesystem'
+             config:
++              agentsHome: !!js dshHomePath('pair-shared-agents')
++              bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-web-app/package.json')), 'pair-skill-baseline', 'pair-bundled-skills')
+               customSkillDirs:
+                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+           - id: tool-skill
+diff --git a/packages/0635-dsh-web-app/presets/cordis.patch.yml b/packages/0635-dsh-web-app/presets/cordis.patch.yml
+--- a/packages/0635-dsh-web-app/presets/cordis.patch.yml
++++ b/packages/0635-dsh-web-app/presets/cordis.patch.yml
+@@ -123,6 +123,8 @@
+           - id: skill-filesystem
+             name: '@deepseek-ai/dsh-skill-filesystem'
+             config:
++              agentsHome: !!js dshHomePath('pair-shared-agents')
++              bundledSkillDir: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-web-app/package.json')), 'pair-skill-baseline', 'pair-bundled-skills')
+               customSkillDirs:
+                 - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+           - id: tool-skill

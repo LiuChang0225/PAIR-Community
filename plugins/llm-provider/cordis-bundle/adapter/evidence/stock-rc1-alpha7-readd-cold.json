@@ -1,0 +1,9 @@
+{
+  "phase": "cold",
+  "mode": "addon",
+  "settingsNs": "pair-provider-routes",
+  "existingRefPreserved": true,
+  "stockAlias": "fixture-openai",
+  "azureAlias": "synthetic-deployment",
+  "azureImage": true
+}

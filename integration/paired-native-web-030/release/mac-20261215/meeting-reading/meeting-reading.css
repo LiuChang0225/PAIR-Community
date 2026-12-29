@@ -1,0 +1,71 @@
+/* PAIR native meeting reading surface. Read-only styling; no storage or action changes. */
+[data-pair-meeting-ready] {
+  gap: 12px;
+  padding-block-start: 22px;
+}
+[data-pair-meeting-ready] [data-pair-meeting-heading] > div:first-child { min-width: 0; }
+[data-pair-meeting-ready] [data-pair-meeting-heading] h2 {
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+[data-pair-meeting-ready] [data-pair-meeting-heading] p { margin-top: 4px; font-size: 13px; }
+[data-pair-meeting-ready] [data-pair-meeting-playback] {
+  gap: 8px 12px;
+  width: 100%;
+  max-width: 500px;
+}
+[data-pair-meeting-ready] [data-pair-meeting-playback] audio {
+  height: 30px;
+  flex: 1 1 210px;
+  min-width: 0;
+  max-width: 370px;
+}
+[data-pair-meeting-ready] [data-pair-meeting-playback] a { font-size: 13px; white-space: nowrap; }
+[data-pair-meeting-doc="minutes"] {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: 52rem;
+  padding: clamp(16px, 2.25vw, 28px);
+  box-sizing: border-box;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+}
+[data-pair-meeting-doc="minutes"] :is(h1, h2, h3, h4) {
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 600;
+  margin-block: 20px 8px;
+  overflow-wrap: anywhere;
+}
+[data-pair-meeting-doc="minutes"] :first-child:is(h1, h2, h3, h4) { margin-block-start: 0; }
+[data-pair-meeting-doc="minutes"] :is(p, li) {
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+[data-pair-meeting-doc="minutes"] :is(ul, ol) { margin-block: 6px 12px; padding-inline-start: 1.3em; }
+[data-pair-meeting-doc="minutes"] li + li { margin-block-start: 4px; }
+[data-pair-meeting-doc="minutes"] li > p { margin-block: 0; }
+[data-pair-meeting-doc="minutes"] pre { max-width: 100%; overflow-x: auto; }
+[data-pair-meeting-doc="minutes"] img { max-width: 100%; height: auto; }
+[data-pair-meeting-doc="minutes"] table { overflow-wrap: anywhere; }
+[data-pair-meeting-doc="minutes"] [data-pair-meeting-marks] {
+  margin-block-start: 16px;
+  padding-block-start: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+[data-pair-meeting-doc="minutes"] [data-pair-meeting-marks] h3 { margin: 0; font-size: 13px; }
+@media (max-width: 620px) {
+  [data-pair-meeting-ready] { padding: 14px 14px 18px; gap: 10px; }
+  [data-pair-meeting-ready] [data-pair-meeting-heading] { gap: 8px; }
+  [data-pair-meeting-ready] [data-pair-meeting-heading] h2 { font-size: 20px; }
+  [data-pair-meeting-ready] [data-pair-meeting-playback] audio { flex-basis: 165px; }
+  [data-pair-meeting-doc="minutes"] { padding: 14px 15px 16px; }
+  [data-pair-meeting-doc="minutes"] :is(h1, h2, h3, h4) { font-size: 16px; margin-block-start: 16px; }
+  [data-pair-meeting-doc="minutes"] :first-child:is(h1, h2, h3, h4) { margin-block-start: 0; }
+}

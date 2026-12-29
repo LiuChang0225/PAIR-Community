@@ -1,0 +1,111 @@
+{
+  "artifactSha256": "e9a6b486df0311679a15948901528c3ad4581ea7de2564830e6ef89fc5daf0ef",
+  "artifactBytes": 20043756,
+  "profileRoots": "new isolated temporary fixtures only",
+  "gates": {
+    "freshSave": {
+      "phase": "save",
+      "mode": "addon",
+      "settingsNs": "pair-provider-routes",
+      "existingRefPreserved": true,
+      "stockAlias": "fixture-openai",
+      "azureAlias": "synthetic-deployment",
+      "azureImage": true
+    },
+    "freshCold": {
+      "phase": "cold",
+      "mode": "addon",
+      "settingsNs": "pair-provider-routes",
+      "existingRefPreserved": true,
+      "stockAlias": "fixture-openai",
+      "azureAlias": "synthetic-deployment",
+      "azureImage": true
+    },
+    "qwen": {
+      "mode": "addon",
+      "route": "pair-qwen-bailian",
+      "contract": 1,
+      "settingsNs": "pair-provider-routes",
+      "directoryCount": 48,
+      "unique": true,
+      "text": true,
+      "tool": true,
+      "image": true,
+      "cancel": true,
+      "replayRoute": true,
+      "requests": 4,
+      "alias": {
+        "id": "synthetic-deployment",
+        "name": "synthetic-deployment",
+        "contextWindow": 12800,
+        "maxTokens": 1024,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    "go": {
+      "mode": "addon",
+      "route": "pair-opencode-go",
+      "contract": 1,
+      "settingsNs": "pair-provider-routes",
+      "directoryCount": 48,
+      "unique": true,
+      "text": true,
+      "tool": true,
+      "image": true,
+      "cancel": true,
+      "replayRoute": true,
+      "requests": 4,
+      "alias": {
+        "id": "synthetic-deployment",
+        "name": "synthetic-deployment",
+        "contextWindow": 12800,
+        "maxTokens": 1024,
+        "inputModalities": [
+          "text",
+          "image"
+        ]
+      }
+    },
+    "originalAzure": {
+      "mode": "addon-stock-coexistence",
+      "azureNativeKey": true,
+      "stockOfflineCatalog": 40,
+      "requests": 1
+    },
+    "installedRuntime": {
+      "version": "0.4.0-alpha.6",
+      "packagesChecked": 137,
+      "sdkPins": {
+        "@earendil-works/pi-ai": "1.12.0",
+        "@azure/identity": "4.13.1"
+      },
+      "compatSha": "b6ea6be516096191b0f7f3ae8e64727370a3262a4f9f0152fc20cfe979788d0c",
+      "hostPeersDuplicated": false,
+      "legacyAdapterShipped": false,
+      "adapterSha": "54613d0065d5fdac339be7beeb4a22acf716569fff91e4ee54a857dd2690f15d",
+      "licenses": true
+    },
+    "priorSave": {
+      "phase": "save",
+      "mode": "addon",
+      "settingsNs": "pair-provider-routes",
+      "existingRefPreserved": true,
+      "stockAlias": "fixture-openai",
+      "azureAlias": "synthetic-deployment",
+      "azureImage": true
+    },
+    "upgradeCold": {
+      "phase": "cold",
+      "mode": "addon",
+      "settingsNs": "pair-provider-routes",
+      "existingRefPreserved": true,
+      "stockAlias": "fixture-openai",
+      "azureAlias": "synthetic-deployment",
+      "azureImage": true
+    },
+    "profilePatchUnchanged": true
+  }
+}

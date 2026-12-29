@@ -1,0 +1,280 @@
+// Called by the verified Windows carrier, AFTER inventory/signature admission
+// and the same-manifest IPC authorization, BEFORE runCli/any profile plugin
+// module import. This file is sealed host code, not a profile plugin or public API.
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {readFile,realpath,lstat,mkdir,open,rename} from 'node:fs/promises'
+import {join,relative,isAbsolute,sep} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {createHash} from 'node:crypto'
+import * as seed from './standard-profile-seeds.mjs'
+const digest=b=>createHash('sha256').update(b).digest('hex')
+const fail=code=>{const e=Error(code);e.code=code;throw e}
+const pin=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+const inside=(root,p)=>{const r=relative(root,p);return r!==''&&!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep)}
+const present=async path=>{try{await lstat(path);return true}catch(e){if(e.code==='ENOENT')return false;throw e}}
+const physical=async(path,dir=false)=>{
+ const s=await lstat(path);if(s.isSymbolicLink()||await realpath(path)!==path||(dir?!s.isDirectory():!s.isFile()))fail('PAIR_RC3_PROFILE_PATH_UNQUALIFIED')
+ return s
+}
+// Deliberately do not print or rewrite user patch contents. Name-qualified old
+// rows would be ignored by native patch matching after the one-time host row
+// change. An explicit old KB/doc row dependency similarly needs review.
+export function detectLegacyStandardProfileOverrides(text){
+ if(typeof text!=='string' || text.length>1024*1024)fail('PAIR_RC3_PROFILE_METADATA_UNQUALIFIED')
+ const ids=[]
+ if(/@pair\/llm-provider\/native-dsh(?:['"\s]|$)/u.test(text))ids.push('canonical-provider-name')
+ if(/\b(?:pair-kb-lite|pair-document-processing)\b/u.test(text))ids.push('legacy-document-or-kb-row')
+ return ids
+}
+async function observePatch(path,observeWindowsPath,profileRoot){
+ if(!await present(path))return
+ const s=await physical(path)
+ if(s.nlink!==1||s.size>1024*1024)fail('PAIR_RC3_PROFILE_METADATA_UNQUALIFIED')
+ await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
+ const b=await readFile(path)
+ const after=await physical(path)
+ if(b.length!==s.size||s.ino!==after.ino||s.mtimeMs!==after.mtimeMs||s.size!==after.size)fail('PAIR_RC3_PROFILE_METADATA_CHANGED')
+ if(detectLegacyStandardProfileOverrides(b.toString('utf8')).length)fail('PAIR_RC3_EXPLICIT_LEGACY_OVERRIDE_REVIEW_REQUIRED')
+}
+async function publishOwnerReceipt({profileRoot,receipt,observeWindowsPath}){
+ const path=join(profileRoot,'pair-standard-profile-owner-receipt.json'),next=path+'.next'
+ if(await present(path)){
+  const info=await physical(path);if(info.nlink!==1||info.size>128*1024)fail('PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED')
+  await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
+  const old=JSON.parse(await readFile(path,'utf8'))
+  if(old.schema!==1||old.stage!=='profile-resolved-before-native-activation'||!Number.isSafeInteger(old.pid)||!pin(old.manifestSha256))fail('PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED')
+ }
+ // Exclusive temporary path; do not erase an unknown file on interrupted repair.
+ const handle=await open(next,'wx',0o600)
+ try{await handle.writeFile(JSON.stringify(receipt,null,2)+'\n');await handle.sync()}finally{await handle.close()}
+ await physical(next);await observeWindowsPath({profileRoot,path:next,kind:'file',mode:'profile-meta'})
+ await rename(next,path)
+ await physical(path);await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
+}
+// These failure categories are a fixed vocabulary only. Never return native
+// exception text, pnpm logs, filesystem paths, or profile contents. Existing
+// precise admission errors and cancellation retain their existing behavior.
+const specificProfileCodes=new Set([
+ 'PAIR_RC3_PROFILE_PATH_UNQUALIFIED','PAIR_RC3_PROFILE_METADATA_UNQUALIFIED','PAIR_RC3_PROFILE_METADATA_CHANGED',
+ 'PAIR_RC3_EXPLICIT_LEGACY_OVERRIDE_REVIEW_REQUIRED','PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED','PAIR_RC3_PROFILE_STAGE_ORDER','PAIR_RC3_CUSTOM_PNPM_CONFIG_REVIEW_REQUIRED',
+ 'PAIR_RC3_PROFILE_OWNER_UNQUALIFIED','PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED','PAIR_RC3_SEED_UNQUALIFIED','PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED','PAIR_RC3_CANONICAL_REQUIRED_REPAIR'
+])
+const checkpointCodes=new Set(['PAIR_RC3_CHECKPOINT_PATH', 'PAIR_RC3_CHECKPOINT_NATIVE_IMPORT', 'PAIR_RC3_CHECKPOINT_PROFILE_STORAGE', 'PAIR_RC3_CHECKPOINT_SEED_CATALOG', 'PAIR_RC3_CHECKPOINT_PROFILE_INIT', 'PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION', 'PAIR_RC3_CHECKPOINT_SEED_CACHE', 'PAIR_RC3_CHECKPOINT_NATIVE_ADD', 'PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE', 'PAIR_RC3_CHECKPOINT_SHIM_REFERENCE', 'PAIR_RC3_CHECKPOINT_SEED_TRANSITION', 'PAIR_RC3_CHECKPOINT_OWNER_RECEIPT', 'PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE'])
+export function profileCheckpointCode(error,checkpoint){
+ if(specificProfileCodes.has(error?.code))return error.code
+ return checkpointCodes.has(checkpoint)?checkpoint:'PAIR_RC3_PROFILE_ADMISSION_FAILED'
+}
+export async function prepareStandardProfileBoot(options){
+ let checkpoint='PAIR_RC3_CHECKPOINT_PATH'
+ try{return await boot(options,stage=>{checkpoint=stage})}
+ catch(error){
+  if(options?.signal?.aborted)throw error
+  fail(profileCheckpointCode(error,checkpoint))
+ }
+}
+async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRuntimeManifestSha256,packageManager,cwd,signal,onStage=()=>{}},mark){
+ assert(process.platform==='win32'&&process.arch==='x64'&&process.connected===true)
+ assert(pin(manifestSha256)&&pin(documentRuntimeManifestSha256)&&signal instanceof AbortSignal)
+ assert.equal(manifest.platformScope,'win32-x64-rc3-standard-profile-candidate')
+ assert.equal(manifest.nativeComponents?.documentProcessing?.manifestSha256,documentRuntimeManifestSha256)
+ assert.equal(await realpath(runtimeRoot),runtimeRoot);assert.equal(await realpath(profileRoot),profileRoot)
+ signal.throwIfAborted()
+ mark('PAIR_RC3_CHECKPOINT_NATIVE_IMPORT')
+ const installAnchor=join(runtimeRoot,'upstream','apps','cli','package.json')
+ const require=createRequire(installAnchor),importNative=n=>import(pathToFileURL(require.resolve(n)).href)
+ const {initProfile,loadProfileDirectory,createRuntimeResolution,PluginPackages}=await importNative('@deepseek-ai/dsh-app-boot')
+ const {PROFILE_TEMPLATES}=await importNative('@deepseek-ai/dsh-official-bundles')
+ const {runPluginCommand}=await importNative('@deepseek-ai/dsh-plugin-manager/operations')
+ const {Context}=await importNative('@deepseek-ai/cordis')
+ const verifier=await import('./standard-archive-roster.mjs')
+ // The only interpreter used is the physical, signed, manifest-pinned native
+ // product interpreter. The caller already ran the complete Windows admission.
+ mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
+ const pythonPath=join(runtimeRoot,'native','document-processing','dependencies','python','python.exe')
+ assert((await physical(pythonPath)).isFile())
+ const {observeWindowsPath,observeWindowsTree,observeWindowsReferenceCleanup}=await verifier.createWindowsStandardObserver({runtimeRoot,profileRoot,pythonPath,outerManifest:manifest})
+ await observeWindowsPath({profileRoot,path:profileRoot,kind:'directory',mode:'profile-meta'})
+ await observePatch(join(profileRoot,'cordis.patch.yml'),observeWindowsPath,profileRoot)
+ const profiles=join(profileRoot,'profiles'),profileDir=join(profiles,'web')
+ for(const p of [profiles,profileDir]){
+  try{await mkdir(p,{mode:0o700})}catch(e){if(e.code!=='EEXIST')throw e}
+  await physical(p,true);await observeWindowsPath({profileRoot,path:p,kind:'directory',mode:'profile-meta'})
+ }
+ const manifestPath=join(profileDir,'package.json'),patchPath=join(profileDir,'cordis.patch.yml')
+ const journalPath=join(profileDir,seed.standardSeedJournal)
+ const initial=!await present(journalPath)
+ let lastStage=-1
+ const notify=phase=>{
+  if(!initial)return
+  const phases=['prepare','install','verify','ready'],index=phases.indexOf(phase)
+  if(index===lastStage)return
+  if(index!==lastStage+1)fail('PAIR_RC3_PROFILE_STAGE_ORDER')
+  lastStage=index;onStage(phase)
+ }
+ if(initial)notify('prepare')
+ else {await physical(journalPath);await observeWindowsPath({profileRoot,path:journalPath,kind:'file',mode:'profile-meta'})}
+ mark('PAIR_RC3_CHECKPOINT_SEED_CATALOG')
+ const verified=(initial?seed.verifyStandardSeedArchives:seed.verifyStandardSeedCatalog)({runtimeRoot,outerManifest:manifest,platform:'win32-x64'})
+ assert.equal(verified.catalogSha256,manifest.profileStandardBundles.catalogSha256)
+ mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
+ await observePatch(patchPath,observeWindowsPath,profileRoot)
+ // Do not feed custom package-manager filesystem instructions into an
+ // unattended native seed. Preserve them; an operator can use ordinary
+ // plugin-management/repair after review rather than replace the file.
+ if(initial&&(await present(join(profileRoot,'.npmrc'))||await present(join(profileDir,'.npmrc'))))
+   fail('PAIR_RC3_CUSTOM_PNPM_CONFIG_REVIEW_REQUIRED')
+ for(const path of [manifestPath,join(profileDir,'pnpm-lock.yaml'),join(profileDir,'pnpm-workspace.yaml')])if(await present(path)){
+  await physical(path);await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
+ }
+ signal.throwIfAborted()
+ // Missing profile control files use original host init, never copy defaults
+ // over an existing file or mutate user-auth settings.
+ mark('PAIR_RC3_CHECKPOINT_PROFILE_INIT')
+ initProfile(profileDir,PROFILE_TEMPLATES.web.bundles)
+ mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
+ for(const path of [manifestPath,patchPath,join(profileDir,'pnpm-workspace.yaml')]){
+  await physical(path);await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
+ }
+ let ctx,profile,resolution
+ const refresh=async()=>{
+  mark('PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION')
+  if(ctx){await ctx.fiber.dispose();ctx=undefined}
+  signal.throwIfAborted()
+  profile=loadProfileDirectory('dsh',profileDir,installAnchor)
+  resolution=await createRuntimeResolution({installAnchor,home:profileRoot,profile})
+  ctx=new Context();await ctx.plugin(PluginPackages,{resolution})
+ }
+ const currentManifest=async()=>JSON.parse(await readFile(manifestPath,'utf8'))
+ const findSelected=async(name)=>{
+  mark('PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION')
+  if(!ctx)await refresh()
+  const user=await currentManifest(),dependency=user.dependencies?.[name],enabled=user.dsh?.profile?.bundles?.includes(name)===true
+  if(dependency===undefined)return null // optional bundle explicit removal; no reseed
+  if(!resolution.localPackageNames?.includes(name)||resolution.entries.filter(x=>x.name===name).some(x=>x.scope!=='profile'))fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const lookup=ctx.pluginPackages.packageOf(name,pathToFileURL(manifestPath).href)
+  if(!lookup)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const packageDir=await realpath(join(profileDir,'node_modules',name))
+  if(!inside(join(profileDir,'node_modules'),packageDir)||await realpath(lookup.dir)!==packageDir)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const layer=profile.layers.filter(l=>l.packageName===name)
+  if(enabled&&(layer.length!==1||await realpath(layer[0].packageDir)!==packageDir))fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const manifest=lookup.manifest
+  if(lookup.name!==name||manifest.name!==name||manifest.version!==lookup.version)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  return {name,version:lookup.version,scope:'profile',bundle:layer.length===1,enabled,packageDir}
+ }
+ let persistentSeed=null,managedReference=null
+ const persistentArchives=async()=>{mark('PAIR_RC3_CHECKPOINT_SEED_CACHE');return persistentSeed??=await seed.stagePersistentSeedArchives({profileRoot,verified,observeWindowsPath})}
+ const runNativeReferenceAdd=async({home,profileDir:ref,archivePaths})=>{
+  mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE')
+  signal.throwIfAborted()
+  const referenceSignal=AbortSignal.any([signal,AbortSignal.timeout(300000)])
+  const result=await runPluginCommand({profile:'web',dir:ref,home,cwd:home,installAnchor},
+   ['add',...archivePaths,'--offline','--ignore-scripts'],
+   {...packageManager,env:{...packageManager.env,DSH_HOME:home,npm_config_offline:'true',npm_config_ignore_scripts:'true'},
+    execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,signal:referenceSignal})
+  referenceSignal.throwIfAborted();return result
+ }
+ const verifyManagedWindowsShims=async facts=>{
+  mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE')
+  signal.throwIfAborted()
+  // Lazily prepare a fresh, owned reference using the same actual local
+  // package manager. Nothing from the user's existing config is copied.
+  managedReference??=await verifier.createManagedWindowsShimReference({profileRoot,profileDir,verified:await persistentArchives(),observeWindowsPath,observeWindowsTree,observeWindowsReferenceCleanup,runNativeReferenceAdd})
+  mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE')
+  const result=await managedReference.verifyManagedWindowsShims(facts)
+  signal.throwIfAborted();mark('PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE');return result
+ }
+ const qualify=async(row,selected,full=true)=>{
+  mark('PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE')
+  signal.throwIfAborted()
+  if(!selected||selected.version!==row.version)fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
+  // Full closure after a new install; privileged document and KB program files
+  // every boot. For other standard host packages daily verify exact public
+  // root members, relying on the reviewed seed/ordinary native package lock
+  // for their unchanged bundled dependencies (not a full daily closure scan).
+  await verifier.verifyInstalledStandardPackage({packageDir:selected.packageDir,profileDir,roster:row.roster,
+     expectedName:row.name,expectedVersion:row.version,expectedArchiveSha256:row.sha256,observeWindowsTree,rootOnly:!full,verifyManagedWindowsShims})
+  signal.throwIfAborted()
+  return Object.freeze({name:row.name,version:row.version,packageDir:selected.packageDir,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256})
+ }
+ const fullAtSeed=new Set()
+ try{
+  mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION')
+  const transition=await seed.transitionStandardProfileSeeds({profileDir,verified,observeWindowsPath,
+    runNativeAdd:async(paths)=>{
+      signal.throwIfAborted();notify('install')
+      // A stored local file: dependency must outlive a carrier version. Keep
+      // the original bytes in a safe content-addressed private archive cache.
+      const persistent=await persistentArchives()
+      const bySource=new Map(verified.packages.map((r,i)=>[r.path,persistent.packages[i].path]))
+      const archives=paths.map(p=>{if(!bySource.has(p))fail('PAIR_RC3_SEED_UNQUALIFIED');return bySource.get(p)})
+      mark('PAIR_RC3_CHECKPOINT_NATIVE_ADD')
+      const result=await runPluginCommand({profile:'web',dir:profileDir,home:profileRoot,cwd,installAnchor},
+       ['add',...archives,'--offline','--ignore-scripts'],
+       {...packageManager,env:{...packageManager.env,DSH_HOME:profileRoot,npm_config_offline:'true',npm_config_ignore_scripts:'true'},
+       execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,signal})
+      signal.throwIfAborted()
+      if(result.exitCode!==0)fail('PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED') // do not log user profile or package-manager output
+      await refresh();mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION');return result
+    },
+    inspectSelected:async(name)=>{
+      const row=verified.packages.find(p=>p.name===name),selected=await findSelected(name)
+      await qualify(row,selected,true);fullAtSeed.add(name)
+      mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION');return selected
+    },
+    qualifyBeforeDone:async()=>{
+      if(lastStage===0)notify('install') // all already present
+      notify('verify');await refresh()
+      for(const row of verified.packages){
+        const selected=await findSelected(row.name)
+        if(!selected||!selected.enabled){
+          if(row.name==='@pair/llm-provider-canonical')fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
+          // Preserve a prior disabled different version without qualifying it.
+          if(!selected||selected.version!==row.version)continue
+        }
+        if(!fullAtSeed.has(row.name)){await qualify(row,selected,true);fullAtSeed.add(row.name)}
+      }
+      signal.throwIfAborted()
+      if(managedReference){mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE');await managedReference.dispose();managedReference=null}
+      mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION');return verified.packages.filter(row=>fullAtSeed.has(row.name)).map(row=>({name:row.name,version:row.version,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256}))
+    }})
+  const fullOwners=new Set(transition.fullOwners.map(x=>x.name))
+  notify('verify');await refresh()
+  const standardOwners={},  packageReceipts=[]
+  for(const row of verified.packages){
+    const selected=await findSelected(row.name)
+    if(!selected||!selected.enabled){
+      if(row.name==='@pair/llm-provider-canonical')fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
+      packageReceipts.push({name:row.name,version:selected?.version??null,scope:selected?'profile':'absent',enabled:false,archiveSha256:selected?.version===row.version?row.sha256:null,memberRosterSha256:null,verification:'not-active'})
+      continue // preserved optional removal/disabled state, not resurrected
+    }
+    const privileged=['@pair/document-processing','@pair/kb-lite'].includes(row.name)
+    const full=privileged||!fullOwners.has(row.name)
+    // Newly enabled ordinary owner without exact full proof may undergo full
+    // verification; the two known managed-bin packages require a qualified
+    // first seed/explicit version repair rather than attempting a daily
+    // background install. This avoids a silent incomplete integrity claim.
+    if(!initial&&full&&!privileged&&['@pair/llm-provider-canonical','@pair/skill-center'].includes(row.name))fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
+    const owner=await qualify(row,selected,full)
+    packageReceipts.push({name:row.name,version:selected.version,scope:'profile',enabled:true,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256,verification:full||fullAtSeed.has(row.name)?'full':'root-only'})
+    if(privileged){
+      mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
+      const dataRoot=join(profileRoot,row.name==='@pair/document-processing'?'pair-document-processing':'pair-kb-lite')
+      try{await mkdir(dataRoot,{mode:0o700})}catch(e){if(e.code!=='EEXIST')throw e}
+      await physical(dataRoot,true)
+      await observeWindowsPath({profileRoot,path:dataRoot,kind:'directory',mode:'managed-private-root'})
+      standardOwners[row.name]=owner
+    }
+  }
+  signal.throwIfAborted()
+  if(managedReference){mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE');await managedReference.dispose();managedReference=null}
+  const ownerReceipt=Object.freeze({
+    schema:1,stage:'profile-resolved-before-native-activation',pid:process.pid,manifestSha256,
+    catalogSha256:verified.catalogSha256,packages:Object.freeze(packageReceipts.map(Object.freeze)),noInstallationFallback:true,
+  })
+  mark('PAIR_RC3_CHECKPOINT_OWNER_RECEIPT')
+  await publishOwnerReceipt({profileRoot,receipt:ownerReceipt,observeWindowsPath})
+  signal.throwIfAborted();notify('ready')
+  return Object.freeze({standardOwners:Object.freeze({...standardOwners}),ownerReceipt})
+ }finally{if(ctx)try{await ctx.fiber.dispose()}catch(e){mark('PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE');throw e}}
+}

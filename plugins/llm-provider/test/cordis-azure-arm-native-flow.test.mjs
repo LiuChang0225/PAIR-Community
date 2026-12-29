@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {AzureArmDiscovery} from '../src/azure-arm-discovery.mjs';
+import {AzureCliAuth} from '../src/dsh-azure-native.mjs';
+import {ProviderStudio} from '../cordis-bundle/host/studio.mjs';
+test('real CLI selection + ARM + Studio register an observed native deployment alias; never a catalog entry or inference',async()=>{
+  const subscriptionId='22222222-2222-2222-2222-222222222222',tenantId='11111111-1111-1111-1111-111111111111';
+  const raw={id:subscriptionId,tenantId,environmentName:'AzureCloud',user:{name:'native.qa@example.invalid',type:'user'}};
+  let azCalls=0,token=0,write;const calls=[];
+  const auth=new AzureCliAuth({runner:async kind=>{assert.equal(kind,'account');azCalls++;return JSON.stringify(raw);},createCredential:async options=>{assert.deepEqual(options,{subscription:subscriptionId,processTimeoutInMs:15000});return {getToken:async scope=>{assert.equal(scope,'https://management.azure.com/.default');token++;return {token:'offline-fixture-only',expiresOnTimestamp:Date.now()+600000}}}}});
+  const endpoint='https://engineering-fixture.openai.azure.com/openai/v1';
+  const resource={id:'/subscriptions/'+subscriptionId+'/resourceGroups/qa/providers/Microsoft.CognitiveServices/accounts/engineering-fixture',name:'engineering-fixture',kind:'OpenAI',location:'swedencentral',properties:{endpoint:endpoint.replace('/openai/v1','/')}};
+  const deploy=(name,model,capabilities)=>({name,properties:{provisioningState:'Succeeded',capabilities,model:{name:model}}});
+  const arm=new AzureArmDiscovery({auth,transport:async(url,req)=>{assert.equal(url.origin,'https://management.azure.com');assert.equal(req.method,'GET');assert.equal(req.headers.authorization,'Bearer offline-fixture-only');calls.push(url.pathname);return new Response(JSON.stringify({value:url.pathname.endsWith('/deployments')?[deploy('engineering-chat','verified-base',{responses:'true'}),deploy('vector-only','embeddings-only',{embeddings:'true'}),deploy('image-only','image-only',{imageGenerations:'true'})]:[resource]}));}});
+  const original={id:'already-configured',name:'custom original',input:['text','image'],maxTokens:1234};
+  const studio=new ProviderStudio({auth,arm,login:{},knownModel:name=>name==='verified-base'?{input:['text','image'],contextWindow:128000}:undefined,settings:{read:()=>({available:true,revision:4,profile:{models:[original]}}),write:(ops,rev)=>write={ops,rev}}});
+  assert.deepEqual(studio.inspect().saved,['already-configured']);assert.equal(azCalls,0);assert.equal(token,0);
+  const acct=await studio.probe();assert.equal(acct.kind,'ready');const {binding}=await studio.confirm(acct.account);
+  assert.equal(token,0,'confirmation alone is not permission for an inference');
+  assert.equal((await studio.resources(binding))[0].endpoint,endpoint);
+  const seen=await studio.deployments(binding,endpoint);assert.deepEqual(seen.models.map(x=>x.id),['engineering-chat']);
+  await studio.save({binding,endpoint,selected:['engineering-chat'],manual:[],revision:4});
+  assert.equal(write.rev,4);const rows=write.ops.find(o=>o.path.at(-1)==='models').value;assert.deepEqual(rows[0],original);
+  assert.equal(rows.at(-1).id,'engineering-chat');assert.deepEqual(rows.at(-1).input,['text','image']);assert.equal(rows.at(-1).contextWindow,128000);
+  assert(!Object.hasOwn(rows.at(-1),'maxTokens'));assert(!JSON.stringify(write).includes('offline-fixture-only'));assert.equal(calls.length,3);assert.equal(token,2);
+});

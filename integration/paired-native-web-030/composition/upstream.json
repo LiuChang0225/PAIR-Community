@@ -1,0 +1,11 @@
+{
+  "revision": "741a7ae1a55f760398cf93ae3fd9dbd97cb07e90",
+  "version": "0.3.0-alpha.1",
+  "donorLockSha256": "c1ec56ed7a58bb5b2442993f060e02b7c1ceaebbc2e4c404b7ebc015161a27d6",
+  "factorySha256": "a1beb1d89f6eac81db6d6c37dd70ff61199f9d37dfa87fea2e0908cb88237b52",
+  "packageSetSlots": [
+    "@deepseek-ai/dsh-base",
+    "@deepseek-ai/dsh-sdk-minimal"
+  ],
+  "license": "MIT"
+}

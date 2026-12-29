@@ -1,0 +1,373 @@
+diff --git a/cmd/server/main.go b/cmd/server/main.go
+index fd27d16..786f84b 100644
+--- a/cmd/server/main.go
++++ b/cmd/server/main.go
+@@ -28,6 +28,7 @@ import (
+ 	"net/http"
+ 	"os"
+ 	"os/signal"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/gin-gonic/gin"
+@@ -43,6 +44,11 @@ import (
+ )
+ 
+ func main() {
++	ownerStop, err := openPairKBOwnerStop()
++	if err != nil || (ownerStop != nil && handler.Edition != "standard") {
++		fmt.Fprintln(os.Stderr, errPairKBOwnerControl)
++		os.Exit(1)
++	}
+ 	// Load dotenv configuration before any container provider reads it.
+ 	// Explicit ENV_FILE is honored on every build; automatic .env.lite
+ 	// discovery is scoped to Lite builds (internal/handler.Edition is
+@@ -76,7 +82,7 @@ func main() {
+ 	runStartupBootstrap(c)
+ 
+ 	// Run application
+-	err := c.Invoke(func(
++	err = c.Invoke(func(
+ 		cfg *config.Config,
+ 		router *gin.Engine,
+ 		resourceCleaner interfaces.ResourceCleaner,
+@@ -88,6 +94,9 @@ func main() {
+ 			Handler: router,
+ 		}
+ 
++		if !pairKBOwnerBindAllowed(ownerStop, cfg.Server.Host, cfg.Server.Port) {
++			return errPairKBOwnerBind
++		}
+ 		addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
+ 		listener, err := listenWithRetry(addr, 10, 300*time.Millisecond)
+ 		if err != nil {
+@@ -108,9 +117,18 @@ func main() {
+ 
+ 		signals := make(chan os.Signal, 1)
+ 		signal.Notify(signals, shutdownSignals...)
++		var ownerResult error
+ 		go func() {
+-			sig := <-signals
+-			logger.Infof(context.Background(), "Received signal: %v, starting server shutdown...", sig)
++			var ownerEOF bool
++			var pipeErr error
++			var forced atomic.Bool
++			select {
++			case sig := <-signals:
++				logger.Infof(context.Background(), "Received signal: %v, starting server shutdown...", sig)
++			case pipeErr = <-ownerStop:
++				ownerEOF = pipeErr == nil
++				logger.Info(context.Background(), "Owner control closed, starting server shutdown")
++			}
+ 
+ 			drainBudget, cleanupBudget := runtime.ShutdownBudgets(cfg.Server.ShutdownTimeout)
+ 			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), drainBudget)
+@@ -120,6 +138,7 @@ func main() {
+ 			go func() {
+ 				sig := <-signals
+ 				logger.Warnf(context.Background(), "Received second signal: %v, forcing shutdown...", sig)
++				forced.Store(true)
+ 				server.Close()
+ 			}()
+ 
+@@ -128,8 +147,9 @@ func main() {
+ 			// instead of ErrServerClosed, and logger.Fatalf → os.Exit(1) would
+ 			// kill the process before ResourceCleaner runs. Shutdown closes
+ 			// listeners first, so the port is released before the drain.
+-			if err := server.Shutdown(shutdownCtx); err != nil {
+-				logger.Errorf(context.Background(), "Server forced to shutdown: %v", err)
++			drainErr := server.Shutdown(shutdownCtx)
++			if drainErr != nil {
++				logger.Errorf(context.Background(), "Server forced to shutdown: %v", drainErr)
+ 				server.Close()
+ 			}
+ 
+@@ -144,6 +164,11 @@ func main() {
+ 				logger.Errorf(context.Background(), "Errors occurred during resource cleanup: %v", errs)
+ 			}
+ 			logger.Info(context.Background(), "Server has exited")
++			cleanupFailures := len(errs)
++			if cleanupCtx.Err() != nil {
++				cleanupFailures++
++			}
++			ownerResult = pairKBOwnerDrainStatus(ownerStop != nil, ownerEOF, forced.Load(), pipeErr, drainErr, cleanupFailures)
+ 			done()
+ 		}()
+ 
+@@ -154,7 +179,7 @@ func main() {
+ 		}
+ 
+ 		<-ctx.Done()
+-		return nil
++		return ownerResult
+ 	})
+ 	if err != nil {
+ 		logger.Fatalf(context.Background(), "Failed to run application: %v", err)
+diff --git a/cmd/server/pairkb_owner_control.go b/cmd/server/pairkb_owner_control.go
+new file mode 100644
+index 0000000..25bb279
+--- /dev/null
++++ b/cmd/server/pairkb_owner_control.go
+@@ -0,0 +1,35 @@
++package main
++
++import (
++	"errors"
++	"io"
++)
++
++var (
++	errPairKBOwnerControl = errors.New("PAIRKB_STANDARD_WINDOWS_OWNER_PIPE_REQUIRED")
++	errPairKBOwnerBind    = errors.New("PAIRKB_STANDARD_WINDOWS_LOOPBACK_REQUIRED")
++	errPairKBOwnerDrain   = errors.New("PAIRKB_STANDARD_WINDOWS_OWNER_DRAIN_UNCONFIRMED")
++)
++
++// The owner protocol has no messages, private key material or stop command.
++// Only empty EOF is the ordered stop request. Unexpected bytes or an I/O
++// error retire the service, but must never establish a clean owner's exit.
++func pairKBOwnerEOF(r io.Reader) error {
++	var unexpected [1]byte
++	n, err := io.ReadFull(r, unexpected[:])
++	if n == 0 && errors.Is(err, io.EOF) {
++		return nil
++	}
++	return errPairKBOwnerControl
++}
++
++func pairKBOwnerBindAllowed(owner <-chan error, host string, port int) bool {
++	return owner == nil || (host == "127.0.0.1" && port >= 1024 && port <= 65535)
++}
++
++func pairKBOwnerDrainStatus(owned, eof, forced bool, pipeErr, drainErr error, cleanupFailures int) error {
++	if owned && (!eof || forced || pipeErr != nil || drainErr != nil || cleanupFailures != 0) {
++		return errPairKBOwnerDrain
++	}
++	return nil
++}
+diff --git a/cmd/server/pairkb_owner_control_default.go b/cmd/server/pairkb_owner_control_default.go
+new file mode 100644
+index 0000000..0d22856
+--- /dev/null
++++ b/cmd/server/pairkb_owner_control_default.go
+@@ -0,0 +1,6 @@
++//go:build !windows || !amd64 || !pairkb_windows_owned
++
++package main
++
++// Keep ordinary WeKnora and every macOS build on the existing signal path.
++func openPairKBOwnerStop() (<-chan error, error) { return nil, nil }
+diff --git a/cmd/server/pairkb_owner_control_test.go b/cmd/server/pairkb_owner_control_test.go
+new file mode 100644
+index 0000000..c63b4d3
+--- /dev/null
++++ b/cmd/server/pairkb_owner_control_test.go
+@@ -0,0 +1,62 @@
++package main
++
++import (
++	"errors"
++	"io"
++	"strings"
++	"testing"
++)
++
++type brokenOwnerPipe struct{}
++
++func (brokenOwnerPipe) Read([]byte) (int, error) { return 0, io.ErrClosedPipe }
++
++func TestPairKBOwnerCloseAcceptsOnlyEmptyEOF(t *testing.T) {
++	if err := pairKBOwnerEOF(strings.NewReader("")); err != nil {
++		t.Fatal(err)
++	}
++	for _, reader := range []io.Reader{strings.NewReader("stop\n"), strings.NewReader("\x00"), brokenOwnerPipe{}} {
++		if err := pairKBOwnerEOF(reader); !errors.Is(err, errPairKBOwnerControl) {
++			t.Fatal(err)
++		}
++	}
++}
++
++func TestPairKBOwnerUnconfirmedDrainIsNotClean(t *testing.T) {
++	err := io.ErrClosedPipe
++	for _, set := range []struct {
++		eof, forced bool
++		pipe, drain error
++		failures    int
++	}{
++		{false, false, nil, nil, 0}, {true, true, nil, nil, 0}, {true, false, err, nil, 0},
++		{true, false, nil, err, 0}, {true, false, nil, nil, 1},
++	} {
++		if got := pairKBOwnerDrainStatus(true, set.eof, set.forced, set.pipe, set.drain, set.failures); !errors.Is(got, errPairKBOwnerDrain) {
++			t.Fatal(got)
++		}
++	}
++	if err := pairKBOwnerDrainStatus(true, true, false, nil, nil, 0); err != nil {
++		t.Fatal(err)
++	}
++	if err := pairKBOwnerDrainStatus(false, false, true, err, err, 1); err != nil {
++		t.Fatal("unchanged default mode", err)
++	}
++}
++
++func TestPairKBOwnerBindOnlyIPv4Loopback(t *testing.T) {
++	owned := make(chan error)
++	if !pairKBOwnerBindAllowed(owned, "127.0.0.1", 42191) || !pairKBOwnerBindAllowed(nil, "0.0.0.0", 80) {
++		t.Fatal("expected bind refused")
++	}
++	for _, address := range []string{"", "0.0.0.0", "::", "localhost", "127.0.0.2", "192.0.2.1"} {
++		if pairKBOwnerBindAllowed(owned, address, 42191) {
++			t.Fatalf("accepted %q", address)
++		}
++	}
++	for _, port := range []int{0, 443, 65536} {
++		if pairKBOwnerBindAllowed(owned, "127.0.0.1", port) {
++			t.Fatalf("accepted %d", port)
++		}
++	}
++}
+diff --git a/cmd/server/pairkb_owner_control_windows_amd64.go b/cmd/server/pairkb_owner_control_windows_amd64.go
+new file mode 100644
+index 0000000..87bb005
+--- /dev/null
++++ b/cmd/server/pairkb_owner_control_windows_amd64.go
+@@ -0,0 +1,62 @@
++//go:build pairkb_windows_owned
++
++package main
++
++import (
++	"os"
++	"syscall"
++	"unsafe"
++)
++
++var (
++	ownerKernel   = syscall.NewLazyDLL("kernel32.dll")
++	ownerGetFlags = ownerKernel.NewProc("GetHandleInformation")
++	ownerPeekPipe = ownerKernel.NewProc("PeekNamedPipe")
++	ownerIsInJob  = ownerKernel.NewProc("IsProcessInJob")
++)
++
++func openPairKBOwnerStop() (<-chan error, error) {
++	// This tagged engine is normally created in a private Job by the already
++	// authenticated PAIR owner. Any Job/pipe shape is only a sanity check,
++	// not evidence of that trusted owner or approval to use a library.
++	self, err := syscall.GetCurrentProcess()
++	var member uint32
++	if err != nil {
++		return nil, errPairKBOwnerControl
++	}
++	ok, _, _ := ownerIsInJob.Call(uintptr(self), 0, uintptr(unsafe.Pointer(&member)))
++	if ok == 0 || member == 0 {
++		return nil, errPairKBOwnerControl
++	}
++	return observePairKBPipe(os.Stdin)
++}
++
++func observePairKBPipe(file *os.File) (<-chan error, error) {
++	if file == nil {
++		return nil, errPairKBOwnerControl
++	}
++	h := syscall.Handle(file.Fd())
++	kind, err := syscall.GetFileType(h)
++	const fileTypePipe uint32 = 3
++	if err != nil || kind != fileTypePipe {
++		return nil, errPairKBOwnerControl
++	}
++	var flags uint32
++	ok, _, _ := ownerGetFlags.Call(uintptr(h), uintptr(unsafe.Pointer(&flags)))
++	if ok == 0 || flags&syscall.HANDLE_FLAG_INHERIT == 0 {
++		return nil, errPairKBOwnerControl
++	}
++	var waiting uint32
++	ok, _, _ = ownerPeekPipe.Call(uintptr(h), 0, 0, 0, uintptr(unsafe.Pointer(&waiting)), 0)
++	// This must be the readable, currently connected, empty control end.
++	// A previously closed owner must not start storage initialization.
++	if ok == 0 || waiting != 0 || syscall.SetHandleInformation(h, syscall.HANDLE_FLAG_INHERIT, 0) != nil {
++		return nil, errPairKBOwnerControl
++	}
++
++	stops := make(chan error, 1)
++	go func() {
++		stops <- pairKBOwnerEOF(file)
++	}()
++	return stops, nil
++}
+diff --git a/cmd/server/pairkb_owner_control_windows_amd64_test.go b/cmd/server/pairkb_owner_control_windows_amd64_test.go
+new file mode 100644
+index 0000000..cd9dc10
+--- /dev/null
++++ b/cmd/server/pairkb_owner_control_windows_amd64_test.go
+@@ -0,0 +1,73 @@
++//go:build pairkb_windows_owned
++
++package main
++
++import (
++	"errors"
++	"os"
++	"syscall"
++	"testing"
++	"time"
++)
++
++func TestPairKBOwnerNativeReadPipe(t *testing.T) {
++	for _, tc := range []string{"noninherited", "pendingbyte", "preclosed", "EOF", "invalid"} {
++		t.Run(tc, func(t *testing.T) {
++			in, out, err := os.Pipe()
++			if err != nil {
++				t.Fatal(err)
++			}
++			defer in.Close()
++			defer out.Close()
++			h := syscall.Handle(in.Fd())
++			if tc != "noninherited" {
++				if err = syscall.SetHandleInformation(h, syscall.HANDLE_FLAG_INHERIT, syscall.HANDLE_FLAG_INHERIT); err != nil {
++					t.Fatal(err)
++				}
++			}
++			if tc == "pendingbyte" {
++				if _, err = out.Write([]byte("x")); err != nil {
++					t.Fatal(err)
++				}
++			}
++			if tc == "preclosed" {
++				if err = out.Close(); err != nil {
++					t.Fatal(err)
++				}
++			}
++			stopped, err := observePairKBPipe(in)
++			if tc == "noninherited" || tc == "pendingbyte" || tc == "preclosed" {
++				if !errors.Is(err, errPairKBOwnerControl) {
++					t.Fatal("unsafe pipe accepted", err)
++				}
++				return
++			}
++			if err != nil {
++				t.Fatal(err)
++			}
++			if tc == "invalid" {
++				if _, err = out.Write([]byte("x")); err != nil {
++					t.Fatal(err)
++				}
++			} else if err = out.Close(); err != nil {
++				t.Fatal(err)
++			}
++			select {
++			case err = <-stopped:
++				if tc == "invalid" && !errors.Is(err, errPairKBOwnerControl) || tc == "EOF" && err != nil {
++					t.Fatal("wrong pipe outcome", err)
++				}
++			case <-time.After(5 * time.Second):
++				t.Fatal("pipe did not settle")
++			}
++		})
++	}
++	null, err := os.Open(os.DevNull)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer null.Close()
++	if _, err = observePairKBPipe(null); !errors.Is(err, errPairKBOwnerControl) {
++		t.Fatal("ordinary handle accepted", err)
++	}
++}

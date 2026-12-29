@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Icon sources: GitHub Primer Octicons (Copilot 24), Cherry Studio provider catalog (Azure AI and Qwen), official OpenCode brand assets. Logos identify their respective providers.
+
+MIT License
+
+Copyright (c) 2026 GitHub Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ -->
+<title>PAIR · 模型配置</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+:root{color-scheme:light dark;--bg:#f4f6f5;--surface:#fff;--ink:#1b2421;--muted:#55655e;--line:#e0e6e3;--accent:#136249;--wash:#e8f2ee;--warn:#81501c;--warnbg:#fcf0de}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1040px;margin:auto;padding:46px 28px}h1,h2,h3,p{margin:0}h1{font-size:33px;letter-spacing:-.04em;margin:9px 0 4px}h2{font-size:24px;line-height:1.25}h3{font-size:15px}.muted{color:var(--muted)}.top,.row,.actions,.panelhead,.default{display:flex;align-items:center;gap:12px}.top,.row,.panelhead,.default{justify-content:space-between}.top small{letter-spacing:.15em;font-weight:750;color:var(--accent)}.demo{border:1px solid var(--line);border-radius:99px;color:var(--muted);padding:4px 10px;font-size:11px}.default{margin:23px 0 15px;border:1px solid var(--line);border-radius:12px;padding:13px 16px;background:var(--surface)}.default strong{display:block}.grid{display:grid;grid-template-columns:250px minmax(0,1fr);border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}nav{border-right:1px solid var(--line);padding:13px}nav h3{margin:4px 8px 10px;color:var(--muted);font-size:12px}.provider{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;padding:9px 8px;margin:3px 0}.provider[aria-pressed=true],.provider:hover{background:var(--wash)}.provider span:nth-child(2){flex:1}.provider small{display:block;font-weight:450;color:var(--muted)}.glyph{width:32px;height:32px;border-radius:8px;background:var(--wash);color:var(--accent);display:grid;place-items:center;flex:none;font-size:12px;font-weight:750}.provider[aria-pressed=true] .glyph{background:var(--surface)}.right{padding:24px 26px;min-width:0}.panelhead p{margin-top:4px}.badge{font-size:12px;border-radius:99px;padding:4px 9px;background:var(--wash);color:var(--accent);white-space:nowrap}.badge[data-state=unconfigured],.badge[data-state=signin-required],.badge[data-state=unreachable]{background:var(--warnbg);color:var(--warn)}section.block{border-top:1px solid var(--line);margin-top:18px;padding-top:17px}.row{min-height:52px}.row p,.block p{margin-top:4px}.actions{flex-wrap:wrap}button{font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 11px}button:hover{background:var(--wash)}button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button:disabled{opacity:.5;cursor:default}.primary{background:var(--accent);border-color:transparent;color:#fff}.primary:hover{background:#104e3c}code{overflow-wrap:anywhere;color:var(--muted);font-size:12px}.model{border-bottom:1px solid var(--line);padding:7px 0}.model:last-child{border:0}details{margin-top:16px;color:var(--muted)}summary{cursor:pointer}#live{min-height:26px;margin-top:10px;color:var(--accent)}dialog{background:var(--surface);color:var(--ink);width:min(440px,calc(100% - 28px));border:1px solid var(--line);border-radius:14px;padding:21px}dialog::backdrop{background:#101f1a66}dialog p{margin:8px 0 18px}footer{margin-top:10px;color:var(--muted);font-size:12px}
+@media(max-width:680px){main{padding:22px 13px}.grid{grid-template-columns:1fr}nav{border-right:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}nav h3{grid-column:1/-1}.right{padding:16px}.row{flex-wrap:wrap}.default{align-items:flex-start}.provider{font-size:12px}.glyph{width:26px;height:26px}}
+@media(prefers-color-scheme:dark){:root{--bg:#121815;--surface:#1b231f;--ink:#edf3ef;--muted:#afc0b6;--line:#35433b;--accent:#80d9b3;--wash:#233b30;--warn:#f0c584;--warnbg:#493924}.primary{color:#102a1f}.primary:hover{background:#9ae8c6}}
+
+@media(max-width:680px){body{font-size:16px}.provider{font-size:14px;min-height:54px}.right .actions button,dialog button,.model button{min-height:44px;font-size:14px}.right .actions{padding-top:4px}.row.model{min-height:58px}.right h2{font-size:22px}.top small{font-size:12px}.block .muted{font-size:14px}} #configure{background:var(--accent);color:var(--surface);border-color:var(--accent)} #configure:hover{filter:brightness(.9)}
+
+
+#configure{background:var(--surface);color:var(--ink);border-color:var(--line)}
+#configure:hover{background:var(--wash)}
+#checkResult{border:1px solid var(--line);border-inline-start:3px solid var(--accent);border-radius:8px;margin-top:12px;padding:9px 12px;background:var(--wash);color:var(--ink)}
+#checkResult[hidden]{display:none}
+#checkResult small{margin-inline-start:8px;color:var(--muted)}
+#checkResult p{color:var(--muted)}
+#checkResult[data-result=error],#checkResult[data-result=pending]{background:var(--warnbg);border-inline-start-color:var(--warn)}
+#live:empty{display:none}
+
+.glyph[data-provider]{background:#fff;border:1px solid #e0e6e3;color:inherit}
+.glyph picture{display:grid;place-items:center}
+.glyph img{width:24px;height:24px;object-fit:contain;display:block}
+.glyph[data-provider=opencode-go] img{width:16px;height:20px}
+@media(prefers-color-scheme:dark){.glyph[data-provider=opencode-go]{background:#202824;border-color:#3a4740}}
+</style>
+<main>
+<header class="top"><small>PAIR &nbsp;/&nbsp; SETTINGS</small><span class="demo">离线示例 · 不连接真实服务</span></header>
+<h1>模型配置</h1><p class="muted">在下方选一个平台，试试连接或更改新会话默认模型。</p>
+<div class="default"><div><small class="muted">新会话默认</small><strong id="defaultValue"></strong></div><small class="muted">现有会话保持不变</small></div>
+<div class="grid"><nav aria-label="服务商"><h3>选择服务商</h3><div id="providers" style="display:contents"></div></nav><article class="right">
+<header class="panelhead"><div><h2 id="name"></h2><p id="intro" class="muted"></p></div><span id="state" class="badge"></span></header>
+<section class="block" aria-labelledby="connect"><h3 id="connect">连接</h3><div class="row"><div><strong id="method"></strong><p id="connection" class="muted"></p></div><div class="actions"><button id="configure"></button><button id="test" class="primary">一键测试连接</button></div></div><div id="checkResult" role="status" aria-live="polite" hidden><strong id="checkTitle"></strong><small>模拟结果</small><p id="checkDetail"></p></div><div id="live" role="status" aria-live="polite"></div></section>
+<section class="block" aria-labelledby="catalog"><h3 id="catalog">可用模型</h3><div id="models"></div></section>
+<details id="advanced"><summary>高级设置</summary><p id="advancedText"></p></details>
+</article></div><footer>四个平台的状态和模型均为示例。刷新会重置操作。</footer>
+</main>
+<dialog id="flow" aria-labelledby="flowTitle"><h3 id="flowTitle"></h3><p class="muted">这里只模拟配置结果，不收集账号、密钥或其他信息。</p><div class="actions"><button id="done" class="primary">模拟连接成功</button><button id="fail">模拟连接失败</button><button id="cancel">取消</button></div></dialog>
+<script>
+const routes=[
+{id:'github-copilot',name:'GitHub Copilot',auth:'GitHub 企业账号',state:'signin-required',setup:'登录 GitHub',edit:'切换账号',intro:'通过 GitHub Copilot 组织权限使用模型。',adv:'账号和组织权限由 GitHub 管理。',models:[['GPT 示例','gpt-demo']]},
+{id:'azure-openai',name:'Azure OpenAI',auth:'公司 SSO',state:'unconfigured',setup:'连接公司账号',edit:'配置部署',intro:'通过公司账号连接授权的 Azure OpenAI 部署。',adv:'生产环境由应用提供授权资源和部署选择，不要求用户填写 Azure API Key。',models:[['公司 GPT 部署（示例）','corp-gpt-demo']]},
+{id:'qwen-bailian',name:'千问 AI 平台',auth:'百炼 API Key',state:'ready',setup:'配置 API Key',edit:'更换 API Key',intro:'使用百炼账号开通的模型。',adv:'区域和服务地址由应用配置。页面不回显已保存的密钥。',models:[['Qwen Plus','qwen-plus'],['Qwen Max','qwen-max']]},
+{id:'opencode-go',name:'OpenCode Go',auth:'OpenCode Go API Key',state:'ready',setup:'配置 API Key',edit:'更换 API Key',intro:'使用 OpenCode Go 订阅提供的模型。',adv:'服务地址由应用管理，模型列表以账号可用目录为准。',models:[['DeepSeek Flash（示例）','deepseek-flash-demo']]}
+];
+// Original text identifiers, not provider trademarks or copied artwork.
+function providerIcon(r){
+ const symbol=document.createElement('span');
+ symbol.setAttribute('aria-hidden','true');
+ symbol.textContent=({'github-copilot':'GH','azure-openai':'AZ','qwen-bailian':'QW','opencode-go':'OC'})[r.id] || 'AI';
+ symbol.style.cssText='display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;background:#e7f1ed;color:#245747;font:600 10px system-ui;';
+ return symbol;
+}
+const checks=new Map();
+const resultFor=r=>r.state==='ready'
+ ? {kind:'ok',title:'已接通',detail:'模拟请求成功。未调用真实模型。'}
+ : r.state==='unreachable'
+ ? {kind:'error',title:'连接失败',detail:'检查账号、密钥或网络后重试。'}
+ : {kind:'pending',title:r.state==='signin-required'?'需要登录':'待配置',detail:'先完成此平台的连接配置，再点测试。'};
+function renderCheck(){
+ const result=checks.get(selected.id), box=el('checkResult');
+ box.hidden=!result;
+ if(result){box.dataset.result=result.kind;el('checkTitle').textContent=result.title;el('checkDetail').textContent=result.detail}
+ else{delete box.dataset.result;el('checkTitle').textContent='';el('checkDetail').textContent=''}
+}
+const states={ready:'可用',unconfigured:'未配置','signin-required':'需登录',unreachable:'连接失败'};
+const el=id=>document.getElementById(id);
+let selected=routes[2], defaultRoute=routes[2], defaultModel='qwen-plus';
+function button(label,action){const b=document.createElement('button');b.textContent=label;b.onclick=action;return b}
+function render(notice='',focusId=''){
+el('defaultValue').textContent=defaultRoute.name+' · '+defaultModel;
+el('providers').replaceChildren(...routes.map(r=>{
+const b=button('',()=>{if(selected!==r)el('advanced').open=false;selected=r;render('',r.id)});
+b.className='provider';b.id=r.id;b.setAttribute('aria-pressed',String(r===selected));
+const g=document.createElement('span');g.className='glyph';g.dataset.provider=r.id;g.setAttribute('aria-hidden','true');g.append(providerIcon(r));
+const n=document.createElement('span');n.textContent=r.name;const s=document.createElement('small');s.textContent=states[r.state];n.append(s);b.append(g,n);return b;
+}));
+const r=selected;el('name').textContent=r.name;el('intro').textContent=r.intro;el('state').textContent=states[r.state];el('state').dataset.state=r.state;
+el('method').textContent=r.auth;el('connection').textContent=r.state==='ready'?'已有连接配置':r.state==='unreachable'?'检查配置后重试。':'完成配置后可测试连接。';
+el('configure').textContent=r.state==='ready'?r.edit:r.setup;el('test').disabled=false;renderCheck();
+el('advancedText').textContent=r.adv;el('live').textContent=notice;const area=el('models');area.replaceChildren();
+if(r.state!=='ready'){const p=document.createElement('p');p.className='muted';p.textContent='服务可用后显示模型目录。';area.append(p)}
+else for(const [name,id] of r.models){
+const line=document.createElement('div');line.className='row model';const labels=document.createElement('div');const n=document.createElement('strong');n.textContent=name;const code=document.createElement('code');code.textContent=id;labels.append(n,document.createElement('br'),code);
+const control=button('设为新会话默认',()=>{defaultRoute=r;defaultModel=id;render('已设为新会话默认。现有会话不变。','current-default')});
+if(defaultRoute===r&&defaultModel===id){control.id='current-default';control.textContent='当前默认';control.setAttribute('aria-disabled','true');control.onclick=null}
+line.append(labels,control);area.append(line);
+} if(focusId)el(focusId)?.focus();
+}
+el('configure').onclick=()=>{el('flowTitle').textContent=selected.name+' · '+el('configure').textContent;el('flow').showModal()};
+el('cancel').onclick=()=>el('flow').close();
+el('done').onclick=()=>{selected.state='ready';checks.delete(selected.id);el('flow').close();render('配置已更新（模拟）。','configure')};
+el('fail').onclick=()=>{selected.state='unreachable';checks.delete(selected.id);el('flow').close();render('连接失败（模拟）。可以重新配置或再测一次。','configure')};
+el('test').onclick=()=>{el('live').textContent='';checks.set(selected.id,resultFor(selected));renderCheck()};
+render();
+
+</script></html>
+

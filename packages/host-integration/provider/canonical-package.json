@@ -1,0 +1,48 @@
+{
+  "name": "@pair/llm-provider-canonical",
+  "version": "0.4.0-community.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "PAIR native canonical model adapter; PAIR host must explicitly select the existing llm-pi-ai row",
+  "engines": {
+    "dsh": "0.4.0-rc.1",
+    "node": ">=22.19.0"
+  },
+  "exports": {
+    "./native-dsh": "./native-dsh.mjs",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "files": [
+    "*.mjs",
+    "cordis.patch.yml",
+    "THIRD-PARTY-NOTICES.txt"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-brand": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-util-values": "0.4.0-rc.1",
+    "@deepseek-ai/schemastery": "3.21.0",
+    "@deepseek-ai/dsh-launch-environment": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-timeout": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-attachment": "0.4.0-rc.1",
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.1",
+    "zod": "4.6.6"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@azure/identity": "4.13.1"
+  },
+  "bundledDependencies": [
+    "@earendil-works/pi-ai",
+    "@azure/identity"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

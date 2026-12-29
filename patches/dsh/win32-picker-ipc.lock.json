@@ -1,0 +1,18 @@
+{
+  "packages/host/directory-picker-native/src/win32-dialog-worker.ts": [
+    "d3f77f179e00e3697ed0761b84878cf1514f147c71f035aedbb08ec856073e59",
+    "b7e7707d56cb8e8208e7cc379c508dd9e3b34968c2002d5c5dfa650bbcb20495"
+  ],
+  "packages/host/directory-picker-native/src/win32-dialog.ts": [
+    "3863a91c2ff821ae0b00f3583b02dba4123cf5cdd5710fe4ed2e1feea07e932a",
+    "f48de5969ecc06766ea646cb60f0535efd7ab620c41c3f91792b3e9a11df8c0f"
+  ],
+  "packages/host/directory-picker-native/tests/win32-dialog-bindings.spec.ts": [
+    "dbc7f4273907a37dc0ab9e6015f7dc9f50c489875169ced3df940ca9f27d2217",
+    "e319d5b1601a548c82585aa2545af7055593fabfe53d3d9270d3ad6325cc1f05"
+  ],
+  "packages/host/directory-picker-native/tests/win32-dialog.spec.ts": [
+    "5dd0d7f0e837995f936b419c73e0b25465b95f5d98f70ec5b19733b072b84eb8",
+    "4d445b128b7d09c2e4c1ed12fb013ba90a2c1cfb35c3009571147c4796d0ef4c"
+  ]
+}

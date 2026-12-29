@@ -1,0 +1,15 @@
+- id: llm-pi-ai
+  config:
+    providers:
+      azure:
+        api: openai-completions
+        apiKeyEnv: PAIR_FIXTURE_KEY
+        baseURL: !!js process.env.PAIR_PROVIDER_FIXTURE_ENDPOINT
+        models:
+          - id: native-key-fixture
+            input: ['text']
+            contextWindow: 8192
+            maxTokens: 512
+- insert:
+    - id: stock-azure-proof
+      name: ./addon-stock-azure-proof.mjs

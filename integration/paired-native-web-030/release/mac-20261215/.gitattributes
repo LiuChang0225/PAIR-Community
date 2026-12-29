@@ -1,0 +1,3 @@
+# Byte-pinned upstream resources and patch context are not normalized or trimmed.
+patches/** -text -whitespace
+assets/** -text -whitespace

@@ -1,0 +1,67 @@
+{
+  "name": "@pair/llm-provider-bundle",
+  "version": "0.4.0-alpha.12",
+  "private": true,
+  "type": "module",
+  "description": "PAIR Models: native provider routes, account setup, deployed models and diagnostics for DSH and PAIR.",
+  "license": "MIT",
+  "engines": {
+    "dsh": "0.4.0-rc.1",
+    "node": ">=22.19.0"
+  },
+  "exports": {
+    ".": "./dist/plugin.mjs",
+    "./client": "./dist/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./addon": "./adapter/addon.mjs"
+  },
+  "files": [
+    "dist",
+    "locale",
+    "cordis.patch.yml",
+    "THIRD-PARTY-NOTICES.txt",
+    "README.md",
+    "adapter",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-settings": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-brand": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-util-values": "0.4.0-rc.1",
+    "@deepseek-ai/schemastery": "3.21.0",
+    "@deepseek-ai/dsh-launch-environment": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-credentials": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-timeout": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-attachment": "0.4.0-rc.1",
+    "zod": "4.6.6"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-settings-models",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-react",
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.12.0",
+    "@azure/identity": "4.13.1"
+  },
+  "bundledDependencies": [
+    "@earendil-works/pi-ai",
+    "@azure/identity"
+  ]
+}

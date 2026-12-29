@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {createStartupObserver,summarizeStartupDiagnostic,currentExitReceipt} from './startup-observer.mjs'
+import {profileCheckpointCode,prepareStandardProfileBoot} from '../../apps/pair-web/standard-profile-boot.mjs'
+import {startupVerification} from '../../distribution/windows/pair-carrier.mjs'
+import {readFile} from 'node:fs/promises'
+
+test('exact machine markers cover split-stream native startup and omit every unrecognized or overlong line',()=>{
+ const markers=[],o=createStartupObserver(m=>markers.push(m)),push=(s,v)=>o.push(s,Buffer.from(v))
+ push('stdout','PAIR_STAGE=host-check-install-start elapsed-ms=10\r\n')
+ push('stderr','raw path SECRET-PRIVATE-PATH\nPAIR_PROFILE_FAILURE=PAIR_RC3_PRIVATE_SECRET\n')
+ push('stdout','PAIR_STAGE=host-preflight-start elapsed-ms=20\nPAIR_VERIFY_')
+ push('stderr','http://127.0.0.1:2212/?token=SECRET\n')
+ push('stdout','PROGRESS=13/14\nPAIR_PROFILE_STAGE=pre')
+ push('stdout','pare\r\nPAIR_PROFILE_STAGE=install\n')
+ push('stderr','x'.repeat(800)+'PAIR_PROFILE_FAILURE=PAIR_RC3_PROFILE_OWNER_UNQUALIFIED\n')
+ push('stderr','PAIR_PROFILE_FAILURE=PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION\r\nPAIR_FAILURE_STAGE=host-preflight-done\nPAIR_DIAGNOSTIC=local-operation-failed\n')
+ const row=o.snapshot({phase:'readiness-frame',elapsedMs:58600,childExit:{code:1,signal:null,cwd:'SECRET'},receiptStatus:'new',receipt:{nonce:'SECRET',code:1,signal:null,requested:false,normal:false,startupFailure:'profile-admission'}})
+ assert.deepEqual(row.stages,['host-check-install-start','host-preflight-start']);assert.deepEqual(row.profileStages,['prepare','install']);assert.deepEqual(row.progress,{completed:13,total:14});assert.equal(row.profileFailure,'PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION');assert.equal(row.category,'local-operation-failed')
+ assert.deepEqual(row.receipt,{code:1,signal:null,requested:false,normal:false,startupFailure:'profile-admission'})
+ assert(!JSON.stringify({markers,row}).includes('SECRET'));assert(!JSON.stringify(row).includes('http:'));assert.deepEqual(summarizeStartupDiagnostic(row),row)
+})
+test('independent receipt summary does not admit unknown codes or private fields, and limits all emitted events',()=>{
+ const row=summarizeStartupDiagnostic({phase:'foreign/path',elapsedMs:Infinity,stages:['foreign/path','host-start'],profileStages:['ready','secret'],profileFailure:'PAIR_RC3_TENANT_SECRET',verifyFailure:'secret',timeout:'secret',failureStage:'secret',category:'secret',progress:{completed:5,total:2},receiptStatus:'new',receipt:{nonce:'secret',code:999999999999,signal:'secret',startupFailure:'secret',token:'secret'},childExit:{error:'private-text-secret',processError:true},extra:'secret'})
+ assert.equal(row.phase,'unclassified');assert.equal(row.elapsedMs,null);assert.deepEqual(row.stages,['host-start']);assert.deepEqual(row.profileStages,['ready']);assert.equal(row.profileFailure,'unclassified');assert.equal(row.progress,null);assert.equal(row.receipt.startupFailure,'unclassified');assert.equal(row.receipt.code,null);assert.equal(row.childExit.processError,true)
+ assert(!JSON.stringify(row).includes('secret'));assert.deepEqual(summarizeStartupDiagnostic(row),row)
+ const reports=[],o=createStartupObserver(x=>reports.push(x));for(let i=0;i<1000;i++)o.push('stdout',Buffer.from('PAIR_STAGE=host-start elapsed-ms=1\n'))
+ assert.equal(o.snapshot().stages.length,32);assert(reports.length<=64)
+})
+test('checkpoint code maps exact known failure without authority; carrier refuses boot after checkpoint error',()=>{
+ const secret={message:'private secret',code:'PAIR_RC3_PRIVATE_TENANT_SECRET'}
+ assert.equal(profileCheckpointCode(secret,'PAIR_RC3_CHECKPOINT_PROFILE_STORAGE'),'PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
+ assert.equal(profileCheckpointCode(secret,'PAIR_RC3_UNTRUSTED_SECRET'),'PAIR_RC3_PROFILE_ADMISSION_FAILED')
+ assert.equal(profileCheckpointCode({code:'PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED'},'PAIR_RC3_CHECKPOINT_NATIVE_ADD'),'PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED')
+ const pin='a'.repeat(64),failures=[]
+ const observer=startupVerification({total:1,manifestSha256:pin,standardProfile:true,progress:()=>{},verified:()=>{},timeout:()=>{},seedFailure:c=>failures.push(c)})
+ try{
+  observer.accept({type:'pair-runtime-verification-progress',completed:1,total:1});observer.accept({type:'pair-runtime-verified',manifestSha256:pin});observer.authorize()
+  observer.accept({type:'pair-runtime-standard-profile-stage',manifestSha256:pin,phase:'prepare'})
+  observer.accept({type:'pair-runtime-standard-profile-failed',manifestSha256:pin,code:'PAIR_RC3_CHECKPOINT_NATIVE_ADD'})
+  assert.deepEqual(failures,['PAIR_RC3_CHECKPOINT_NATIVE_ADD']);assert.equal(observer.canAcceptReady(),false)
+ }finally{observer.close()}
+})
+test('actual CI preserves exact ready/status checks, deadline, stop, stale receipt exclusion and both child streams',async()=>{
+ const s=await readFile(new URL('./native-e2e.mjs',import.meta.url),'utf8'),start=s.slice(s.indexOf('async function startHost('),s.indexOf('async function stopHost('))
+ for(const x of ["'--no-open','--diagnostics'","observer.push('stdout',chunk)","observer.push('stderr',chunk)",'23*60_000',"assert.equal(s.state,'ready')","assert.equal(s.pair,expectedPair)","assert.equal(s.ready,true)",'throw e',"const exit=currentExitReceipt(prior,await readStartupExit())","childExit:outcome,...exit","phase='readiness-url'","phase='readiness-status'"])assert(start.includes(x),x)
+ assert(s.includes("observations.normalCleanupUnconfirmed=true;process.exitCode=1"));assert(!start.includes('console.log(url)'));assert(!start.includes('.kill('))
+ const workflow=await readFile(new URL('../../.github/workflows/community-windows-fresh.yml',import.meta.url),'utf8');assert(workflow.includes('qualification/windows-rc3/startup-observer.test.mjs'))
+})
+
+test('fresh exit is bound to changed observed receipt bytes; previous successful stop or unknown prior bytes are never assigned to this start',()=>{
+ const old={status:'new',sha256:'a'.repeat(64),row:{startupFailure:null,normal:true,nonce:'old-secret'}}
+ assert.deepEqual(currentExitReceipt(old,old),{receiptStatus:'unchanged',receipt:null})
+ assert.deepEqual(currentExitReceipt({status:'unavailable'},old),{receiptStatus:'unavailable',receipt:null})
+ const fresh={status:'new',sha256:'b'.repeat(64),row:{nonce:'private',startupFailure:'profile-admission',code:1,signal:null,normal:false}}
+ assert.deepEqual(currentExitReceipt(old,fresh),{receiptStatus:'new',receipt:{startupFailure:'profile-admission',code:1,signal:null,normal:false}})
+ assert.deepEqual(currentExitReceipt({status:'missing'},{status:'missing'}),{receiptStatus:'missing',receipt:null})
+})
+test('unqualified standalone host still cannot begin the Windows profile bootstrap',async()=>{
+ await assert.rejects(prepareStandardProfileBoot({}),{code:'PAIR_RC3_CHECKPOINT_PATH'})
+})

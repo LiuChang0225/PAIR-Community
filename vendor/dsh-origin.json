@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
+  "tag": "dsh-v0.4.0-rc.1",
+  "commit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "tree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+  "commitObjectBase64": "dHJlZSA0MzJmMDljZTRiMWUyZGEyYzUxYTZlMWM1NjdiZjIwNDZkOTkyMDE4CnBhcmVudCBjOTdlODcwZDBkOGFiYmJiY2FiYWRhZTA4MDJhZWVjYmViN2NkMWI5CnBhcmVudCA0N2FmMzI1MWVmNmM0MmEwYzQ2M2FiYjI4ZWExZDYxMGEzNmYxODA3CmF1dGhvciBpbWNjeXUgPDI3NjUyNjEwNStpbWNjeXVAdXNlcnMubm9yZXBseS5naXRodWIuY29tPiAxNzk4Mjk5NzY4ICswODAwCmNvbW1pdHRlciBHaXRIdWIgPG5vcmVwbHlAZ2l0aHViLmNvbT4gMTc5ODI5OTc2OCArMDgwMAoKTWVyZ2UgcHVsbCByZXF1ZXN0ICMxMTI2MSBmcm9tIGRlZXBzZWVrLWhhcm5lc3MvdXBkYXRlX3dlbGNvbWVfdmVyc2lvbgoKZml4KHVpLXNldHRpbmdzLW1vZGVscyk6IHJlbW92ZSBoYXJkY29kZWQgMC4yIHZlcnNpb24gZnJvbSB3ZWxjb21lIG5vdGljZQ==",
+  "entryCount": 26562,
+  "license": "vendor/dsh/LICENSE",
+  "notices": "vendor/dsh/THIRD_PARTY_NOTICES.md",
+  "acquisition": {
+    "method": "official GitHub filtered Git fetch with verified RC4 negotiation base; complete missing Git blobs via exact same-commit official archive and Git blob hash checks; archive-only disagreements rejected and corresponding original Git objects verified",
+    "previousCommit": "22a53e17f6b4c38096bfa655da76c46f2f9887b3",
+    "officialArchiveUrl": "https://codeload.github.com/deepseek-ai/deepseek-harness/tar.gz/a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+    "archiveSha256": "6966de8a560b4a34299a17d376fac512cef53f447d32e77ab3465ef38b045cab",
+    "rawCommitSha256": "b5b9b618aa6e4e2cb08dcb6432222c4a3622c431496ea67ab05d16406a7ffa4a",
+    "archiveExactMatches": 26559,
+    "archiveByteDisagreements": [
+      {
+        "path": "apps/desktop/cli/dsh.cmd",
+        "archiveBlob": "ed83c056f07527fc83aaa3c88bf2fca9c712f548",
+        "expectedGitBlob": "73af33537af9d5220784917ed361caf8ab3c9b03",
+        "resolution": "original Git object already present, verified directly; archive bytes rejected"
+      },
+      {
+        "path": "apps/desktop/scripts/node-bin/node.cmd",
+        "archiveBlob": "be41709d6c9c005ab207d10015506996b917c8f3",
+        "expectedGitBlob": "da28a16afcfe3c8226c8429e5c3266631453f9d5",
+        "resolution": "original Git object already present, verified directly; archive bytes rejected"
+      },
+      {
+        "path": "apps/desktop/scripts/windows-sign.cmd",
+        "archiveBlob": "40e2ed7ba976881f88c83fe1fda30cb8c99322cd",
+        "expectedGitBlob": "8afed8833e44c8a9ba2634b8e3e4d30bb205f8eb",
+        "resolution": "original Git object already present, verified directly; archive bytes rejected"
+      }
+    ],
+    "treeModes": {
+      "100644": 26530,
+      "120000": 13,
+      "100755": 19
+    },
+    "remainingMissingObjects": 0
+  }
+}

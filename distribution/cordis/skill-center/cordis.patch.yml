@@ -1,0 +1,6 @@
+- insert:
+    - id: pair-skill-center
+      name: '@pair/skill-center'
+      config:
+        contentRoot: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@pair/skill-center/package.json')), 'content')
+        dataDir: !!js dshHomePath('pair-skill-center')

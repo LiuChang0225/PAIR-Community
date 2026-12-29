@@ -1,0 +1,14 @@
+{
+  "name": "PAIR · Local Agent Workspace",
+  "short_name": "PAIR",
+  "description": "Work with an AI agent in your own workspace, with local knowledge, skills and connectors.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#00893D",
+  "icons": [
+    { "src": "/pair/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pair/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pair/app-48.png", "sizes": "48x48", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "archiveSha256": "9ab7ab0653641f4038ff9166c9e49d5515ff5bb9af395ebd1efac30a395d0f2b",
+  "name": "@pair/skill-center",
+  "version": "0.4.0-rc.1-pair.3",
+  "stockWebHost": "0.4.0-rc.1",
+  "priorVersion": "0.4.0-rc.1-pair.2",
+  "priorArchiveSha256": "90cc7e18616f9eff524bbf3dd480dcf0a6b9a691febc226cc7485ee0fc4c1f7a",
+  "changedHostCode": true,
+  "receipts": [
+    {
+      "phase": "prior",
+      "ownerCatalog": 200,
+      "anonymousBlocked": 401,
+      "knownMarks": 25,
+      "mcp": {
+        "initiallyOff": true,
+        "syntheticFolderOnly": true,
+        "toolsNegotiated": 0,
+        "finalState": "uninstalled"
+      },
+      "catalog": {
+        "skills": 31,
+        "localMcpTemplates": 1
+      },
+      "selectedSkillReady": "weekly-report",
+      "actualNativePanels": [
+        "pair-skills",
+        "pair-connectors"
+      ],
+      "browserErrors": 0,
+      "blockedCrossOriginWebOrigins": 0
+    },
+    {
+      "phase": "upgrade",
+      "ownerCatalog": 200,
+      "anonymousBlocked": 401,
+      "knownMarks": 25,
+      "mcp": {
+        "syntheticFolderOnly": true,
+        "toolsNegotiated": 14,
+        "invalidReplacementRejectedWithoutDisconnect": true,
+        "finalState": "disabled"
+      },
+      "catalog": {
+        "skills": 31,
+        "localMcpTemplates": 1
+      },
+      "selectedSkillReady": "weekly-report",
+      "actualNativePanels": [
+        "pair-skills",
+        "pair-connectors"
+      ],
+      "browserErrors": 0,
+      "blockedCrossOriginWebOrigins": 0
+    },
+    {
+      "phase": "cold-restart",
+      "ownerCatalog": 200,
+      "anonymousBlocked": 401,
+      "knownMarks": 25,
+      "mcp": {
+        "syntheticFolderOnly": true,
+        "toolsNegotiated": 0,
+        "finalState": "disabled"
+      },
+      "catalog": {
+        "skills": 31,
+        "localMcpTemplates": 1
+      },
+      "selectedSkillReady": "weekly-report",
+      "actualNativePanels": [
+        "pair-skills",
+        "pair-connectors"
+      ],
+      "browserErrors": 0,
+      "blockedCrossOriginWebOrigins": 0
+    }
+  ],
+  "removedFromComposition": true,
+  "privateSelectionRetained": true
+}

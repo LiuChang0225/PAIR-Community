@@ -1,0 +1,22 @@
+/* Content-only extension of the native capability detail, inheriting its theme and typography. */
+.content { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; border-top: 0.5px solid var(--dsw-alias-border-l3); padding-top: 16px; }
+.content h3, .content h4 { font-size: 14px; line-height: 22px; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.content p { margin: 0; }
+.heading, .actions, .footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.heading, .footer { justify-content: space-between; }
+.hint { color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.steps button { width: 100%; padding: 8px; border: none; background: transparent; color: var(--dsw-alias-label-secondary); text-align: start; border-radius: var(--dsw-radius-sm); font: inherit; cursor: pointer; }
+.steps button[aria-current] { color: var(--dsw-alias-state-business-primary); background: var(--dsw-alias-state-business-tertiary); }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field > span { width: 100%; }
+.field textarea, .field select { box-sizing: border-box; width: 100%; font: inherit; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm); padding: 8px; }
+.field textarea { resize: vertical; }
+.field :is(textarea, select):focus-visible, .steps button:focus-visible { outline: 2px solid var(--dsw-alias-state-business-primary); outline-offset: 2px; }
+.facts { display: flex; flex-direction: column; gap: 10px; margin: 0; width: 100%; }
+.facts > div { display: grid; grid-template-columns: minmax(72px, 1fr) minmax(0, 2fr); gap: 8px; }
+.facts dt { color: var(--dsw-alias-label-secondary); }
+.facts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.notice { display: flex; flex-direction: column; gap: 8px; color: var(--dsw-alias-label-primary); border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2); padding: 12px; }
+.checks { display: flex; flex-direction: column; gap: 12px; }
+.footer { border-top: 0.5px solid var(--dsw-alias-border-l3); padding-top: 12px; }

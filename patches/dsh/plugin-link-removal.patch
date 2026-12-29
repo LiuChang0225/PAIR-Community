@@ -1,0 +1,359 @@
+diff --git a/packages/boot/plugin-manager/src/index.ts b/packages/boot/plugin-manager/src/index.ts
+index 0acd2c7..b27f33c 100644
+--- a/packages/boot/plugin-manager/src/index.ts
++++ b/packages/boot/plugin-manager/src/index.ts
+@@ -29,7 +29,7 @@ import { OPTIONAL_BUNDLES, OFFICIAL_ON_DEMAND_CATALOG, PROTECTED_PLUGINS } from
+ import type {} from '@deepseek-ai/dsh-hmr'
+ import type { ProfileContext, ProfileManifest, RuntimeResolution } from '@deepseek-ai/dsh-app-boot'
+ import type { PluginLocalizedMeta } from '@deepseek-ai/dsh-package-manifest'
+-import { bundleManifest, readProfileRegistry, registryArguments, runProfilePnpm, saveManifest, viewProfilePackage } from './operations.ts'
++import { bundleManifest, captureProfileLinkRemoval, finishProfileLinkRemoval, readProfileRegistry, registryArguments, runProfilePnpm, saveManifest, viewProfilePackage } from './operations.ts'
+ import { classifyInstallFailure } from './install-failure.ts'
+ import { officialBundleInstallTarget } from './official-install-target.ts'
+ import { dependencySpec, InvalidInstallSpecError, parseInstallSpec, pinnedGitOrigin, type ParsedInstallSpec } from './install-spec.ts'
+@@ -1246,6 +1246,7 @@ export class PluginManager extends TypertRemoteService {
+         return bundle.installed
+       })
+       if (!installed) return
++      const localLink = captureProfileLinkRemoval(this.profile.dir, name)
+       // `pnpm remove` takes no `--registry` option; the generic configuration flag sets the same setting. A package
+       // installed before this process started is removed with the registry an installation asks first.
+       const registry = this.installedFrom.has(name) ? this.installedFrom.get(name) : this.configuredRegistries.registry
+@@ -1253,7 +1254,11 @@ export class PluginManager extends TypertRemoteService {
+       if (result.packageResult.exitCode !== 0 || result.packageResult.timedOut === true) {
+         throw new Error(result.packageResult.output)
+       }
++      this.abort.signal.throwIfAborted()
++      // The selected bundle is already unloaded. Do not publish the profile's linked roots
++      // when physical cleanup detects a changed link; the ordinary listing reads the saved manifest.
+       this.installedFrom.delete(name)
++      finishProfileLinkRemoval(localLink)
+       Object.assign(result, await this.configure(() => this.publishAndReload()))
+     }, { stage: 'remove', target: name }, 'remove')
+   }
+diff --git a/packages/boot/plugin-manager/src/operations.ts b/packages/boot/plugin-manager/src/operations.ts
+index a051e58..2b3ff25 100644
+--- a/packages/boot/plugin-manager/src/operations.ts
++++ b/packages/boot/plugin-manager/src/operations.ts
+@@ -1,8 +1,8 @@
+ /** Shared profile package operations used by dsh plugin and the running manager. */
+ import { once } from 'node:events'
+-import { existsSync, readFileSync } from 'node:fs'
++import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, unlinkSync, type BigIntStats } from 'node:fs'
+ import { mkdir, mkdtemp, open, rm } from 'node:fs/promises'
+-import { join, resolve } from 'node:path'
++import { dirname, join, resolve } from 'node:path'
+ import { execa } from 'execa'
+ import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
+ import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
+@@ -260,6 +260,106 @@ function directDependencies(manifest: ProfileManifest): Record<string, string> {
+   return { ...extra.devDependencies, ...manifest.dependencies, ...extra.optionalDependencies }
+ }
+ 
++/** Filesystem identity of a captured directory. The link additionally retains its own change time. */
++type LinkIdentity = Pick<BigIntStats, 'dev' | 'ino'>
++type CapturedSymlink = LinkIdentity & { readonly ctimeNs: bigint; readonly text: string; readonly target: string }
++export interface ProfileLinkRemoval {
++  readonly name: string
++  readonly dir: string
++  readonly root: string
++  readonly rootIdentity: LinkIdentity
++  readonly path: string
++  readonly parents: readonly { readonly path: string; readonly identity: LinkIdentity }[]
++  readonly link?: CapturedSymlink
++}
++
++// pnpm 11's hoisted linker can retain a local direct link in node_modules after a successful remove
++// clears the manifest and lockfile. The live manager owns exactly this remove operation under its profile
++// lock. Do not sweep any pre-existing orphan, follow a foreign directory, or remove the linked source.
++function removalFailure(name: string, reason: string): Error {
++  return new Error('Removed bundle "' + name + '" has an unsafe or changed local link; ' + reason + '. No further link cleanup was performed.')
++}
++
++function lstatIfPresent(path: string): BigIntStats | undefined {
++  try { return lstatSync(path, { bigint: true }) }
++  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error }
++}
++
++function sameIdentity(left: LinkIdentity, right: LinkIdentity): boolean {
++  return left.dev === right.dev && left.ino === right.ino
++}
++
++function canonicalLinkTarget(path: string): string {
++  try { return realpathSync.native(path) }
++  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return resolve(path); throw error }
++}
++
++function ownLinkParents(root: string, name: string): { path: string; identity: LinkIdentity }[] | undefined {
++  const parts = name.split('/')
++  const parents = [join(root, 'node_modules'), ...(parts.length === 2 ? [join(root, 'node_modules', parts[0]!)] : [])]
++  const found: { path: string; identity: LinkIdentity }[] = []
++  for (const path of parents) {
++    const stat = lstatIfPresent(path)
++    if (stat === undefined) return undefined
++    if (!stat.isDirectory() || stat.isSymbolicLink()) throw removalFailure(name, 'a profile modules directory is not an owned directory')
++    found.push({ path, identity: stat })
++  }
++  return found
++}
++
++/** Capture the requested direct local link before pnpm runs; no other package is inspected. */
++export function captureProfileLinkRemoval(dir: string, name: string): ProfileLinkRemoval | undefined {
++  const spec = directDependencies(readProfileManifest('dsh', dir))[name]
++  if (typeof spec !== 'string' || !spec.startsWith('link:')) return undefined
++  if (!/^(?:@[A-Za-z0-9][A-Za-z0-9._-]*\/)?[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || spec.length === 5) {
++    throw removalFailure(name, 'the direct link package name or target is invalid')
++  }
++  const root = realpathSync.native(dir)
++  const rootIdentity = lstatSync(root, { bigint: true })
++  if (!rootIdentity.isDirectory()) throw removalFailure(name, 'the profile is not a directory')
++  const path = join(root, 'node_modules', name)
++  const parents = ownLinkParents(root, name)
++  const snapshot = { name, dir, root, rootIdentity, path, parents: parents ?? [] }
++  if (parents === undefined) return snapshot
++  const link = lstatIfPresent(path)
++  if (link === undefined) return snapshot
++  if (!link.isSymbolicLink()) throw removalFailure(name, 'the direct dependency is not a symbolic link')
++  const text = readlinkSync(path)
++  const target = canonicalLinkTarget(resolve(dirname(path), text))
++  if (target !== canonicalLinkTarget(resolve(root, spec.slice(5)))) {
++    throw removalFailure(name, 'the symbolic link does not match the recorded direct dependency')
++  }
++  return { ...snapshot, link: { dev: link.dev, ino: link.ino, ctimeNs: link.ctimeNs, text, target } }
++}
++
++/** Reconcile only the exact unchanged captured link, after a successful pnpm remove. */
++export function finishProfileLinkRemoval(snapshot: ProfileLinkRemoval | undefined): void {
++  if (snapshot === undefined) return
++  const { name, dir, root, rootIdentity, path, link } = snapshot
++  // The package manager must first have committed removal of this direct dependency.
++  if (directDependencies(readProfileManifest('dsh', dir))[name] !== undefined) {
++    throw removalFailure(name, 'the direct dependency is still in the manifest')
++  }
++  if (realpathSync.native(dir) !== root || !sameIdentity(rootIdentity, lstatSync(root, { bigint: true }))) {
++    throw removalFailure(name, 'the profile directory changed')
++  }
++  const parents = ownLinkParents(root, name)
++  if (parents === undefined) return // pnpm already removed the containing directory
++  const current = lstatIfPresent(path)
++  if (current === undefined) return // pnpm already removed the link
++  if (link === undefined || !current.isSymbolicLink() || !sameIdentity(link, current)
++    || current.ctimeNs !== link.ctimeNs || readlinkSync(path) !== link.text
++    || canonicalLinkTarget(resolve(dirname(path), link.text)) !== link.target
++    || parents.length !== snapshot.parents.length
++    || parents.some((parent, index) => parent.path !== snapshot.parents[index]?.path
++      || !sameIdentity(parent.identity, snapshot.parents[index]!.identity))) {
++    throw removalFailure(name, 'the leftover path no longer matches the captured local link')
++  }
++  // unlink removes the directory entry, never the authored directory. No recursive deletion.
++  unlinkSync(path)
++  if (lstatIfPresent(path) !== undefined) throw removalFailure(name, 'the link reappeared during cleanup')
++}
++
+ /** Inspect only plugin rows contributed by the changed bundle, not its dependency closure. */
+ function bundleComponentManifests(manifest: ProfileManifest, dir: string, anchor: string): ProfileManifest[] {
+   const bundle = manifest.dsh?.bundle
+diff --git a/packages/boot/plugin-manager/tests/manager.spec.ts b/packages/boot/plugin-manager/tests/manager.spec.ts
+index 3ee84f0..3f68466 100644
+--- a/packages/boot/plugin-manager/tests/manager.spec.ts
++++ b/packages/boot/plugin-manager/tests/manager.spec.ts
+@@ -1,10 +1,10 @@
+ /** Persistent manager behavior through a real profile Include and Loader. */
+-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
++import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+ import { realpath } from 'node:fs/promises'
+ import { once } from 'node:events'
+ import { createServer } from 'node:http'
+ import type { Socket } from 'node:net'
+-import { join, resolve } from 'node:path'
++import { dirname, join, resolve } from 'node:path'
+ import { homedir, tmpdir } from 'node:os'
+ import { fileURLToPath, pathToFileURL } from 'node:url'
+ import { execa } from 'execa'
+@@ -970,6 +970,61 @@ it('unloads before removing packages and retries inactive dependencies whose fil
+   expect((await manager.listBundles()).some(row => row.name === 'extra')).toBe(false)
+ })
+ 
++it.each([false, true])('removes only the residual pnpm direct link after successful explicit bundle removal, not on failure (replaced=%s)', async (replaced) => {
++  const { manager, dir, profile, ctx } = await fixture()
++  const name = '@test/qa-linked-removal'
++  const source = join(profile.cwd, 'authored-removal-fixture')
++  mkdirSync(source)
++  writeFileSync(join(source, 'package.json'), JSON.stringify({ name, version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } } }))
++  writeFileSync(join(source, 'cordis.patch.yml'), JSON.stringify([{ insert: [{ id: 'qa-removal-probe', name: './plugin.mjs' }] }]))
++  writeFileSync(join(source, 'plugin.mjs'), 'export function apply(ctx) { ctx.provide("qaRemovalProbe", true) }\n')
++  writeFileSync(join(source, 'author.txt'), 'retained')
++  const link = join(dir, 'node_modules', name)
++  mkdirSync(dirname(link), { recursive: true })
++  symlinkSync(source, link, 'junction')
++  const manifest = readProfileManifest('test', dir)
++  manifest.dependencies = { ...manifest.dependencies, [name]: 'link:' + source }
++  writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
++  const remove = vi.spyOn(operations, 'runProfilePnpm').mockResolvedValueOnce({ exitCode: 1, output: 'failed', truncated: false, logPath: '/test.log' }).mockResolvedValueOnce({ exitCode: 0, timedOut: true, output: 'terminated', truncated: false, logPath: '/test.log' })
++  onTestFinished(() => { remove.mockRestore() })
++  expect(await manager.removeBundle(name)).toMatchObject({ application: 'failed', packageResult: { exitCode: 1 } })
++  expect(lstatSync(link).isSymbolicLink()).toBe(true)
++  expect(await manager.removeBundle(name)).toMatchObject({ application: 'failed', packageResult: { exitCode: 0, timedOut: true } })
++  expect(lstatSync(link).isSymbolicLink()).toBe(true)
++  expect(await manager.setBundleEnabled(name, true)).toMatchObject({ application: 'applied' })
++  expect([...ctx.loader.entries()].some(entry => entry.options.id === 'qa-removal-probe' && entry.fiber !== undefined)).toBe(true)
++  const reconcile = vi.spyOn(ctx.hmr, 'reconcileProfile')
++  onTestFinished(() => { reconcile.mockRestore() })
++  const foreign = join(profile.cwd, 'unrelated-removal-fixture')
++  mkdirSync(foreign)
++  writeFileSync(join(foreign, 'author.txt'), 'foreign retained')
++  remove.mockImplementationOnce(async () => {
++    const current = readProfileManifest('test', dir)
++    delete current.dependencies?.[name]
++    writeFileSync(join(dir, 'package.json'), JSON.stringify(current))
++    // Only the pre-removal deselection may reconcile here; no unsafe linked roots should be
++    // published after pnpm reports success when the path is changed.
++    expect(reconcile).toHaveBeenCalledTimes(1)
++    expect([...ctx.loader.entries()].some(entry => entry.options.id === 'qa-removal-probe' && entry.fiber !== undefined)).toBe(false)
++    // pnpm exit 0 but hoisted linker leaves a symlink. A replaced link must not be deleted.
++    if (replaced) { unlinkSync(link); symlinkSync(foreign, link, 'junction') }
++    return { exitCode: 0, output: 'removed dependency', truncated: false, logPath: '/test.log' }
++  })
++  const result = await manager.removeBundle(name)
++  expect(result).toMatchObject({ application: replaced ? 'failed' : 'applied', changed: true, packageResult: { exitCode: 0 } })
++  expect(reconcile).toHaveBeenCalledTimes(replaced ? 1 : 2)
++  expect(readProfileManifest('test', dir).dependencies?.[name]).toBeUndefined()
++  if (replaced) {
++    expect(result.error?.diagnostic).toMatch(/unsafe or changed local link/)
++    expect(lstatSync(link).isSymbolicLink()).toBe(true)
++    expect(await realpath(link)).toBe(await realpath(foreign))
++  } else expect(existsSync(link)).toBe(false)
++  expect((await manager.listBundles()).some(row => row.name === name)).toBe(false)
++  expect([...ctx.loader.entries()].some(entry => entry.options.id === 'qa-removal-probe' && entry.fiber !== undefined)).toBe(false)
++  expect(readFileSync(join(source, 'author.txt'), 'utf8')).toBe('retained')
++  expect(readFileSync(join(foreign, 'author.txt'), 'utf8')).toBe('foreign retained')
++})
++
+ it('treats a terminated run that trapped the signal and exited zero as a failure', async () => {
+   const { manager, dir } = await fixture()
+   const install = vi.spyOn(operations, 'runProfilePnpm').mockImplementation(async () => {
+diff --git a/packages/boot/plugin-manager/tests/operations.spec.ts b/packages/boot/plugin-manager/tests/operations.spec.ts
+index 3f1a30d..3085d7c 100644
+--- a/packages/boot/plugin-manager/tests/operations.spec.ts
++++ b/packages/boot/plugin-manager/tests/operations.spec.ts
+@@ -1,12 +1,12 @@
+ /** The CLI and manager share package reconciliation, path anchoring and diagnostics. */
+ import { EventEmitter } from 'node:events'
+-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+-import { join, resolve } from 'node:path'
++import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
++import { dirname, join, resolve } from 'node:path'
+ import { tmpdir } from 'node:os'
+ import { PassThrough } from 'node:stream'
+ import { expect, it, onTestFinished, vi } from 'vitest'
+ import { getDshRuntimeVersion, initProfile, readProfileManifest } from '@deepseek-ai/dsh-app-boot'
+-import { anchorPathSpec, readProfileRegistry, runPluginCommand, runProfilePnpm, viewProfilePackage } from '../src/operations.ts'
++import { anchorPathSpec, captureProfileLinkRemoval, finishProfileLinkRemoval, readProfileRegistry, runPluginCommand, runProfilePnpm, viewProfilePackage } from '../src/operations.ts'
+ 
+ /** The manifest fields an inspection prints. */
+ const VIEW_FIELDS = ['name', 'version', 'description', 'dsh'] as const
+@@ -1111,3 +1111,104 @@ it('uses application-owned executable arguments and environment for package oper
+     [...runtime.args, 'view', 'example', 'name', 'version', 'description', 'dsh', '--json', '--config.fetch-retries=0'],
+     expect.objectContaining({ env: expect.objectContaining(runtime.env) as unknown }))
+ })
++
++/** Reproduce pnpm 11.28.5 hoisted linker leaving the direct symlink after manifest removal. */
++function linkRemovalFixture(name = '@test/cleanup-link') {
++  const { home, dir } = fixture()
++  const source = join(home, 'authored')
++  const foreign = join(home, 'foreign')
++  mkdirSync(source); mkdirSync(foreign)
++  writeFileSync(join(source, 'original.txt'), 'retain authored source')
++  writeFileSync(join(foreign, 'original.txt'), 'retain foreign source')
++  const manifest = readProfileManifest('dsh', dir)
++  manifest.dependencies = { [name]: 'link:' + source }
++  writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
++  const clear = () => {
++    const current = readProfileManifest('dsh', dir)
++    delete current.dependencies?.[name]
++    writeFileSync(join(dir, 'package.json'), JSON.stringify(current))
++  }
++  const link = join(dir, 'node_modules', name)
++  mkdirSync(dirname(link), { recursive: true })
++  symlinkSync(source, link, 'junction')
++  return { dir, name, source, foreign, link, clear }
++}
++
++it.each(['@test/cleanup-link', 'cleanup-link'])('unlinks only the exact residual direct local link for %s', name => {
++  const f = linkRemovalFixture(name)
++  const snapshot = captureProfileLinkRemoval(f.dir, f.name)
++  f.clear()
++  finishProfileLinkRemoval(snapshot)
++  expect(existsSync(f.link)).toBe(false)
++  expect(readFileSync(join(f.source, 'original.txt'), 'utf8')).toBe('retain authored source')
++  expect(readFileSync(join(f.foreign, 'original.txt'), 'utf8')).toBe('retain foreign source')
++})
++
++it('accepts a link already removed by pnpm and does not sweep historical orphan links', () => {
++  const f = linkRemovalFixture()
++  const snapshot = captureProfileLinkRemoval(f.dir, f.name)
++  unlinkSync(f.link)
++  f.clear()
++  finishProfileLinkRemoval(snapshot)
++  symlinkSync(f.source, f.link, 'junction')
++  finishProfileLinkRemoval(captureProfileLinkRemoval(f.dir, f.name))
++  expect(lstatSync(f.link).isSymbolicLink()).toBe(true)
++})
++
++it('accepts an absent link before and after removal, but refuses a newly created one', () => {
++  const f = linkRemovalFixture()
++  unlinkSync(f.link)
++  const snapshot = captureProfileLinkRemoval(f.dir, f.name)
++  f.clear()
++  finishProfileLinkRemoval(snapshot)
++  symlinkSync(f.source, f.link, 'junction')
++  expect(() => finishProfileLinkRemoval(snapshot)).toThrow(/no longer matches/)
++  expect(lstatSync(f.link).isSymbolicLink()).toBe(true)
++})
++
++it('refuses cleanup while the dependency remains in the manifest', () => {
++  const f = linkRemovalFixture()
++  const snapshot = captureProfileLinkRemoval(f.dir, f.name)
++  expect(() => finishProfileLinkRemoval(snapshot)).toThrow(/still in the manifest/)
++  expect(lstatSync(f.link).isSymbolicLink()).toBe(true)
++})
++
++it.each(['changed-target', 'nonlink', 'same-target-new-link'])('never unlinks a replaced local link (%s)', kind => {
++  const f = linkRemovalFixture()
++  const snapshot = captureProfileLinkRemoval(f.dir, f.name)
++  f.clear()
++  unlinkSync(f.link)
++  if (kind === 'nonlink') {
++    mkdirSync(f.link); writeFileSync(join(f.link, 'retained.txt'), 'unrelated directory')
++  } else symlinkSync(kind === 'changed-target' ? f.foreign : f.source, f.link, 'junction')
++  expect(() => finishProfileLinkRemoval(snapshot)).toThrow(/no longer matches/)
++  expect(existsSync(f.link)).toBe(true)
++  expect(readFileSync(join(f.source, 'original.txt'), 'utf8')).toBe('retain authored source')
++  expect(readFileSync(join(f.foreign, 'original.txt'), 'utf8')).toBe('retain foreign source')
++})
++
++it('refuses a direct link pointed at a foreign target or already replaced by a directory', () => {
++  const f = linkRemovalFixture()
++  unlinkSync(f.link)
++  symlinkSync(f.foreign, f.link, 'junction')
++  expect(() => captureProfileLinkRemoval(f.dir, f.name)).toThrow(/does not match/)
++  expect(lstatSync(f.link).isSymbolicLink()).toBe(true)
++  unlinkSync(f.link)
++  mkdirSync(f.link)
++  expect(() => captureProfileLinkRemoval(f.dir, f.name)).toThrow(/not a symbolic link/)
++  expect(lstatSync(f.link).isDirectory()).toBe(true)
++})
++
++it('refuses a foreign scope directory and an invalid scoped path', () => {
++  const f = linkRemovalFixture()
++  unlinkSync(f.link)
++  rmdirSync(dirname(f.link))
++  symlinkSync(f.foreign, dirname(f.link), 'junction')
++  expect(() => captureProfileLinkRemoval(f.dir, f.name)).toThrow(/not an owned directory/)
++  expect(lstatSync(dirname(f.link)).isSymbolicLink()).toBe(true)
++  const invalid = '@test/../elsewhere'
++  const manifest = readProfileManifest('dsh', f.dir)
++  manifest.dependencies = { [invalid]: 'link:' + f.source }
++  writeFileSync(join(f.dir, 'package.json'), JSON.stringify(manifest))
++  expect(() => captureProfileLinkRemoval(f.dir, invalid)).toThrow(/invalid/)
++})

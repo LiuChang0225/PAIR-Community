@@ -1,0 +1,50 @@
+{
+  "schema": "pair-canonical-provider/v1",
+  "pairInput": "a828d361535b1af8d79fafa9a3bd8d615443c5be",
+  "providerInput": "929b245b408a2099cde08101f5ffe4dac6807ed8",
+  "providerImportTree": "2965aec5eef3b55476ad4f30a6a8f6b3300525e3",
+  "legacyNativeSha256": "fe916439572cf60dd2c349c328b4d0cce8cf144248a4ad583b9b1f71a20974db",
+  "canonicalPackage": "@pair/llm-provider-canonical",
+  "canonicalVersion": "0.4.0-community.1",
+  "sourceInputs": {
+    "src/dsh-azure-native.mjs": "dc8d6be8ff88c21aec8c88034019c78ee4bdd4cdacc4fee542eb9127f2d7274e",
+    "src/azure-setup-flow.mjs": "cdafa48bc785ec1843270adc542ebbfed02c433a1041dd07ee195b1e9f425e57",
+    "src/azure-arm-discovery.mjs": "cede700bc6020a7525253eb45ae421931cd83e6bc2b1937d17d9c85d308a4259",
+    "src/azure-cli-guided-login.mjs": "df52c2791d06e3919d37e3a004f314d8e3a10671a2494776be6cc7bac2478105",
+    "src/native-azure-setup-bridge.mjs": "a25a91f95517d23248be2236257db63db0a35e66267a413f3e83c17ac049cf2e",
+    "src/native-dsh-auth/provider-account-wire.mjs": "44b4a1a1544fc40680455614266cb3e67413524cd1e99371fc0f43d5d795f98e",
+    "src/native-dsh-auth/azure-setup-wire.mjs": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef",
+    "src/native-dsh-auth/provider-account-remotes.ts": "f245a3d5971034e9814199538a69f5be6b2d20e2cd3481b4a18fdba965bffa16",
+    "src/native-dsh-auth/azure-auth.ts": "04061c5a983325fd3e18842c0202ce654fdadb039799da11b857ab54268173eb"
+  },
+  "output": {
+    "native-dsh.mjs": "b60700c6b74bb5c2488aac74cc89b59bd1dc0d0dce7f498a945849420e8ae0f9",
+    "package.json": "b424193fe52177d171a8ee17856d5a77ebd6ddc0fe53c9ad6c3fc1a0f11d6af1",
+    "dsh-provider-signin.mjs": "8455607bfe8905052fc0241e4c3d4f8b2ef5c0d763cd30b9d8ae71ff91a6f0ec",
+    "provider-connection-test.mjs": "75427ac129932277e19b2deff98eafbcbe3dabea31c064165c288d45dc8bafee",
+    "qwen-asr.mjs": "444d0e26c160f99b3212a195254ba0f6854628eade54dc06225bc6d8c3b7ae8f",
+    "model-discovery.mjs": "d83d47f98b312cd9f117716badd059c2fc2d6c1b2e6245c3798c5f2052d03017",
+    "dsh-azure-native.mjs": "dc8d6be8ff88c21aec8c88034019c78ee4bdd4cdacc4fee542eb9127f2d7274e",
+    "azure-auth.mjs": "32960c59fe70c46142dc2ada61d3f1f8598409eb7db604a86afafc9f539d0b42",
+    "provider-account-remotes.mjs": "770f65701ea2b146b5db783cf5a3ab7a4dbf5a6e0ab0fce469e585e4ae0e6da6",
+    "provider-account-wire.mjs": "44b4a1a1544fc40680455614266cb3e67413524cd1e99371fc0f43d5d795f98e",
+    "azure-setup-flow.mjs": "cdafa48bc785ec1843270adc542ebbfed02c433a1041dd07ee195b1e9f425e57",
+    "azure-arm-discovery.mjs": "cede700bc6020a7525253eb45ae421931cd83e6bc2b1937d17d9c85d308a4259",
+    "azure-cli-guided-login.mjs": "df52c2791d06e3919d37e3a004f314d8e3a10671a2494776be6cc7bac2478105",
+    "native-azure-setup-bridge.mjs": "a25a91f95517d23248be2236257db63db0a35e66267a413f3e83c17ac049cf2e",
+    "azure-setup-wire.mjs": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef",
+    "cordis.patch.yml": "8795792c442273f11cf059cf5076db6f9178aa2c98cdb53d78d60c5411d42bfe",
+    "THIRD-PARTY-NOTICES.txt": "5e19505b7d5f41951d13aa4f8fcf7ab303ca2eb84a689e7ea8362265afd9a60f"
+  },
+  "archive": {
+    "algorithm": "pair-canonical-ustar-v1",
+    "version": "0.4.0-community.1",
+    "sizeBytes": 20768089,
+    "sha256": "35cf13dbb93dc772d687fc06b31ef6c0b760cc19b3115a8be8e98ebb82bd0e82",
+    "memberCount": 18427,
+    "logicalBytes": 113693280,
+    "memberRosterSha256": "1f563093d4f6874ce26275abeda16d66d09268a89cd4c22e091a4e6af0bf7c05",
+    "payloadLockSha256": "19c75e08c451598e86d629231e0d1dabe1fd0de7dbf2c6658afeb0eff6f2c131",
+    "zlib": "1.3.2.1-motley-285e94b"
+  }
+}

@@ -1,0 +1,163 @@
+diff --git a/src/client/views.tsx b/src/client/views.tsx
+--- a/src/client/views.tsx
++++ b/src/client/views.tsx
+@@ -14,6 +14,7 @@
+ import { recordingPreferences, saveRecordingPreferences } from './preferences.ts'
+ import type { MeetingViewProps } from './types.ts'
+ import css from './meeting.module.css'
++import './meeting-reading.css'
+ import { MeetingActionReview } from './ActionReview.tsx'
+ 
+ function errorKey(code: import('./controller.ts').ClientFailure): MeetingLocaleKey { return ('error.' + code) as MeetingLocaleKey }
+@@ -156,7 +157,12 @@
+ function RecordDetail(props: MeetingViewProps & { record: MeetingView }): ReactNode {
+   const { t, commands, record } = props
+   const state = props.useMeetings(value => value)
+-  const [tab, setTab] = useState<'transcript' | 'notes'>('transcript')
++  // RecordDetail is keyed by the recording. Pick the initial reading order once,
++  // not on refresh: manual tab choices and in-progress capture stay uninterrupted.
++  const [tabs] = useState<readonly ['notes', 'transcript'] | readonly ['transcript', 'notes']>(() =>
++    record.phase !== 'recording' && record.phase !== 'paused' && record.notes.trim()
++      ? ['notes', 'transcript'] : ['transcript', 'notes'])
++  const [tab, setTab] = useState<'transcript' | 'notes'>(tabs[0])
+   const [editing, setEditing] = useState<'notes' | 'transcript' | 'title' | null>(null)
+   const [source, setSource] = useState<MeetingView | null>(null)
+   const [draft, setDraft] = useState('')
+@@ -184,8 +190,10 @@
+     const patch = editing === 'title' ? { title: draft } : editing === 'notes' ? { notes: draft } : { sentences }
+     void commands.save(source, patch).then(() => { setEditing(null) }, () => undefined)
+   }
+-  return <section className={css.detail}>
+-    <div className={css.detailHeading}>
++  const actionReview = <MeetingActionReview record={record} busy={busy || editing !== null} t={t} seek={seek}
++    save={request => commands.retainAction(record.id, request)} />
++  return <section className={css.detail} data-pair-meeting-ready={tabs[0] === 'notes' ? '' : undefined}>
++    <div className={css.detailHeading} data-pair-meeting-heading="">
+       <div><h2>{record.title}</h2><p className={css.secondary}>
+         {new Date(record.createdAt).toLocaleString()} · {recordingTime((active ? state.samples : record.samples) / 16)}
+         {' · '}{t(record.provider)}
+@@ -209,21 +217,20 @@
+       <Button variant="primary" size="sm" disabled={state.phase === 'stopping'} icon={<IconStopFillRegular />}
+         onClick={() => { void commands.stop().catch((error: unknown) => { commands.report(codeOf(error)) }) }}>{t('stop')}</Button>
+     </div>}
+-    {!active && record.samples > 0 && <div className={css.playback}>
++    {!active && record.samples > 0 && <div className={css.playback} data-pair-meeting-playback="">
+       <audio ref={audio} controls preload="metadata" aria-label={t('audio')} src={'api/pair-meetings/audio/' + record.id} />
+       <a href={'api/pair-meetings/audio/' + record.id} download={record.title + '.wav'}>{t('downloadAudio')}</a>
+     </div>}
+-    <MeetingActionReview record={record} busy={busy || editing !== null} t={t} seek={seek}
+-      save={request => commands.retainAction(record.id, request)} />
++    {tabs[0] === 'transcript' && actionReview}
+     <div className={css.tabs}>
+       <div className={css.tabLabels} role="tablist" aria-label={t('title')} onKeyDown={(event) => {
+         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+         event.preventDefault()
+-        const next = event.key === 'Home' ? 'transcript' : event.key === 'End' ? 'notes' : tab === 'notes' ? 'transcript' : 'notes'
++        const next = event.key === 'Home' ? tabs[0] : event.key === 'End' ? tabs[1] : tab === tabs[0] ? tabs[1] : tabs[0]
+         setTab(next)
+         event.currentTarget.querySelector<HTMLButtonElement>('[data-meeting-tab="' + next + '"]')?.focus()
+       }}>
+-        {(['transcript', 'notes'] as const).map(key => <button key={key} type="button" role="tab" id={tabsId + '-' + key}
++        {tabs.map(key => <button key={key} type="button" role="tab" id={tabsId + '-' + key}
+           data-meeting-tab={key} tabIndex={tab === key ? 0 : -1} aria-selected={tab === key} aria-controls={tabsId + '-panel'}
+           onClick={() => { setTab(key) }}>{t(key)}</button>)}
+       </div>
+@@ -247,19 +254,20 @@
+       <div><Button variant="primary" disabled={busy} onClick={save}>{t('save')}</Button>
+         <Button disabled={busy} onClick={() => { setEditing(null) }}>{t('cancel')}</Button></div>
+     </div>}
+-    {!editing && <div className={css.document} role="tabpanel" id={tabsId + '-panel'} aria-labelledby={tabsId + '-' + tab} tabIndex={0}>
++    {!editing && <div className={css.document} data-pair-meeting-doc={tab === 'notes' && record.notes.trim() ? 'minutes' : undefined} role="tabpanel" id={tabsId + '-panel'} aria-labelledby={tabsId + '-' + tab} tabIndex={0}>
+       {tab === 'notes' ? record.notes ? <MarkdownText text={record.notes} labels={labels} /> : <p className={css.empty}>{t(record.summaryState === 'running' ? 'summarizing' : 'notesEmpty')}</p>
+         : record.sentences.length ? record.sentences.map(sentence => <div key={sentence.id}
+           className={sentence.final ? css.sentence : css.partial}>
+           <button type="button" onClick={() => { seek(sentence.startMs) }}>{recordingTime(sentence.startMs)}</button>
+           <p>{sentence.text || t('partial')}</p>
+         </div>) : <p className={css.empty}>{t('transcriptEmpty')}</p>}
+-      {record.marks.length > 0 && <div className={css.bookmarks}><h3>{t('bookmarks')}</h3>
++      {record.marks.length > 0 && <div className={css.bookmarks} data-pair-meeting-marks=""><h3>{t('bookmarks')}</h3>
+         {record.marks.map((mark, index) => <button type="button" key={index} onClick={() => { seek(mark.timeMs) }}>
+           {recordingTime(mark.timeMs)} · {mark.label}
+         </button>)}
+       </div>}
+     </div>}
++    {tabs[0] === 'notes' && actionReview}
+     <div className={css.detailFooter}>
+       <span className={css.hint}>{t('model')}: {record.notesModel?.model ?? state.catalog?.summaryModel.model}</span>
+       {!captureActive && <div>
+diff --git a/src/client/meeting-reading.css b/src/client/meeting-reading.css
+new file mode 100644
+--- /dev/null
++++ b/src/client/meeting-reading.css
+@@ -0,0 +1,71 @@
++/* PAIR native meeting reading surface. Read-only styling; no storage or action changes. */
++[data-pair-meeting-ready] {
++  gap: 12px;
++  padding-block-start: 22px;
++}
++[data-pair-meeting-ready] [data-pair-meeting-heading] > div:first-child { min-width: 0; }
++[data-pair-meeting-ready] [data-pair-meeting-heading] h2 {
++  font-size: 22px;
++  line-height: 1.35;
++  font-weight: 600;
++  text-wrap: pretty;
++}
++[data-pair-meeting-ready] [data-pair-meeting-heading] p { margin-top: 4px; font-size: 13px; }
++[data-pair-meeting-ready] [data-pair-meeting-playback] {
++  gap: 8px 12px;
++  width: 100%;
++  max-width: 500px;
++}
++[data-pair-meeting-ready] [data-pair-meeting-playback] audio {
++  height: 30px;
++  flex: 1 1 210px;
++  min-width: 0;
++  max-width: 370px;
++}
++[data-pair-meeting-ready] [data-pair-meeting-playback] a { font-size: 13px; white-space: nowrap; }
++[data-pair-meeting-doc="minutes"] {
++  flex: 0 0 auto;
++  min-width: 0;
++  min-height: 0;
++  max-width: 52rem;
++  padding: clamp(16px, 2.25vw, 28px);
++  box-sizing: border-box;
++  border: 1px solid var(--dsw-alias-border-l2);
++  border-radius: 12px;
++  background: var(--dsw-alias-bg-layer-1);
++  color: var(--dsw-alias-label-primary);
++}
++[data-pair-meeting-doc="minutes"] :is(h1, h2, h3, h4) {
++  font-size: 17px;
++  line-height: 1.4;
++  font-weight: 600;
++  margin-block: 20px 8px;
++  overflow-wrap: anywhere;
++}
++[data-pair-meeting-doc="minutes"] :first-child:is(h1, h2, h3, h4) { margin-block-start: 0; }
++[data-pair-meeting-doc="minutes"] :is(p, li) {
++  font-size: 15px;
++  line-height: 1.65;
++  overflow-wrap: anywhere;
++}
++[data-pair-meeting-doc="minutes"] :is(ul, ol) { margin-block: 6px 12px; padding-inline-start: 1.3em; }
++[data-pair-meeting-doc="minutes"] li + li { margin-block-start: 4px; }
++[data-pair-meeting-doc="minutes"] li > p { margin-block: 0; }
++[data-pair-meeting-doc="minutes"] pre { max-width: 100%; overflow-x: auto; }
++[data-pair-meeting-doc="minutes"] img { max-width: 100%; height: auto; }
++[data-pair-meeting-doc="minutes"] table { overflow-wrap: anywhere; }
++[data-pair-meeting-doc="minutes"] [data-pair-meeting-marks] {
++  margin-block-start: 16px;
++  padding-block-start: 12px;
++  border-top: 1px solid var(--dsw-alias-border-l2);
++}
++[data-pair-meeting-doc="minutes"] [data-pair-meeting-marks] h3 { margin: 0; font-size: 13px; }
++@media (max-width: 620px) {
++  [data-pair-meeting-ready] { padding: 14px 14px 18px; gap: 10px; }
++  [data-pair-meeting-ready] [data-pair-meeting-heading] { gap: 8px; }
++  [data-pair-meeting-ready] [data-pair-meeting-heading] h2 { font-size: 20px; }
++  [data-pair-meeting-ready] [data-pair-meeting-playback] audio { flex-basis: 165px; }
++  [data-pair-meeting-doc="minutes"] { padding: 14px 15px 16px; }
++  [data-pair-meeting-doc="minutes"] :is(h1, h2, h3, h4) { font-size: 16px; margin-block-start: 16px; }
++  [data-pair-meeting-doc="minutes"] :first-child:is(h1, h2, h3, h4) { margin-block-start: 0; }
++}

@@ -1,0 +1,9 @@
+{
+  "name": "pi-core-driver.EkY6xY",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
+    "@earendil-works/pi-schema": "1.12.0"
+  }
+}

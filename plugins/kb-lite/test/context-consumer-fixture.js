@@ -1,0 +1,18 @@
+
+  const modules=new Map(),instances=new Map();
+  window.__ModuleLoader__={load(def){if(def.chunk)modules.set('./'+def.chunk,def);else{modules.set(def.id,def);for(const[k,fn]of Object.entries(def.provides||{}))modules.set(k,{factory:fn})}}};
+  function require(id){if(instances.has(id))return instances.get(id);if(!modules.has(id))throw Error('missing '+id);const x=modules.get(id).factory(require);instances.set(id,x);return x}
+  window.mountNativeFace=()=>{const React=require('react'),{createRoot}=require('react-dom/client'),root=createRoot(document.querySelector('#view')), entries=new Map(),origins=[],disposers=[],sources=[];
+    let task='alpha',mounted='alpha',screen='main',clock=0,shown=true,focus=null,scopeNow={key:task}
+    const listeners=new Set(),mountListeners=new Set(),tabAbort=new AbortController(),react=h=>React.createElement(h)
+    const active={getSnapshot:()=>scopeNow,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}},sidebarMounted={getSnapshot:()=>mounted,subscribe:f=>{mountListeners.add(f);return()=>mountListeners.delete(f)}}
+    const host={locale:{register(){return()=>{}},bind(){return k=>k}},uiSession:{adapter:{current:active}},sidebarRight:{mounted:sidebarMounted,openTab(){clock++;screen='context';draw()}},sidebarRightTabs:{register(d){origins.push(d);return()=>origins.splice(origins.indexOf(d),1)}},
+      slots:{inject(_k,f){return f()},register(d,v){entries.set(d.name+':'+(d.key||d.id),{d,v});return()=>entries.delete(d.name+':'+(d.key||d.id))}},
+      inputTriggers:{registerSource(s){sources.push(s);return()=>sources.splice(sources.indexOf(s),1)}},
+      reflect:{provide(k,v){host[k]=v;return()=>delete host[k]}},get(k){return host[k]},effect(f){const x=f();if(typeof x==='function')disposers.push(x)},inject(ks,f){if(ks.every(k=>host[k])){const x=f(host);if(typeof x==='function')disposers.push(x)}}}
+    require('@pair/kb-lite').apply(host)
+    let other=false;const h=React.createElement;
+    function Foreign(){const [status,set]=React.useState('');return h('section',{style:{padding:'36px 30px',fontFamily:'system-ui',color:'#1c2723'}},h('p',{style:{fontSize:'13px',color:'#52715e'}},'PAIR  /  验证工作台'),h('h1',null,'工程审阅插件（合成）'),h('p',null,'当前问题：SR-08 对上限的要求来自哪里？'),h('button',{type:'button',style:{padding:'8px 13px'},onClick:async()=>{const r=await fetch('/qa-engineering-review/consult',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:'{}'});set(r.ok?'已通过本任务的 KB Lite 工具查询。':'查询失败。')}},'调用知识库查询依据'),h('p',{role:'status'},status))}
+    function draw(){if(screen==='engineering'){other=true;root.render(h(Foreign));return}if(screen==='main')other=false;const k=screen==='main'?'main:pair-kb-lite':'sidebar.right.pane.tab:@pair/kb-lite/context',entry=entries.get(k),component=entry?h(entry.v,{...(entry.d.inject?.(task)||{}),useTabInfo:()=>({sidebar:{expanded:shown},panel:{isFloating:false},tab:{id:'tab1',visible:shown,signal:tabAbort.signal}})}):h('span',{},'没有该原生插槽')
+      root.render(other&&screen==='context'?h('div',{style:{display:'grid',height:'100vh',gridTemplateColumns:'minmax(300px, 1fr) 390px'}},h(Foreign),h('div',{style:{borderLeft:'1px solid #dce3dd',overflow:'auto'}},component)):component)}
+    window.qa={area(s){screen=s;draw()},scope(k){mounted=k;scopeNow={key:k};for(const x of listeners)x();for(const x of mountListeners)x();draw()},hidden(x){shown=!x;draw()},guide(){return origins.map(x=>x.kind)},slots(){return [...entries.keys()]},notify(){return host.pairKbLiteUi?.invalidate?.()},dispose(){root.unmount();tabAbort.abort();for(const x of disposers.reverse())x();return {entries:entries.size,sources:sources.length,types:origins.length}},clock:()=>clock,source:()=>sources[0]};draw()}

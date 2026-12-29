@@ -1,0 +1,83 @@
+{
+  "schema": "pair.plugin-candidates/v1",
+  "scope": "Archival identity only, no combined RC3 release, Community release, host migration or Windows qualification asserted",
+  "hostBaseline": "a828d361535b1af8d79fafa9a3bd8d615443c5be",
+  "hostABI": "0.4.0-rc.1",
+  "components": [
+    {
+      "id": "provider-addon",
+      "sourcePath": "plugins/llm-provider",
+      "manifest": "plugins/llm-provider/cordis-bundle/package.json",
+      "source": "929b245b408a2099cde08101f5ffe4dac6807ed8",
+      "name": "@pair/llm-provider-bundle",
+      "version": "0.4.0-alpha.12",
+      "bytes": 20090024,
+      "sha256": "2be9a2d4d4a8b002fb890e58ff6fa73600d71c2f264f82f24dd944c13345ccd1",
+      "archive": "pair-llm-provider-bundle-0.4.0-alpha.12.tgz",
+      "scope": "stock and PAIR additive; exact package installed in packaged host, synthetic SDK/ARM owner Gateway in RC1 source host only; no live accounts, canonical migration or Windows",
+      "receipt": "distribution/cordis/historical-artifact-identities.json",
+      "sourceVersion": "0.4.0-alpha.12",
+      "sourceManifest": "cordis-bundle/package.json"
+    },
+    {
+      "id": "document-processing",
+      "sourcePath": "plugins/document-processing",
+      "manifest": "plugins/document-processing/package.json",
+      "source": "173b534642ca5aaaeab12a5a8405d6766a3833dc",
+      "name": "@pair/document-processing",
+      "version": "0.1.1",
+      "bytes": 607189,
+      "sha256": "fb6389a19efc55ca83ed4cd8ace65a90bafae8d7c12c0ee42222b16584710831",
+      "archive": "pair-document-processing-0.1.1.tgz",
+      "scope": "Mac arm64 two specific host fixtures only",
+      "receipt": "distribution/cordis/historical-artifact-identities.json",
+      "sourceVersion": "0.1.1",
+      "sourceManifest": "plugins/document-processing/package.json"
+    },
+    {
+      "id": "kb-lite",
+      "sourcePath": "plugins/kb-lite",
+      "manifest": "plugins/kb-lite/package.json",
+      "source": "173b534642ca5aaaeab12a5a8405d6766a3833dc",
+      "name": "@pair/kb-lite",
+      "version": "0.1.0-rc.1",
+      "bytes": 4555479,
+      "sha256": "a4d55ad43fa0603983285e546fa0e243617446fdea87af3331b1f61a01598251",
+      "archive": "pair-kb-lite-0.1.0-rc.1.tgz",
+      "scope": "Mac imported synthetic Word and existing OKF, not new model compilation or Windows",
+      "receipt": "distribution/cordis/historical-artifact-identities.json",
+      "sourceVersion": "0.1.0-rc.1",
+      "sourceManifest": "plugins/kb-lite/package.json"
+    },
+    {
+      "id": "meeting-notes",
+      "sourcePath": "plugins/meeting-notes",
+      "manifest": "plugins/meeting-notes/package.json",
+      "source": "ee97efc3d1e5ba1f3636f5161398c9d14db63d63",
+      "name": "@pair/meeting-notes",
+      "version": "0.4.0-rc.1-pair.2",
+      "bytes": 1230214,
+      "sha256": "8daba74eb419d162956c77ac083b7731bb95ec737fcb9d150d3dd30646b8ef8e",
+      "archive": "pair-meeting-notes-0.4.0-rc.1-pair.2.tgz",
+      "scope": "Mac native lifecycle; no actual recording, ASR or cloud summary",
+      "receipt": "distribution/cordis/historical-artifact-identities.json",
+      "sourceVersion": "0.2.2-rc.1",
+      "sourceManifest": "plugins/meeting-notes/package.json"
+    },
+    {
+      "id": "skill-center",
+      "sourcePath": "plugins/skill-center",
+      "manifest": "plugins/skill-center/package.json",
+      "source": "ee97efc3d1e5ba1f3636f5161398c9d14db63d63",
+      "name": "@pair/skill-center",
+      "version": "0.4.0-rc.1-pair.3",
+      "bytes": 5467912,
+      "sha256": "9ab7ab0653641f4038ff9166c9e49d5515ff5bb9af395ebd1efac30a395d0f2b",
+      "archive": "pair-skill-center-0.4.0-rc.1-pair.3.tgz",
+      "scope": "Mac native lifecycle and synthetic directory MCP registration, not all tools or enterprise permissions",
+      "receipt": "distribution/cordis/historical-artifact-identities.json",
+      "sourceVersion": "0.2.2-rc.1",
+      "sourceManifest": "plugins/skill-center/package.json"
+    }
+  ]
+}

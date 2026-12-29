@@ -1,0 +1,11 @@
+# REJECTED PRODUCT APPROACH: developer runtime-only comparison fixture.
+# Native ConfigEditor RC1 cannot save duplicate-id declaration, even name-guarded.
+# Do not use as profile enrollment or ship to users.
+# Explicit PAIR 0.4.0-rc.1-compatible profile transition. For clean profiles only.
+# Existing settings require a confirmed migration of the name assertion.
+- id: llm-pi-ai
+  name: '@pair/llm-provider/native-dsh'
+  disabled: true
+- insert:
+    - id: llm-pi-ai
+      name: '@pair/llm-provider-bundle/pair-adapter'

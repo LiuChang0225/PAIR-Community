@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+.env*
+config/local.*
+.pairnew/
+*.log
+.DS_Store
+artifacts/
+output/
+
+# Local dependency mount (also ignore symlink form)
+node_modules
+
+# Owner-local signed worker locations, never publish
+config/workers.local.json
+
+# Per-checkout native source runtime, build cache and private test profile
+/.pair-web/

@@ -1,0 +1,172 @@
+diff --git a/packages/host/directory-picker-native/src/win32-dialog-worker.ts b/packages/host/directory-picker-native/src/win32-dialog-worker.ts
+index bdd3443..35d51e1 100644
+--- a/packages/host/directory-picker-native/src/win32-dialog-worker.ts
++++ b/packages/host/directory-picker-native/src/win32-dialog-worker.ts
+@@ -23,9 +23,10 @@ if (process.send === undefined) throw new Error('win32-dialog-worker must run as
+ const send = process.send.bind(process)
+ 
+ const post = (message: Win32DialogWorkerMessage): void => {
+-  // Flush before closing the channel; the process exits when the loop drains.
+-  /* v8 ignore next 3 -- disconnect needs a live IPC channel the unit lane must not sever (built-worker.e2e.ts owns the real close path). */
+-  send(message, () => { if (process.connected) process.disconnect() })
++  // Only a terminal outcome closes the channel, after its own write completes.
++  // `showing` is progress: its callback may run before the terminal IPC write
++  // drains, especially after the blocking native Show unwinds.
++  send(message, () => { if (message.kind !== 'showing' && process.connected) process.disconnect() })
+ }
+ 
+ // A settled driver (or a dead parent) must not orphan a dialog still on screen.
+diff --git a/packages/host/directory-picker-native/src/win32-dialog.ts b/packages/host/directory-picker-native/src/win32-dialog.ts
+index 4e8d7b8..d2b5cd9 100644
+--- a/packages/host/directory-picker-native/src/win32-dialog.ts
++++ b/packages/host/directory-picker-native/src/win32-dialog.ts
+@@ -13,12 +13,12 @@ import type { Win32DialogWorkerData, Win32DialogWorkerMessage } from './win32-di
+ export interface Win32DialogWorkerLike {
+   /**
+    * Subscribe to a child-process event.
+-   * @param event - `message`, `error`, or `exit`.
++   * @param event - `message`, `error`, or `close`.
+    * @param listener - the event consumer.
+    */
+   on(event: 'message', listener: (message: Win32DialogWorkerMessage) => void): unknown
+   on(event: 'error', listener: (error: Error) => void): unknown
+-  on(event: 'exit', listener: (code: number) => void): unknown
++  on(event: 'close', listener: () => void): unknown
+   /**
+    * Force-stop the child; the abort path's last resort when `WM_CLOSE`
+    * never lands (e.g. the dialog window was never created).
+@@ -150,7 +150,9 @@ export async function pickWin32Directory(
+         reject(error)
+       })
+     })
+-    worker.on('exit', () => {
++    // Child exit can precede IPC delivery. `close` waits for process exit and
++    // IPC drainage, so an already-sent terminal message still gets its turn.
++    worker.on('close', () => {
+       settle(() => {
+         reject(new Error('win32 folder dialog worker exited before reporting a result'))
+       })
+diff --git a/packages/host/directory-picker-native/tests/win32-dialog-bindings.spec.ts b/packages/host/directory-picker-native/tests/win32-dialog-bindings.spec.ts
+index 360c7d3..abb1421 100644
+--- a/packages/host/directory-picker-native/tests/win32-dialog-bindings.spec.ts
++++ b/packages/host/directory-picker-native/tests/win32-dialog-bindings.spec.ts
+@@ -344,18 +344,18 @@ describe('the worker entry over a mocked process boundary', () => {
+   const originalSend = process.send?.bind(process)
+   const originalTitle = process.env.DSH_DIALOG_TITLE
+ 
+-  const installBoundary = (): { posted: { kind: string; message?: string }[] } => {
++  const installBoundary = (): { posted: { kind: string; message?: string }[]; callbacks: (() => void)[] } => {
+     const posted: { kind: string; message?: string }[] = []
++    const callbacks: (() => void)[] = []
+     process.env.DSH_DIALOG_TITLE = 'Pick'
+-    // Never invoke the post callback: it runs the worker's disconnect(), and
+-    // this process is IPC-connected under the forks pool — severing vitest's
+-    // own channel would kill the test worker. The real close lifecycle
+-    // belongs to built-worker.e2e.ts.
+-    ;(process as { send?: unknown }).send = (message: { kind: string }) => {
++    // Capture callbacks. Tests invoking them must stub disconnect so the
++    // vitest fork's own IPC channel cannot be closed.
++    ;(process as { send?: unknown }).send = (message: { kind: string }, callback: () => void) => {
+       posted.push(message)
++      callbacks.push(callback)
+       return true
+     }
+-    return { posted }
++    return { posted, callbacks }
+   }
+ 
+   afterEach(() => {
+@@ -367,8 +367,8 @@ describe('the worker entry over a mocked process boundary', () => {
+     vi.resetModules()
+   })
+ 
+-  it('posts showing then done for a completed conversation', async () => {
+-    const { posted } = installBoundary()
++  it('posts showing then done and disconnects only after the terminal send completes', async () => {
++    const { posted, callbacks } = installBoundary()
+     vi.doMock('../src/win32-dialog-bindings.ts', () => ({
+       loadWin32DialogBindings: async () => ({
+         setThreadDpiAwareness: () => undefined,
+@@ -390,10 +390,33 @@ describe('the worker entry over a mocked process boundary', () => {
+       { kind: 'showing', threadId: 11 },
+       { kind: 'done', path: 'C:\\from-worker' },
+     ])
++    // Model asynchronous completion separately from enqueue: on Windows an
++    // earlier write can complete while the terminal write is still pending.
++    // A showing acknowledgement must not close the channel in that interval.
++    const disconnect = vi.spyOn(process, 'disconnect').mockImplementation(() => undefined)
++    try {
++      expect(process.connected).toBe(true)
++      callbacks[0]?.()
++      expect(disconnect).not.toHaveBeenCalled()
++      callbacks[1]?.()
++      expect(disconnect).toHaveBeenCalledOnce()
++      // The real parent may have disconnected before a queued write callback.
++      // Stub only the flag synchronously, without severing the test channel.
++      const connected = process.connected
++      try {
++        process.connected = false
++        callbacks[1]?.()
++        expect(disconnect).toHaveBeenCalledOnce()
++      } finally {
++        process.connected = connected
++      }
++    } finally {
++      disconnect.mockRestore()
++    }
+   })
+ 
+-  it('posts the failure message when the native surface cannot load', async () => {
+-    const { posted } = installBoundary()
++  it('posts the failure message and disconnects after its send completes when the native surface cannot load', async () => {
++    const { posted, callbacks } = installBoundary()
+     vi.doMock('../src/win32-dialog-bindings.ts', () => ({
+       loadWin32DialogBindings: async () => { throw new Error('no ole32 here') },
+     }))
+@@ -401,6 +424,14 @@ describe('the worker entry over a mocked process boundary', () => {
+     expect(posted).toHaveLength(1)
+     expect(posted[0]?.kind).toBe('error')
+     expect(posted[0]?.message).toContain('no ole32 here')
++    const disconnect = vi.spyOn(process, 'disconnect').mockImplementation(() => undefined)
++    try {
++      expect(process.connected).toBe(true)
++      callbacks[0]?.()
++      expect(disconnect).toHaveBeenCalledOnce()
++    } finally {
++      disconnect.mockRestore()
++    }
+   })
+ 
+   it('stringifies stackless and non-Error failures', async () => {
+diff --git a/packages/host/directory-picker-native/tests/win32-dialog.spec.ts b/packages/host/directory-picker-native/tests/win32-dialog.spec.ts
+index bab9f4c..d5a1fb8 100644
+--- a/packages/host/directory-picker-native/tests/win32-dialog.spec.ts
++++ b/packages/host/directory-picker-native/tests/win32-dialog.spec.ts
+@@ -93,14 +93,26 @@ describe('pickWin32Directory', () => {
+     const silent = harness()
+     const exiting = pickWin32Directory(live(), silent.internals)
+     silent.worker.emit('exit', 0)
++    silent.worker.emit('close', 0)
+     await expect(exiting).rejects.toThrow('exited before reporting a result')
+   })
+ 
+-  it('settles once: a late exit after the result is inert', async () => {
++  it('accepts a result received after process exit but before IPC closes', async () => {
++    const { worker, internals } = harness()
++    const picked = pickWin32Directory(live(), internals)
++    worker.post({ kind: 'showing', threadId: 7 })
++    worker.emit('exit', 0)
++    worker.post({ kind: 'done', path: 'C:\\picked-after-exit' })
++    worker.emit('close', 0)
++    await expect(picked).resolves.toBe('C:\\picked-after-exit')
++  })
++
++  it('settles once: a late exit and close after the result are inert', async () => {
+     const { worker, internals } = harness()
+     const picked = pickWin32Directory(live(), internals)
+     worker.post({ kind: 'done', path: 'C:\\once' })
+     worker.emit('exit', 0)
++    worker.emit('close', 0)
+     await expect(picked).resolves.toBe('C:\\once')
+   })
+ 

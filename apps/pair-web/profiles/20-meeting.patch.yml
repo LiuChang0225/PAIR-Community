@@ -1,0 +1,23 @@
+- insert:
+    - id: pair-meeting-notes
+      name: '@pair/meeting-notes'
+      config:
+        dataDir: !!js dshHomePath('pair', 'meetings')
+        bailianUrl: 'wss://dashscope.aliyuncs.com/api-ws/v1/inference'
+        bailianModel: fun-asr-realtime
+        credentialRef: BAILIAN_API_KEY
+        localProvider: sensevoice-local
+        maxRecordingSeconds: 14400
+        maxChunkBytes: 64000
+        maxRecords: 200
+        maxTranscriptChars: 250000
+        maxNotesChars: 30000
+        maxResultBytes: 4000000
+        requestTimeoutMs: 30000
+        summaryTimeoutMs: 120000
+        localSegmentSeconds: 12
+        localSilenceSeconds: 0.8
+        localSpeechThreshold: 0.008
+        captureChunkMs: 500
+        maxUploadQueueBytes: 2000000
+        pollIntervalMs: 1500

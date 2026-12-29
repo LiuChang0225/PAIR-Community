@@ -1,0 +1,21 @@
+# Isolated QA fixture with unset synthetic credential references, not a real user profile.
+- id: llm-pi-ai
+  name: '@pair/llm-provider/native-dsh'
+  config:
+    providers:
+      github-copilot:
+        api: openai-responses
+        models: [{ id: 'gpt-6-luna' }]
+      azure:
+        baseURL: 'https://isolated-ui-qa.openai.azure.com/openai/v1'
+        models: [{ id: 'verified-deployment-ui-qa', input: [text, image] }]
+      qwen-bailian:
+        apiKeyEnv: PAIR_QA_SYNTHETIC_QWEN_REFERENCE
+        baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+        models: [{ id: 'qwen-canonical-ui-fixture' }]
+        speechRecognitionModel: qwen3-asr-flash
+      opencode-go:
+        api: openai-completions
+        apiKeyEnv: PAIR_QA_SYNTHETIC_OPENCODE_REFERENCE
+        baseURL: 'https://opencode.ai/inference/go/openai/v1'
+        models: [{ id: 'go-canonical-ui-fixture' }]

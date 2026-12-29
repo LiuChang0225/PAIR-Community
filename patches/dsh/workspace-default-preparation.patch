@@ -1,0 +1,915 @@
+diff --git a/packages/api/workspace-controller/README.md b/packages/api/workspace-controller/README.md
+index 254d1de..c0b3c6e 100644
+--- a/packages/api/workspace-controller/README.md
++++ b/packages/api/workspace-controller/README.md
+@@ -49,9 +49,9 @@ On the Client, `ctx.workspaces.environments` is a bare observable of the deliver
+ <a id="first-use-workspace"></a>
+ ### First-use Workspace
+ 
+-`workspace.initializeDefault()` returns the durable default Workspace; the Client service exposes it as `workspaces.initializeDefault(signal?)`. It takes no request: the Host owns the fixed `default-workspace` directory name, and the registry derives the initial title from that same segment, so one installation keeps one on-disk path and one stored title in every language. The Host places the directory under its account's `<Documents>/deepseek-harness`, including on remote Web hosts. OS filename restrictions apply. Linux system lookup requires `xdg-user-dir` with an enabled Documents directory; hosts without it must configure `documentsDirectory` or use the folder picker.
++`workspace.initializeDefault()` returns the durable default Workspace; the Client service exposes it as `workspaces.initializeDefault(signal?)`. It takes no path or title request. The Host owns the fixed `default-workspace` directory name and initial title. In a managed deployment the host uses its explicit absolute `managedWorkspaceRoot`, supplied by PAIR from the user's application data root, not from system Documents. The original explicitly configured `documentsDirectory` still wins and keeps the prior path under `<Documents>/deepseek-harness`. A non-managed deployment retains its original system Documents lookup. PAIR retains the original eligible first-launch initialization and editable blank Session experience, without a system Documents lookup or a prompt being sent.
+ 
+-The [Workspace registry](../../workspace/workspace/README.md#first-use-workspace) owns eligibility, directory creation, and durable initialization. An existing default Workspace is returned without another Documents lookup and is never renamed or relocated. Ineligible first use returns `undefined`, so startup can leave directory selection to the user. Lookup and creation failures use standard Remote error handling. Initialization creates no Session and sends no message.
++The [Workspace registry](../../workspace/workspace/README.md#first-use-workspace) owns eligibility and the durable initialization. An existing default is returned without lookup and is never renamed or relocated. Ineligible creation returns `undefined`. The existing `documentsLookupTimeoutMs` key now bounds directory lookup, directory preparation and initial history reads together. An unavailable directory reports a fixed `workspace/default-unavailable` diagnostic without exposing a private path. Initialization creates no Session and sends no message.
+ 
+ `DEFAULT_WORKSPACE_DIRECTORY` and `workspaceDisplayTitle(title, localizedDefault)` are published from `./default-workspace` for browser consumers: a Workspace still carrying the automatic title reads as the reader's localized default name, and every other title reads verbatim. A Workspace the user renamed to exactly `default-workspace` — or a folder of that name adopted from the picker — is labeled as the default; nothing else depends on the distinction.
+ 
+diff --git a/packages/api/workspace-controller/README.zh.md b/packages/api/workspace-controller/README.zh.md
+index 6f4aabf..d983b8c 100644
+--- a/packages/api/workspace-controller/README.zh.md
++++ b/packages/api/workspace-controller/README.zh.md
+@@ -49,9 +49,9 @@ Client 入口提供 `ClientWorkspaceModel` 和 `createWorkspaceStateStream()`。
+ <a id="first-use-workspace"></a>
+ ### 首次使用工作区
+ 
+-`workspace.initializeDefault()` 返回持久化的默认工作区；Client service 通过 `workspaces.initializeDefault(signal?)` 提供该操作。它不接受请求参数：固定目录名 `default-workspace` 由 Host 拥有，注册表也以同一路径片段作为初始标题，因此任何语言下同一安装环境都只有一个磁盘路径和一个存储标题。Host 将目录放在其账户的 `<Documents>/deepseek-harness` 下，远程 Web Host 也遵循此规则。操作系统的文件名限制同样适用。Linux 系统查询要求存在 `xdg-user-dir` 且启用了 Documents 目录；不具备该条件的 Host 必须配置 `documentsDirectory` 或使用文件夹选择器。
++`workspace.initializeDefault()` 返回持久化的默认工作区；Client service 通过 `workspaces.initializeDefault(signal?)` 提供该操作。它不接受路径或标题参数。固定目录名 `default-workspace` 与初始标题由 Host 拥有。受管部署使用绝对的 `managedWorkspaceRoot`，PAIR 根据用户应用数据根目录提供该路径，不查询系统 Documents。原明确配置的 `documentsDirectory` 优先并保持原 `<Documents>/deepseek-harness` 下的路径，非受管部署保留原系统 Documents 查询。PAIR 保留原有首次符合条件时的初始化与可编辑空白 Session 体验，无需查询系统 Documents，也不会自动发送消息。
+ 
+-[Workspace 注册表](../../workspace/workspace/README.zh.md#first-use-workspace)负责资格判断、目录创建和持久化初始化。已有默认工作区直接返回，不再查询 Documents，也不会被重命名或迁移。不满足首次使用条件时返回 `undefined`，启动流程可将目录选择留给用户。查询和创建失败遵循标准 Remote 错误处理。初始化不创建 Session，也不发送消息。
++[Workspace 注册表](../../workspace/workspace/README.zh.md#first-use-workspace)负责资格判断和持久化初始化。已有默认工作区直接返回，无需查询，不会被改名或迁移。不满足条件时返回 `undefined`。原配置键 `documentsLookupTimeoutMs` 现共同限定路径查询、目录准备及会话历史读取，目录不可用则返回固定的 `workspace/default-unavailable` 诊断，不暴露私有路径。初始化不创建 Session，也不发送消息。
+ 
+ `./default-workspace` 为浏览器消费方导出 `DEFAULT_WORKSPACE_DIRECTORY` 与 `workspaceDisplayTitle(title, localizedDefault)`：仍保留自动标题的工作区按读者语言显示默认名称，其他标题一律原样显示。被用户重命名为 `default-workspace` 的工作区，或从选择器采用的同名文件夹，也会按默认工作区显示；除显示之外没有其他行为依赖该判断。
+ 
+diff --git a/packages/api/workspace-controller/src/index.ts b/packages/api/workspace-controller/src/index.ts
+index 3cb0e19..e88154c 100644
+--- a/packages/api/workspace-controller/src/index.ts
++++ b/packages/api/workspace-controller/src/index.ts
+@@ -2,13 +2,16 @@
+ 
+ import { Context } from '@deepseek-ai/cordis'
+ import z from '@deepseek-ai/schemastery'
+-import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
++import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+ import type {} from '@deepseek-ai/dsh-api-remote-access'
+ import type { SessionId } from '@deepseek-ai/dsh-session/types'
+ import { WorkspaceCommands } from './commands.ts'
+ import { DirectoryPickerController } from './directory-picker.ts'
+ import { WorkspaceFeed, workspaceView } from './feed.ts'
+ import { defaultWorkspaceDirectory, validateDocumentsDirectory } from './default-directory.ts'
++import { join } from 'node:path'
++import { DefaultWorkspacePreparationError } from '@deepseek-ai/dsh-workspace'
++import { DEFAULT_WORKSPACE_DIRECTORY } from './default-workspace.ts'
+ import type {
+   EnvironmentId,
+   EnvironmentResourcesCheckRequest,
+@@ -44,12 +47,16 @@ export { DirectoryPickerController } from './directory-picker.ts'
+ export interface Config {
+   /** Override the system Documents directory with a fully qualified path. */
+   documentsDirectory?: string
+-  /** Maximum duration of the operating system's Documents lookup. */
++  /** Total deadline for first-use directory and history preparation (original config key). */
+   documentsLookupTimeoutMs?: number
++  /** Deployment selects an app-owned task directory instead of system Documents. */
++  managedDefault?: boolean
++  /** Absolute app-owned task root, not a credential/profile or general home path. */
++  managedWorkspaceRoot?: string
+ }
+ 
+ /** Directory policy after schema defaults have been applied. */
+-type ResolvedConfig = Config & { documentsLookupTimeoutMs: number }
++type ResolvedConfig = Config & { documentsLookupTimeoutMs: number; managedDefault: boolean }
+ 
+ declare module '@deepseek-ai/cordis' {
+   interface Context {
+@@ -65,11 +72,15 @@ export class WorkspaceController extends TypertRemoteService {
+   static Config: z<Config, ResolvedConfig> = z.object({
+     documentsDirectory: z.string(),
+     documentsLookupTimeoutMs: z.natural().min(1).default(10_000),
++    managedDefault: z.boolean().default(false),
++    managedWorkspaceRoot: z.string(),
+   })
+ 
+   private readonly config: ResolvedConfig
+   private readonly commands: WorkspaceCommands
+   private readonly feed: WorkspaceFeed
++  private readonly managedWorkspaceRoot: string | undefined
++  private readonly managedDefault: boolean
+ 
+   /**
+    * @param ctx - Host context containing the Workspace registry.
+@@ -79,6 +90,12 @@ export class WorkspaceController extends TypertRemoteService {
+     super(ctx, 'workspaceController', { namespace: 'workspace' })
+     ctx.typert.resources.register('workspace', { field: 'workspaceId' })
+     this.config = WorkspaceController.Config(config)
++    // The PAIR launcher supplies the root even if a later whole-row config
++    // overrides only the historical deadline setting. Non-PAIR deployments
++    // without this environment retain the ordinary upstream path policy.
++    const launchRoot = process.env.PAIR_MANAGED_WORKSPACE_ROOT
++    this.managedDefault = launchRoot !== undefined || this.config.managedDefault
++    this.managedWorkspaceRoot = launchRoot ?? this.config.managedWorkspaceRoot
+     if (this.config.documentsDirectory !== undefined) validateDocumentsDirectory(this.config.documentsDirectory)
+     this.commands = new WorkspaceCommands(ctx)
+     this.feed = new WorkspaceFeed(ctx)
+@@ -104,18 +121,30 @@ export class WorkspaceController extends TypertRemoteService {
+    * directory name is fixed, so the Host never renames or relocates an
+    * existing default; its initial title is that same name, which browser
+    * consumers label in the reader's language.
+-   * @param signal - caller lifetime; cancels native directory lookup.
++   * @param signal - caller lifetime; covers lookup, directory preparation and Session history reads.
+    * @returns the durable Workspace, or undefined when first-use initialization is ineligible; creates no Session or message.
+    */
+   @Remote('initializeDefault')
+   async initializeDefault(signal: AbortSignal): Promise<WorkspaceValue | undefined> {
+-    const workspace = await this.ctx.workspaceRegistry.initializeDefault(async () => {
+-      const timeout = AbortSignal.timeout(this.config.documentsLookupTimeoutMs)
+-      return await defaultWorkspaceDirectory(
+-        this.config.documentsDirectory, AbortSignal.any([signal, timeout]),
+-      )
+-    })
+-    return workspace === undefined ? undefined : { workspace: workspaceView(workspace, this.ctx.workspaceRegistry.environments) }
++    const managed = this.managedDefault && this.config.documentsDirectory === undefined
++    try {
++      const workspace = await this.ctx.workspaceRegistry.initializeDefault(async (attemptSignal) => {
++        if (managed) {
++          if (this.managedWorkspaceRoot === undefined) throw new DefaultWorkspacePreparationError('lookup','Managed task workspace root is unavailable')
++          attemptSignal.throwIfAborted()
++          return join(this.managedWorkspaceRoot,DEFAULT_WORKSPACE_DIRECTORY)
++        }
++        return await defaultWorkspaceDirectory(this.config.documentsDirectory,attemptSignal)
++      }, { signal, timeoutMs: this.config.documentsLookupTimeoutMs,
++        ...managed && this.managedWorkspaceRoot !== undefined ? { managedRoot: this.managedWorkspaceRoot } : {} })
++      return workspace === undefined ? undefined : { workspace: workspaceView(workspace, this.ctx.workspaceRegistry.environments) }
++    } catch (error) {
++      if (signal.aborted) throw signal.reason
++      const reason = error instanceof DefaultWorkspacePreparationError ? error.reason : 'registry'
++      throw new RemoteError('workspace/default-unavailable',
++        'The default task workspace could not be prepared. Choose an existing workspace directory or try again.',
++        { reason })
++    }
+   }
+ 
+   /**
+diff --git a/packages/api/workspace-controller/src/types.ts b/packages/api/workspace-controller/src/types.ts
+index 639b93f..edb2ae7 100644
+--- a/packages/api/workspace-controller/src/types.ts
++++ b/packages/api/workspace-controller/src/types.ts
+@@ -50,6 +50,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
+   interface RemoteErrorDetailsMap {
+     /** The requested directory cannot back a Workspace. */
+     'workspace/invalid-path': { readonly path: string }
++    /** First-use task directory preparation failed; no private path is exposed. */
++    'workspace/default-unavailable': { readonly reason: 'timeout' | 'filesystem' | 'history' | 'lookup' | 'registry' }
+     /**
+      * The Session still has running work — its own turn, a subagent, a
+      * background job, or an active schedule — so archiving was refused
+diff --git a/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts b/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts
+index 5ba4118..e863c23 100644
+--- a/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts
++++ b/packages/api/workspace-controller/tests/workspace-controller.host.spec.ts
+@@ -62,7 +62,7 @@ function deferred<T>(): Deferred<T> {
+   return { promise, resolve }
+ }
+ 
+-async function harness(options: { systemDocuments?: boolean } = {}) {
++async function harness(options: { systemDocuments?: boolean; managedDefault?: boolean; explicitDocuments?: boolean; missingManagedRoot?: boolean; launcherManaged?: boolean } = {}) {
+   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'dsh-workspace-controller-')))
+   tempDirs.push(root)
+   const ctx = new Context()
+@@ -74,7 +74,8 @@ async function harness(options: { systemDocuments?: boolean } = {}) {
+   const storageDomain = new DomainFacility(ctx, { backend: 'memory', routes: {} })
+   ctx.storage.mount('domain', storageDomain)
+   ctx.provide('storageDomain', storageDomain)
+-  ctx.provide('sessionPersistence', { list: () => Promise.resolve([]) } as never)
++  const list = vi.fn(async (): Promise<never[]> => [])
++  ctx.provide('sessionPersistence', { identity: Symbol('test-persistence'),list } as never)
+   await ctx.plugin(WorkspaceRegistry)
+   const dispose = (): void => {}
+   ctx.provide('typert', {
+@@ -83,8 +84,24 @@ async function harness(options: { systemDocuments?: boolean } = {}) {
+     resources: { register: vi.fn(() => dispose) },
+   } as never)
+   new RemoteAccessService(ctx)
+-  const controller = new WorkspaceController(ctx, options.systemDocuments === true ? {} : { documentsDirectory: root })
+-  return { controller, ctx, root, storageDomain }
++  // Every fixture controls the launcher env instead of accidentally adopting
++  // another installation's path. The controller deliberately captures it once.
++  const inherited = process.env.PAIR_MANAGED_WORKSPACE_ROOT
++  try {
++    if (options.launcherManaged) process.env.PAIR_MANAGED_WORKSPACE_ROOT = join(root,'workspaces')
++    else delete process.env.PAIR_MANAGED_WORKSPACE_ROOT
++    const controller = new WorkspaceController(ctx, options.launcherManaged ? {
++      documentsLookupTimeoutMs:10_000,
++      ...options.explicitDocuments ? { documentsDirectory:root } : {},
++    } : options.managedDefault ? { managedDefault:true,
++      ...options.missingManagedRoot ? {} : { managedWorkspaceRoot: join(root,'workspaces') },
++      ...options.explicitDocuments ? { documentsDirectory:root } : {},
++    } : options.systemDocuments === true ? {} : { documentsDirectory: root })
++    return { controller, ctx, root, storageDomain,list }
++  } finally {
++    if (inherited === undefined) delete process.env.PAIR_MANAGED_WORKSPACE_ROOT
++    else process.env.PAIR_MANAGED_WORKSPACE_ROOT = inherited
++  }
+ }
+ 
+ declare module '@deepseek-ai/dsh-typert-protocol' {
+@@ -987,6 +1004,60 @@ describe('first-use Remote', () => {
+     expect(await controller.initializeDefault(signal)).toEqual(result)
+   })
+ 
++  it('defers managed task directory creation and preserves an explicit Documents override', async () => {
++    const {controller,root,ctx} = await harness({managedDefault:true})
++    const managed = join(root,'workspaces',DEFAULT_WORKSPACE_DIRECTORY)
++    expect(existsSync(managed)).toBe(false)
++    expect(ctx.workspaceRegistry.list()).toEqual([])
++    const result = await controller.initializeDefault(new AbortController().signal)
++    expect(result?.workspace.path).toBe(managed)
++    expect(existsSync(managed)).toBe(true)
++    expect(ctx.sessions.list()).toEqual([])
++    const explicit = await harness({managedDefault:true,explicitDocuments:true})
++    const overridden = await explicit.controller.initializeDefault(new AbortController().signal)
++    expect(overridden?.workspace.path).toBe(join(explicit.root,'deepseek-harness',DEFAULT_WORKSPACE_DIRECTORY))
++    expect(existsSync(join(explicit.root,'workspaces'))).toBe(false)
++  })
++
++  it('retains the PAIR launcher-managed directory when a whole-row override sets only the existing timeout', async () => {
++    const launched = await harness({launcherManaged:true})
++    expect(existsSync(join(launched.root,'workspaces'))).toBe(false)
++    const result = await launched.controller.initializeDefault(new AbortController().signal)
++    expect(result?.workspace.path).toBe(join(launched.root,'workspaces',DEFAULT_WORKSPACE_DIRECTORY))
++    expect(existsSync(join(launched.root,'deepseek-harness'))).toBe(false)
++    const explicit = await harness({launcherManaged:true,explicitDocuments:true})
++    const overridden = await explicit.controller.initializeDefault(new AbortController().signal)
++    expect(overridden?.workspace.path).toBe(join(explicit.root,'deepseek-harness',DEFAULT_WORKSPACE_DIRECTORY))
++    expect(existsSync(join(explicit.root,'workspaces'))).toBe(false)
++  })
++
++  it('manual create through the real controller is independent of stalled default preparation', async () => {
++    const {controller,root,ctx,list} = await harness({managedDefault:true})
++    const began = Promise.withResolvers<void>()
++    const pendingHistory = Promise.withResolvers<never[]>()
++    list.mockImplementationOnce(async () => { began.resolve(); return pendingHistory.promise })
++    const initial = controller.initializeDefault(new AbortController().signal)
++    await began.promise
++    const manualPath = stageDir(root,'explicit-project')
++    const manual = await controller.create({path:manualPath})
++    expect(manual.created).toBe(true)
++    expect(manual.workspace.path).toBe(manualPath)
++    pendingHistory.resolve([])
++    await expect(initial).resolves.toBeUndefined()
++    expect(ctx.workspaceRegistry.list()).toHaveLength(1)
++    expect(ctx.workspaceRegistry.list()[0]?.id).toBe(manual.workspace.workspaceId)
++    expect(existsSync(join(root,'workspaces'))).toBe(false)
++  })
++
++  it('fails visibly without system Documents fallback when the managed root is unavailable', async () => {
++    const {controller,root,ctx} = await harness({managedDefault:true,missingManagedRoot:true})
++    await expect(controller.initializeDefault(new AbortController().signal)).rejects.toMatchObject({
++      code:'workspace/default-unavailable',details:{reason:'lookup'},
++    })
++    expect(ctx.workspaceRegistry.list()).toEqual([])
++    expect(existsSync(join(root,'workspaces'))).toBe(false)
++  })
++
+   it('skips ineligible first use and propagates preparation failures', async () => {
+     const { controller, ctx, root } = await harness()
+     await ctx.workspaceRegistry.create(root)
+@@ -994,6 +1065,6 @@ describe('first-use Remote', () => {
+       .resolves.toBeUndefined()
+     vi.spyOn(ctx.workspaceRegistry, 'initializeDefault').mockRejectedValueOnce(new Error('permission denied'))
+     await expect(controller.initializeDefault(new AbortController().signal))
+-      .rejects.toThrow('permission denied')
++      .rejects.toMatchObject({ code:'workspace/default-unavailable',details:{reason:'registry'} })
+   })
+ })
+diff --git a/packages/core/session-store/src/index.ts b/packages/core/session-store/src/index.ts
+index e811e78..778af1c 100644
+--- a/packages/core/session-store/src/index.ts
++++ b/packages/core/session-store/src/index.ts
+@@ -616,6 +616,7 @@ export class Session implements SessionInterface {
+  * a session published outside that lifecycle persists nothing.
+  */
+ export class SessionStore extends Service implements SessionStoreInterface {
++  readonly identity = Symbol('sessionStore')
+   private store = new Map<SessionId, SessionEntry>()
+   private readonly projections: SessionMessageProjection[] = []
+ 
+diff --git a/packages/core/session/src/store.ts b/packages/core/session/src/store.ts
+index 3548175..8d066a3 100644
+--- a/packages/core/session/src/store.ts
++++ b/packages/core/session/src/store.ts
+@@ -14,6 +14,10 @@ import type { SessionId } from './types.ts'
+  * implementing service.
+  */
+ export interface SessionStore {
++  /** Stable process-local provider identity through Cordis tracked proxies.
++   * Optional for existing third-party stores; operations that require a
++   * stable first-use snapshot must fail safely when it is unavailable. */
++  readonly identity?: symbol
+   /** Borrowed definitions for detached replay; contributions live until their registering fibers unload. */
+   readonly messageProjections: readonly SessionMessageProjection[]
+ 
+diff --git a/packages/workspace/workspace/README.md b/packages/workspace/workspace/README.md
+index f163f25..0269c31 100644
+--- a/packages/workspace/workspace/README.md
++++ b/packages/workspace/workspace/README.md
+@@ -87,9 +87,9 @@ Removing a project deletes its environment and touches no directory and no Sessi
+ 
+ `initializeDefault(resolveDirectory)` initializes the default Workspace without creating a Session. Initial creation requires an empty Workspace registry and no live, persisted, or archived Session, including Sessions without a working directory. The registry checks persistent history directly; an empty visible sidebar is insufficient.
+ 
+-The directory resolver runs inside the mutation queue only when creation is eligible. It returns an absolute path; the registry creates missing parent directories, canonicalizes the path, rechecks Session history, and commits the Workspace with its initialization marker, titled after the requested directory's final segment rather than the canonical one, so a symlink at that path does not retitle the Workspace after its target. An existing directory is reused; a file conflict or directory failure rejects initialization. The [Host controller](../../api/workspace-controller/README.md#first-use-workspace) supplies the Documents path policy.
++The directory resolver runs outside the mutation queue, only for eligible creation. A bounded owned Node child creates missing path components without recursive mkdir, canonicalizes the result, and terminates on cancellation or timeout; a contradictory filesystem error fails without retry. The requested final segment remains the title; the explicit-directory policy can reuse a valid link. The managed task policy requires a physical directory under its designated root. Two cancellable persistent-history observations run outside the queue. The guarded commit rechecks the registry and live Session state and uses the original durable mutation/rollback protocol. A competing manual registration can complete while preparation waits. The [Host controller](../../api/workspace-controller/README.md#first-use-workspace) supplies the directory policy.
+ 
+-The first successful registration records its identity durably. Repeated calls return it without resolving a directory again; renaming keeps that identity, and deleting its registration does not permit another automatic creation. Directory or registration failure leaves initialization unset for retry. Directories created before a later failure remain on disk. Once directory resolution succeeds, caller cancellation does not roll back directory creation or registration. The [historical first-use decision](../../../.agents/notes/archived/feature/2026-09-20-default-workspace.md) explains this lifetime.
++The first successful registration records its identity durably. Repeated calls return it without resolving a directory again; renaming keeps that identity, and deleting its registration does not permit another automatic creation. Directory or registration failure leaves initialization unset for retry. Directories created before a later failure remain on disk; cancellation before the guarded commit never registers a default, and cancellation once the commit begins does not interrupt its transaction. The history check and admission are process-local, not an external-process Session creation lock. First-use also requires stable process-local Session store and persistence identities; an older custom provider without that signal receives a safe preparation error and can still use explicit manual Workspace creation. The production SessionStore supplies it.
+ 
+ ### Grouping sessions under a project
+ 
+diff --git a/packages/workspace/workspace/README.zh.md b/packages/workspace/workspace/README.zh.md
+index 6ebb672..df15500 100644
+--- a/packages/workspace/workspace/README.zh.md
++++ b/packages/workspace/workspace/README.zh.md
+@@ -87,9 +87,9 @@ environments.mainDirectory(project.defaultEnvironmentId) // the main directory;
+ 
+ `initializeDefault(resolveDirectory)` 初始化默认 Workspace，不创建 Session。首次创建要求 Workspace 注册表为空，且不存在运行时、持久化或已归档 Session，包括没有工作目录的 Session。注册表直接检查持久化历史；仅凭可见侧边栏为空不足以判断。
+ 
+-目录解析器仅在允许创建时于变更队列内运行。它返回绝对路径；注册表创建缺失的父目录、规范化路径、重新检查 Session 历史，再一起提交 Workspace 和初始化标记，标题取所请求目录（而非规范路径）的最后一段，因此该路径上的符号链接不会让工作区改用链接目标的名称。已存在的目录直接复用；文件冲突或目录操作失败时拒绝初始化。[Host 控制器](../../api/workspace-controller/README.zh.md#first-use-workspace)提供 Documents 路径策略。
++目录解析器仅在允许创建时运行，且不占用注册表变更队列。独立 Node 子进程以有界逐级非递归 mkdir 准备目录并解析真实路径，取消或超时则终止并等待退出；遇到矛盾的文件系统错误直接失败不重试。标题取所请求目录的最后一段；明确配置的目录仍可复用正常链接，受管任务目录必须位于指定的物理根目录下。持久 Session 历史的两次可取消读取均在队列外完成；最终登记重新核验注册表与运行时 Session 状态，并保持原持久事务及回滚规则。等待准备期间，人工登记可独立完成。[Host 控制器](../../api/workspace-controller/README.zh.md#first-use-workspace)提供目录策略。
+ 
+-首次成功登记会持久保存工作区身份。重复调用直接返回它，不再解析目录；改名保留该身份，删除登记也不会允许再次自动创建。目录或登记失败时，初始化状态保持未设置，可以重试。后续步骤失败前已创建的目录会保留在磁盘上。目录解析成功后，调用方取消操作不会回滚目录创建或登记。[历史首次使用决策](../../../.agents/notes/archived/feature/2026-09-20-default-workspace.md)说明这一生命周期。
++首次成功登记会持久保存工作区身份。重复调用直接返回它，不再解析目录；改名保留该身份，删除登记也不会允许再次自动创建。目录或登记失败时初始化状态保持未设置，可重试。后续步骤失败前已创建的目录会保留，不执行清理删除；提交前取消不会登记默认工作区，提交开始后取消不会打断持久事务。历史核验及登记保护针对当前宿主进程，不宣称与外部进程的 Session 写入形成跨进程事务。 首次初始化还需稳定的进程内 Session 服务和持久化服务身份；旧自定义服务若未提供该标识，会明确返回准备失败，仍可手动选择项目目录，产品原生 SessionStore 已提供标识。
+ 
+ ### 将会话归入项目
+ 
+diff --git a/packages/workspace/workspace/src/default-directory-prepare.ts b/packages/workspace/workspace/src/default-directory-prepare.ts
+new file mode 100644
+index 0000000..740178a
+--- /dev/null
++++ b/packages/workspace/workspace/src/default-directory-prepare.ts
+@@ -0,0 +1,82 @@
++/** Isolate default-task path I/O from the Workspace registry's mutation queue. */
++import { spawn } from 'node:child_process'
++import { fileURLToPath } from 'node:url'
++import { dirname, normalize } from 'node:path'
++import { fullyQualifiedWorkspacePath } from './paths.ts'
++
++export type DefaultWorkspaceFailureReason = 'timeout' | 'filesystem' | 'history' | 'lookup' | 'registry'
++
++export class DefaultWorkspacePreparationError extends Error {
++  readonly reason: DefaultWorkspaceFailureReason
++
++  constructor(reason: DefaultWorkspaceFailureReason, message: string, cause?: unknown) {
++    super(message, { cause })
++    this.reason = reason
++    this.name = 'DefaultWorkspacePreparationError'
++  }
++}
++
++const worker = fileURLToPath(new URL('../src/default-directory-worker.mjs', import.meta.url))
++const samePath = (a: string,b: string): boolean => process.platform === 'win32' ? normalize(a).toLowerCase() === normalize(b).toLowerCase() : normalize(a) === normalize(b)
++
++/** A single owned child (never a shell or another uninterruptible recursive
++ * operation in the Host). On deadline/cancellation terminate and wait for
++ * actual close before resolving/rejecting; no late call can mutate registry. */
++export function prepareDefaultWorkspaceDirectory(path: string, signal: AbortSignal, managedRoot?: string,
++  workerFile = worker): Promise<string> {
++  if (!fullyQualifiedWorkspacePath(path) || (managedRoot !== undefined && !fullyQualifiedWorkspacePath(managedRoot))) {
++    return Promise.reject(new DefaultWorkspacePreparationError('lookup','Workspace path is not fully qualified'))
++  }
++  if (signal.aborted) return Promise.reject(new DefaultWorkspacePreparationError('timeout','Default Workspace preparation canceled or timed out'))
++  return new Promise((resolve,reject) => {
++    const env = { ...process.env }
++    for (const key of Object.keys(env)) if (['NODE_OPTIONS','NODE_PATH'].includes(key.toUpperCase())) delete env[key]
++    const child = spawn(process.execPath,[workerFile,path,...managedRoot === undefined ? [] : [managedRoot]],
++      { shell: false, windowsHide: true, stdio: ['ignore','pipe','ignore'], env })
++    const chunks: Buffer[] = []
++    let size = 0
++    let problem: DefaultWorkspacePreparationError | undefined
++    const stop = (reason: DefaultWorkspacePreparationError) => {
++      problem ??= reason
++      // This owned worker spawns no descendants and installs no signal
++      // handlers; on Windows Node terminates this exact child process.
++      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
++    }
++    const canceled = () => stop(new DefaultWorkspacePreparationError('timeout','Default Workspace preparation canceled or timed out'))
++    signal.addEventListener('abort',canceled,{ once: true })
++    child.stdout?.on('data',(chunk: Buffer) => {
++      size += chunk.length
++      if (size > 32 * 1024) stop(new DefaultWorkspacePreparationError('filesystem','Default Workspace directory worker response too large'))
++      else chunks.push(chunk)
++    })
++    child.on('error',(cause) => { problem ??= new DefaultWorkspacePreparationError('filesystem','Default Workspace directory worker could not run',cause) })
++    child.once('close',(code) => {
++      signal.removeEventListener('abort',canceled)
++      if (problem !== undefined) { reject(problem); return }
++      if (signal.aborted) { reject(new DefaultWorkspacePreparationError('timeout','Default Workspace preparation canceled or timed out')); return }
++      if (code !== 0) { reject(new DefaultWorkspacePreparationError('filesystem','Default Workspace directory unavailable')); return }
++      try {
++        const output = JSON.parse(Buffer.concat(chunks).toString('utf8'))
++        if (typeof output.canonical !== 'string' || !fullyQualifiedWorkspacePath(output.canonical)) throw new Error('Invalid directory response')
++        if (managedRoot !== undefined && (!samePath(dirname(path),managedRoot) || !samePath(output.canonical,path))) throw new Error('Managed directory result escaped its designated path')
++        resolve(output.canonical)
++      } catch (cause) { reject(new DefaultWorkspacePreparationError('filesystem','Default Workspace directory worker returned an invalid response',cause)) }
++    })
++    if (signal.aborted) canceled()
++  })
++}
++
++/** Await read-only/preparatory work promptly on cancellation. Never use this
++ * around registry commits. The registry retains the underlying work token
++ * until settlement to prevent accumulating uncooperative reads/resolvers. */
++export function waitForPreparation<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
++  return new Promise((resolve,reject) => {
++    const abort = () => reject(new DefaultWorkspacePreparationError('timeout','Default Workspace preparation canceled or timed out'))
++    signal.addEventListener('abort',abort,{once:true})
++    pending.then(
++      value => { signal.removeEventListener('abort',abort); signal.aborted ? abort() : resolve(value) },
++      error => { signal.removeEventListener('abort',abort); reject(error) },
++    )
++    if (signal.aborted) abort()
++  })
++}
+diff --git a/packages/workspace/workspace/src/default-directory-worker.mjs b/packages/workspace/workspace/src/default-directory-worker.mjs
+new file mode 100644
+index 0000000..07c9eda
+--- /dev/null
++++ b/packages/workspace/workspace/src/default-directory-worker.mjs
+@@ -0,0 +1,73 @@
++/** Bounded directory preparation in an owned Node child. No registry access. */
++import { lstat, mkdir, realpath, stat } from 'node:fs/promises'
++import { isAbsolute, parse, normalize, dirname, relative, sep, join } from 'node:path'
++import { fileURLToPath } from 'node:url'
++
++const same = (a,b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
++const isMissing = error => error?.code === 'ENOENT'
++const missingParent = () => new Error('Parent directory became unavailable')
++const dir = value => { if (!value.isDirectory()) throw new Error('Not a directory') }
++async function ensureDirectory(path, probe, io) {
++  try { dir(await probe(path)); return }
++  catch (error) { if (!isMissing(error)) throw error }
++  try {
++    // Never ask libuv/Node to recursively climb a redirected directory. If
++    // the observed parent vanished (or contradicts the child syscall), stop.
++    await io.mkdir(path, { recursive: false, mode: 0o700 })
++  } catch (error) {
++    if (isMissing(error)) throw missingParent()
++    if (error?.code !== 'EEXIST') throw error
++  }
++  dir(await probe(path))
++}
++
++/** Internal test seam for contradictory filesystem results, not a Remote API. */
++export async function prepareDirectory(candidate, managedRoot, io = { lstat, mkdir, realpath, stat }) {
++  const path = normalize(candidate)
++  if (!isAbsolute(path) || !parse(path).root || (process.platform === 'win32' && ['\\', '/'].includes(parse(path).root))) {
++    throw new Error('Directory is not fully qualified')
++  }
++  if (managedRoot !== undefined) {
++    const root = normalize(managedRoot)
++    if (!isAbsolute(root) || !same(dirname(path),root) || same(root,path)) throw new Error('Managed task directory is outside its root')
++    const parent = dirname(root)
++    // The trusted launcher already establishes the physical per-user data
++    // parent. Never follow a new managed link/junction into its profile/home.
++    dir(await io.lstat(parent))
++    if (!same(await io.realpath(parent),parent)) throw new Error('Managed parent is not physical')
++    const physicalProbe = async name => {
++      const info = await io.lstat(name)
++      if (info.isSymbolicLink() || !same(await io.realpath(name),name)) throw new Error('Managed directory is not physical')
++      return info
++    }
++    await ensureDirectory(root,physicalProbe,io)
++    await ensureDirectory(path,physicalProbe,io)
++    const canonical = await io.realpath(path)
++    if (!same(canonical,path)) throw new Error('Managed directory is not physical')
++    return canonical
++  }
++  const root = parse(path).root
++  const parts = relative(root,path).split(sep).filter(Boolean)
++  if (parts.length > 64) throw new Error('Directory nesting exceeds bounded preparation')
++  dir(await io.stat(root))
++  let parent = root
++  for (const part of parts) {
++    parent = join(parent,part)
++    await ensureDirectory(parent,name => io.stat(name),io)
++  }
++  const canonical = await io.realpath(path)
++  dir(await io.stat(canonical))
++  return canonical
++}
++
++if (process.argv[1] && same(fileURLToPath(import.meta.url),normalize(process.argv[1]))) {
++  try {
++    if (process.argv.length < 3 || process.argv.length > 4) throw new Error('Invalid directory worker invocation')
++    const canonical = await prepareDirectory(process.argv[2],process.argv[3])
++    process.stdout.write(JSON.stringify({ canonical })+'\n')
++  } catch {
++    // The path can contain private deployment/account names. Do not emit it
++    // or propagate native error bodies to the UI.
++    process.exitCode = 1
++  }
++}
+diff --git a/packages/workspace/workspace/src/index.ts b/packages/workspace/workspace/src/index.ts
+index c140574..1eeda6e 100644
+--- a/packages/workspace/workspace/src/index.ts
++++ b/packages/workspace/workspace/src/index.ts
+@@ -7,7 +7,7 @@
+ 
+ import { randomUUID } from 'node:crypto'
+ import { brandString } from '@deepseek-ai/dsh-brand'
+-import { mkdir, stat } from 'node:fs/promises'
++import { stat } from 'node:fs/promises'
+ import { Context, Service } from '@deepseek-ai/cordis'
+ import z from '@deepseek-ai/schemastery'
+ import pLimit, { type LimitFunction } from 'p-limit'
+@@ -22,6 +22,8 @@ import { Environments, mainDirectoryOf } from './environments.ts'
+ export { WorkspaceMoveInvalidError, WorkspaceSessionOwnedError } from './entity.ts'
+ export { EnvironmentResourcesInvalidError, EnvironmentUnknownError } from './environments.ts'
+ import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize } from './paths.ts'
++import { DefaultWorkspacePreparationError, type DefaultWorkspaceFailureReason, prepareDefaultWorkspaceDirectory, waitForPreparation } from './default-directory-prepare.ts'
++export { DefaultWorkspacePreparationError, type DefaultWorkspaceFailureReason } from './default-directory-prepare.ts'
+ import { workspaceDomainSpec } from './spec.ts'
+ import type { EnvironmentRecord, StoredWorkspaceRecord, WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
+ import type {
+@@ -361,6 +363,10 @@ export class WorkspaceRegistry extends Service {
+   private readonly entities = new Map<WorkspaceId, WorkspaceEntity>()
+   private readonly headers = new Map<SessionId, SessionHeader>()
+   private operationTail: Promise<void> = Promise.resolve()
++  private defaultInitialization: Promise<Workspace | undefined> | undefined
++  private defaultExternalPending: Promise<unknown> | undefined
++  private defaultSessionEpoch = 0
++  private readonly defaultLifetime = new AbortController()
+   /** Serializes Session deletions so their release and removal steps never interleave. */
+   private deletionTail: Promise<void> = Promise.resolve()
+ 
+@@ -403,16 +409,18 @@ export class WorkspaceRegistry extends Service {
+       enqueue: operation => this.enqueueOperation(operation),
+     })
+     this.environments = this.environmentRecords
++    this.ctx.on('session/created',() => { this.defaultSessionEpoch++ })
++    this.ctx.on('session/disposed',() => { this.defaultSessionEpoch++ })
+   }
+ 
+   /** Open the domain, rewrite version 2 records, finish bootstrap when required, and rebuild the ordered cache. */
+   protected async [Service.init](): Promise<void> {
+     const domain = await this.ctx.storageDomain.open(workspaceDomainSpec)
+-    // One disposer waits for an in-flight deletion before closing the domain
+-    // it finalizes through; Cordis runs disposers concurrently, so separate
+-    // effects would let the close race the drain.
+     this.ctx.effect(() => async () => {
+-      await this.deletionTail
++      this.defaultLifetime.abort()
++      // One cleanup, not separately-disposed effects: owned preparation
++      // retires before domain close alongside the RC1 serial deletion drain; durable commits complete.
++      await Promise.all([this.defaultInitialization?.catch(() => {}),this.deletionTail])
+       await domain.close()
+     }, 'workspace.domainClose')
+     this.table = domain.table('workspaces')
+@@ -464,35 +472,113 @@ export class WorkspaceRegistry extends Service {
+   }
+ 
+   /**
+-   * Initialize the default Workspace only while both the registry and Session
+-   * history are empty. Repeated requests reuse its durable identity; deleting
+-   * that registration permanently disables automatic creation.
+-   * @param resolveDirectory - resolve the absolute directory; called only for
+-   * eligible creation, inside the registry mutation queue. Missing directories
+-   * are created recursively before registration, and the initial title is the
+-   * requested directory's own final segment — not the canonical one, so a
+-   * symlink at that path does not retitle the Workspace after its target. The
+-   * directory becomes the only resource of the Workspace's default environment.
+-   * After resolution, caller cancellation does not roll back creation or registration.
+-   * @returns the initialized Workspace, or undefined when automatic creation is ineligible.
++   * Initialize only on an eligible first-use request. A slow directory or
++   * Session history probe never owns the Workspace mutation tail. A concurrent
++   * caller shares one attempt; its own signal may stop waiting, not cancel the
++   * first caller's preparation. The original marker, including deletion, wins.
++   * After the final guarded durable mutation starts, let its existing commit/
++   * rollback protocol finish normally rather than racing cancellation.
+    */
+-  initializeDefault(resolveDirectory: () => Promise<string>): Promise<Workspace | undefined> {
+-    return this.enqueueOperation(async () => {
+-      const state = this.requireState()
+-      if (state.defaultWorkspaceId !== undefined) return this.entities.get(state.defaultWorkspaceId)
+-      const sessions = this.ctx.get('sessions')
+-      if (sessions === undefined) throw new Error('default Workspace initialization requires the Session store')
+-      if (state.workspaceIds.length > 0 || state.archivedSessionIds.length > 0
+-        || sessions.list().length > 0 || (await this.listStoredHeaders()).length > 0) return undefined
+-
+-      const path = await resolveDirectory()
+-      if (!fullyQualifiedWorkspacePath(path)) throw new TypeError(`Workspace path is not fully qualified: '${path}'`)
+-      await mkdir(path, { recursive: true })
+-      const canonical = await realpathNormalize(path)
+-      // A Session can start outside the registry queue while directory preparation awaits I/O.
+-      if ((await this.listStoredHeaders()).length > 0 || sessions.list().length > 0) return undefined
+-      return this.createCanonical(canonical, defaultWorkspaceTitle(path), true)
++  initializeDefault(
++    resolveDirectory: (signal: AbortSignal) => Promise<string>,
++    options: { signal?: AbortSignal; timeoutMs?: number; managedRoot?: string } = {},
++  ): Promise<Workspace | undefined> {
++    if (this.defaultLifetime.signal.aborted) return Promise.reject(new DefaultWorkspacePreparationError('timeout','Workspace service has been disposed'))
++    const state = this.requireState()
++    if (state.defaultWorkspaceId !== undefined) {
++      // Repeated reads still serialize with a durable delete/recovery; never
++      // return an entity whose order is in the middle of a mutation. A durable
++      // marker may be read after caller cancellation, but not service disposal.
++      if (this.defaultInitialization !== undefined) return this.defaultInitialization
++      const live = () => { if (this.defaultLifetime.signal.aborted) throw new DefaultWorkspacePreparationError('timeout','Workspace service has been disposed') }
++      return this.trackDefault(this.enqueueOperation(async () => {
++        live()
++        const id = this.requireState().defaultWorkspaceId
++        return id === undefined ? undefined : this.entities.get(id)
++      },live))
++    }
++    if (options.signal?.aborted) return Promise.reject(new DefaultWorkspacePreparationError('timeout','Default Workspace preparation canceled'))
++    if (this.defaultInitialization !== undefined) {
++      return options.signal === undefined ? this.defaultInitialization : waitForPreparation(this.defaultInitialization,options.signal)
++    }
++    const timeout = AbortSignal.timeout(options.timeoutMs ?? 10_000)
++    const signal = AbortSignal.any([this.defaultLifetime.signal,timeout,...options.signal === undefined ? [] : [options.signal]])
++    return this.trackDefault(this.prepareDefaultInitialization(resolveDirectory,signal,options.managedRoot))
++  }
++
++  private trackDefault(attempt: Promise<Workspace | undefined>): Promise<Workspace | undefined> {
++    this.defaultInitialization = attempt
++    const clear = () => { if (this.defaultInitialization === attempt) this.defaultInitialization = undefined }
++    void attempt.then(clear,clear)
++    return attempt
++  }
++
++  /** Only one unresolved external read/resolver is admitted; cancellation can
++   * stop waiting without multiplying a provider that ignores its signal.
++   * Its result cannot register anything after the preparation has retired. */
++  private async defaultExternal<T>(run: () => Promise<T>, signal: AbortSignal,
++    reason: DefaultWorkspaceFailureReason): Promise<T> {
++    if (this.defaultExternalPending !== undefined) {
++      throw new DefaultWorkspacePreparationError('timeout','An earlier Default Workspace preparation has not settled')
++    }
++    const pending = Promise.resolve().then(() => {
++      signal.throwIfAborted()
++      return run()
+     })
++    this.defaultExternalPending = pending
++    const clear = () => { if (this.defaultExternalPending === pending) this.defaultExternalPending = undefined }
++    void pending.then(clear,clear)
++    try {
++      return await waitForPreparation(pending,signal)
++    } catch (error) {
++      if (error instanceof DefaultWorkspacePreparationError) throw error
++      if (signal.aborted) throw new DefaultWorkspacePreparationError('timeout','Default Workspace preparation canceled or timed out')
++      // Preserve direct Registry caller's error semantics; the Remote layer
++      // sends only a fixed diagnostic, never a local path or native error body.
++      throw new DefaultWorkspacePreparationError(reason,error instanceof Error ? error.message : 'Default Workspace preparation unavailable',error)
++    }
++  }
++
++  private async prepareDefaultInitialization(resolveDirectory: (signal: AbortSignal) => Promise<string>,
++    signal: AbortSignal, managedRoot?: string): Promise<Workspace | undefined> {
++    // Reuse the original short recovery/eligibility boundary, then let the
++    // mutation tail go before any directory or history preparation begins.
++    const active = () => { if (signal.aborted) throw new DefaultWorkspacePreparationError('timeout','Default Workspace preparation canceled or timed out') }
++    const state = await this.enqueueOperation(async () => { active(); return this.requireState() },active)
++    if (state.defaultWorkspaceId !== undefined) return this.entities.get(state.defaultWorkspaceId)
++    const sessions = this.ctx.get('sessions')
++    if (sessions === undefined) throw new DefaultWorkspacePreparationError('history','default Workspace initialization requires the Session store')
++    const sessionIdentity = sessions.identity
++    const persistenceIdentity = this.ctx.sessionPersistence.identity
++    if (typeof sessionIdentity !== 'symbol' || typeof persistenceIdentity !== 'symbol') {
++      throw new DefaultWorkspacePreparationError('history','Stable Session provider identity is unavailable; select a known project directory')
++    }
++    const sessionEpoch = this.defaultSessionEpoch
++    const stillEligible = () => this.requireState() === state
++      && state.pendingMutation === undefined
++      && state.workspaceIds.length === 0 && state.archivedSessionIds.length === 0
++      && this.ctx.get('sessions')?.identity === sessionIdentity
++      && this.ctx.sessionPersistence.identity === persistenceIdentity
++      && this.defaultSessionEpoch === sessionEpoch
++      && sessions.list().length === 0
++    if (!stillEligible()) return undefined
++    if ((await this.defaultExternal(() => this.listStoredHeaders(signal),signal,'history')).length > 0) return undefined
++    if (!stillEligible()) return undefined
++
++    const path = await this.defaultExternal(() => resolveDirectory(signal),signal,'lookup')
++    if (!fullyQualifiedWorkspacePath(path)) throw new DefaultWorkspacePreparationError('lookup','Workspace path is not fully qualified')
++    if (!stillEligible()) return undefined
++    const canonical = await prepareDefaultWorkspaceDirectory(path,signal,managedRoot)
++    if ((await this.defaultExternal(() => this.listStoredHeaders(signal),signal,'history')).length > 0) return undefined
++    // The last durable history observation is complete before queue admission.
++    // In-process live entry/creation/disposal and registry identity changes
++    // invalidate it. Like original first-use, this is not a cross-process
++    // storage transaction with a concurrent external Session creator.
++    return await this.enqueueOperation(() => {
++      active()
++      if (!stillEligible()) return Promise.resolve(undefined)
++      return this.createCanonical(canonical,defaultWorkspaceTitle(path),true)
++    },active)
+   }
+ 
+   /**
+@@ -1391,8 +1477,8 @@ export class WorkspaceRegistry extends Service {
+   }
+ 
+   /** Every stored session's header, projected from the persistence snapshot listing. */
+-  private async listStoredHeaders(): Promise<SessionHeader[]> {
+-    const snapshots = await this.ctx.sessionPersistence.list()
++  private async listStoredHeaders(signal?: AbortSignal): Promise<SessionHeader[]> {
++    const snapshots = signal === undefined ? await this.ctx.sessionPersistence.list() : await this.ctx.sessionPersistence.list({ signal })
+     return snapshots.map(snapshot => snapshot.header)
+   }
+ 
+@@ -1453,8 +1539,12 @@ export class WorkspaceRegistry extends Service {
+     this.state = state
+   }
+ 
+-  private enqueueOperation<T>(operation: () => Promise<T>): Promise<T> {
++  private enqueueOperation<T>(operation: () => Promise<T>, admit?: () => void): Promise<T> {
+     const result = this.operationTail.then(async () => {
++      // A canceled default entry must not start new recovery work after the
++      // attempt was canceled. Once admitted, the real recovery/commit remains
++      // serialized and joined; no cancellation races it.
++      admit?.()
+       // A committed delete may leave only its marker cleanup pending. Retry
+       // recovery before another create/delete can overwrite that pending operation record.
+       await this.recoverPendingMutation()
+diff --git a/packages/workspace/workspace/tests/workspace.spec.ts b/packages/workspace/workspace/tests/workspace.spec.ts
+index c238d55..483ce9a 100644
+--- a/packages/workspace/workspace/tests/workspace.spec.ts
++++ b/packages/workspace/workspace/tests/workspace.spec.ts
+@@ -69,13 +69,16 @@ async function harness(options: HarnessOptions = {}) {
+     listed.map(header => ({ header, revision: brandString<SessionPersistenceRevision>(`rev-${header.id}`) })))
+   const open = vi.fn(() => { throw new Error('event bodies must not be opened') })
+   const stat = vi.fn(() => { throw new Error('per-session stat must not be needed') })
+-  ctx.provide('sessionPersistence', { list, open, stat } as never)
++  const persistenceIdentity = Symbol('test-persistence')
++  let sessionStoreIdentity: symbol | undefined = Symbol('test-sessions')
++  ctx.provide('sessionPersistence', { identity:persistenceIdentity,list,open,stat } as never)
+ 
+   if (options.sessionStore === true) {
+     await ctx.plugin(SessionStore)
+   } else if (options.liveSessions !== undefined) {
+     const live = new Map(options.liveSessions.map(meta => [meta.id, { header: meta }]))
+     ctx.provide('sessions', {
++      get identity() { return sessionStoreIdentity },
+       get: (id: SessionId) => live.get(id),
+       list: () => [...live.values()],
+     } as never)
+@@ -97,6 +100,8 @@ async function harness(options: HarnessOptions = {}) {
+     open,
+     stat,
+     setSessions: (headers: SessionHeader[]) => { listed = headers },
++    changeSessionStoreIdentity: () => { sessionStoreIdentity = Symbol('replacement-sessions') },
++    dropSessionStoreIdentity: () => { sessionStoreIdentity = undefined },
+   }
+ }
+ 
+@@ -1765,6 +1770,162 @@ describe('first-use Workspace preparation', () => {
+     expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
+   })
+ 
++  it('does not hold registry mutations during a pending default resolver and never registers it late', async () => {
++    const h = await firstUse()
++    const entered = Promise.withResolvers<void>()
++    const path = Promise.withResolvers<string>()
++    const resolve = vi.fn(async () => { entered.resolve(); return path.promise })
++    const initial = h.registry.initializeDefault(resolve)
++    await entered.promise
++    const manual = await h.registry.create(h.directoryRoot)
++    path.resolve(join(h.directoryRoot,'must-not-create'))
++    await expect(initial).resolves.toBeUndefined()
++    expect(h.registry.list()).toEqual([manual])
++    expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
++    await expect(realpath(join(h.directoryRoot,'must-not-create'))).rejects.toMatchObject({code:'ENOENT'})
++  })
++
++  it('aborts promptly while a history read waits, leaves manual operations live and discards the retired read', async () => {
++    const h = await firstUse()
++    const entered = Promise.withResolvers<void>()
++    const listed = Promise.withResolvers<SessionPersistenceSnapshot[]>()
++    h.list.mockImplementationOnce(async () => { entered.resolve(); return listed.promise })
++    const controller = new AbortController()
++    const initial = h.registry.initializeDefault(h.resolveDirectory,{signal:controller.signal})
++    const rejected = expect(initial).rejects.toMatchObject({reason:'timeout'})
++    await entered.promise
++    controller.abort()
++    await rejected
++    const attempts = h.list.mock.calls.length
++    await expect(h.registry.initializeDefault(h.resolveDirectory)).rejects.toMatchObject({reason:'timeout'})
++    expect(h.list.mock.calls.length).toBe(attempts)
++    const manual = await h.registry.create(h.directoryRoot)
++    listed.resolve([])
++    await scheduler.yield()
++    expect(h.registry.list()).toEqual([manual])
++    expect(h.resolveDirectory).not.toHaveBeenCalled()
++    expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
++  })
++
++  it('lets an aborted joining caller stop waiting without canceling the owned default attempt', async () => {
++    const h = await firstUse()
++    const entered = Promise.withResolvers<void>()
++    const path = Promise.withResolvers<string>()
++    const owner = h.registry.initializeDefault(async () => { entered.resolve(); return path.promise })
++    await entered.promise
++    const other = new AbortController()
++    const joined = h.registry.initializeDefault(h.resolveDirectory,{signal:other.signal})
++    const canceled = expect(joined).rejects.toMatchObject({reason:'timeout'})
++    other.abort()
++    await canceled
++    path.resolve(join(h.directoryRoot,'ordinary'))
++    expect(await owner).toBeDefined()
++    expect(h.resolveDirectory).not.toHaveBeenCalled()
++    expect(h.registry.list()).toHaveLength(1)
++  })
++
++  it('does not admit an expired default directory resolver or start another pending read', async () => {
++    const h = await firstUse()
++    const entered = Promise.withResolvers<void>()
++    const path = Promise.withResolvers<string>()
++    const signal = new AbortController()
++    const initial = h.registry.initializeDefault(async () => { entered.resolve(); return path.promise },{signal:signal.signal})
++    const rejected = expect(initial).rejects.toMatchObject({reason:'timeout'})
++    await entered.promise
++    signal.abort()
++    await rejected
++    await expect(h.registry.initializeDefault(h.resolveDirectory)).rejects.toMatchObject({reason:'timeout'})
++    path.resolve(join(h.directoryRoot,'late'))
++    await scheduler.yield()
++    expect(h.registry.list()).toEqual([])
++    expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
++    await expect(realpath(join(h.directoryRoot,'late'))).rejects.toMatchObject({code:'ENOENT'})
++    expect(await h.registry.initializeDefault(h.resolveDirectory)).toBeDefined()
++  })
++
++  it('admits the real tracked SessionStore through its stable provider token', async () => {
++    const h = await firstUse({sessionStore:true})
++    expect(typeof h.ctx.sessions.identity).toBe('symbol')
++    expect(await h.registry.initializeDefault(h.resolveDirectory)).toBeDefined()
++    expect(h.registry.list()).toHaveLength(1)
++  })
++
++  it('does not infer first-use eligibility from an unidentified third-party Session provider', async () => {
++    const h = await firstUse()
++    h.dropSessionStoreIdentity()
++    await expect(h.registry.initializeDefault(h.resolveDirectory)).rejects.toMatchObject({reason:'history'})
++    expect(h.resolveDirectory).not.toHaveBeenCalled()
++    const manual = await h.registry.create(h.directoryRoot)
++    expect(h.registry.list()).toEqual([manual])
++  })
++
++  it('rejects a retired Session provider snapshot without default registration', async () => {
++    const h = await firstUse()
++    const entered = Promise.withResolvers<void>()
++    const path = Promise.withResolvers<string>()
++    const initial = h.registry.initializeDefault(async () => { entered.resolve(); return path.promise })
++    await entered.promise
++    h.changeSessionStoreIdentity()
++    path.resolve(join(h.directoryRoot,'retired-source'))
++    await expect(initial).resolves.toBeUndefined()
++    expect(h.registry.list()).toEqual([])
++    expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
++    await expect(realpath(join(h.directoryRoot,'retired-source'))).rejects.toMatchObject({code:'ENOENT'})
++  })
++
++  it('service disposal retires default preparation before closing its domain', async () => {
++    const h = await firstUse()
++    const entered = Promise.withResolvers<void>()
++    const path = Promise.withResolvers<string>()
++    const initial = h.registry.initializeDefault(async () => { entered.resolve(); return path.promise })
++    const rejected = expect(initial).rejects.toMatchObject({reason:'timeout'})
++    await entered.promise
++    await h.fiber.dispose()
++    await rejected
++    path.resolve(join(h.directoryRoot,'disposed-source'))
++    await scheduler.yield()
++    expect(storedState(h.pool).defaultWorkspaceId).toBeUndefined()
++    await expect(realpath(join(h.directoryRoot,'disposed-source'))).rejects.toMatchObject({code:'ENOENT'})
++  })
++
++  it('service disposal waits for an admitted durable mutation before closing the domain', async () => {
++    const pool = new MemoryMediaPool()
++    const inner = new MemoryStorageBackend(pool)
++    const entered = Promise.withResolvers<void>()
++    const release = Promise.withResolvers<void>()
++    let block = false
++    let closed = false
++    const backend: StorageBackend = {
++      kv: { open: async descriptor => {
++        const unit = await inner.kv.open(descriptor)
++        return {
++          loadAll: () => unit.loadAll(),
++          putRecord: async (table,key,value) => {
++            if (block) { entered.resolve(); await release.promise }
++            return await unit.putRecord(table,key,value)
++          },
++          deleteRecord: (table,key) => unit.deleteRecord(table,key),
++          deleteRecords: (table,keys) => unit.deleteRecords(table,keys),
++          setGlobal: value => unit.setGlobal(value),
++          close: async () => { closed = true; await unit.close() },
++        }
++      } },
++      close: () => inner.close(),
++    }
++    const h = await firstUse({pool,backend})
++    block = true
++    const initial = h.registry.initializeDefault(h.resolveDirectory)
++    await entered.promise
++    const disposing = h.fiber.dispose()
++    await scheduler.yield()
++    expect(closed).toBe(false)
++    release.resolve()
++    const committed = await initial
++    await disposing
++    expect(closed).toBe(true)
++    expect(storedState(pool).defaultWorkspaceId).toBe(committed?.id)
++  })
++
+   it('does not infer an empty live Session store when the peer is unavailable', async () => {
+     const h = await harness()
+     contexts.push(h.ctx)

@@ -1,0 +1,43 @@
+/* Let the minutes share the user's reading surface. Preserve Markdown controls,
+   natural heading levels, code indentation and the native scrollbars. */
+[data-pair-meeting-doc="minutes"] {
+  min-height: 0;
+  max-width: 76ch;
+  color: var(--dsw-alias-label-primary);
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+[data-pair-meeting-doc="minutes"] :is(h1, h2, h3, h4) {
+  margin-block: 1.3em .45em;
+  line-height: 1.4;
+  font-size: 17px;
+  font-weight: 600;
+  text-wrap: pretty;
+}
+[data-pair-meeting-doc="minutes"] h1 { font-size: 21px; }
+[data-pair-meeting-doc="minutes"] h2 { font-size: 19px; }
+[data-pair-meeting-doc="minutes"] :first-child:is(h1, h2, h3, h4) { margin-block-start: 0; }
+[data-pair-meeting-doc="minutes"] :is(p, li) { font-size: 15px; line-height: 1.75; }
+[data-pair-meeting-doc="minutes"] p + p { margin-block-start: .8em; }
+[data-pair-meeting-doc="minutes"] :is(ul, ol) { margin-block: 8px 14px; padding-inline-start: 1.35em; }
+[data-pair-meeting-doc="minutes"] li + li { margin-block-start: .35em; }
+[data-pair-meeting-doc="minutes"] li > p { margin-block: 0; }
+[data-pair-meeting-doc="minutes"] li::marker { color: var(--dsw-alias-label-secondary); }
+[data-pair-meeting-doc="minutes"] pre { max-width: 100%; overflow-x: auto; }
+[data-pair-meeting-doc="minutes"] img { max-width: 100%; height: auto; }
+[data-pair-meeting-doc="minutes"] table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+[data-pair-meeting-doc="minutes"] :is(th, td) {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  font-size: 14px;
+  line-height: 1.6;
+  vertical-align: top;
+}
+[data-pair-meeting-doc="minutes"] th { color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 500; }
+[data-pair-meeting-doc="minutes"] [data-pair-meeting-marks] {
+  margin-block-start: 24px;
+  padding-block-start: 16px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+[data-pair-meeting-doc="minutes"] [data-pair-meeting-marks] h3 { margin: 0; font-size: 14px; }

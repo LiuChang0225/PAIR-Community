@@ -1,0 +1,288 @@
+{
+  "schemaVersion": 1,
+  "sourceBase": "dd8e47ea5faf8a5f0777c1cf6bf7c7a90bb52cb6",
+  "reviewedUiSource": "c245e03098e5e0e23566dc08d97256505d476a1a",
+  "upstreamDsh": "741a7ae1a55f760398cf93ae3fd9dbd97cb07e90",
+  "product": "@pair/agent-runtime@0.3.0-alpha.1",
+  "platform": "darwin-arm64",
+  "baseline": {
+    "pathCount": 77001,
+    "treeSha256": "edf6d1eb53d927e4f04df623b8e18b5322480371e983a88d1db871b621b2a27a"
+  },
+  "final": {
+    "pathCount": 77033,
+    "treeSha256": "c2b5ff501193c20c5d49092ecc046573e88a9ccdf2f16280ece96c9a7e566162"
+  },
+  "immutableComponentSha256": {
+    "packages/0466-agent-factory/index.mjs": "4f08dfc1fdba455ef0c17d8601ccbe536874e87dded03138ccb7181929a27ee9",
+    "packages/0052-dsh-system-prompt/lib/index.js": "8b77eb8261320dcdc956b2e0be7164892bd37a2ea9707df1bb3e731fdb01c16f",
+    "packages/0552-dsh-client-ui-agent-preset/lib/client.js": "40ce06946749a7c15039137bf55eaa8a320275769f619cc145dfefd00297d5f2",
+    "packages/0689-dsh-client-ui-settings-account/lib/client.js": "d81786bd77ca696e88173a7c8e8ac2ca36c4ec17d69fc90facbdb1d2c9a2ab42",
+    "packages/0691-dsh-client-ui-settings-general/lib/client.js": "2e98f5cbbdd9125035ded0a93f26bc67560575d7b1b50fae6ab6b97d0a776e3b",
+    "packages/0692-dsh-client-ui-settings-models/lib/client.js": "85122d1fd00739dd865c1667f0ab1d1684cb96df64ecbb8496ed8951c2c1f7bf",
+    "packages/0804-dsh-pair-brand/lib/client.js": "f459ce1bcd28bb1faf42d9a2960aaf79f20ce4d2298bcce88f6ede02f5c1aa41",
+    "packages/pair-rd-skill-center/lib/client.js": "806d49c6db10c180d8906aaea0445ef41ec296a16fe125d794bdd6e278ad655c",
+    "packages/pair-meeting-notes/lib/index.js": "68e868adb863aaab530a817405a58d1debd92a6a9be866e779458d4209be1913",
+    "packages/pair-meeting-notes/lib/client.js": "b56bb88c90f40113ca1269a44209d6a4bae85d5d204e4ed4f69c10ea68e7b161",
+    "packages/pair-llm-provider/native-dsh.mjs": "f4bad9ff1ad6e82fb4cbad01fe0b50a4984e498d7a8205fc30eafa6f29fa060f",
+    "pair-overlays/10-engineering.patch.yml": "c46e5ef498851d71c6cb6a6b063e031a33bc81e07d8760753fab79478de18625",
+    "pair-overlays/20-meeting.patch.yml": "1081601541c197833a6218f904b15c28a1be998205e47c48f70f3af5aab0fb01",
+    "pair-overlays/30-settings.patch.yml": "63f60be94c9cf339e9f16f7537797c508e48aa51d0b6eb35cf8d471ba7ddc11f"
+  },
+  "deltaReplaced": {
+    "packages/0635-dsh-web-app/cordis.patch.yml": [
+      [
+        "file",
+        420,
+        "b35257903a28d7a94f44539cf0a05b4b8b8163165e52b98fab295323cb704773"
+      ],
+      [
+        "file",
+        420,
+        "7f86fa1c7997c55abce418e2a9673b575e0f299eba7a6fd13cb1d92627e1d849"
+      ]
+    ],
+    "packages/0635-dsh-web-app/presets/cordis.patch.yml": [
+      [
+        "file",
+        420,
+        "43cdb2f654f0cc19da79da62cd3940215114b3ca298321ca6b1ec33aedccd3ca"
+      ],
+      [
+        "file",
+        420,
+        "aac364ca337a78c2a0cb43340079f7c92e5b9718ccd6e45a6d1998825c27c03f"
+      ]
+    ],
+    "packages/0635-dsh-web-app/presets/ptc.patch.yml": [
+      [
+        "file",
+        420,
+        "79beac32279a727eb87dff00d0711b0ab993bd2ce079a93c503144692b28f92a"
+      ],
+      [
+        "file",
+        420,
+        "eb29e6a2a5ac4fc0aa6905aa28646b71d47b0b43e6e3d9e551e6475bd1ef2200"
+      ]
+    ],
+    "packages/0635-dsh-web-app/presets/standard.patch.yml": [
+      [
+        "file",
+        420,
+        "c218f397bd59dc25064388c06e0940d21d6bf303bb8e2575c23eda283fbb6a2a"
+      ],
+      [
+        "file",
+        420,
+        "43d73266ae384243f831f6dcc08c569736a26362f596d5286b327517ea09edc3"
+      ]
+    ],
+    "packages/0712-dsh-harness-dev-context/lib/index.js": [
+      [
+        "file",
+        420,
+        "973ac26eb221f7798b8e0a17ca8ef3328059781da8786e484378d06cc8e55320"
+      ],
+      [
+        "file",
+        420,
+        "254d9c318ee27f9ef1d6e0ac7d39cad5ae690fce990047fa88bbf2f70be0568b"
+      ]
+    ],
+    "packages/0712-dsh-harness-dev-context/lib/types/index.d.ts": [
+      [
+        "file",
+        420,
+        "af50b2521973478833956004875b30a17a1ca66e9ded78ddd075ffa4fdc88dfc"
+      ],
+      [
+        "file",
+        420,
+        "2af60689ebddc2593f6ee619e9f463186be6aa0417d02619b114059c57e8236a"
+      ]
+    ],
+    "packages/0712-dsh-harness-dev-context/src/index.ts": [
+      [
+        "file",
+        420,
+        "3f53871a8067ad43339a87bae4871ef73175e8a280d64cab23c3f29aa5f6e189"
+      ],
+      [
+        "file",
+        420,
+        "ef08ab3105e6f7b0e7356a9797abb63ae24c1dc354b709464ce95feb59dcf776"
+      ]
+    ]
+  },
+  "deltaAdded": {
+    "packages/0635-dsh-web-app/pair-skill-baseline": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/THIRD-PARTY.md": [
+      "file",
+      384,
+      "0fb569af0b3d7b698594b53f42a7db9f0018e7f60713f715a0304adc18d93ebf"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/find-skills": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/find-skills/LICENSE": [
+      "file",
+      384,
+      "661142e53c313d2bb5e1b055f5c0a39001450ff1b5e27b89dc4bc7de9a6352ca"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/find-skills/SKILL.md": [
+      "file",
+      384,
+      "602c4d6e1598330ed4bb24324d9b3cbadc022bbf4accdb24bd3f6cfcc5d59bf0"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/frontend-design": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/frontend-design/LICENSE.txt": [
+      "file",
+      384,
+      "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/frontend-design/SKILL.md": [
+      "file",
+      384,
+      "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/FORMS.md": [
+      "file",
+      384,
+      "d5df5757e23634cd8a1a37e092af6c3b3b63afb3fd3ce86337fce9017cc3ee9f"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/LICENSE.txt": [
+      "file",
+      384,
+      "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/REFERENCE.md": [
+      "file",
+      384,
+      "07af9a8f59e77e88fe9b238a403348244f38a4771c54911c412716d8f88f0ea9"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/SKILL.md": [
+      "file",
+      384,
+      "d1c7caf5f35eb7d37877dd7fc33a095037be2b34fb5d2f7f4d43bde3165bb4ee"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/check_bounding_boxes.py": [
+      "file",
+      384,
+      "0ced522402dd7b3c82a0be9518cf4e485fa9cc0467d7beab6ddb04cb36fcc3e1"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/check_fillable_fields.py": [
+      "file",
+      384,
+      "1fe10b9980a5493c9bbec8c20630c603eaa475b45403751c08f26738736647b8"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/convert_pdf_to_images.py": [
+      "file",
+      384,
+      "7f58e292a67e18a8ff000d30bad2469389546731f7e8a698cc1d0aed001ea15d"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/create_validation_image.py": [
+      "file",
+      384,
+      "8fa9fd7962c9f940045b81cf6b991e7c1057c1838e3f9cc6d305007a222ffebf"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/extract_form_field_info.py": [
+      "file",
+      384,
+      "bb235b36f497bbb1c7c6821cecf527bbba7213520de11219da99f7b13a38c109"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/extract_form_structure.py": [
+      "file",
+      384,
+      "6814e3fe8f78c2b16d766c132b5a727ff7a31b71d76a7d46bd6e40fe50bc97c5"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/fill_fillable_fields.py": [
+      "file",
+      384,
+      "d140872c2e92e41b1e05370ae8d270c5b7f5ebdf55d9905f03bc974a9c708ff5"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/pdf/scripts/fill_pdf_form_with_annotations.py": [
+      "file",
+      384,
+      "8a56e063a49ed53c0b0e1d312ecf8023af76816ed139486ec3b539873de202fd"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/web-artifacts-builder": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/web-artifacts-builder/LICENSE.txt": [
+      "file",
+      384,
+      "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/web-artifacts-builder/SKILL.md": [
+      "file",
+      384,
+      "81c5002c6643b0de7b8710b00e7a9038daa6fb9b68d59870ee6adb12da8d10f8"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/web-artifacts-builder/scripts": [
+      "dir",
+      448
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/web-artifacts-builder/scripts/bundle-artifact.sh": [
+      "file",
+      448,
+      "abf0e480bf6585b56fab8526a407dfb7dc740812bddd70c636e1e8f3df5f9618"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/web-artifacts-builder/scripts/init-artifact.sh": [
+      "file",
+      448,
+      "355e5dd4382aaaee91f01f1627eaeab30b2676ffa8d9b3ec328a1ae450ebccaa"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/pair-bundled-skills/web-artifacts-builder/scripts/shadcn-components.tar.gz": [
+      "file",
+      384,
+      "1296f069e825de7933de7e8ac63672495cacce3f88f2dc45554dbcddbcbca60f"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/shadcn-LICENSE.txt": [
+      "file",
+      384,
+      "1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f"
+    ],
+    "packages/0635-dsh-web-app/pair-skill-baseline/skills.lock.json": [
+      "file",
+      384,
+      "ba68fa9f5f3f7de97ae3f139d9193daf68a9fdc74037e34a8bc1b178b7b3e477"
+    ]
+  },
+  "patchSha256": {
+    "patches/model-provider-logos.patch": "054b80c882e8328821d2a48611e4147644d165a587102c45bd2999cf1a89e462",
+    "patches/office-prompt.patch": "74fbf9d738437fb686e90ce5b4d8d974a9563d7cd3902a5d3ef9bca8c26fb157",
+    "patches/office-skills.patch": "879333dcc81eb42220389a11e1b58138cac40c41ba1413d531b999618ac2f50c",
+    "patches/settings-trim.patch": "7fcbd3ba27a394afa0ca13b1f196dbc91a853170573bb73059cbc30916f8415f"
+  },
+  "runtimeFeatureOverlays": [
+    "pair-overlays/10-engineering.patch.yml",
+    "pair-overlays/20-meeting.patch.yml",
+    "pair-overlays/30-settings.patch.yml"
+  ],
+  "notActive": [
+    "Pair-KB Standard owner/enrollment",
+    "provider-connection-check.mjs",
+    "Windows portable distribution"
+  ]
+}

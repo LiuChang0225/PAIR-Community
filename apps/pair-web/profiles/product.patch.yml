@@ -1,0 +1,43 @@
+- id: ui-brand-official
+  disabled: true
+- insert:
+    - id: pair-brand
+      name: '@pair/brand'
+    # Existing workflow conversation records remain readable. No execution.
+    - id: pair-workflow-history
+      name: '@pair/workflow-history'
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+    welcomeNotice: false
+# Upstream exposes Computer Use in the Web bundle. Preserve PAIR's prior approved
+# feature scope: don't mount either the settings/client face or the runtime.
+- id: ui-cua
+  disabled: true
+- id: cua-runtime
+  disabled: true
+# PAIR does not offer experimental read-aloud or the former DeepSeek speech path.
+# Existing user profile entries remain on disk; these rows stay disabled.
+- id: text-to-speech
+  disabled: true
+- id: text-to-speech-deepseek
+  disabled: true
+- id: read-aloud
+  disabled: true
+- id: ui-read-aloud
+  disabled: true
+- id: speech-to-text-deepseek
+  disabled: true
+
+# Explicit product privacy settings: never create a background index of full
+# Session messages/thinking/tool bodies, and never mount remote telemetry.
+- id: session-search-sqlite
+  disabled: true
+- id: session-telemetry-otel
+  disabled: true
+- id: session-log-deepseek
+  disabled: true
+- id: desktop-product-telemetry
+  disabled: true
+- id: product-analytics
+  disabled: true

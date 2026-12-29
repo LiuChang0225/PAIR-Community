@@ -1,0 +1,54 @@
+{
+  "packages/api/workspace-controller/README.md": [
+    "ed75a3bf1d396e98893a69455215bef0586be2f50a8f2389017a8c5abe09c79f",
+    "207b4ed5976b8c05eb562c320b77c2066bb141c1e5f372ba4c26dfcc88e61918"
+  ],
+  "packages/api/workspace-controller/README.zh.md": [
+    "8bcfb6181b9f5fe5ea2d783b23de0a4950d02abba97baf507ee5a2a097e8ae17",
+    "efbb99c076ee30e11956bae65a55f9177a283a80d5891f78207189adf05285fd"
+  ],
+  "packages/api/workspace-controller/src/index.ts": [
+    "8b678519670309966a0eee2ec74af3449c73aa4e709d1a65c82939c2d74b2d19",
+    "da18bbb16dc84816b249dafd9681742a42de120d7f7929e893649f22503498e2"
+  ],
+  "packages/api/workspace-controller/src/types.ts": [
+    "716f990a9aab1715628373906ec9416ef071ead3ba77687797e6857edd21e65c",
+    "f3614039ee87116dd900511164d54d5c7206bf356ee2039fbdccea0251c00e5f"
+  ],
+  "packages/api/workspace-controller/tests/workspace-controller.host.spec.ts": [
+    "d2e562b42bd5dedf4090585e1197400dbfd3d1ab1fb45b412481474ee32e7545",
+    "4ba7cdf2229ce3f6e517be20164a48d48e820dafc3a5b225d315cbe208f78ead"
+  ],
+  "packages/core/session-store/src/index.ts": [
+    "08a993e24c0c7a9c0d57a0c190bd1c856c3f3dc115146daf2b3bbb7d179feb36",
+    "3442b1df3d16d466ffe974d2fa0b2202fdcd37c0638a63b5c7fa3ac4b25c5b9c"
+  ],
+  "packages/core/session/src/store.ts": [
+    "552b6dc99f39b5aa71c9b2e96520e21290889bc0bd195593194c774055b64348",
+    "1290e85f34a7080fc3219ccf262f2679d32d4ff8ae8dc3e0cb6d836a5431adb8"
+  ],
+  "packages/workspace/workspace/README.md": [
+    "e96d396e96e2ed4ef5235bcd07cc57889a903846f247fa05e74275e1ce4b17c5",
+    "56ed614adb0fa51d0c58617d986dbdbb1e7113c6756a2c0e8e7c4245a20f824a"
+  ],
+  "packages/workspace/workspace/README.zh.md": [
+    "4e446c93d8f307d8ab22130d799fb31f94893bed87ea37827aeb56d531c4567b",
+    "72d2f86d1792330fe5a032959b3449b1be54428b7c0875dd47b5225544dd0dcf"
+  ],
+  "packages/workspace/workspace/src/default-directory-prepare.ts": [
+    null,
+    "1bb79bb5069df4fc7c1d1c4c915568579f2617707b8dd7586cce9156a663957b"
+  ],
+  "packages/workspace/workspace/src/default-directory-worker.mjs": [
+    null,
+    "8fe8e57163e45243edae262432c28080a743ce5fa2996ec6885f19a959a6f67b"
+  ],
+  "packages/workspace/workspace/src/index.ts": [
+    "2a796a776f89cce9856aae21ed9f0a9019b60146b39fcad4984a6bd1cc3da360",
+    "6775d8338419e2b150fe4341a7ff17dc83d5540f00409845a54380b22c911d28"
+  ],
+  "packages/workspace/workspace/tests/workspace.spec.ts": [
+    "73a2a61b48192c008d3a5ce6df76256adcd0bc1002324a8cc414c3121d08365a",
+    "3839fa5ba5f04b05e7be76bd74bfa965d7d339e921a275ebbe85332487dbd0f1"
+  ]
+}

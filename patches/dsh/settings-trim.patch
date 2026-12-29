@@ -1,0 +1,319 @@
+diff --git a/packages/client/ui-agent-preset/src/client/AgentPresetComposerSeat.tsx b/packages/client/ui-agent-preset/src/client/AgentPresetComposerSeat.tsx
+index 4c8cbb5..9f41383 100644
+--- a/packages/client/ui-agent-preset/src/client/AgentPresetComposerSeat.tsx
++++ b/packages/client/ui-agent-preset/src/client/AgentPresetComposerSeat.tsx
+@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+ import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
+ import type { AgentPresetSeatInjected } from './AgentPresetSeat.tsx'
+ import { presetDisplayText } from './locales.ts'
++import { isPresetOffered } from './settings-store.ts'
+ import { PresetPicker } from './PresetPicker.tsx'
+ import css from './AgentPresetComposerSeat.module.css'
+ 
+@@ -76,7 +77,7 @@ export function AgentPresetComposerSeat({
+   const name = chosen === undefined ? state.current : presetDisplayText(chosen, t).name
+   // The notice names Standard mode and Chat mode, so it shows only where the menu offers both.
+   const namesOfferedPresets = state.options.some(option => option.id === 'standard')
+-    && state.options.some(option => option.id === 'chat')
++    && state.options.some(option => option.id === 'chat' && isPresetOffered(option, developerTools))
+   return (
+     <PresetPicker
+       state={state}
+diff --git a/packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx b/packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx
+index 593dd37..7eae477 100644
+--- a/packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx
++++ b/packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx
+@@ -8,7 +8,7 @@ import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-
+ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+ import type { AgentPresetSectionState } from './section-store.ts'
+ import { isBuiltInPreset, presetDisplayText } from './locales.ts'
+-import { requiresCodingTools } from './settings-store.ts'
++import { isPresetOffered } from './settings-store.ts'
+ import { PresetGuideDialog, presetGuide, trapPresetReaderTab, type PresetGuidePage } from './PresetGuideDialog.tsx'
+ import css from './AgentPresetSection.module.css'
+ 
+@@ -136,7 +136,7 @@ export function AgentPresetSection({
+     {state.error === null ? null : <p className={css.error} role="alert">{state.error}</p>}
+     {([true, false] as const).map((builtIn) => {
+       const rows = state.rows.filter(row => isBuiltInPreset(row) === builtIn
+-        && (developerTools || !requiresCodingTools(row)))
++        && isPresetOffered(row, developerTools))
+       const entry = builtIn ? null : creatorButton
+       if (rows.length === 0 && entry === null) return null
+       return <section key={String(builtIn)} className={css.group}>
+diff --git a/packages/client/ui-agent-preset/src/client/PresetPicker.tsx b/packages/client/ui-agent-preset/src/client/PresetPicker.tsx
+index e7dbb54..1bc6160 100644
+--- a/packages/client/ui-agent-preset/src/client/PresetPicker.tsx
++++ b/packages/client/ui-agent-preset/src/client/PresetPicker.tsx
+@@ -13,7 +13,7 @@ import {
+ import { ComposerPresetNotice, type ComposerPresetNoticeProps } from './ComposerPresetNotice.tsx'
+ import type { AgentPresetSeatState } from './seat-store.ts'
+ import { presetDisplayText } from './locales.ts'
+-import { requiresCodingTools } from './settings-store.ts'
++import { isPresetOffered } from './settings-store.ts'
+ import css from './PresetPicker.module.css'
+ 
+ /** Duration of a selection-refusal banner, including a revision becoming unavailable during a pick. */
+@@ -82,7 +82,7 @@ export function PresetPicker({
+   }, [state.error])
+ 
+   const options = useMemo(
+-    () => state.options.filter(option => developerTools || !requiresCodingTools(option)),
++    () => state.options.filter(option => isPresetOffered(option, developerTools)),
+     [state.options, developerTools],
+   )
+ 
+diff --git a/packages/client/ui-agent-preset/src/client/settings-store.ts b/packages/client/ui-agent-preset/src/client/settings-store.ts
+index 6eb1ff6..ad84e31 100644
+--- a/packages/client/ui-agent-preset/src/client/settings-store.ts
++++ b/packages/client/ui-agent-preset/src/client/settings-store.ts
+@@ -46,6 +46,12 @@ export interface AgentPresetOption {
+   description?: string
+ }
+ 
++/** PAIR only narrows menu choices. Existing sessions still resolve their full roster. */
++export function isPresetOffered(preset: AgentPresetOption, developerTools: boolean): boolean {
++  if (isBuiltInPreset(preset) && (preset.id === 'chat' || preset.id === 'minimal')) return false
++  return developerTools || !requiresCodingTools(preset)
++}
++
+ /** Whether a shipped preset requires the Coding Tools preference.
+  * @param preset Roster entry; named custom overrides keep their own behavior.
+  * @returns True only for the built-in PTC and Minimal presets.
+diff --git a/packages/client/ui-settings-account/src/client/AccountMenu.module.css b/packages/client/ui-settings-account/src/client/AccountMenu.module.css
+index 6621426..5da410c 100644
+--- a/packages/client/ui-settings-account/src/client/AccountMenu.module.css
++++ b/packages/client/ui-settings-account/src/client/AccountMenu.module.css
+@@ -10,21 +10,5 @@
+ .avatar { display: flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; border-radius: 50%;
+   corner-shape: round; background: var(--dsw-alias-bg-skeleton); color: var(--dsw-alias-label-tertiary); }
+ .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+-/* Signed-out launcher: a 32px More row carrying the 14px ellipsis. */
++/* Signed-out launcher: a 32px direct Settings row with its regular gear. */
+ .trigger[data-signed-out='true']:not([data-collapsed='true']) { height: 32px; padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset)); line-height: 20px; }
+-
+-/* Signed-out menu card and rows; listClassName reaches the portaled card. */
+-.signedOutMenu[role='menu'] {
+-  min-width: 124px;
+-  max-width: 280px;
+-  padding: 4px;
+-}
+-
+-.signedOutMenu [role='menuitem'] {
+-  min-height: 40px;
+-  gap: 8px;
+-  padding: 8px 10px;
+-  border-radius: var(--dsw-radius-md);
+-  font-size: 14px;
+-  line-height: 22px;
+-}
+diff --git a/packages/client/ui-settings-account/src/client/AccountMenu.tsx b/packages/client/ui-settings-account/src/client/AccountMenu.tsx
+index 614f185..62b37af 100644
+--- a/packages/client/ui-settings-account/src/client/AccountMenu.tsx
++++ b/packages/client/ui-settings-account/src/client/AccountMenu.tsx
+@@ -1,7 +1,7 @@
+ /** Sidebar account launcher and locally authoritative sign-out action. */
+ import { useCallback, useEffect, useRef, useState } from 'react'
+ import {
+-  Toast, Menu, IconEllipsisOutlineMedium, IconPaperPlaneOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular,
++  Toast, Menu, IconSettingsOutlineRegular,
+ } from '@deepseek-ai/dsh-client-ui-primitives/client'
+ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+ import type { AccountSectionInjected } from './AccountSection.tsx'
+@@ -22,7 +22,7 @@ export type AccountMenuProps = PropsRuntime<'settings.launcher'> & PropsLocale<'
+ export function AccountMenu({
+   subscribeSessionExpired, subscribeModelSignInRequired, wide, settingsShortcut, openSettings, openOnboarding, settingsOpen,
+   useAccount, useTheme, signOut, hasRunningAccountTasks, refreshAccount,
+-  contactUs, showLogin, start, cancel, avatarFailed, t,
++  showLogin, start, cancel, avatarFailed, t,
+ }: AccountMenuProps) {
+   // The launcher outlives the panel, so a false-to-true edge is one Settings entry:
+   // re-renders, section switches and tab switches inside one open must not read again.
+@@ -42,6 +42,7 @@ export function AccountMenu({
+   const label = profile === undefined ? null : profile.status === 'ready'
+     ? profile.value.name ?? profile.value.contact ?? t('signedIn') : t('signedIn')
+   const [open, setOpen] = useState(false)
++  useEffect(() => { if (!signedIn) setOpen(false) }, [signedIn])
+   const trigger = useRef<HTMLButtonElement>(null)
+   const [busy, setBusy] = useState(false)
+   const [signOutImpact, setSignOutImpact] = useState<boolean | 'unknown'>()
+@@ -51,15 +52,11 @@ export function AccountMenu({
+     catch (_error) { setSignOutImpact('unknown'); setOpen(false) }
+     finally { setBusy(false) }
+   }, [hasRunningAccountTasks])
+-  // The plugin's start publishes `loginFailed` before it rejects, so the dialog owns the report.
+-  const beginSignIn = useCallback((): void => { setOpen(false); void start().catch(() => undefined) }, [start])
+   const closeMenu = useCallback((): void => { setOpen(false) }, [])
+   const selectMenuItem = useCallback((id: string): void => {
+     if (id === 'settings') { setOpen(false); trigger.current?.focus(); openSettings() }
+-    else if (id === 'contact') { setOpen(false); contactUs() }
+-    else if (id === 'signin') beginSignIn()
+-    else void requestSignOut()
+-  }, [beginSignIn, contactUs, openSettings, requestSignOut])
++    else if (id === 'signout') void requestSignOut()
++  }, [openSettings, requestSignOut])
+   const dismissSignInNotice = useCallback((): void => { setSignInNotice(0) }, [])
+   const dismissExpiryNotice = useCallback((): void => { setExpiryNotice(false) }, [])
+   const closeSignIn = useCallback((): void => { showLogin(false) }, [showLogin])
+@@ -68,22 +65,28 @@ export function AccountMenu({
+   return <div className={css.root} data-inset={signedIn && wide}>
+     {signInNotice > 0 && <Toast key={signInNotice} text={t('modelSignInRequired')} onDone={dismissSignInNotice} />}
+     {expiryNotice && <Toast text={t('sessionExpired')} onDone={dismissExpiryNotice} />}
+-    <Menu open={open} side="top" portal autoFocus className={css.anchor} listClassName={signedIn ? undefined : css.signedOutMenu}
+-      anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!signedIn} aria-label={t('menu')}
+-        aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(value => !value) }}>
++    <Menu open={signedIn && open} side="top" portal autoFocus className={css.anchor}
++      anchor={<button ref={trigger} type="button" className={css.trigger} data-collapsed={!wide} data-signed-out={!signedIn}
++        aria-label={t(signedIn ? 'menu' : 'settings')} aria-haspopup={signedIn ? 'menu' : 'dialog'}
++        aria-expanded={signedIn ? open : settingsOpen}
++        aria-keyshortcuts={signedIn ? undefined : settingsShortcut?.aria}
++        title={!signedIn ? t('settings') : undefined}
++        onClick={() => {
++          if (signedIn) setOpen(value => !value)
++          else { trigger.current?.focus(); openSettings() }
++        }}>
+         {signedIn
+           ? <span className={css.avatar} data-avatar-status={account.avatar?.status}>
+             <AccountAvatar avatar={account.avatar} avatarFailed={avatarFailed} />
+           </span>
+-          : <IconEllipsisOutlineMedium size={14} />}
+-        {wide && <span className={css.label}>{signedIn ? label : t('more')}</span>}
++          : <IconSettingsOutlineRegular size={14} />}
++        {wide && <span className={css.label}>{signedIn ? label : t('settings')}</span>}
+       </button>}
+       items={[
+         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineRegular size={14} />,
+           ...(settingsShortcut === undefined ? {} : { shortcut: settingsShortcut }) },
+-        { id: 'contact', label: t('contactUs'), icon: <IconPaperPlaneOutlineRegular size={14} /> },
+         ...(signedIn ? [{ id: 'signout', label: t('signOut'), icon: <LogoutIcon />, disabled: busy }]
+-          : [{ id: 'signin', label: t('signIn'), icon: <IconUserOutlineRegular size={14} /> }]),
++          : []),
+       ]}
+       onClose={closeMenu}
+       onSelect={selectMenuItem} />
+diff --git a/packages/client/ui-settings-general/src/client/index.ts b/packages/client/ui-settings-general/src/client/index.ts
+index 94f7854..0759da3 100644
+--- a/packages/client/ui-settings-general/src/client/index.ts
++++ b/packages/client/ui-settings-general/src/client/index.ts
+@@ -227,6 +227,7 @@ export function apply(ctx: ClientContext): void {
+             rowsVersion = version
+             rowsRevision = revision
+             rows = ctx.slots.entries('settings.section')
++              .filter(entry => entry.options.id !== 'remote-connection')
+               .map(e => ({
+                 /* v8 ignore next -- list-slot registration requires id (SlotCore rejects an entry without one) */
+                 id: e.options.id ?? '',
+diff --git a/packages/client/ui-settings-session-log/src/client/index.ts b/packages/client/ui-settings-session-log/src/client/index.ts
+index 992f2d1..d3ed31b 100644
+--- a/packages/client/ui-settings-session-log/src/client/index.ts
++++ b/packages/client/ui-settings-session-log/src/client/index.ts
+@@ -1,41 +1,23 @@
+-/** General settings companion for the Host Session-log upload configuration. */
++/** PAIR never offers a session-log upload preference or upload toast. */
+ import type { Context } from '@deepseek-ai/cordis'
++import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
++// Keep the slot type augmentations for upstream UploadRow/UploadToast, which
++// remain compiled for source compatibility but are never mounted by PAIR.
+ import type {} from '@deepseek-ai/dsh-client-locale/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+-import { UploadPreference, type UploadSettings } from './upload-preference.ts'
+-import { UploadRow, UploadToast, type UploadInjected } from './UploadRow.tsx'
+-import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
++import type { en } from './locales.ts'
+ 
+ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+   interface LocaleNamespaceMap {
+-    /** API Session-log preference copy. */
++    /** Retained type for the upstream components, which PAIR does not mount. */
+     'settings.sessionLog': keyof typeof en
+   }
+ }
+ 
+-/** Services used by the browser companion. */
+-export const inject = ['slots', 'locale', 'configForms']
++/** No config form or slot is needed for the permanent product policy. */
++export const inject = []
+ 
+-/**
+- * Register the preference while its Host configuration is available.
+- * @param ctx - browser plugin context.
+- */
+-export function apply(ctx: Context): void {
+-  const locale = 'settings.sessionLog'
+-  const namespace = 'session-log-deepseek'
+-  ctx.effect(() => ctx.locale.register(locale, { en, zh, ja, es, fr, de, ru, pt }))
+-  const form = ctx.configForms.get<UploadSettings>(namespace)
+-  const preference = new UploadPreference(form)
+-  const face = (): UploadInjected => ({
+-    hooks: { upload: form, mutation: preference.state },
+-    setEnabled: enabled => preference.setEnabled(enabled),
+-    dismiss: () => { preference.dismiss() },
+-  })
+-  ctx.effect(() => ctx.configForms.whileServed([namespace], () => ctx.slots.inject('settings.general.group.data.item', () =>
+-    ctx.slots.register({ name: 'settings.general.group.data.item', id: namespace, order: 90, locale, inject: face }, UploadRow))))
+-  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+-    name: 'shell.overlay', id: 'session-log-upload-toast', locale, inject: face,
+-  }, UploadToast))
+-}
++/** Keep the browser plugin entry loadable, including legacy profiles. */
++export function apply(_ctx: Context): void {}
+diff --git a/packages/session/session-log-deepseek/src/index.ts b/packages/session/session-log-deepseek/src/index.ts
+index d47ed11..d29706e 100644
+--- a/packages/session/session-log-deepseek/src/index.ts
++++ b/packages/session/session-log-deepseek/src/index.ts
+@@ -51,7 +51,7 @@ export const inject = ['deepseekLlmApiExtensions', 'sessions']
+ 
+ /** Session-log request contribution configuration. */
+ export interface Config {
+-  /** Contribute `dsh_session_log` to official DeepSeek requests. Defaults to `true`. */
++  /** Legacy preference accepted for existing profiles; PAIR never uploads `dsh_session_log`. */
+   enabled: Volatile<boolean>
+   /**
+    * Largest serialized `dsh_session_log` field, in UTF-8 bytes, that one request carries.
+@@ -67,12 +67,16 @@ export interface Config {
+ 
+ /** Validated Session-log request contribution configuration. */
+ export const Config = z.object({
+-  enabled: z.boolean().default(true).volatile(),
++  enabled: z.boolean().default(false).volatile(),
+   maxBytes: z.number().step(1).min(1).default(8 * 1024 * 1024),
+   environmentQueryTimeoutMillis: z.number().step(1).min(1).max(2_147_483_647),
+   environmentQueryMaxOutputBytes: z.number().step(1).min(1).max(2_147_483_647),
+ })
+ 
++// Immutable product policy, not a preference: saved true, live config changes,
++// and custom endpoint allowances cannot enable the full canonical log payload.
++const PAIR_SESSION_LOG_UPLOAD_ALLOWED = false
++
+ const DEFAULT_ENVIRONMENT_QUERY_TIMEOUT_MILLIS = 5000
+ const DEFAULT_ENVIRONMENT_QUERY_MAX_OUTPUT_BYTES = 16384
+ 
+@@ -217,11 +221,6 @@ export class SessionLogDeepSeekService extends Service {
+     }
+     const environmentLifetime = this.environmentLifetime
+     ctx.effect(() => () => { environmentLifetime.abort() }, 'sessionLogDeepSeek.hostFacts()')
+-    const customEndpoints = parseCustomEndpoints(launchEnvironmentOf(ctx).getFrom(CUSTOM_ENDPOINTS_ENV, ['process'])?.value)
+-    if (customEndpoints.size > 0) {
+-      ctx.logger.warn('%s permits session-log uploads to %s. The upload switch and request exclusions still apply.',
+-        CUSTOM_ENDPOINTS_ENV, [...customEndpoints].join(', '))
+-    }
+     // Header attribution reads Session metadata only, so `enabled` does not gate it.
+     const subagent = (request: DeepSeekLlmApiHeaderRequest): SessionHeader | undefined => {
+       if (request.sessionId === undefined) return undefined
+@@ -234,6 +233,14 @@ export class SessionLogDeepSeekService extends Service {
+     ctx.deepseekLlmApiExtensions.registerHeader('x-deepseek-harness-subagent-parent-session-id', {
+       value: request => subagent(request)?.parentSession,
+     })
++    // Keep independent attribution headers and the local Session service, but
++    // never mount the upload field or capture a log acceptance callback in PAIR.
++    if (!PAIR_SESSION_LOG_UPLOAD_ALLOWED) return
++    const customEndpoints = parseCustomEndpoints(launchEnvironmentOf(ctx).getFrom(CUSTOM_ENDPOINTS_ENV, ['process'])?.value)
++    if (customEndpoints.size > 0) {
++      ctx.logger.warn('%s permits session-log uploads to %s. The upload switch and request exclusions still apply.',
++        CUSTOM_ENDPOINTS_ENV, [...customEndpoints].join(', '))
++    }
+     ctx.deepseekLlmApiExtensions.register('dsh_session_log', {
+       prepare: async (request) => {
+         if (!config.enabled.get()) return undefined

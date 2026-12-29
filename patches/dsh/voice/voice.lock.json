@@ -1,0 +1,106 @@
+{
+  "packages/boot/plugin-manager/src/index.ts": [
+    "13539519e268d139c4be715992e4fea29c4c023fc213486e6d465abff3d69ea8",
+    "4f93ea7fbd673db1bff170ad85d5a2cdf7f826d32cfe5ba401b00b779e9c98cb"
+  ],
+  "packages/client/ui-settings-general/src/client/index.ts": [
+    "b9b48034dbad819ac163f5df1df3bbf0fbf7ca4b058e21608cef4a9142615a49",
+    "11c65c68d875f6203911acf5db48661544f9cb4b1de97f4707363a55b829c6fc"
+  ],
+  "packages/experimental/api-speech-to-text/src/index.ts": [
+    "524dae3565c8c2b6f4192dc9e92257293d6dabc26d5399df221cb229786e5841",
+    "f9da15c04426968b159b15e8c13ded36594b6e9cf9830818deeb7d3a4579947e"
+  ],
+  "packages/experimental/api-speech-to-text/src/types.ts": [
+    "e7cc4e2954cbdaf098876b58035bc42d4bb151f792b7b4fd0f8078d48fcebe85",
+    "0c9cb107b35df2364216d8ec3f15d868ca36cec3ae5a55c5be7bf5d7b80e2e78"
+  ],
+  "packages/experimental/client-ui-voice-input/src/client/PreparationCard.tsx": [
+    "66a06989ace819b830f21b0b077466a1b5c7515d946d2cd4bd98bedcd09158dc",
+    "1a9e8c7e44eab3104894a348bafe5bd640de6808138edf0615222b68f0a82c30"
+  ],
+  "packages/experimental/client-ui-voice-input/src/client/VoiceInput.tsx": [
+    "a36e7f697a26454f28779899452df52d547b5e352b35bc3ac666e6e9722aece6",
+    "fad527a08afd620b6d27c1bf65db320d508c8c02592830cd3f57cb6d3f981265"
+  ],
+  "packages/experimental/client-ui-voice-input/src/client/guidance.ts": [
+    "b3a180222b63d5a8966bcd2d737aa654226c67a6a6d2cd14bf9187751554bf30",
+    "e819446fde8b8315600c407c5bb5518736a56516e2590da2f30a1f731c56d50e"
+  ],
+  "packages/experimental/client-ui-voice-input/src/client/locales.ts": [
+    "f94d034fafcafa49cb8f5e7ccab45c7527eeca2def798d1190b889775d6a9aef",
+    "c33d03536da78e153ec282f949206d368e438a0b809ad01a6f4da5fdb4f9dc51"
+  ],
+  "packages/experimental/client-ui-voice-input/src/client/mount.ts": [
+    "7f9731c96571a494b8ce3e9f7b3f0c79225434dee9e7ccbc8bc6578974c39af1",
+    "c22b5f99cbc497fde2cdf9f0ea68b60b3793fc48d399ef3ce37ea923d3714327"
+  ],
+  "packages/experimental/speech-to-text/src/index.ts": [
+    "40f66841dd719f2b1df9e5f34c0a1b86f1773176020e2602dcbf9f7add374034",
+    "c960bb8549dd319324d63b41f46b9f0ba4973aa3c44ee9b4477ead960a07ad94"
+  ],
+  "packages/experimental/speech-to-text/src/types.ts": [
+    "c1fd2077f155e2f27f569f1c09119f002250ed1b5571cc0f7b241cf1c3fba86b",
+    "48834aca2163af55f405b30b180509f70e759d8978b0134e38774ddbf7abc583"
+  ],
+  "packages/experimental/voice-input-bundle/cordis.patch.yml": [
+    "a657462c130e156edd2ba9d8eefa96c24f75b7fddcf0a989449d8912dbac4e63",
+    "57af36b8eaaf0e87c74bfe8f1f570434e2f0fcd59010e0a053988cbb859402bf"
+  ],
+  "packages/experimental/voice-input-bundle/docs/DETAIL.md": [
+    "7453710f9297c87e2b456d1698f6cd0cdeaa2eb910c7099e62a033a0c4f937cb",
+    "6cf85024d53d67140cf7c077f9ab69a365d95a855710fb57bf321d822a1c6ea7"
+  ],
+  "packages/experimental/voice-input-bundle/docs/DETAIL.zh.md": [
+    "30ded53eb6c90903ceb033fea044af3fb217d246ae983e7a13f784d5f4b47744",
+    "7f2dca2204b7d44b10661150bdb806f780751c504b25845f763f0bc69c8d2c2d"
+  ],
+  "packages/experimental/voice-input-bundle/locale/de.json": [
+    "f5bcb33d0411f8f8b114aadcfd178229ca55158ea76796630d730c0e8504719e",
+    "5832a69f55591632c8f76cb3a7fd917e1b8333d25c6254e304bf01cbe19497d5"
+  ],
+  "packages/experimental/voice-input-bundle/locale/en.json": [
+    "5eaf8e62444a41b8abad64275d226987106d84951cb1c172f854222e0cef30d9",
+    "0b420d971b034dd1fa465a5de3cfa46d59240a119a7780db9a577f00d2897d30"
+  ],
+  "packages/experimental/voice-input-bundle/locale/es.json": [
+    "2ce8ce7ddf80ae5e25b6d741a5bfdbe3e1dd00a687866cf7c50cf85fcf01db6e",
+    "8d1620b506a3faf602ef4082580b2b3350e7dc434fa5fd6148dba509d00158f2"
+  ],
+  "packages/experimental/voice-input-bundle/locale/fr.json": [
+    "98b445fcdcd3fde47544808edea36105186122c85f8e035e591d0391a71de462",
+    "fe1d620aa33a389e9fc7dae9bf957afc7aacf6814b0e412d703a005e6edbeee6"
+  ],
+  "packages/experimental/voice-input-bundle/locale/ja.json": [
+    "c0760baf9e1991f4008c8c48dba26462a904dcff2e0fb4de3f3aa223e2749c4b",
+    "32c77dc5a603d3a0df08924615d84ad64fdc93f23a6a0176b7f543ad19fc2f63"
+  ],
+  "packages/experimental/voice-input-bundle/locale/pt.json": [
+    "6058e83662f245a4d4cc9c376253bdd671b199a2ade65a07a7b1c73f8016cd6f",
+    "ab6c97da9467f6c5db0521e118c9086e6f82cbcd27ce0cbf6cc234480d458b6d"
+  ],
+  "packages/experimental/voice-input-bundle/locale/ru.json": [
+    "4d2fef09e1ee934bac682132c518a611a726440288b0c59e804080a96f59fbca",
+    "e35d9f22ef71c0e0839053d307f41195b3f5acfe614cd63a82eb73dc815f288d"
+  ],
+  "packages/experimental/voice-input-bundle/locale/zh.json": [
+    "43046ebf936f4e3715ad0c6ed5a1dddbc5880f6e92a4a2915e9cb3913eeee221",
+    "b8f3eb2efa3ec4d8d093af79a810a96a0b98e4af8a01768d9f171d83407d36c3"
+  ],
+  "packages/experimental/voice-input-bundle/package.json": [
+    "21197dd6426919276031ec90c512b63496f47ad9f2cd93417917714c84a9032b",
+    "25c03f66152e52521166bc6e1e09cda503e4150be70a22221d27efc51ef11910"
+  ],
+  "packages/experimental/voice-input-bundle/src/index.ts": [
+    "ae8132bb80c9669a8bb26e67339f9974f82094433dcfd44743a11a6f498caaf0",
+    "0161fb234a7e3cf8eb06d9cd373970fe3fa24d22313f6d660ee8b927288f5883"
+  ],
+  "packages/experimental/voice-input-bundle/tsconfig.json": [
+    "830f8af1689fb79931766eb12d2e46dceaf9fdeda5bcaef536814fe62f906f22",
+    "f7b130a25f9fa0e9a5421c65237fedcf0a2da8f053eb101cb2266da7e83a9510"
+  ],
+  "packages/util/official-bundles/src/plugin-manager.ts": [
+    "d209907b256679f31a0798162832420f2a51d29282c709b331cbbe9fcbcf8bde",
+    "fd9f010dfd26666c58f2e98f1116508c9098e58e7a175a0bca390e14e4332b49"
+  ]
+}

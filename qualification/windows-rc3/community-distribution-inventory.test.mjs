@@ -1,0 +1,6 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {inspectDistribution} from './community-distribution-inventory.mjs'
+const input=()=>({commit:'a'.repeat(40),components:[{group:'@deepseek-ai',name:'libreoffice-kit',version:'0.2.5',licenses:[{license:{name:'MPL-2.0'}}],properties:[{name:'pair:license.notice.paths',value:'["office/NOTICE"]'}]}],files:['office/NOTICE'],rosters:['llm-provider-canonical','document-processing','kb-lite','meeting-notes','skill-center'].map(n=>({name:'@pair/'+n,files:['package.json']}))})
+test('explicitly records physical office notice and never approves distribution, even for complete input',()=>{const r=inspectDistribution(input());assert.deepEqual(r.officeMplComponents[0].notices,['office/NOTICE']);assert.equal(r.redistributionAuthorized,false);assert.equal(r.releaseQualified,false)})
+test('rejects SDK in SBOM, a platform bin hidden in a plugin roster, removed Office or an invented notice',()=>{for(const f of [v=>v.components.push({name:'@anthropic-ai/claude-agent-sdk-win32-x64',version:'x'}),v=>v.rosters[2].files.push('node_modules/.pnpm/@anthropic-ai+claude-code@1.0.0/cli.js'),v=>v.rosters[0].files.push('vendor/bin/claude.exe'),v=>v.components.pop(),v=>v.components[0].properties=[],v=>v.files.splice(0,1,'README.md')]){const v=input();f(v);assert.throws(()=>inspectDistribution(v))}})

@@ -1,0 +1,398 @@
+--- a/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
++++ b/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
+@@ -30,6 +30,8 @@
+ import { ApiKeyInput } from './ApiKeyInput.tsx'
+ import {ProviderAccountControl,AzureCliAccountControl,ProviderConnectionControl,CopilotAccountPanel} from './ProviderAccountControl.tsx'
+ import type { PrimarySummaryKey } from './ProviderAccountControl.tsx'
++import {AzureSetupControl} from './AzureSetupControl.tsx'
++import type {SetupTicket} from './AzureSetupControl.tsx'
+ import { ModelsGuideLink } from './ModelsGuideLink.tsx'
+ import { RetryPolicyEditor, retryPolicyDefaults, retryPolicyFailure } from './RetryPolicyEditor.tsx'
+ import { ProviderBrandMark } from './ProviderBrandMark.tsx'
+@@ -212,7 +214,16 @@
+   const [busy, setBusy] = useState(false)
+   const [listBusy, setListBusy] = useState(false)
+   const { onBusyChange, onClose } = props
+-  useEffect(() => { onBusyChange?.(busy || listBusy) }, [busy, listBusy, onBusyChange])
++  const [setupBusy,setSetupBusy]=useState(false)
++  const [setupActive,setSetupActive]=useState(false)
++  const [azureAuthorityEpoch,setAzureAuthorityEpoch]=useState(0)
++  const [azureTestBusy,setAzureTestBusy]=useState(false)
++  const [setupTicket,setSetupTicket]=useState<SetupTicket>()
++  const [setupPartialHold,setSetupPartialHold]=useState(false)
++  const setupRollback=useRef<{endpoint?:{had:boolean;before:unknown;after:string};models?:{had:boolean;before:unknown;added:Map<string,Record<string,unknown>>}}>({})
++  const setupCommit=useRef<AbortController|undefined>(undefined)
++  useEffect(()=>()=>setupCommit.current?.abort(),[])
++  useEffect(() => { onBusyChange?.(busy || listBusy || setupBusy) }, [busy, listBusy, setupBusy, onBusyChange])
+   const [failure, setFailure] = useState<SaveFailure | undefined>(undefined)
+   const [customizedOpen, setCustomizedOpen] = useState(false)
+   const compact = props.compactPrimary === true && props.credentialOnly !== true
+@@ -311,8 +322,25 @@
+   const keyValue = keyText.trim()
+   // A route whose protocol cannot authenticate without a key needs a key reference or a typed key.
+   const pairAzure = layout === 'pi-ai' && props.provider === 'azure'
++  const pairAzureShared=pairAzure && compact && props.operations.azureSetup!==undefined
++    && namespace.ns==='llm-pi-ai' && settingsPath.length===2 && settingsPath[0]==='providers' && settingsPath[1]==='azure'
++  const setupCopy=(zh:string,en:string)=>t('title')==='模型'?zh:en
++  const azureIdentityDirty=pairAzureShared&&pathOps(settingsPath,committedOriginal,draft).some(op=>op.path[settingsPath.length]==='azureSso')
++  const setupOtherDirty=pairAzureShared&&pathOps(settingsPath,committedOriginal,draft)
++    .some(op=>!['azureSso','baseURL','models'].includes(op.path[settingsPath.length]??''))
++  const setupNeedsTicket=pairAzureShared&&setupTicket===undefined&&(setupActive||azureIdentityDirty)
++  const setupCanStage=pairAzureShared&&!setupOtherDirty&&typeof expectedRevision==='number'&&!setupPartialHold
++  const [savedAzureSummary,setSavedAzureSummary]=useState<PrimarySummaryKey>('connectionUnconfirmed')
++  useEffect(()=>{
++    if(!pairAzureShared||!props.operations.accounts)return
++    const controller=new AbortController()
++    void props.operations.accounts.status('azure',controller.signal).then(result=>{
++      if(!controller.signal.aborted)setSavedAzureSummary(result.authorized?'copilotSavedAccount':'pairSignedOut')
++    },()=>{if(!controller.signal.aborted)setSavedAzureSummary('connectionUnconfirmed')})
++    return ()=>controller.abort()
++  },[pairAzureShared,props.operations.accounts,namespace.revision])
+   const pairAzureCli = pairAzure && (schema.getPath(draft, ['azureSso','authMode']) ?? schema.getPath(fallback, ['azureSso','authMode'])) === 'azure-cli'
+-  const pairAzureRouteDirty = pairAzure && pathOps(settingsPath, committedOriginal, draft).some(op => ['azureSso','baseURL','models','api','apiKeyEnv','headers'].includes(op.path[settingsPath.length] ?? ''))
++  const pairAzureRouteDirty = pairAzure && (setupTicket!==undefined || pathOps(settingsPath, committedOriginal, draft).some(op => ['azureSso','baseURL','models','api','apiKeyEnv','headers'].includes(op.path[settingsPath.length] ?? '')))
+   const pairCopilot = layout === 'pi-ai' && props.provider === 'github-copilot'
+   const pairCopilotOps = pairCopilot ? pathOps(settingsPath, committedOriginal, draft) : []
+   const pairCopilotRouteDirty = pairCopilotOps.some(op => ['githubCopilot','baseURL','api','apiKeyEnv','headers'].includes(op.path[settingsPath.length] ?? ''))
+@@ -320,11 +348,11 @@
+   const pairCopilotModelsDirty = pairCopilotOps.some(op => op.path[settingsPath.length] === 'models') && JSON.stringify(pairModelIds(schema.getPath(draft,['models']) ?? schema.getPath(namespace.base,[...settingsPath,'models']))) !== JSON.stringify(pairModelIds(schema.getPath(fallback,['models'])))
+   // These owner-side calls inspect the saved route. Never test an old secret or
+   // discover a directory while the visible canonical route has an unapplied change.
+-  const compactProbeDirty = compact && (keyText.length > 0 || keyRemoval !== undefined
++  const compactProbeDirty = compact && (setupTicket!==undefined || keyText.length > 0 || keyRemoval !== undefined
+     || pathOps(settingsPath, committedOriginal, draft).some(op =>
+       ['api','baseURL','apiKeyEnv','headers','azureSso','githubCopilot','models'].includes(op.path[settingsPath.length] ?? '')))
+   const connectionDirty = pairAzureRouteDirty || compactProbeDirty
+-  const draftDirty = compact && (keyText.length > 0 || keyRemoval !== undefined
++  const draftDirty = compact && (setupTicket!==undefined || keyText.length > 0 || keyRemoval !== undefined
+     || pathOps(settingsPath, committedOriginal, draft).length > 0)
+   const configSummary:PrimarySummaryKey = draftDirty ? 'pairPrimaryDirty' :
+     committedOriginal !== undefined ? 'pairPrimarySaved' :
+@@ -340,6 +368,8 @@
+   const keyRequirementQuiet = protocolKeyMissing && !refused.keyMissing
+   // An edited-but-unsaved endpoint, and a key typed but not yet stored.
+   const probeBaseURL = stringAt(draft, 'baseURL') ?? stringAt(fallback, 'baseURL')
++  const effectiveSetupEndpoint=schema.hasPath(draft,['baseURL'])?stringAt(draft,'baseURL')??'':
++    stringAt(schema.getPath(namespace.base,settingsPath),'baseURL')??props.defaultBaseURL??''
+   const probe = {
+     settingsNs: adapterNs,
+     // Naming the route lets an adapter that already describes it answer from
+@@ -356,6 +386,34 @@
+    * outside the card. Ops name only the fields this card can see.
+    */
+   const applyOnce = async (): Promise<SaveFailure | undefined> => {
++    if(pairAzureShared){
++      if(setupPartialHold)return {message:setupCopy('上次提交状态需重新核对，请退出并重新打开设置。','Review the previous commit by reopening settings.')}
++      if(setupNeedsTicket||setupBusy)return {message:setupCopy('请先完成账号及地址确认，再保存。','Complete account and endpoint confirmation before saving.')}
++      if(setupTicket!==undefined){
++        if(!setupCanStage||expectedRevision===undefined||!props.operations.azureSetup)
++          return {message:setupCopy('配置有其它更改，请先保存或撤销后重新绑定账号。','Save or revert other changes before rebinding this account.')}
++        const rows=modelDrafts(schema.getPath(draft,['models'])??schema.getPath(fallback,['models']))
++        const modelError=validateModels(rows)
++        if(modelError!==undefined)return {message:`${t('model')} ${String(modelError.index+1)}: ${t(modelError.key)}`}
++        if(rows.length===0)return {message:setupCopy('请在「模型」添加至少一个实际部署名。','Add at least one actual deployment under Models.')}
++        const controller=new AbortController();setupCommit.current=controller
++        try{
++          // No generic settings mutation precedes this commit. The Host validates
++          // the original canonical route, revision, ticket and complete model list.
++          const result=await props.operations.azureSetup.azureSetupCommit(setupTicket.ticket,expectedRevision,rows,controller.signal)
++          if(result.kind==='written'){setupRollback.current={};return undefined}
++          if(result.kind==='partial'){setSetupPartialHold(true);return {message:setupCopy('设置可能已写入，但登录凭据未完整提交。请重新打开模型设置核对并重新登录。','Settings may have been saved, but credential commit did not complete. Reopen model settings and sign in again.')}}
++          if(result.kind==='conflict'){setSetupPartialHold(true);return {message:t('conflict')}}
++          if(result.reason==='PAIR_AZURE_SETUP_MODEL_OVERRIDES_CONFLICT')return {message:setupCopy('现有模型覆盖配置与本次绑定不兼容，未保存。请先核对模型覆盖设置。','Existing model overrides conflict with this binding; no changes were saved. Review the model overrides first.')}
++          return {message:setupCopy('没有完成账号设置，请重新确认账号或检查配置后再保存。','Account setup did not complete. Confirm the account or review its configuration before saving.')}
++        }catch{
++          // An interrupted response may have committed on Host. Do not retry
++          // a possibly consumed ticket or continue with generic writes.
++          setSetupPartialHold(true)
++          return {message:setupCopy('无法确认保存结果，请重新打开设置核对。','The save result could not be confirmed. Reopen settings to review.')}
++        }finally{if(setupCommit.current===controller)setupCommit.current=undefined}
++      }
++    }
+     const ns = namespace.ns
+     // Removing a catalog route's conventional reference restores native auth.
+     // Other aliases and custom routes keep their named environment fallback.
+@@ -461,7 +519,9 @@
+         : t(detectedRef === undefined ? missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked'
+           : detectedVisibleRef === undefined ? 'keyFallbackDetectedHidden' : 'keyFallbackDetected')
+           .replace('{hint}', () => detectedVisibleRef ?? keyHint)
+-  const effectiveAccountSummary:PrimarySummaryKey = pairAzure || pairCopilot
++  const effectiveAccountSummary:PrimarySummaryKey = pairAzureShared
++    ? setupActive||setupTicket!==undefined ? accountSummary : pairAzureRouteDirty?'connectionUnconfirmed':savedAzureSummary
++    : pairAzure || pairCopilot
+     ? (pairAzureRouteDirty || pairCopilotRouteDirty ? 'connectionUnconfirmed' : accountSummary)
+     : keyText.length > 0 || keyRemoval !== undefined ? 'pairPrimaryDirty'
+       : detectedRef !== undefined ? 'credentialConfigured'
+@@ -480,6 +540,49 @@
+     ? t('keyPlaceholder')
+     : t('keyPlaceholderFallback').replace('{hint}', () => keyHint)
+ 
++  const setSetupEndpoint=(endpoint:string):void=>{
++    if(!setupRollback.current.endpoint)setupRollback.current.endpoint={had:schema.hasPath(draft,['baseURL']),before:schema.getPath(draft,['baseURL']),after:endpoint}
++    else setupRollback.current.endpoint.after=endpoint
++    setField('baseURL',endpoint)
++  }
++  const setTicket=(ticket:SetupTicket|undefined):void=>{
++    if(ticket===undefined){
++      setSetupTicket(undefined)
++      const rollback=setupRollback.current;setupRollback.current={}
++      if(!rollback.endpoint&&!rollback.models)return
++      setDraft(current=>{
++        let next=current
++        const endpoint=rollback.endpoint
++        if(endpoint&&schema.getPath(next,['baseURL'])===endpoint.after)
++          next=endpoint.had?schema.setPath(next,['baseURL'],endpoint.before):schema.deletePath(next,['baseURL'])
++        const change=rollback.models
++        if(change){
++          const rows=modelDrafts(schema.getPath(next,['models']))
++          const remaining=rows.filter(row=>{
++            const added=typeof row.id==='string'?change.added.get(row.id):undefined
++            return added===undefined||JSON.stringify(added)!==JSON.stringify(row)
++          })
++          if(JSON.stringify(remaining)===JSON.stringify(change.before)&&!change.had)next=schema.deletePath(next,['models'])
++          else if(remaining.length!==rows.length)next=schema.setPath(next,['models'],remaining)
++        }
++        return next
++      })
++      return
++    }
++    const previous=modelDrafts(schema.getPath(draft,['models'])??schema.getPath(fallback,['models']))
++    const ids=new Set(previous.map(row=>row.id))
++    const added=new Map<string,Record<string,unknown>>()
++    for(const model of ticket.models)if(!ids.has(model.id)){
++      ids.add(model.id);added.set(model.id,{id:model.id,...model.name&&model.name!==model.id?{name:model.name}:{}})
++    }
++    if(added.size){
++      setupRollback.current.models={had:schema.hasPath(draft,['models']),before:previous,added}
++      setDraft(current=>schema.setPath(current,['models'],[
++        ...modelDrafts(schema.getPath(current,['models'])??schema.getPath(fallback,['models'])),...added.values()
++      ]))
++    }
++    setSetupTicket(ticket)
++  }
+   const changeKey = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+     // An emptied replacement keeps the saved key; only the clear action stages its removal.
+     setKeyDraft(event.target.value === '' && savedCredential ? undefined : event.target.value)
+@@ -582,7 +685,7 @@
+                         : t('baseUrlPlaceholder').replace('{url}', () => baseURL)}
+                     aria-describedby={endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`}
+                     aria-label={t('baseUrl')}
+-                    disabled={disabled}
++                    disabled={disabled||pairAzureShared&&setupBusy}
+                     onChange={(event) => {
+                       setField('baseURL', event.target.value === '' ? undefined : event.target.value)
+                     }}
+@@ -591,7 +694,8 @@
+                 </div>
+     )
+     const standaloneConnection = (): ReactNode => props.provider !== 'github-copilot' && props.credentialOnly !== true && props.operations.accounts && <ProviderConnectionControl
+-          key={connectionDirty?'route-pending':'saved'} provider={props.provider} operations={props.operations.accounts} disabled={disabled||connectionDirty}
++          key={(connectionDirty?'route-pending':'saved')+(pairAzureShared?'-'+azureAuthorityEpoch:'')} provider={props.provider} operations={props.operations.accounts} disabled={disabled||connectionDirty}
++          {...pairAzureShared ? {temporarilyBlocked:setupActive,onCheckBusy:setAzureTestBusy} : {}}
+           blockedReason={compactProbeDirty && !pairAzureRouteDirty ? t('pairPrimarySaveRouteFirst') : undefined}
+           {...compact ? { onSummary:setResponseSummary } : {}}
+           models={schema.getPath(fallback,['models'])} revision={props.namespace.revision} t={props.t} />
+@@ -606,14 +710,14 @@
+         {group('pairPrimaryAccount', <>
+         {pairAzure && props.credentialOnly !== true && <label className={styles['field']}>
+           <span className={styles['fieldLabel']}>认证方式</span>
+-          <select className={styles['input']} value={pairAzureCli?'azure-cli':'entra'} disabled={disabled}
++          <select className={styles['input']} value={pairAzureCli?'azure-cli':'entra'} disabled={disabled||pairAzureShared&&setupBusy}
+             onChange={e=>setDraft(current=>schema.setPath(current,['azureSso','authMode'],e.target.value))}>
+             <option value="entra">Microsoft Entra 公司账号</option>
+             <option value="azure-cli">Azure CLI（本机已登录账号）</option>
+           </select>
+         </label>}
+         {compact && pairAzure ? endpointControl : null}
+-        {pairAzureCli && props.credentialOnly !== true && props.operations.accounts && <AzureCliAccountControl
++        {pairAzureCli && !pairAzureShared && props.credentialOnly !== true && props.operations.accounts && <AzureCliAccountControl
+           operations={props.operations.accounts} disabled={disabled}
+           {...compact ? { onSummary:setAccountSummary } : {}}
+           tenant={schema.getPath(draft,['azureSso','tenantId']) ?? schema.getPath(fallback,['azureSso','tenantId'])}
+@@ -630,13 +734,23 @@
+           return <label key={key} className={styles['field']}>
+             <span className={styles['fieldLabel']}>{label}</span>
+             <input className={styles['input']} type="text" spellCheck={false} autoComplete="off"
+-              value={typeof value === 'string' ? value : ''} disabled={disabled}
++              value={typeof value === 'string' ? value : ''} disabled={disabled||pairAzureShared&&setupBusy}
+               onChange={event => {
+                 const next = event.target.value
+                 setDraft(current => schema.setPath(current, path, next))
+               }} />
+           </label>
+         })}
++        {pairAzureShared&&props.operations.azureSetup&&<AzureSetupControl
++          operations={props.operations.azureSetup} classes={styles} authMode={pairAzureCli?'azure-cli':'entra'}
++          tenantId={String(schema.getPath(draft,['azureSso','tenantId'])??schema.getPath(fallback,['azureSso','tenantId'])??'')}
++          clientId={String(schema.getPath(draft,['azureSso','clientId'])??schema.getPath(fallback,['azureSso','clientId'])??'')}
++          endpoint={effectiveSetupEndpoint} revision={namespace.revision} disabled={disabled||setupPartialHold||azureTestBusy}
++          canStage={setupCanStage} zh={t('title')==='模型'}
++          onSwitchToEntra={()=>setDraft(current=>schema.setPath(current,['azureSso','authMode'],'entra'))}
++          onEndpoint={setSetupEndpoint} onStage={setTicket} onBusy={setSetupBusy} onActive={setSetupActive}
++          onAuthorityChange={()=>{setAzureAuthorityEpoch(current=>current+1);setSavedAzureSummary('connectionUnconfirmed');setResponseSummary('connectionNotTested')}}
++          onSummary={state=>setAccountSummary(state==='pending'?'pairPrimaryPendingAccount':state==='checking'?'pairChecking':'connectionUnconfirmed')} />}
+         {props.provider === 'qwen-bailian' && props.credentialOnly !== true && <label className={styles['field']}>
+           <span className={styles['fieldLabel']}>{t('pairSpeechRecognitionModel')}</span>
+           <select className={styles['input']} value={String(schema.getPath(draft,['speechRecognitionModel']) ?? schema.getPath(fallback,['speechRecognitionModel']) ?? 'qwen3-asr-flash')}
+@@ -649,7 +763,7 @@
+           <CopilotEnterpriseFields disabled={disabled}
+             read={key => schema.getPath(draft, ['githubCopilot',key]) ?? schema.getPath(fallback, ['githubCopilot',key])}
+             update={(key,value) => setDraft(current => schema.setPath(current, ['githubCopilot',key], value))} />}
+-        {(pairAzure || props.provider === 'github-copilot') && props.operations.accounts &&
++        {(pairAzure&&!pairAzureShared || props.provider === 'github-copilot') && props.operations.accounts &&
+           !pairAzureCli && (pairAzure
+             ? <ProviderAccountControl provider="azure" operations={props.operations.accounts}
+                 {...compact ? { setupHint: t('pairPrimaryAzureHint'), onSummary:setAccountSummary } : {}}
+@@ -662,7 +776,8 @@
+                   compactProbeDirty&&!pairCopilotRouteDirty?t('pairPrimarySaveRouteFirst'):undefined}
+                 {...compact ? { onAccountSummary:setAccountSummary, onResponseSummary:setResponseSummary } : {}}
+                 credentialOnly={props.credentialOnly} />)}
+-        {pairAzureRouteDirty && <small role="status">Azure 配置有未保存的更改。请点击底部「{t('apply')}」后再登录或测试连接。</small>}
++        {pairAzureRouteDirty && !pairAzureShared && <small role="status">Azure 配置有未保存的更改。请点击底部「{t('apply')}」后再登录或测试连接。</small>}
++        {pairAzureShared&&setupNeedsTicket&&<small role="status">{setupCopy('完成账号及 API 地址确认后即可保存。','Complete account and API endpoint confirmation to save.')}</small>}
+         {!compact && standaloneConnection()}
+         {!pairAzure && !keylessNativeAuth
+           && <div className={styles['field']}>
+@@ -724,7 +839,7 @@
+                     reasoningLevelsOnly={reasoning.levelsOnly}
+                     defaultInput={Array.isArray(defaultInput) ? defaultInput : undefined}
+                     probe={probe}
+-                    probeBlocked={keyRemoval !== undefined ? 'keyRemovePending' : compactProbeDirty ? 'pairPrimarySaveRouteFirst' : shownKeyFailure}
++                    probeBlocked={keyRemoval !== undefined ? 'keyRemovePending' : compactProbeDirty||pairAzureShared&&setupActive ? 'pairPrimarySaveRouteFirst' : shownKeyFailure}
+                     operations={operations}
+                     onBusyChange={setListBusy}
+                   />
+@@ -793,7 +908,7 @@
+                       failure={retryFailure}
+                       failureId={`${props.provider}-retry-failure`}
+                       t={t}
+-                      disabled={disabled}
++                      disabled={disabled||setupTicket!==undefined||setupBusy}
+                       onChange={changeRetry}
+                     />
+                   )}
+@@ -817,7 +932,7 @@
+       {compact && <header className={styles['pairPrimaryHeader']}>
+         <div className={styles['pairPrimaryCrumb']}>
+           <button type="button" aria-label={t('pairPrimaryBack')} title={t('pairPrimaryBack')}
+-            disabled={busy||listBusy} onClick={() => { if (draftDirty) setConfirmDiscard(true); else onCancel() }}>
++            disabled={busy||listBusy} onClick={() => { if (draftDirty||setupActive) setConfirmDiscard(true); else onCancel() }}>
+             <span aria-hidden="true">‹</span> {t('title')}
+           </button>
+           <span aria-hidden="true">/</span><span>{props.displayName}</span>
+@@ -867,7 +982,7 @@
+         t={t}
+         busy={busy}
+         sticky={props.credentialOnly !== true}
+-        submitDisabled={disabled || layout === 'unknown'
++        submitDisabled={disabled || setupBusy || setupNeedsTicket || setupPartialHold || layout === 'unknown'
+           || (props.credentialRequired === true && keyValue.length === 0)}
+         submitLabelKey={props.submitLabelKey ?? 'apply'}
+         submitBusyLabelKey={props.submitBusyLabelKey ?? 'applying'}
+@@ -875,6 +990,8 @@
+         onCancel={onCancel}
+         onSubmit={submit}
+       >
++        {pairAzureShared&&setupTicket!==undefined&&modelDrafts(schema.getPath(draft,['models'])??schema.getPath(fallback,['models'])).length===0&&
++          <small>{setupCopy('请在「模型」添加至少一个实际部署名。','Add at least one actual deployment under Models.')}</small>}
+         {compact && <span className={styles['pairPrimaryFooterState']} data-tone={configSummary==='pairPrimarySaved'?'saved':'neutral'}>
+           <i aria-hidden="true"/>{t(configSummary)}
+         </span>}
+--- a/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
++++ b/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
+@@ -193,9 +193,9 @@
+   'invalid-request':'connectionInvalid','incomplete-response':'connectionIncomplete',cancelled:'connectionCancelled',busy:'connectionBusy',unsupported:'connectionUnsupported','unknown-error':'connectionUnknown',
+ };
+ /** An explicit, one-model check of the saved configuration. No key or URL crosses this RPC. */
+-export function ProviderConnectionControl({provider,models,operations,disabled,revision,t,accountEpoch,blockedReason,onCheckBusy,onSummary}:{
++export function ProviderConnectionControl({provider,models,operations,disabled,revision,t,accountEpoch,blockedReason,onCheckBusy,onSummary,temporarilyBlocked=false}:{
+   provider:string;models:unknown;operations:ProviderAccountOperations;disabled:boolean;revision:unknown;t:Translate;
+-  accountEpoch?:number;blockedReason?:string|undefined;onCheckBusy?:(busy:boolean)=>void;onSummary?:(key:PrimarySummaryKey)=>void;
++  accountEpoch?:number;blockedReason?:string|undefined;onCheckBusy?:(busy:boolean)=>void;onSummary?:(key:PrimarySummaryKey)=>void;temporarilyBlocked?:boolean;
+ }){
+   const choices=Array.isArray(models)?models.flatMap((row:unknown)=>typeof row==='object'&&row!==null&&'id' in row&&typeof row.id==='string'&&row.id.trim()?[row.id]:[]):[];
+   const [selected,setSelected]=useState('');
+@@ -213,7 +213,7 @@
+   useEffect(()=>{onSummary?.(summary)},[onSummary,summary]);
+   if(!supported)return null;
+   async function check(){
+-    if(disabled||blockedReason||request.current||!selectedModel||selectedModel.length>256||!supported)return;
++    if(disabled||temporarilyBlocked||blockedReason||request.current||!selectedModel||selectedModel.length>256||!supported)return;
+     const controller=new AbortController();request.current=controller;onCheckBusy?.(true);setActive(true);setCancelled(false);
+     const tested=selectedModel, started=Date.now();
+     setResults(current=>{const next={...current};delete next[tested];return next;});
+@@ -231,10 +231,10 @@
+   return <div className={styles['field']}>
+     <span className={styles['fieldLabel']}>{t('connectionTitle')}</span>
+     <small>{t('connectionHint')}</small>
+-    {choices.length===0?<><small>{t('connectionEffectiveHint')}</small><input aria-label={t('connectionModel')} className={styles['input']} value={selected} maxLength={256} disabled={disabled||active} onChange={event=>{setSelected(event.target.value);setCancelled(false);}} /></>:<select aria-label={t('connectionModel')} className={styles['input']} value={selectedModel} disabled={disabled||active} onChange={event=>{setSelected(event.target.value);setCancelled(false);}}>
++    {choices.length===0?<><small>{t('connectionEffectiveHint')}</small><input aria-label={t('connectionModel')} className={styles['input']} value={selected} maxLength={256} disabled={disabled||temporarilyBlocked||active} onChange={event=>{setSelected(event.target.value);setCancelled(false);}} /></>:<select aria-label={t('connectionModel')} className={styles['input']} value={selectedModel} disabled={disabled||temporarilyBlocked||active} onChange={event=>{setSelected(event.target.value);setCancelled(false);}}>
+       {choices.map(id=><option key={id} value={id}>{id}</option>)}
+     </select>}
+-    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className={styles['primaryButton']} disabled={disabled||Boolean(blockedReason)||active||!selectedModel||selectedModel.length>256} onClick={()=>void check()}>{t(active?'connectionTesting':'connectionTest')}</button>
++    <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className={styles['primaryButton']} disabled={disabled||temporarilyBlocked||Boolean(blockedReason)||active||!selectedModel||selectedModel.length>256} onClick={()=>void check()}>{t(active?'connectionTesting':'connectionTest')}</button>
+       {active&&<button type="button" className={styles['secondaryButton']} onClick={()=>{request.current?.abort();setCancelled(true);}}>{t('cancel')}</button>}</div>
+     {blockedReason&&<small role="status">{blockedReason}</small>}
+     {cancelled&&<small role="status">{t('connectionCancelled')}</small>}
+--- a/packages/client/ui-settings-models/src/client/operations.ts
++++ b/packages/client/ui-settings-models/src/client/operations.ts
+@@ -6,6 +6,7 @@
+  */
+ 
+ import {accountRemote} from './provider-account-wire.mjs'
++import type {AzureSetupOperations} from './AzureSetupControl.tsx'
+ import type {ProviderAccountOperations} from './ProviderAccountControl.tsx'
+ import type { Context as ClientContext } from '@deepseek-ai/cordis'
+ import type {
+@@ -37,6 +38,7 @@
+ /** The Host operations the Models page and its cards invoke. */
+ export interface ModelsOperations {
+   accounts?:ProviderAccountOperations
++  azureSetup?:AzureSetupOperations
+   /**
+    * Store one credential literal under its reference.
+    * @param ref - credential reference name.
+@@ -98,7 +100,22 @@
+     return await mounted
+   }
+   const methods=accountRemote.methods
++  function setupValue<T>(reply:{ok:true;value:T}|{ok:false;error:unknown}):T {
++    if(reply.ok)return reply.value
++    const raw=reply.error&&typeof reply.error==='object'&&'message' in reply.error?reply.error.message:undefined
++    throw Error(typeof raw==='string'&&/^PAIR_AZURE_(?:SETUP|ARM)_[A-Z_]{1,64}$/.test(raw)?raw:'PAIR_AZURE_SETUP_UNAVAILABLE')
++  }
+   return {
++    azureSetup:{
++      async azureSetupProbe(input,signal){const remote=await connect();signal.throwIfAborted();return setupValue(await methods['pairProviderAccounts/azureSetupProbe'].invoke(remote,{setupInput:input},signal))},
++      async azureSetupLogin(input,signal){const remote=await connect();signal.throwIfAborted();return methods['pairProviderAccounts/azureSetupLogin'].invoke(remote,{setupInput:input},signal)},
++      async azureSetupConfirm(session,account,signal){const remote=await connect();signal.throwIfAborted();return setupValue(await methods['pairProviderAccounts/azureSetupConfirm'].invoke(remote,{setupSession:session,setupAccount:account},signal))},
++      async azureSetupResources(binding,subscriptionId,signal){const remote=await connect();signal.throwIfAborted();return setupValue(await methods['pairProviderAccounts/azureSetupResources'].invoke(remote,{setupBinding:binding,setupSubscription:subscriptionId},signal))},
++      async azureSetupDeployments(binding,subscriptionId,endpoint,signal){const remote=await connect();signal.throwIfAborted();return setupValue(await methods['pairProviderAccounts/azureSetupDeployments'].invoke(remote,{setupBinding:binding,setupSubscription:subscriptionId,setupEndpoint:endpoint},signal))},
++      async azureSetupStage(binding,subscriptionId,endpoint,signal){const remote=await connect();signal.throwIfAborted();return setupValue(await methods['pairProviderAccounts/azureSetupStage'].invoke(remote,{setupBinding:binding,...subscriptionId===undefined?{}:{setupSubscription:subscriptionId},setupEndpoint:endpoint},signal))},
++      async azureSetupCommit(ticket,expectedRevision,models,signal){const remote=await connect();signal.throwIfAborted();return setupValue(await methods['pairProviderAccounts/azureSetupCommit'].invoke(remote,{setupTicket:ticket,setupRevision:expectedRevision,setupModels:models},signal))},
++      async azureSetupCancel(handle,signal){const remote=await connect();signal.throwIfAborted();return setupValue(await methods['pairProviderAccounts/azureSetupCancel'].invoke(remote,{setupHandle:handle},signal))},
++    },
+     accounts:{
+       async status(provider,signal){
+         const remote=await connect()
+--- a/packages/client/ui-settings-models/src/client/ModelsSection.module.css
++++ b/packages/client/ui-settings-models/src/client/ModelsSection.module.css
+@@ -1637,3 +1637,18 @@
+   .pairPrimaryStatusItem + .pairPrimaryStatusItem { border-inline-start: 0; border-top: 1px solid var(--dsw-alias-border-l2); }
+   .pairPrimaryTabs { gap: .625rem; }
+ }
++
++/* Shared Azure flow, seated in the existing native credential field. */
++.pairAzureSetupCard { display: grid; gap: .45rem; min-width: 0; padding: .625rem; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); }
++.pairAzureSetupCard > strong { font-size: .8125rem; font-weight: 600; }
++.pairAzureSetupCard > span,.pairAzureSetupCard > small { overflow-wrap: anywhere; }
++.pairAzureSetupCard > button { justify-self: start; }
++.pairAzureSetupChoice { display: grid; gap: .25rem; min-width: 0; }
++.pairAzureSetupChoice > span { font-size: .75rem; color: var(--dsw-alias-label-secondary); }
++.pairAzureSetupChoice select { max-width: none; }
++.pairAzureSetupDeployments { display: grid; max-height: 12rem; overflow-y: auto; min-width: 0; }
++.pairAzureSetupDeployments > label { display: grid; grid-template-columns: auto minmax(0,1fr); align-items: start; gap: .5rem; border-bottom: 1px solid var(--dsw-alias-border-l2); padding: .375rem 0; cursor: pointer; }
++.pairAzureSetupDeployments > label:last-child { border-bottom:0; }
++.pairAzureSetupDeployments > label > input { margin-top: .25rem; }
++.pairAzureSetupDeployments > label > span { display: grid; gap: .125rem; overflow-wrap:anywhere; }
++.pairAzureSetupDeployments strong { font-size: .8125rem; font-weight: 550; }

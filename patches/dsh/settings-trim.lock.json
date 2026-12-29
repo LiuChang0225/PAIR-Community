@@ -1,0 +1,38 @@
+{
+  "packages/client/ui-agent-preset/src/client/AgentPresetComposerSeat.tsx": [
+    "3ff8d108b200bcd2430d0772ceaa90d7a4c7817470c722293f21bea8efe2e66c",
+    "68af6ca9d0944f681527dacc781fe4605cdbc6165c1f8e0e37889255df0b43e9"
+  ],
+  "packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx": [
+    "38ea150a0e099b8ba480e27c8f26176b98e1f88e1f4b81b50ba1998649b59bbb",
+    "e926e6b0fd8c32736dc57caea2e5d4c03360d9dbd6d541ffca6aacd88d02f294"
+  ],
+  "packages/client/ui-agent-preset/src/client/PresetPicker.tsx": [
+    "39db20d083dae7d7b192aa61227b20702bcc41477237380abc69a4e5cbd9858a",
+    "d8d3e80a0ef20cd16232ab03790a05a2dcf1391a0531e3bad3d9ca6cf39420cc"
+  ],
+  "packages/client/ui-agent-preset/src/client/settings-store.ts": [
+    "e2f312c303335be3bbebd086a1847d012e123d0befc968420979554857d68d42",
+    "117873fea3c2d3820ba57de733137f4fcc6a3124359f22aa404f77148881e247"
+  ],
+  "packages/client/ui-settings-account/src/client/AccountMenu.module.css": [
+    "fc760f2026e53383cfbaeb041c56a17cf20d191fd27fc0de29db871f3370a5eb",
+    "8273df5d1764d7b01c53036fd941b107b673433a23b3a0aaadaee35388a870ed"
+  ],
+  "packages/client/ui-settings-account/src/client/AccountMenu.tsx": [
+    "3120056543faa8c7900411541f405a51f6522c310f984638621ad0922fef31ec",
+    "29f1fa07b3750f258c9bf482caa3ac849d7dba354819a69c3b1fcbad4c3ce7e0"
+  ],
+  "packages/client/ui-settings-general/src/client/index.ts": [
+    "f4363607f8e1e13b63941571fb08ccd806d35f9c21ba76d61689543cb570faa5",
+    "b9b48034dbad819ac163f5df1df3bbf0fbf7ca4b058e21608cef4a9142615a49"
+  ],
+  "packages/client/ui-settings-session-log/src/client/index.ts": [
+    "0bfbdb5b65a95513bb9554bbd0027b3ac32545a15006f32cee2c9f5112518b13",
+    "491bfcb7409d1c28918f6b4dafca9fefd74461e2cc777f83d7a935f72ea0fdf3"
+  ],
+  "packages/session/session-log-deepseek/src/index.ts": [
+    "9498cb213a276a021462e2b072f85a30feb1ec3bf643fa3753058ce41d5f7a0f",
+    "e166a905585de11f2c54bdc900ccbc2680dfa59b8bbb3b81e5131d74068ff5d6"
+  ]
+}

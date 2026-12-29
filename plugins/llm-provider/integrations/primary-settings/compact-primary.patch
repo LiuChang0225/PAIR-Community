@@ -1,0 +1,1302 @@
+diff --git a/packages/client/ui-settings-models/src/client/ModelListEditor.tsx b/packages/client/ui-settings-models/src/client/ModelListEditor.tsx
+index dcb4517..9d11057 100644
+--- a/packages/client/ui-settings-models/src/client/ModelListEditor.tsx
++++ b/packages/client/ui-settings-models/src/client/ModelListEditor.tsx
+@@ -77,6 +77,8 @@ export interface ModelListEditorProps {
+   overridden?: boolean
+   /** Whether the heading folds the list; a card that requires a model passes `false`. */
+   collapsible?: boolean
++  /** A focused same-window PAIR editor; stock/inline card behavior remains unchanged. */
++  compactPrimary?: boolean
+   /** Count of the card's refused saves; each one marks the fields that fail on their rows. */
+   attempt: number
+   /** What the card's last save refused about the list as a whole, shown under the heading. */
+@@ -403,9 +405,16 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
+   // A route the adapter already describes answers without an endpoint; only a
+   // draft with neither has nothing to ask about.
+   const askable = probe.provider !== undefined || (probe.baseURL !== undefined && probe.baseURL.length > 0)
++  const compact = props.compactPrimary === true
++  const addModel = () => { onChange([...models, { id: '' }]) }
++  const manualAdd = (
++    <button type="button" className={compact ? styles['secondaryButton'] : styles['addModelButton']} disabled={disabled} onClick={addModel}>
++      <IconPlusOutlineRegular size={14} />{t('addModel')}
++    </button>
++  )
+   return (
+     <FoldSection
+-      title={t('models')}
++      title={compact ? `${t('models')} · ${models.length}` : t('models')}
+       open={rowState.listOpen}
+       onToggle={rowState.setListOpen}
+       {...props.collapsible === false ? { collapsible: false } : {}}
+@@ -425,6 +434,8 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
+         )
+         : undefined}
+       actions={(
++        <>
++        {compact && manualAdd}
+         <Button
+           variant="outline"
+           size="sm"
+@@ -436,6 +447,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
+         >
+           {busy ? t('fetching') : t('fetchModels')}
+         </Button>
++        </>
+       )}
+       notice={(
+         <>
+@@ -477,15 +489,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
+           />
+         ))}
+       </AnimatedRows>
+-      <button
+-        type="button"
+-        className={styles['addModelButton']}
+-        disabled={disabled}
+-        onClick={() => { onChange([...models, { id: '' }]) }}
+-      >
+-        <IconPlusOutlineRegular size={14} />
+-        {t('addModel')}
+-      </button>
++      {!compact && manualAdd}
+       <Modal
+         open={candidates !== undefined}
+         onClose={closePicker}
+diff --git a/packages/client/ui-settings-models/src/client/ModelRow.tsx b/packages/client/ui-settings-models/src/client/ModelRow.tsx
+index c1089ff..6c3c9c9 100644
+--- a/packages/client/ui-settings-models/src/client/ModelRow.tsx
++++ b/packages/client/ui-settings-models/src/client/ModelRow.tsx
+@@ -85,9 +85,7 @@ export function ModelRow(props: ModelRowProps): ReactNode {
+   const draggable = !props.expanded && !disabled
+   const modelField = (field: 'id' | 'name') => (
+     <label className={`${styles['modelField']} ${field === 'name' ? styles['modelName'] : ''}`}>
+-      {field === 'name'
+-        ? <span className={`${styles['modelFieldLabel']} ${styles['modelNameLabel']}`}>{t('modelName')}</span>
+-        : null}
++      <span className={`${styles['modelFieldLabel']} ${styles['pairNativeModelFieldLabel']} ${field === 'name' ? styles['modelNameLabel'] : ''}`}>{t(field === 'id' ? 'modelId' : 'modelName')}</span>
+       <input
+         className={styles['input']}
+         type="text"
+@@ -107,6 +105,8 @@ export function ModelRow(props: ModelRowProps): ReactNode {
+   )
+   const id = textOf(model, 'id')
+   const name = textOf(model, 'name')
++  // Summary chips represent only the user's actual model input declaration. Catalog hints stay in the existing detail editor.
++  const modalities = Array.isArray(model[props.inputField]) ? model[props.inputField] as unknown[] : []
+   return (
+     <div
+       className={styles['modelEntry']}
+@@ -145,22 +145,26 @@ export function ModelRow(props: ModelRowProps): ReactNode {
+         ? <span className={styles['modelGrip']} aria-hidden="true"><IconDragDotsFillRegular /></span>
+         : null}
+       <div className={styles['modelRow']} data-expanded={props.expanded || undefined}>
++        {props.expanded && <div className={styles['pairNativeModelSummary']} onClick={props.onToggle}>
++          <span className={styles['modelSummaryId']} data-unnamed={id.length === 0 || undefined}>{id || t('modelId')}</span>
++          {name && <span className={styles['modelSummaryName']}>{name}</span>}
++        </div>}
+         {props.expanded
+           ? (
+-            <>
++            <div className={styles['pairNativeModelFields']}>
+               {modelField('id')}
+               {modelField('name')}
+-            </>
++            </div>
+           )
+           : (
+-            // A pointer shortcut for the button beside it, which is the control
+-            // keyboards and assistive technology unfold the row through.
+             <div className={styles['modelSummary']} onClick={props.onToggle}>
+-              <span className={styles['modelSummaryId']} data-unnamed={id.length === 0 || undefined}>
+-                {id.length === 0 ? t('modelId') : id}
++              <span className={styles['pairNativeModelIdentity']}>
++                <span className={styles['modelSummaryId']} data-unnamed={id.length === 0 || undefined}>{id.length === 0 ? t('modelId') : id}</span>
++                {name.length === 0 ? null : <span className={styles['modelSummaryName']}>{name}</span>}
++              </span>
++              <span className={styles['pairNativeModelCapabilities']}>
++                {(['text', 'image'] as const).filter(m => modalities.includes(m)).map(m => <span key={m}>{t(m === 'image' ? 'modelInputImage' : 'modelInputText')}</span>)}
+               </span>
+-              {/* The space separates the two values as text; the flex gap alone spaces them on screen. */}
+-              {name.length === 0 ? null : <>{' '}<span className={styles['modelSummaryName']}>{name}</span></>}
+             </div>
+           )}
+         <button
+diff --git a/packages/client/ui-settings-models/src/client/ModelsSection.module.css b/packages/client/ui-settings-models/src/client/ModelsSection.module.css
+index 6186eda..fa0fdc4 100644
+--- a/packages/client/ui-settings-models/src/client/ModelsSection.module.css
++++ b/packages/client/ui-settings-models/src/client/ModelsSection.module.css
+@@ -1405,3 +1405,235 @@ select.input {
+     grid-column: 1 / -1;
+   }
+ }
++
++/* Native Settings owns the window, typography and color scheme. Only the
++   focused canonical editor has these styles; onboarding/addon rows do not. */
++.primarySettings { display: flex; flex-direction: column; gap: 12px; min-width: 0; color: var(--dsw-alias-label-primary); }
++.primaryTitle, .primaryTabs { display: flex; align-items: center; gap: .75rem; }
++.primaryTitle h2 { margin: 0; font: inherit; font-size: 1.05rem; font-weight: 600; line-height: 1.4; }
++.primarySettings .editor { --editor-inset: 0px; --editor-end: 0px; border: 0; border-radius: 0; background: transparent; padding: 0; gap: 12px; }
++.primaryTabs { gap: 1rem; border-bottom: 1px solid var(--dsw-alias-border-l2); flex-wrap: wrap; }
++.primaryTabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: .8125rem; font-weight: 550; line-height: 1.4; cursor: pointer; padding: .4rem 0; min-height: 32px; }
++.primaryTabs button[aria-selected='true'] { color: var(--dsw-alias-label-primary); border-bottom-color: var(--dsw-alias-state-success-primary, currentColor); }
++.primaryTabs button:focus-visible { outline: 2px solid var(--dsw-alias-state-success-primary, currentColor); outline-offset: 2px; }
++.primaryPane { display: flex; flex-direction: column; min-width: 0; gap: 12px; }
++.primaryPane[hidden] { display: none; }
++.primaryPane > .fold { border: 0; padding: 0; }
++@media (max-width: 720px) { .primaryPane .fieldPair { grid-template-columns: minmax(0,1fr); } }
++
++/* V4 provider overview: one list, a single subordinate action row, real status. */
++.pairOverview { gap: 18px; container-type: inline-size; }
++.pairOverviewHeader { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:8px 14px; }
++.pairOverviewHeader .sectionHeader { flex:1 1 200px; min-width:0; }
++.pairOverview .title { font-size:1.125rem; line-height:1.45; font-weight:650; }
++.pairOverview .intro { font-size:.8125rem; }
++.pairOverviewAdd { flex:none; align-self:flex-start; }
++.pairOverviewAdd button, .primarySettings .foldActions > button { display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; min-height:32px; }
++.pairOverview .rows { gap:0; border:1px solid var(--dsw-alias-settings-card-stroke); border-radius:12px; }
++.pairOverview .rows:empty { display:none; }
++.pairOverview .rows > .rowCard { border:0; border-radius:0; background:transparent; padding:12px; gap:6px; }
++.pairOverview .rows > .rowCard + .rowCard { border-top:1px solid var(--dsw-alias-settings-card-stroke); }
++.pairOverview .rowHead { display:grid; grid-template-columns:minmax(150px,1fr) auto auto; gap:8px; min-height:36px; }
++.pairOverview .rowIdentity { display:flex; align-items:center; flex-wrap:nowrap; gap:10px; min-width:0; }
++.pairOverviewMark { display:grid; place-items:center; width:32px; height:32px; flex:none; border:1px solid var(--dsw-alias-settings-card-stroke); border-radius:8px; }
++.pairOverviewIdentity { display:flex; flex-direction:column; gap:2px; min-width:0; }
++.pairOverviewIdentity .rowName { font-weight:600; font-size:.875rem; line-height:1.45; overflow-wrap:anywhere; }
++.pairOverviewDetail { color:var(--dsw-alias-label-secondary); font-size:.75rem; line-height:1.35; overflow-wrap:anywhere; }
++.pairOverviewState { display:flex; align-items:center; justify-content:flex-end; gap:5px; }
++.pairOverviewState .credentialMissing, .pairOverviewState .accountStatus { color:var(--dsw-alias-label-secondary); font-size:.75rem; flex:0 1 auto; }
++.pairOverviewState .credentialDot { width:6px; height:6px; }
++.pairOverviewState .credentialDotMissing { background:var(--dsw-alias-state-warn-label); }
++.pairOverview .rowActions { margin-left:0; gap:8px; justify-self:end; }
++.pairOverviewDelete { appearance:none; border:0; padding:4px; border-radius:6px; min-height:30px; background:transparent; color:var(--dsw-alias-label-secondary); font:inherit; font-size:.75rem; cursor:pointer; }
++.pairOverviewDelete:disabled { opacity:.5; cursor:not-allowed; }
++.pairOverviewDelete:hover:enabled { background:var(--dsw-alias-interactive-bg-hover); color:var(--dsw-alias-state-error-primary); }
++.pairOverviewDelete:focus-visible { outline:2px solid var(--dsw-alias-state-success-primary); outline-offset:2px; }
++.pairOverview .addBlock:empty { display:none; }
++.pairOverview > .auxiliary { border:0; border-radius:0; padding:14px 0 0; border-top:1px solid var(--dsw-alias-settings-card-stroke); background:transparent; }
++@container (max-width:480px) {
++  .pairOverview .rowHead { grid-template-columns:minmax(0,1fr) auto; gap:7px; }
++  .pairOverviewState { grid-row:2; grid-column:1; justify-content:flex-start; padding-left:42px; }
++  .pairOverview .rowActions { grid-column:2; grid-row:1 / 3; }
++}
++@container (max-width:300px) {
++  .pairOverview .rowHead { grid-template-columns:minmax(0,1fr); }
++  .pairOverviewState, .pairOverview .rowActions { grid-row:auto; grid-column:1; justify-self:start; }
++  .pairOverview .rowActions { margin-left:42px; }
++}
++
++/* The native model editor keeps every actual field, native callbacks and
++   drag/focus/validation behavior. Stock and inline providers are unchanged. */
++.pairNativeModelSummary, .pairNativeModelCapabilities { display:none; }
++.pairNativeModelFields, .pairNativeModelIdentity { display:contents; }
++.pairNativeModelFields .pairNativeModelFieldLabel:not(.modelNameLabel) { display:none; }
++.primarySettings .modelList { gap:0; border:1px solid var(--dsw-alias-settings-card-stroke); border-radius:12px; }
++.primarySettings .modelList:empty { display:none; }
++.primarySettings .modelEntry { border:0; border-radius:0; padding:7px 8px 7px 13px; }
++.primarySettings .modelEntry + .modelEntry { border-top:1px solid var(--dsw-alias-settings-card-stroke); }
++.primarySettings .modelEntry[data-invalid] { outline:1px solid var(--dsw-alias-state-error-primary); outline-offset:-1px; }
++.primarySettings .modelEntry:has(.modelRow[data-expanded]) { background:var(--dsw-alias-settings-card-fill); }
++.primarySettings .modelGrip { align-self:start; top:16px; }
++.primarySettings .modelSummary, .primarySettings .pairNativeModelSummary { grid-column:1 / -3; display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; min-height:36px; padding-left:4px; }
++.primarySettings .pairNativeModelSummary { justify-content:flex-start; flex-wrap:wrap; grid-row:1; cursor:pointer; }
++.primarySettings .modelSummaryId { font-weight:600; font-size:.8125rem; }
++.primarySettings .modelSummaryName { display:block; font-size:.75rem; }
++.primarySettings .pairNativeModelIdentity { display:grid; gap:1px; min-width:0; flex:1 1 120px; }
++.primarySettings .pairNativeModelCapabilities { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
++.primarySettings .pairNativeModelCapabilities > span { padding:2px 6px; border:1px solid var(--dsw-alias-settings-card-stroke); border-radius:5px; color:var(--dsw-alias-label-secondary); font-size:.6875rem; line-height:1.25; }
++.primarySettings .pairNativeModelFields { display:grid; grid-column:1 / -1; grid-row:2; min-width:0; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; border-top:1px solid var(--dsw-alias-settings-card-stroke); padding:10px 4px 4px; }
++.primarySettings .pairNativeModelFields .modelName { order:-1; grid-column:auto; grid-row:auto; padding-top:0; }
++.primarySettings .pairNativeModelFields .pairNativeModelFieldLabel { display:block; }
++.primarySettings .modelAdvanced { grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:6px 4px 8px; }
++.primarySettings .modelField { gap:4px; }
++.primarySettings .foldActions { flex-wrap:wrap; justify-content:flex-end; }
++.primarySettings .modelEmpty { background:transparent; border:0; padding:0; color:var(--dsw-alias-label-secondary); font-size:.75rem; line-height:1.5; }
++@container model-row (max-width:340px) {
++  .primarySettings .pairNativeModelCapabilities { display:none; }
++  .primarySettings .pairNativeModelFields, .primarySettings .modelAdvanced { grid-template-columns:minmax(0,1fr); }
++}
++
++/* V4 canonical edit: host keeps its Settings shell and scroll area. This
++   block only addresses the original provider form, not plugin/add cards. */
++.primarySettings:has(.pairPrimaryEditor) { min-height: 100%; }
++.primarySettings .pairPrimaryEditor {
++  flex: 1 1 auto;
++  gap: .875rem;
++  min-width: 0;
++  container-type: inline-size;
++}
++.pairPrimaryHeader { display: grid; gap: .75rem; }
++.pairPrimaryCrumb {
++  display: flex;
++  align-items: center;
++  gap: .6rem;
++  line-height: 1.45;
++  font-size: .8125rem;
++  color: var(--dsw-alias-label-secondary);
++  min-width: 0;
++}
++.pairPrimaryCrumb button {
++  display: inline-flex;
++  align-items: center;
++  gap: .25rem;
++  background: transparent;
++  border: 0;
++  border-radius: var(--dsw-radius-sm);
++  padding: .1rem .25rem;
++  color: var(--dsw-alias-state-success-primary);
++  cursor: pointer;
++  font: inherit;
++}
++.pairPrimaryCrumb button:disabled { cursor: default; opacity: .6; }
++.pairPrimaryCrumb button:focus-visible { outline: 2px solid var(--dsw-alias-state-success-primary); outline-offset: 2px; }
++.pairPrimaryCrumb > span:last-child { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.pairPrimaryIdentity { display: flex; align-items: center; gap: .625rem; }
++.pairPrimaryBrand {
++  display: grid;
++  place-items: center;
++  flex: none;
++  width: 2.375rem;
++  height: 2.375rem;
++  border: 1px solid var(--dsw-alias-border-l2);
++  border-radius: var(--dsw-radius-md);
++}
++.pairPrimaryBrand > svg { width: 1.375rem; height: 1.375rem; }
++.pairPrimaryIdentity h2 { margin: 0; font-size: 1.125rem; font-weight: 670; line-height: 1.35; }
++.pairPrimaryIdentity p { margin: .125rem 0 0; font-size: .75rem; color: var(--dsw-alias-label-secondary); line-height: 1.45; }
++.pairPrimaryDiscard { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; padding: .5rem; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); font-size: .75rem; }
++.pairPrimaryTabs { flex-wrap: wrap; gap: 1rem; }
++.pairPrimaryTabs button { font-size: .8125rem; min-height: 2.125rem; padding: .375rem 0; }
++.pairPrimaryCount { margin-inline-start: .375rem; color: var(--dsw-alias-label-secondary); font-weight: 400; }
++.pairPrimaryGeneral { gap: 1.125rem; }
++.pairPrimaryStatus {
++  display: grid;
++  grid-template-columns: repeat(3, minmax(0, 1fr));
++  align-items: stretch;
++  padding: .4rem .375rem;
++  border: 1px solid var(--dsw-alias-border-l2);
++  border-radius: var(--dsw-radius-md);
++}
++.pairPrimaryStatusItem { display: flex; align-items: flex-start; gap: .375rem; padding: .125rem .5rem; min-width: 0; }
++.pairPrimaryStatusItem + .pairPrimaryStatusItem { border-inline-start: 1px solid var(--dsw-alias-border-l2); }
++.pairPrimaryStatusItem > span:last-child { display: grid; gap: .125rem; min-width: 0; overflow-wrap: anywhere; }
++.pairPrimaryStatusItem strong { font-size: .75rem; line-height: 1.35; font-weight: 600; }
++.pairPrimaryStatusItem small { font-size: .6875rem; line-height: 1.35; color: var(--dsw-alias-label-secondary); }
++.pairPrimaryStatusMark {
++  width: 1.125rem;
++  height: 1.125rem;
++  border-radius: 50%;
++  display: inline-grid;
++  place-items: center;
++  flex: none;
++  font-size: .75rem;
++  line-height: 1;
++  background: var(--dsw-alias-bg-module-platform);
++  color: var(--dsw-alias-label-secondary);
++}
++.pairPrimaryStatusItem[data-tone='verified'] .pairPrimaryStatusMark { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent); }
++.pairPrimaryStatusItem[data-tone='failed'] .pairPrimaryStatusMark { color: var(--dsw-alias-state-error-primary); }
++.pairPrimaryGroup { min-width: 0; display: grid; }
++.pairPrimaryGroup > h3 { margin: 0 0 .375rem; font-size: .875rem; line-height: 1.45; font-weight: 620; }
++.pairPrimaryGroup > .field {
++  display: grid;
++  grid-template-columns: minmax(7rem, 8.5rem) minmax(0, 1fr);
++  align-items: start;
++  gap: .25rem .625rem;
++  padding: .625rem 0;
++  border-bottom: 1px solid var(--dsw-alias-border-l2);
++  min-width: 0;
++}
++.pairPrimaryGroup > .field:last-child { border-bottom: 0; }
++.pairPrimaryGroup > .field > :first-child { grid-column: 1; grid-row: 1; min-width: 0; }
++.pairPrimaryGroup > .field > :not(:first-child) { grid-column: 2; min-width: 0; }
++.pairPrimaryGroup > .field > .fieldLabel {
++  font-size: .8125rem;
++  line-height: 1.5;
++  font-weight: 550;
++  color: var(--dsw-alias-label-primary);
++  padding-block-start: .4rem;
++  overflow-wrap: anywhere;
++}
++.pairPrimaryGroup > .field > :is(input,select) { width: 100%; max-width: none; }
++.pairPrimaryGroup .field p, .pairPrimaryGroup > .field > small { margin: 0; overflow-wrap: anywhere; }
++.pairPrimaryGroup .field p, .pairPrimaryGroup .field small, .pairPrimaryGroup .field > span[role='status'] { font-size: .75rem; line-height: 1.5; color: var(--dsw-alias-label-secondary); }
++.pairPrimaryGroup .field > span[role='status'], .pairPrimaryGroup .field > div[role='status'] > strong { font-weight: 550; color: var(--dsw-alias-label-primary); }
++.pairPrimaryGroup .field small[role='alert'], .pairPrimaryGroup .field p[role='alert'] { color: var(--dsw-alias-state-error-primary); }
++.pairPrimaryGroup .field code { overflow-wrap: anywhere; word-break: break-word; }
++.pairPrimaryGroup .field > div:not([role]) { max-width: 100%; }
++.pairPrimaryGroup .field > div:not([role]) > button + button { margin-inline-start: .375rem; }
++.pairPrimaryGroup .input { height: auto; min-height: 2rem; font-size: .8125rem; line-height: 1.4; }
++.pairPrimaryEditor :is(.primaryButton,.secondaryButton) {
++  min-height: 2rem;
++  height: auto;
++  padding: .25rem .625rem;
++  border-radius: var(--dsw-radius-sm);
++  font-size: .8125rem;
++  line-height: 1.45;
++  max-width: 100%;
++  white-space: normal;
++}
++.pairPrimaryEditor .primaryPane { flex: 1 1 auto; }
++.pairPrimaryEditor .editorFooterSticky {
++  flex: none;
++  margin-top: auto;
++  background: var(--dsw-alias-bg-layer-2);
++  padding-block: .625rem;
++}
++.pairPrimaryEditor .editorFooterSticky::after { display: block; height: 24px; }
++.pairPrimaryFooterState { display: inline-flex; gap: .35rem; align-items: center; font-size: .75rem; line-height: 1.4; color: var(--dsw-alias-label-secondary); }
++.pairPrimaryFooterState i { width: .375rem; height: .375rem; border-radius: 50%; flex: none; background: var(--dsw-alias-label-tertiary); }
++.pairPrimaryFooterState[data-tone='saved'] i { background: var(--dsw-alias-state-success-primary); }
++@container (width < 25rem) {
++  .pairPrimaryGroup > .field {
++    grid-template-columns: minmax(0,1fr);
++    padding: .5rem 0;
++  }
++  .pairPrimaryGroup > .field > :first-child { grid-column: 1; grid-row: auto; padding-block-start: 0; }
++  .pairPrimaryGroup > .field > :not(:first-child) { grid-column: 1; }
++  .pairPrimaryStatusItem { padding-inline: .25rem; }
++}
++@container (width < 19rem) {
++  .pairPrimaryStatus { grid-template-columns: minmax(0,1fr); }
++  .pairPrimaryStatusItem + .pairPrimaryStatusItem { border-inline-start: 0; border-top: 1px solid var(--dsw-alias-border-l2); }
++  .pairPrimaryTabs { gap: .625rem; }
++}
+diff --git a/packages/client/ui-settings-models/src/client/ModelsSection.tsx b/packages/client/ui-settings-models/src/client/ModelsSection.tsx
+index f900fe1..b51df40 100644
+--- a/packages/client/ui-settings-models/src/client/ModelsSection.tsx
++++ b/packages/client/ui-settings-models/src/client/ModelsSection.tsx
+@@ -5,7 +5,7 @@
+  * @see [Adding and deleting providers](../../README.md#adding-and-deleting-providers)
+  */
+ 
+-import { useCallback, useId, useMemo, useState } from 'react'
++import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+ import type { ReactNode } from 'react'
+ import { Button, IconPlusOutlineRegular, Modal, SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives/client'
+ import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
+@@ -103,7 +103,7 @@ interface CatalogDraft {
+ /** Values that vary around the shared provider-editor rendering. */
+ interface ProviderEditorRenderProps extends Pick<
+   ProviderEditorProps,
+-  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideTitle'
++  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideTitle' | 'compactPrimary'
+ > {
+   target: EditorTarget
+   row: ProviderRow
+@@ -300,7 +300,17 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
+   if (state.status === 'ready' && !hasReadySnapshot) setHasReadySnapshot(true)
+   if (state.status === 'error' && hasReadySnapshot) setHasReadySnapshot(false)
+   const [editing, setEditing] = useState<EditorTarget | undefined>(undefined)
++  const returnFocus = useRef<string | undefined>(undefined)
++  const editButtons = useRef(new Map<string, HTMLButtonElement>())
+   const [addOpen, setAddOpen] = useState(false)
++  useLayoutEffect(() => {
++    if (editing !== undefined || returnFocus.current === undefined) return
++    const el = editButtons.current.get(returnFocus.current)
++    if (el !== undefined && !el.disabled) {
++      el.focus()
++      returnFocus.current = undefined
++    }
++  }, [editing, state.status])
+   const [addMode, setAddMode] = useState<AddMode>('catalog')
+   /** The modes shown since the add card opened; each keeps its panel mounted. */
+   const [visited, setVisited] = useState<ReadonlySet<AddMode>>(() => new Set())
+@@ -468,11 +478,67 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
+     )
+   }
+ 
++  // This is the existing product route, never an independent add-on route.
++  // Match the full address captured by Edit: a replaced/rebound row must not
++  // receive a draft that was opened against its previous namespace.
++  const focused = !addOpen && editing !== undefined
++    ? configured.find(row => row.entry.provider === editing.provider &&
++      row.entry.settingsNs === editing.settingsNs &&
++      row.entry.settingsPath.length === editing.settingsPath.length &&
++      row.entry.settingsPath.every((segment, i) => segment === editing.settingsPath[i]) &&
++      row.adapterNs === PI_AI_ADAPTER_NS &&
++      (pairDefaultNames.has(row.entry.provider) || row.entry.provider === 'opencode-go'))
++    : undefined
++  const focusedNs = focused === undefined ? undefined : state.namespaces.get(focused.entry.settingsNs)
++  if (focused !== undefined && focusedNs !== undefined) {
++    const target = targetOf(focused)
++    return (
++      <div className={styles['primarySettings']} data-pair-primary-route={target.provider}>
++        {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
++        {focused.entry.error !== undefined && <div className={styles['failure']}><p role="alert" className={styles['error']}>{focused.entry.error}</p><ModelsGuideLink t={t} /></div>}
++        {renderProviderEditor({
++          target, row: focused, schema, operations, t, hideTitle: true, compactPrimary: true,
++          namespace: focused.adapterNs !== focusedNs.ns && emptyLayer(focusedNs.user)
++            ? { ...focusedNs, base: focusedNs.value } : focusedNs,
++          readOnly: !state.writable,
++          onClose: (changed) => { returnFocus.current = target.provider; closeEditor(changed, target) },
++        })}
++        {renderSlot('settings.models.provider-card',
++          { provider: focused.entry, configured: focused.configured, keyConfigured: keyConfiguredOf(focused) },
++          { entryKey: focused.adapterNs })}
++      </div>
++    )
++  }
++
+   return (
+-    <div className={styles['section']}>
+-      <div className={styles['sectionHeader']}>
+-        <h2 className={styles['title']}>{t('title')}</h2>
+-        <p className={styles['intro']}>{t('intro')}</p>
++    <div className={`${styles['section']} ${styles['pairOverview']}`}>
++      <div className={styles['pairOverviewHeader']}>
++        <div className={styles['sectionHeader']}>
++          <h2 className={styles['title']}>{t('title')}</h2>
++          <p className={styles['intro']}>{t('intro')}</p>
++        </div>
++        {!addOpen && (catalogOffered || customOffered) && (
++          <div className={styles['pairOverviewAdd']}>
++            <button
++              type="button"
++              className={styles['secondaryButton']}
++              disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
++              onClick={() => {
++                if (controller.store.getSnapshot().status !== 'ready') return
++                const first = addable[0]
++                const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
++                setSavedTarget(undefined)
++                setEditing(first === undefined ? undefined : targetOf(first.row))
++                setAddMode(initial)
++                setVisited(new Set([initial]))
++                setAddOpen(true)
++              }}
++            >
++              <IconPlusOutlineRegular size={14} />
++              {t('add')}
++            </button>
++          </div>
++        )}
+       </div>
+       {!state.writable && state.status === 'ready' ? <p className={styles['notice']}>{t('readOnly')}</p> : null}
+       {savedIdentity === undefined
+@@ -520,16 +586,27 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
+               </li>
+             )
+           }
+-          const open = !addOpen && editing?.provider === row.entry.provider
++          const open = !addOpen && editing?.provider === row.entry.provider &&
++            editing.settingsNs === row.entry.settingsNs && editing.settingsPath.length === row.entry.settingsPath.length &&
++            editing.settingsPath.every((segment, i) => segment === row.entry.settingsPath[i])
+           const badge = pairKeyStatus(row)
+           const credentialConfigured = badge === 'configured'
+           const credentialMissing = badge === 'missing'
++          const modelConfig = schema.getPath(namespace.value, [...target.settingsPath, 'models'])
++          const rowModelCount = Array.isArray(modelConfig) ? modelConfig.length : undefined
++          const providerType = target.provider === 'azure' ? 'Azure CLI / Entra'
++            : target.provider === 'github-copilot' ? 'GitHub OAuth'
++            : target.provider === 'qwen-bailian' ? 'DashScope · API Key'
++            : target.provider === 'opencode-go' ? 'API Key' : target.provider
+           return (
+             <li key={row.entry.provider} className={`${styles['rowCard']} ${open ? styles['rowCardOpen'] : ''}`}>
+               <div className={styles['rowHead']}>
+                 <span className={styles['rowIdentity']}>
+-                  <ProviderBrandMark provider={row.entry.provider} />
+-                  <span className={styles['rowName']}>{row.entry.displayName}</span>
++                  <span className={styles['pairOverviewMark']}><ProviderBrandMark provider={row.entry.provider} /></span>
++                  <span className={styles['pairOverviewIdentity']}>
++                    <span className={styles['rowName']}>{row.entry.displayName}</span>
++                    <span className={styles['pairOverviewDetail']}>{providerType}{rowModelCount === undefined ? '' : ` · ${t('models')} ${rowModelCount}`}</span>
++                  </span>
+                   {/* The open card edits this route, so it names the id its settings are stored under. */}
+                   {open && row.entry.provider !== row.entry.displayName
+                     ? <span className={styles['editorRoute']}>{row.entry.provider}</span>
+@@ -540,18 +617,15 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
+                   {row.entry.declared === true && !pairDefaultNames.has(row.entry.provider)
+                     ? <span className={styles['rowTag']}>{t('customTag')}</span>
+                     : null}
++                </span>
++                <span className={styles['pairOverviewState']}>
+                   {!open && (row.entry.provider === 'github-copilot' || row.entry.provider === 'azure') &&
+                     <PairAccountBadge provider={row.entry.provider} operations={operations.accounts} revision={namespace.revision} t={t} />}
+                   {(badge === 'unknown' || badge === 'unbound') &&
+                     <span className={styles['rowTag']}>{t(badge === 'unbound' ? 'pairUnbound' : 'pairUnknown')}</span>}
+                   {credentialConfigured
+                     ? (
+-                      <span
+-                        className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`}
+-                        role="img"
+-                        aria-label={t('credentialConfigured')}
+-                        title={t('credentialConfigured')}
+-                      />
++                      <span className={styles['accountStatus']}><span aria-hidden="true" className={`${styles['credentialDot']} ${styles['credentialDotConfigured']}`} />{t('credentialConfigured')}</span>
+                     )
+                     : credentialMissing
+                       ? (
+@@ -572,6 +646,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
+                       <button
+                         type="button"
+                         className={styles['secondaryButton']}
++                        ref={el => { if (el === null) editButtons.current.delete(target.provider); else editButtons.current.set(target.provider, el) }}
+                         aria-label={providerCopy(t('editProvider'), target)}
+                         disabled={state.status !== 'ready'}
+                         onClick={() => {
+@@ -591,7 +666,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
+                     ? (
+                       <button
+                         type="button"
+-                        className={styles['dangerButton']}
++                        className={styles['pairOverviewDelete']}
+                         aria-label={providerCopy(t('removeProvider'), target)}
+                         disabled={!state.writable || state.status !== 'ready'}
+                         onClick={() => {
+@@ -744,31 +819,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
+                 )}
+             </div>
+           )}
+-        {!addOpen && (catalogOffered || customOffered) && (
+-          // One entry for both ways to gain a provider; the card behind it
+-          // splits them. Full width, so it lines up with the rows above.
+-          <div className={styles['addActions']}>
+-            <button
+-              type="button"
+-              className={styles['addButton']}
+-              disabled={!state.writable || state.status !== 'ready' || (!catalogEnabled && !customEnabled)}
+-              onClick={() => {
+-                if (controller.store.getSnapshot().status !== 'ready') return
+-                const first = addable[0]
+-                const initial: AddMode = catalogEnabled ? 'catalog' : 'custom'
+-                setSavedTarget(undefined)
+-                setEditing(first === undefined ? undefined : targetOf(first.row))
+-                setAddMode(initial)
+-                setVisited(new Set([initial]))
+-                setAddOpen(true)
+-              }}
+-            >
+-              <IconPlusOutlineRegular size={14} />
+-              {t('add')}
+-            </button>
+-          </div>
+-        )}
+-      </div>
++        </div>
+       {state.auxiliary !== undefined && (
+         <AuxiliaryModels {...auxiliary} data={state.auxiliary} readOnly={!state.writable} loading={state.status !== 'ready'} t={t} />
+       )}
+diff --git a/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx b/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
+index 966dc53..5b74734 100644
+--- a/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
++++ b/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
+@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
+ import styles from './ModelsSection.module.css';
+ import type {en} from './locales.ts';
+ type Translate=(key:keyof typeof en)=>string;
++export type PrimarySummaryKey=keyof typeof en;
+ 
+ export type AccountProvider='github-copilot'|'azure';
+ type DeviceNotice={kind:'device';provider:AccountProvider;label:string;url:string;code?:string};
+@@ -17,8 +18,8 @@ export type ProviderAccountOperations={
+   login(provider:AccountProvider,signal:AbortSignal):Promise<AsyncIterable<AccountEvent>>;
+ };
+ 
+-export function ProviderAccountControl({provider,operations,disabled,revision,t,onAccountBusy,blockedReason}:{
+-  provider:AccountProvider;operations:ProviderAccountOperations;disabled:boolean;revision:unknown;t:Translate;onAccountBusy?:(busy:boolean)=>void;blockedReason?:string|undefined;
++export function ProviderAccountControl({provider,operations,disabled,revision,t,onAccountBusy,blockedReason,setupHint,onSummary}:{
++  provider:AccountProvider;operations:ProviderAccountOperations;disabled:boolean;revision:unknown;t:Translate;onAccountBusy?:(busy:boolean)=>void;blockedReason?:string|undefined;setupHint?:string|undefined;onSummary?:(key:PrimarySummaryKey)=>void;
+ }){
+   const copilot=provider==='github-copilot';
+   const [status,setStatus]=useState<'loading'|'ready'|'signed-out'|'unavailable'>('loading');
+@@ -42,6 +43,9 @@ export function ProviderAccountControl({provider,operations,disabled,revision,t,
+     return ()=>{statusRequest.current?.abort();statusRequest.current=undefined;onAccountBusy?.(false);};
+   },[provider,operations,revision,copilot,blockedReason]);
+   useEffect(()=>()=>request.current?.abort(),[provider,operations,revision]);
++  const summary:PrimarySummaryKey=active||status==='loading'?'pairChecking':
++    status==='ready'?'copilotSavedAccount':status==='signed-out'?'pairSignedOut':'pairUnknown';
++  useEffect(()=>{onSummary?.(summary)},[onSummary,summary]);
+   const checkOnly=provider==='azure'&&status==='ready';
+   async function checkStatus(){
+     if(disabled||blockedReason||active||status==='loading')return;
+@@ -99,10 +103,10 @@ export function ProviderAccountControl({provider,operations,disabled,revision,t,
+   return <div className={styles['field']}>
+     <span className={styles['fieldLabel']}>Microsoft Entra 公司账号</span>
+     <span role="status">{active?(notice?'等待在官方页面完成登录…':'正在发起登录…'):status==='ready'?'已登录':status==='signed-out'?'未登录':status==='loading'?'读取账号状态…':'暂时无法读取账号状态'}</span>
+-    <small>在「模型」添加 Azure 部署名，在「高级设置」填写 API 地址；保存后再登录。</small>
++    <small>{setupHint ?? '在「模型」添加 Azure 部署名，在「高级设置」填写 API 地址；保存后再登录。'}</small>
+     <div>
+-      <button type="button" disabled={disabled||active||status==='loading'} onClick={()=>void (checkOnly?checkStatus():signIn())}>{checkOnly?'检查登录状态':status==='ready'?'重新登录':'登录账号'}</button>
+-      {active&& <button type="button" onClick={cancelSignIn}>取消登录</button>}
++      <button type="button" className={styles[checkOnly?'secondaryButton':'primaryButton']} disabled={disabled||active||status==='loading'} onClick={()=>void (checkOnly?checkStatus():signIn())}>{checkOnly?'检查登录状态':status==='ready'?'重新登录':'登录账号'}</button>
++      {active&& <button type="button" className={styles['secondaryButton']} onClick={cancelSignIn}>取消登录</button>}
+     </div>
+     {notice&&<p><a href={notice.url} target="_blank" rel="noopener noreferrer">打开官方登录页</a>{notice.code&&<> · 设备码 <code>{notice.code}</code></>}</p>}
+     {cancelled&&!active&&<p>已取消登录。</p>}
+@@ -130,9 +134,9 @@ function sameCliAccount(a:AzureCliAccount|undefined,b:AzureCliAccount|undefined)
+  * Detect only reads CLI metadata. Confirm stages a draft; the editor's Save
+  * commits the complete route. Account binding never claims token/model access.
+  */
+-export function AzureCliAccountControl({operations,disabled,tenant,selected,saved,savedTenant,revision,onConfirm,t}:{
++export function AzureCliAccountControl({operations,disabled,tenant,selected,saved,savedTenant,revision,onConfirm,t,onSummary}:{
+   operations:ProviderAccountOperations;disabled:boolean;tenant:unknown;selected:unknown;saved:unknown;savedTenant:unknown;
+-  revision:unknown;onConfirm:(account:AzureCliAccount)=>void;t:(key:keyof typeof en)=>string;
++  revision:unknown;onConfirm:(account:AzureCliAccount)=>void;t:(key:keyof typeof en)=>string;onSummary?:(key:PrimarySummaryKey)=>void;
+ }){
+   const [result,setResult]=useState<AzureCliProbe>();
+   const [busy,setBusy]=useState(false);
+@@ -155,6 +159,9 @@ export function AzureCliAccountControl({operations,disabled,tenant,selected,save
+   const account=result?.kind==='ready'?result.account:undefined;
+   const differentTenant=Boolean(account&&typeof tenant==='string'&&tenant.trim()&&tenant.trim().toLowerCase()!==account.tenantId.toLowerCase());
+   const detectedSelected=sameCliAccount(account,chosen);
++  const summary:PrimarySummaryKey=busy?'pairChecking':pending?'pairPrimaryPendingAccount':chosen?'copilotSavedAccount':
++    result?.kind==='signed-out-or-unavailable'?'pairUnknown':'connectionUnconfirmed';
++  useEffect(()=>{onSummary?.(summary)},[onSummary,summary]);
+   return <div className={styles['field']}>
+     <span className={styles['fieldLabel']}>使用本机 Azure CLI 登录会话</span>
+     <small>先在终端登录 Azure CLI，再检测、确认账号。无需应用（客户端）ID。检测只读取本机账号信息；模型访问权限需保存配置后单独测试。</small>
+@@ -163,8 +170,8 @@ export function AzureCliAccountControl({operations,disabled,tenant,selected,save
+         chosen?<><strong>已保存账号</strong><p>{chosen.user}（本机账号绑定，尚未验证模型访问权限）</p></>:
+         <p>尚未确认使用的 Azure CLI 账号。</p>}
+     </div>
+-    <div><button type="button" disabled={disabled||busy} onClick={()=>void probe()}>{busy?'正在检测…':'检测本机 Azure CLI 账号'}</button>
+-      {busy&&<button type="button" onClick={()=>{request.current?.abort();setCancelled(true);}}>取消检测</button>}</div>
++    <div><button type="button" className={styles['secondaryButton']} disabled={disabled||busy} onClick={()=>void probe()}>{busy?'正在检测…':'检测本机 Azure CLI 账号'}</button>
++      {busy&&<button type="button" className={styles['secondaryButton']} onClick={()=>{request.current?.abort();setCancelled(true);}}>取消检测</button>}</div>
+     {cancelled&&<small role="status">已取消检测。</small>}
+     {result?.kind==='not-installed'&&<p>未找到 Azure CLI。可继续使用 Microsoft Entra 登录，或按公司规定安装 <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">官方 Azure CLI</a>。</p>}
+     {result?.kind==='signed-out-or-unavailable'&&<p>Azure CLI 已安装，但无法读取当前账号。请在终端检查 <code>az login</code> 后重新检测。</p>}
+@@ -174,7 +181,7 @@ export function AzureCliAccountControl({operations,disabled,tenant,selected,save
+       {account.subscriptionId&&<p>订阅 ID：{account.subscriptionId}</p>}
+       {differentTenant?<p role="alert">当前 CLI 租户与已配置的租户不同。请在 CLI 中切换到正确租户，或先核对修改 Entra 租户设置。</p>:
+         <>{chosen&&!detectedSelected&&<p role="alert">当前 CLI 账号或订阅与已选择的不同。请确认后保存；不会自动切换。</p>}
+-          <button type="button" disabled={disabled||detectedSelected} onClick={()=>onConfirm(account)}>{detectedSelected?'✓ 已确认使用此账号':'确认使用此账号'}</button></>}
++          <button type="button" className={styles['secondaryButton']} disabled={disabled||detectedSelected} onClick={()=>onConfirm(account)}>{detectedSelected?'✓ 已确认使用此账号':'确认使用此账号'}</button></>}
+     </div>}
+   </div>;
+ }
+@@ -186,9 +193,9 @@ const connectionCopy:Record<string,keyof typeof en>={
+   'invalid-request':'connectionInvalid','incomplete-response':'connectionIncomplete',cancelled:'connectionCancelled',busy:'connectionBusy',unsupported:'connectionUnsupported','unknown-error':'connectionUnknown',
+ };
+ /** An explicit, one-model check of the saved configuration. No key or URL crosses this RPC. */
+-export function ProviderConnectionControl({provider,models,operations,disabled,revision,t,accountEpoch,blockedReason,onCheckBusy}:{
++export function ProviderConnectionControl({provider,models,operations,disabled,revision,t,accountEpoch,blockedReason,onCheckBusy,onSummary}:{
+   provider:string;models:unknown;operations:ProviderAccountOperations;disabled:boolean;revision:unknown;t:Translate;
+-  accountEpoch?:number;blockedReason?:string|undefined;onCheckBusy?:(busy:boolean)=>void;
++  accountEpoch?:number;blockedReason?:string|undefined;onCheckBusy?:(busy:boolean)=>void;onSummary?:(key:PrimarySummaryKey)=>void;
+ }){
+   const choices=Array.isArray(models)?models.flatMap((row:unknown)=>typeof row==='object'&&row!==null&&'id' in row&&typeof row.id==='string'&&row.id.trim()?[row.id]:[]):[];
+   const [selected,setSelected]=useState('');
+@@ -199,6 +206,11 @@ export function ProviderConnectionControl({provider,models,operations,disabled,r
+   const selectedModel=choices.length?(choices.includes(selected)?selected:choices[0]??''):selected.trim();
+   useEffect(()=>{setResults({});setCancelled(false);setActive(false);onCheckBusy?.(false);return()=>{request.current?.abort();request.current=undefined;}},[provider,revision,operations,accountEpoch,onCheckBusy,disabled,blockedReason]);
+   const supported=provider==='github-copilot'||provider==='azure'||provider==='qwen-bailian'||provider==='opencode-go';
++  const result=results[selectedModel];
++  const summary:PrimarySummaryKey=blockedReason||disabled?'connectionNotTested':active?'connectionTesting':
++    cancelled?'connectionCancelled':result?.model==='passed'?'connectionVerified':
++    result?.model==='failed'?'connectionFailed':'connectionNotTested';
++  useEffect(()=>{onSummary?.(summary)},[onSummary,summary]);
+   if(!supported)return null;
+   async function check(){
+     if(disabled||blockedReason||request.current||!selectedModel||selectedModel.length>256||!supported)return;
+@@ -210,7 +222,6 @@ export function ProviderConnectionControl({provider,models,operations,disabled,r
+     catch{if(!controller.signal.aborted&&request.current===controller)setResults(current=>({...current,[tested]:{credential:'unknown',transport:'unknown',model:'not-tested',reason:'unknown-error',checkedAt:new Date().toISOString(),elapsedMs:Date.now()-started}}));}
+     finally{if(request.current===controller){request.current=undefined;setActive(false);onCheckBusy?.(false);}}
+   }
+-  const result=results[selectedModel];
+   const hintKeys:Partial<Record<string,keyof typeof en>>={
+     'quota-exhausted':'copilotQuotaHint','billing-required':'copilotQuotaHint',
+     forbidden:'copilotAccessHint',unauthorized:'copilotAuthHint','auth-failed':'copilotAuthHint',
+@@ -237,8 +248,8 @@ export function ProviderConnectionControl({provider,models,operations,disabled,r
+ /** Keep account authorization separate from the selected model's actual test.
+  *  A re-login invalidates all test results for the previous grant. Neither
+  *  action silently starts the other. Never run both while a request is active. */
+-export function CopilotAccountPanel({operations,disabled,revision,t,models,credentialOnly,routeBlockedReason,modelBlockedReason}:{
+-  operations:ProviderAccountOperations;disabled:boolean;revision:unknown;t:Translate;models:unknown;credentialOnly?:boolean|undefined;routeBlockedReason?:string|undefined;modelBlockedReason?:string|undefined;
++export function CopilotAccountPanel({operations,disabled,revision,t,models,credentialOnly,routeBlockedReason,modelBlockedReason,onAccountSummary,onResponseSummary}:{
++  operations:ProviderAccountOperations;disabled:boolean;revision:unknown;t:Translate;models:unknown;credentialOnly?:boolean|undefined;routeBlockedReason?:string|undefined;modelBlockedReason?:string|undefined;onAccountSummary?:(key:PrimarySummaryKey)=>void;onResponseSummary?:(key:PrimarySummaryKey)=>void;
+ }){
+   const [signinBusy,setSigninBusy]=useState(false);
+   const [checkBusy,setCheckBusy]=useState(false);
+@@ -249,8 +260,8 @@ export function CopilotAccountPanel({operations,disabled,revision,t,models,crede
+   },[]);
+   return <>
+     <ProviderAccountControl provider="github-copilot" operations={operations}
+-      disabled={disabled||checkBusy||Boolean(routeBlockedReason)} revision={revision} t={t} onAccountBusy={accountActivity} blockedReason={routeBlockedReason}/>
++      disabled={disabled||checkBusy||Boolean(routeBlockedReason)} revision={revision} t={t} onAccountBusy={accountActivity} blockedReason={routeBlockedReason} {...onAccountSummary===undefined?{}:{onSummary:onAccountSummary}}/>
+     {!credentialOnly&&<ProviderConnectionControl provider="github-copilot" operations={operations} models={models}
+-      disabled={disabled||signinBusy||Boolean(routeBlockedReason)} blockedReason={modelBlockedReason} revision={revision} t={t} accountEpoch={epoch} onCheckBusy={setCheckBusy}/>}
++      disabled={disabled||signinBusy||Boolean(routeBlockedReason)} blockedReason={modelBlockedReason} revision={revision} t={t} accountEpoch={epoch} onCheckBusy={setCheckBusy} {...onResponseSummary===undefined?{}:{onSummary:onResponseSummary}}/>}
+   </>;
+ }
+diff --git a/packages/client/ui-settings-models/src/client/ProviderEditor.tsx b/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
+index 547ca72..5be49de 100644
+--- a/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
++++ b/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
+@@ -5,7 +5,7 @@
+  * @see [Editing a provider](../../README.md#editing-a-provider)
+  */
+ 
+-import { useCallback, useEffect, useMemo, useState } from 'react'
++import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+ import type { ChangeEvent, ReactNode } from 'react'
+ import type { CredentialInfo, LlmNativeAuth, SettingsNamespaceView, SettingsPathOpView } from '@deepseek-ai/dsh-api-remotes/client'
+ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
+@@ -29,6 +29,7 @@ import type { SettingsSchemaOperations } from './schema-operations.ts'
+ import type { en } from './locales.ts'
+ import { ApiKeyInput } from './ApiKeyInput.tsx'
+ import {ProviderAccountControl,AzureCliAccountControl,ProviderConnectionControl,CopilotAccountPanel} from './ProviderAccountControl.tsx'
++import type { PrimarySummaryKey } from './ProviderAccountControl.tsx'
+ import { ModelsGuideLink } from './ModelsGuideLink.tsx'
+ import { RetryPolicyEditor, retryPolicyDefaults, retryPolicyFailure } from './RetryPolicyEditor.tsx'
+ import { ProviderBrandMark } from './ProviderBrandMark.tsx'
+@@ -56,6 +57,8 @@ export interface ProviderEditorProps {
+   displayName: string
+   /** Hide the title row: the add card renders its own provider select, and a provider row its own name. */
+   hideTitle?: boolean
++  /** One native canonical provider in the parent Settings dialog, not onboarding/add cards. */
++  compactPrimary?: boolean
+   /**
+    * Whether the adapter reports this route as hand-declared — absent from its
+    * installed catalog. Such a route carries its own wire protocol, chosen when
+@@ -212,9 +215,23 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+   useEffect(() => { onBusyChange?.(busy || listBusy) }, [busy, listBusy, onBusyChange])
+   const [failure, setFailure] = useState<SaveFailure | undefined>(undefined)
+   const [customizedOpen, setCustomizedOpen] = useState(false)
++  const compact = props.compactPrimary === true && props.credentialOnly !== true
++  const pages = ['general', 'models', 'advanced'] as const
++  type Page = (typeof pages)[number]
++  const tabId = useId()
++  const tabButtons = useRef(new Map<Page, HTMLButtonElement>())
++  const [compactPage, setCompactPage] = useState<Page>('general')
++  const [accountSummary, setAccountSummary] = useState<PrimarySummaryKey>('connectionUnconfirmed')
++  const [responseSummary, setResponseSummary] = useState<PrimarySummaryKey>('connectionNotTested')
++  const [confirmDiscard, setConfirmDiscard] = useState(false)
++  useLayoutEffect(() => { if (compact) tabButtons.current.get('general')?.focus() }, [compact])
++  const pane = (page: Page, children: ReactNode): ReactNode => compact
++    ? <div role="tabpanel" id={tabId + '-' + page + '-panel'} aria-labelledby={tabId + '-' + page}
++        className={styles['primaryPane'] + (page === 'general' ? ' ' + styles['pairPrimaryGeneral'] : '')} hidden={page !== compactPage}>{children}</div>
++    : children
+   /** Refused saves so far, and whether the last one found the required key missing. */
+   const [refused, setRefused] = useState({ attempt: 0, keyMissing: false })
+-  const card = useInvalidFocus(refused.attempt)
++  const card = useInvalidFocus(refused.attempt, compact)
+   // A settings success advances both retry baselines immediately. Keeping the
+   // derived fields in the draft prevents a pushed namespace refresh from
+   // turning them into deletions when the following credential write is retried.
+@@ -301,6 +318,17 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+   const pairCopilotRouteDirty = pairCopilotOps.some(op => ['githubCopilot','baseURL','api','apiKeyEnv','headers'].includes(op.path[settingsPath.length] ?? ''))
+   const pairModelIds = (value: unknown) => modelDrafts(value).map(row => row.id).sort()
+   const pairCopilotModelsDirty = pairCopilotOps.some(op => op.path[settingsPath.length] === 'models') && JSON.stringify(pairModelIds(schema.getPath(draft,['models']) ?? schema.getPath(namespace.base,[...settingsPath,'models']))) !== JSON.stringify(pairModelIds(schema.getPath(fallback,['models'])))
++  // These owner-side calls inspect the saved route. Never test an old secret or
++  // discover a directory while the visible canonical route has an unapplied change.
++  const compactProbeDirty = compact && (keyText.length > 0 || keyRemoval !== undefined
++    || pathOps(settingsPath, committedOriginal, draft).some(op =>
++      ['api','baseURL','apiKeyEnv','headers','azureSso','githubCopilot','models'].includes(op.path[settingsPath.length] ?? '')))
++  const connectionDirty = pairAzureRouteDirty || compactProbeDirty
++  const draftDirty = compact && (keyText.length > 0 || keyRemoval !== undefined
++    || pathOps(settingsPath, committedOriginal, draft).length > 0)
++  const configSummary:PrimarySummaryKey = draftDirty ? 'pairPrimaryDirty' :
++    committedOriginal !== undefined ? 'pairPrimarySaved' :
++      fallback !== undefined ? 'pairPrimaryInherited' : 'pairPrimaryMissing'
+   const protocolNeedsKeyHere = !pairAzure && layout === 'pi-ai' && protocolNeedsKey(probeApi)
+     && stringAt(draft, 'apiKeyEnv') === undefined && stringAt(fallback, 'apiKeyEnv') === undefined
+   const protocolKeyMissing = protocolNeedsKeyHere && keyValue.length === 0
+@@ -433,6 +461,11 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+         : t(detectedRef === undefined ? missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked'
+           : detectedVisibleRef === undefined ? 'keyFallbackDetectedHidden' : 'keyFallbackDetected')
+           .replace('{hint}', () => detectedVisibleRef ?? keyHint)
++  const effectiveAccountSummary:PrimarySummaryKey = pairAzure || pairCopilot
++    ? (pairAzureRouteDirty || pairCopilotRouteDirty ? 'connectionUnconfirmed' : accountSummary)
++    : keyText.length > 0 || keyRemoval !== undefined ? 'pairPrimaryDirty'
++      : detectedRef !== undefined ? 'credentialConfigured'
++        : missingRefs ? 'connectionMissing' : 'connectionUnconfirmed'
+   const keyHelp = visibleRefs.length === 0
+     ? undefined
+     : t('keyHelp').replace('{env}', () => visibleRefs.join(' / '))
+@@ -463,6 +496,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+     if ((props.credentialOnly !== true && modelFailure !== undefined)
+       || retryFailure !== undefined || shownKeyFailure !== undefined) {
+       // The retry fields sit in a fold that may be closed; the model list unfolds its own rows.
++      if (compact) setCompactPage(shownKeyFailure !== undefined ? 'general' : modelFailure !== undefined ? 'models' : 'advanced')
+       if (retryFailure !== undefined) setCustomizedOpen(true)
+       setRefused({ attempt: refused.attempt + 1, keyMissing: protocolKeyMissing })
+       return
+@@ -470,14 +504,16 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+     props.onSubmitCredential?.()
+     void apply()
+   }, [
+-    apply, modelFailure, protocolKeyMissing, props.credentialOnly, props.onSubmitCredential, refused.attempt,
++    apply, compact, modelFailure, protocolKeyMissing, props.credentialOnly, props.onSubmitCredential, refused.attempt,
+     retryFailure, shownKeyFailure,
+   ])
+ 
+   if (node === undefined) {
+     // A directory entry addressing a position its schema cannot resolve is a
+     // host-side inconsistency; showing it beats a blank card.
+-    return <p className={styles['error']}>{props.provider}: {props.t('settingsPathUnresolvable')}</p>
++    return <div><p className={styles['error']}>{props.provider}: {props.t('settingsPathUnresolvable')}</p>
++      {compact && <button type="button" className={styles['secondaryButton']} onClick={onCancel}>{t('close')}</button>}
++    </div>
+   }
+ 
+   /**
+@@ -497,6 +533,16 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+    * narrowed so the per-family branches below are total: an unknown namespace
+    * renders the hint instead and never reaches this body.
+    */
++  const group = (label: keyof typeof en, children: ReactNode): ReactNode => compact
++    ? <section className={styles['pairPrimaryGroup']}><h3>{t(label)}</h3>{children}</section>
++    : children
++  const statusItem = (label: keyof typeof en, detail: PrimarySummaryKey, kind: 'config' | 'account' | 'response'): ReactNode => {
++    const good = kind === 'response' ? detail === 'connectionVerified' : kind === 'config' && detail === 'pairPrimarySaved'
++    return <div className={styles['pairPrimaryStatusItem']} data-pair-primary-status={kind} data-tone={good ? 'verified' : detail === 'connectionFailed' ? 'failed' : 'neutral'}>
++      <span aria-hidden="true" className={styles['pairPrimaryStatusMark']}>{good ? '✓' : detail === 'connectionFailed' ? '!' : '–'}</span>
++      <span><strong>{t(label)}</strong><small>{t(detail)}</small></span>
++    </div>
++  }
+   const curatedFields = (family: 'deepseek' | 'pi-ai'): ReactNode => {
+     // What a hand-declared route names for itself and nothing else can supply.
+     // A whole-section `llm-deepseek` profile is a composition fact with no
+@@ -523,8 +569,41 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+       },
+       onReset: () => { setDraft(current => schema.deletePath(current, ['models'])) },
+     }
++    const endpointControl = (
++      <div className={styles['field']}>
++                  <span className={styles['fieldLabel']}>{t('baseUrl')}</span>
++                  <input
++                    className={styles['input']}
++                    type="text"
++                    value={stringAt(draft, 'baseURL') ?? ''}
++                    placeholder={family === 'deepseek'
++                      ? t('deepSeekBaseUrl')
++                      : baseURL === undefined ? t(endpointEnv.length > 0 ? 'baseUrlConfigured' : 'baseUrlDefault')
++                        : t('baseUrlPlaceholder').replace('{url}', () => baseURL)}
++                    aria-describedby={endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`}
++                    aria-label={t('baseUrl')}
++                    disabled={disabled}
++                    onChange={(event) => {
++                      setField('baseURL', event.target.value === '' ? undefined : event.target.value)
++                    }}
++                  />
++                  {endpointHint === undefined ? null : <span id={`${props.provider}-endpoint-hint`} className={styles['advancedHint']}>{endpointHint}</span>}
++                </div>
++    )
++    const standaloneConnection = (): ReactNode => props.provider !== 'github-copilot' && props.credentialOnly !== true && props.operations.accounts && <ProviderConnectionControl
++          key={connectionDirty?'route-pending':'saved'} provider={props.provider} operations={props.operations.accounts} disabled={disabled||connectionDirty}
++          blockedReason={compactProbeDirty && !pairAzureRouteDirty ? t('pairPrimarySaveRouteFirst') : undefined}
++          {...compact ? { onSummary:setResponseSummary } : {}}
++          models={schema.getPath(fallback,['models'])} revision={props.namespace.revision} t={props.t} />
+     return (
+       <>
++        {pane('general', <>
++        {compact && <div className={styles['pairPrimaryStatus']} aria-live="polite">
++          {statusItem('pairPrimaryConfiguration', configSummary, 'config')}
++          {statusItem('pairPrimaryAccount', effectiveAccountSummary, 'account')}
++          {statusItem('pairPrimaryResponse', compactProbeDirty ? 'connectionNotTested' : responseSummary, 'response')}
++        </div>}
++        {group('pairPrimaryAccount', <>
+         {pairAzure && props.credentialOnly !== true && <label className={styles['field']}>
+           <span className={styles['fieldLabel']}>认证方式</span>
+           <select className={styles['input']} value={pairAzureCli?'azure-cli':'entra'} disabled={disabled}
+@@ -533,8 +612,10 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+             <option value="azure-cli">Azure CLI（本机已登录账号）</option>
+           </select>
+         </label>}
++        {compact && pairAzure ? endpointControl : null}
+         {pairAzureCli && props.credentialOnly !== true && props.operations.accounts && <AzureCliAccountControl
+           operations={props.operations.accounts} disabled={disabled}
++          {...compact ? { onSummary:setAccountSummary } : {}}
+           tenant={schema.getPath(draft,['azureSso','tenantId']) ?? schema.getPath(fallback,['azureSso','tenantId'])}
+           selected={schema.getPath(draft,['azureSso','cliAccount']) ?? schema.getPath(fallback,['azureSso','cliAccount'])}
+           saved={schema.getPath(fallback,['azureSso','authMode'])==='azure-cli'?schema.getPath(fallback,['azureSso','cliAccount']):undefined}
+@@ -571,17 +652,18 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+         {(pairAzure || props.provider === 'github-copilot') && props.operations.accounts &&
+           !pairAzureCli && (pairAzure
+             ? <ProviderAccountControl provider="azure" operations={props.operations.accounts}
++                {...compact ? { setupHint: t('pairPrimaryAzureHint'), onSummary:setAccountSummary } : {}}
+                 disabled={disabled||pairAzureRouteDirty} revision={props.namespace.revision} t={props.t} />
+             : <CopilotAccountPanel key={pairCopilotRouteDirty?'copilot-route-pending':'copilot-route-saved'}
+                 operations={props.operations.accounts} disabled={disabled}
+                 models={schema.getPath(fallback,['models'])} revision={props.namespace.revision} t={props.t}
+                 routeBlockedReason={pairCopilotRouteDirty?t('copilotSaveRouteFirst'):undefined}
+-                modelBlockedReason={pairCopilotModelsDirty&&!pairCopilotRouteDirty?t('copilotSaveModelsFirst'):undefined}
++                modelBlockedReason={pairCopilotModelsDirty&&!pairCopilotRouteDirty?t('copilotSaveModelsFirst'):
++                  compactProbeDirty&&!pairCopilotRouteDirty?t('pairPrimarySaveRouteFirst'):undefined}
++                {...compact ? { onAccountSummary:setAccountSummary, onResponseSummary:setResponseSummary } : {}}
+                 credentialOnly={props.credentialOnly} />)}
+         {pairAzureRouteDirty && <small role="status">Azure 配置有未保存的更改。请点击底部「{t('apply')}」后再登录或测试连接。</small>}
+-        {props.provider !== 'github-copilot' && props.credentialOnly !== true && props.operations.accounts && <ProviderConnectionControl
+-          key={pairAzureRouteDirty?'azure-pending':'saved'} provider={props.provider} operations={props.operations.accounts} disabled={disabled||pairAzureRouteDirty}
+-          models={schema.getPath(fallback,['models'])} revision={props.namespace.revision} t={props.t} />}
++        {!compact && standaloneConnection()}
+         {!pairAzure && !keylessNativeAuth
+           && <div className={styles['field']}>
+             <span className={styles['fieldLabel']}>
+@@ -612,9 +694,14 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+             {shownKeyFailure !== undefined
+               && <p className={styles[keyRequirementQuiet ? 'advancedHint' : 'error']}>{t(shownKeyFailure)}</p>}
+           </div>}
++        </>)}
++        {compact && props.provider !== 'github-copilot' && group('pairPrimaryConnection', standaloneConnection())}
++        </>)}
+         {props.credentialOnly !== true
+           && (
+             <>
++              {pane('models', <>
++              {compactProbeDirty && <small role="status">{t('pairPrimarySaveRouteFirst')}</small>}
+               {/* Both families edit the same rows through the same contract; only
+                   the extras differ — DeepSeek's inherited capacities, pi-ai's
+                   endpoint interrogation. */}
+@@ -630,18 +717,20 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+                 )
+                 : (
+                   <ModelListEditor
++                    {...(compact ? { collapsible: false, compactPrimary: true } : {})}
+                     {...catalogProps}
+                     catalogProvider={props.declared === true ? undefined : props.provider}
+                     reasoningLevels={reasoning.levels}
+                     reasoningLevelsOnly={reasoning.levelsOnly}
+                     defaultInput={Array.isArray(defaultInput) ? defaultInput : undefined}
+                     probe={probe}
+-                    probeBlocked={keyRemoval !== undefined ? 'keyRemovePending' : shownKeyFailure}
++                    probeBlocked={keyRemoval !== undefined ? 'keyRemovePending' : compactProbeDirty ? 'pairPrimarySaveRouteFirst' : shownKeyFailure}
+                     operations={operations}
+                     onBusyChange={setListBusy}
+                   />
+                 )}
+-              <FoldSection title={t('customized')} open={customizedOpen} onToggle={setCustomizedOpen}>
++              </>)}
++              {pane('advanced', <FoldSection title={t('customized')} open={customizedOpen} onToggle={setCustomizedOpen} {...(compact ? {collapsible: false} : {})}>
+                 {/* The name and the protocol are the create card's two remaining
+                     profile fields; a route the adapter ships defaults both from
+                     its catalog entry and neither belongs on its card. */}
+@@ -669,25 +758,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+                     </div>
+                   )
+                   : null}
+-                <div className={styles['field']}>
+-                  <span className={styles['fieldLabel']}>{t('baseUrl')}</span>
+-                  <input
+-                    className={styles['input']}
+-                    type="text"
+-                    value={stringAt(draft, 'baseURL') ?? ''}
+-                    placeholder={family === 'deepseek'
+-                      ? t('deepSeekBaseUrl')
+-                      : baseURL === undefined ? t(endpointEnv.length > 0 ? 'baseUrlConfigured' : 'baseUrlDefault')
+-                        : t('baseUrlPlaceholder').replace('{url}', () => baseURL)}
+-                    aria-describedby={endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`}
+-                    aria-label={t('baseUrl')}
+-                    disabled={disabled}
+-                    onChange={(event) => {
+-                      setField('baseURL', event.target.value === '' ? undefined : event.target.value)
+-                    }}
+-                  />
+-                  {endpointHint === undefined ? null : <span id={`${props.provider}-endpoint-hint`} className={styles['advancedHint']}>{endpointHint}</span>}
+-                </div>
++                {compact && pairAzure ? null : endpointControl}
+                 {/* The protocol sits beside the endpoint it describes, as it does
+                     on the create card. */}
+                 {ownsIdentity
+@@ -726,19 +797,41 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+                       onChange={changeRetry}
+                     />
+                   )}
+-              </FoldSection>
++              </FoldSection>)}
+             </>
+           )}
+       </>
+     )
+   }
+ 
++  const modelsCount = modelDrafts(schema.hasPath(draft, ['models'])
++    ? schema.getPath(draft,['models']) : inheritedModels()).length
++  const descriptionKey: keyof typeof en = pairAzure ? 'pairPrimaryAzureDescription'
++    : pairCopilot ? 'pairPrimaryCopilotDescription' : 'pairPrimaryKeyDescription'
+   return (
+     <div
+       ref={card}
+-      className={props.credentialOnly === true ? styles['addBlock'] : styles['editor']}
++      className={props.credentialOnly === true ? styles['addBlock'] : styles['editor'] + (compact ? ' ' + styles['pairPrimaryEditor'] : '')}
+       data-footer-note={failure !== undefined || undefined}
+     >
++      {compact && <header className={styles['pairPrimaryHeader']}>
++        <div className={styles['pairPrimaryCrumb']}>
++          <button type="button" aria-label={t('pairPrimaryBack')} title={t('pairPrimaryBack')}
++            disabled={busy||listBusy} onClick={() => { if (draftDirty) setConfirmDiscard(true); else onCancel() }}>
++            <span aria-hidden="true">‹</span> {t('title')}
++          </button>
++          <span aria-hidden="true">/</span><span>{props.displayName}</span>
++        </div>
++        {confirmDiscard && <div role="status" className={styles['pairPrimaryDiscard']}>
++          <span>{t('pairPrimaryDirty')}</span>
++          <button type="button" className={styles['secondaryButton']} onClick={() => setConfirmDiscard(false)}>{t('pairPrimaryContinue')}</button>
++          <button type="button" className={styles['secondaryButton']} disabled={busy||listBusy} onClick={onCancel}>{t('pairPrimaryDiscard')}</button>
++        </div>}
++        <div className={styles['pairPrimaryIdentity']}>
++          <span className={styles['pairPrimaryBrand']}><ProviderBrandMark provider={props.provider} /></span>
++          <div><h2>{props.displayName}</h2><p>{t(descriptionKey)}</p></div>
++        </div>
++      </header>}
+       {props.hideTitle === true
+         ? null
+         : (
+@@ -750,6 +843,23 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+               : null}
+           </div>
+         )}
++      {compact && layout !== 'unknown' && <div role="tablist" className={styles['primaryTabs'] + ' ' + styles['pairPrimaryTabs']} aria-label={props.displayName}>
++        {pages.map((page, index) => <button key={page} type="button" role="tab"
++          id={tabId + '-' + page} aria-controls={tabId + '-' + page + '-panel'}
++          aria-selected={page === compactPage} tabIndex={page === compactPage ? 0 : -1}
++          ref={el => { if (el === null) tabButtons.current.delete(page); else tabButtons.current.set(page, el) }}
++          onClick={() => { setCompactPage(page) }}
++          onKeyDown={event => {
++            const i = event.key === 'ArrowRight' ? (index + 1) % pages.length
++              : event.key === 'ArrowLeft' ? (index + pages.length - 1) % pages.length
++                : event.key === 'Home' ? 0 : event.key === 'End' ? pages.length - 1 : -1
++            if (i < 0) return
++            const next = pages[i]
++            if (next === undefined) return
++            event.preventDefault(); setCompactPage(next); tabButtons.current.get(next)?.focus()
++          }}>{t(page === 'general' ? 'pairPrimaryGeneral' : page === 'models' ? 'models' : 'pairPrimaryAdvanced')}{page === 'models' &&
++            <span className={styles['pairPrimaryCount']}>{modelsCount}</span>}</button>)}
++      </div>}
+       {layout === 'unknown'
+         ? <p className={styles['advancedHint']}>{`${t('advancedHint')} (${namespace.ns})`}</p>
+         : curatedFields(layout)}
+@@ -765,6 +875,9 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
+         onCancel={onCancel}
+         onSubmit={submit}
+       >
++        {compact && <span className={styles['pairPrimaryFooterState']} data-tone={configSummary==='pairPrimarySaved'?'saved':'neutral'}>
++          <i aria-hidden="true"/>{t(configSummary)}
++        </span>}
+         {failure === undefined ? null : <p className={styles['error']}>{failure.message}</p>}
+         {failure?.refused === true ? <ModelsGuideLink t={t} /> : null}
+       </EditorFooter>
+diff --git a/packages/client/ui-settings-models/src/client/locales.ts b/packages/client/ui-settings-models/src/client/locales.ts
+index 2dce109..9a9f1bf 100644
+--- a/packages/client/ui-settings-models/src/client/locales.ts
++++ b/packages/client/ui-settings-models/src/client/locales.ts
+@@ -2,6 +2,25 @@
+ 
+ /** English strings (the key-set source of truth for this pair). */
+ export const en = {
++  pairPrimaryGeneral: "Account & connection",
++  pairPrimaryConfiguration: "Configuration",
++  pairPrimaryAccount: "Account",
++  pairPrimaryConnection: "Connection",
++  pairPrimaryResponse: "Model response",
++  pairPrimarySaved: "Saved profile",
++  pairPrimaryInherited: "Inherited profile",
++  pairPrimaryMissing: "Not configured",
++  pairPrimaryDirty: "Unsaved changes",
++  pairPrimaryBack: "Back to models",
++  pairPrimaryDiscard: "Discard changes and return",
++  pairPrimaryContinue: "Continue editing",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · deployment names",
++  pairPrimaryCopilotDescription: "GitHub account authorization",
++  pairPrimaryKeyDescription: "API key authentication",
++  pairPrimaryPendingAccount: "Account not saved",
++  pairPrimarySaveRouteFirst: 'Save credentials, connection and model changes before testing or fetching models.',
++  pairPrimaryAzureHint: 'Enter the API endpoint here and add your deployment under Models. Save before signing in.',
++  pairPrimaryAdvanced: 'Advanced',
+   pairSignedOut: "Signed out",
+   pairChecking: "Checking…",
+   pairUnknown: "Status unknown",
+@@ -265,6 +284,25 @@ export type ModelsKey = keyof typeof en
+ 
+ /** Chinese strings (same keys as {@link en}). */
+ export const zh: { [Key in keyof typeof en]: string } = {
++  pairPrimaryGeneral: "账号与连接",
++  pairPrimaryConfiguration: "配置",
++  pairPrimaryAccount: "账号",
++  pairPrimaryConnection: "连接",
++  pairPrimaryResponse: "模型响应",
++  pairPrimarySaved: "已保存配置",
++  pairPrimaryInherited: "继承配置",
++  pairPrimaryMissing: "未配置",
++  pairPrimaryDirty: "有未保存的更改",
++  pairPrimaryBack: "返回模型列表",
++  pairPrimaryDiscard: "放弃更改并返回",
++  pairPrimaryContinue: "继续编辑",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · 实际部署名称",
++  pairPrimaryCopilotDescription: "GitHub 账号授权",
++  pairPrimaryKeyDescription: "API 密钥认证",
++  pairPrimaryPendingAccount: "账号待保存",
++  pairPrimarySaveRouteFirst: '凭据、连接或模型有未保存的更改。请先保存，再测试或获取模型。',
++  pairPrimaryAzureHint: '在本页填写 API 地址，在「模型」中添加部署名。保存后即可登录。',
++  pairPrimaryAdvanced: '高级',
+   pairSignedOut: "未登录",
+   pairChecking: "读取中…",
+   pairUnknown: "状态未知",
+@@ -525,6 +563,25 @@ export const zh: { [Key in keyof typeof en]: string } = {
+ 
+ /** Japanese copy, checked against the English keys. */
+ export const ja = {
++  pairPrimaryGeneral: "アカウントと接続",
++  pairPrimaryConfiguration: "設定",
++  pairPrimaryAccount: "アカウント",
++  pairPrimaryConnection: "接続",
++  pairPrimaryResponse: "モデル応答",
++  pairPrimarySaved: "保存済み",
++  pairPrimaryInherited: "継承設定",
++  pairPrimaryMissing: "未設定",
++  pairPrimaryDirty: "未保存の変更",
++  pairPrimaryBack: "モデル一覧へ戻る",
++  pairPrimaryDiscard: "変更を破棄して戻る",
++  pairPrimaryContinue: "編集を続ける",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · デプロイ名",
++  pairPrimaryCopilotDescription: "GitHub アカウント認証",
++  pairPrimaryKeyDescription: "API キー認証",
++  pairPrimaryPendingAccount: "アカウント未保存",
++  pairPrimarySaveRouteFirst: '認証情報、接続、モデルを保存してからテストまたはモデルを取得してください。',
++  pairPrimaryAzureHint: 'ここに API エンドポイントを入力し、「モデル」でデプロイ名を追加します。保存後にログインしてください。',
++  pairPrimaryAdvanced: '詳細',
+   pairSignedOut: "未ログイン",
+   pairChecking: "確認中…",
+   pairUnknown: "状態不明",
+@@ -785,6 +842,25 @@ export const ja = {
+ 
+ /** Spanish dictionary, checked against the English keys. */
+ export const es = {
++  pairPrimaryGeneral: "Cuenta y conexión",
++  pairPrimaryConfiguration: "Configuración",
++  pairPrimaryAccount: "Cuenta",
++  pairPrimaryConnection: "Conexión",
++  pairPrimaryResponse: "Respuesta del modelo",
++  pairPrimarySaved: "Perfil guardado",
++  pairPrimaryInherited: "Perfil heredado",
++  pairPrimaryMissing: "Sin configurar",
++  pairPrimaryDirty: "Cambios sin guardar",
++  pairPrimaryBack: "Volver a modelos",
++  pairPrimaryDiscard: "Descartar cambios y volver",
++  pairPrimaryContinue: "Continuar editando",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · despliegues",
++  pairPrimaryCopilotDescription: "Autorización de la cuenta GitHub",
++  pairPrimaryKeyDescription: "Autenticación por clave API",
++  pairPrimaryPendingAccount: "Cuenta sin guardar",
++  pairPrimarySaveRouteFirst: 'Guarde los cambios de credenciales, conexión o modelos antes de probar o consultar modelos.',
++  pairPrimaryAzureHint: 'Introduzca aquí el endpoint y añada su despliegue en Modelos. Guarde antes de iniciar sesión.',
++  pairPrimaryAdvanced: 'Avanzado',
+   pairSignedOut: "Sin sesión",
+   pairChecking: "Comprobando…",
+   pairUnknown: "Estado desconocido",
+@@ -1045,6 +1121,25 @@ export const es = {
+ 
+ /** French dictionary, checked against the English keys. */
+ export const fr = {
++  pairPrimaryGeneral: "Compte et connexion",
++  pairPrimaryConfiguration: "Configuration",
++  pairPrimaryAccount: "Compte",
++  pairPrimaryConnection: "Connexion",
++  pairPrimaryResponse: "Réponse du modèle",
++  pairPrimarySaved: "Profil enregistré",
++  pairPrimaryInherited: "Profil hérité",
++  pairPrimaryMissing: "Non configuré",
++  pairPrimaryDirty: "Modifications non enregistrées",
++  pairPrimaryBack: "Retour aux modèles",
++  pairPrimaryDiscard: "Abandonner les modifications",
++  pairPrimaryContinue: "Poursuivre la modification",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · déploiements",
++  pairPrimaryCopilotDescription: "Autorisation du compte GitHub",
++  pairPrimaryKeyDescription: "Authentification par clé API",
++  pairPrimaryPendingAccount: "Compte non enregistré",
++  pairPrimarySaveRouteFirst: 'Enregistrez les identifiants, la connexion et les modèles avant de les tester ou de les rechercher.',
++  pairPrimaryAzureHint: 'Indiquez ici le point de terminaison, puis ajoutez le déploiement dans Modèles. Enregistrez avant la connexion.',
++  pairPrimaryAdvanced: 'Avancé',
+   pairSignedOut: "Déconnecté",
+   pairChecking: "Vérification…",
+   pairUnknown: "État inconnu",
+@@ -1305,6 +1400,25 @@ export const fr = {
+ 
+ /** German dictionary, checked against the English keys. */
+ export const de = {
++  pairPrimaryGeneral: "Konto und Verbindung",
++  pairPrimaryConfiguration: "Konfiguration",
++  pairPrimaryAccount: "Konto",
++  pairPrimaryConnection: "Verbindung",
++  pairPrimaryResponse: "Modellantwort",
++  pairPrimarySaved: "Profil gespeichert",
++  pairPrimaryInherited: "Vererbtes Profil",
++  pairPrimaryMissing: "Nicht eingerichtet",
++  pairPrimaryDirty: "Ungespeicherte Änderungen",
++  pairPrimaryBack: "Zurück zu Modellen",
++  pairPrimaryDiscard: "Änderungen verwerfen und zurück",
++  pairPrimaryContinue: "Weiter bearbeiten",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · Bereitstellungen",
++  pairPrimaryCopilotDescription: "GitHub-Kontoautorisierung",
++  pairPrimaryKeyDescription: "API-Schlüssel-Authentifizierung",
++  pairPrimaryPendingAccount: "Konto nicht gespeichert",
++  pairPrimarySaveRouteFirst: 'Anmeldedaten, Verbindung und Modelle vor dem Testen oder Abrufen speichern.',
++  pairPrimaryAzureHint: 'API-Endpunkt hier eingeben und die Bereitstellung unter Modelle hinzufügen. Vor der Anmeldung speichern.',
++  pairPrimaryAdvanced: 'Erweitert',
+   pairSignedOut: "Abgemeldet",
+   pairChecking: "Wird geprüft…",
+   pairUnknown: "Status unbekannt",
+@@ -1565,6 +1679,25 @@ export const de = {
+ 
+ /** Russian dictionary, checked against the English keys. */
+ export const ru = {
++  pairPrimaryGeneral: "Учётная запись и подключение",
++  pairPrimaryConfiguration: "Конфигурация",
++  pairPrimaryAccount: "Учётная запись",
++  pairPrimaryConnection: "Подключение",
++  pairPrimaryResponse: "Ответ модели",
++  pairPrimarySaved: "Профиль сохранён",
++  pairPrimaryInherited: "Унаследованный профиль",
++  pairPrimaryMissing: "Не настроено",
++  pairPrimaryDirty: "Несохранённые изменения",
++  pairPrimaryBack: "К списку моделей",
++  pairPrimaryDiscard: "Отменить изменения и вернуться",
++  pairPrimaryContinue: "Продолжить редактирование",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · развёртывания",
++  pairPrimaryCopilotDescription: "Авторизация GitHub",
++  pairPrimaryKeyDescription: "Ключ API",
++  pairPrimaryPendingAccount: "Аккаунт не сохранён",
++  pairPrimarySaveRouteFirst: 'Сохраните изменения учётных данных, подключения и моделей перед проверкой или поиском.',
++  pairPrimaryAzureHint: 'Укажите адрес API здесь, добавьте развертывание на вкладке моделей и сохраните перед входом.',
++  pairPrimaryAdvanced: 'Дополнительно',
+   pairSignedOut: "Вход не выполнен",
+   pairChecking: "Проверка…",
+   pairUnknown: "Статус неизвестен",
+@@ -1825,6 +1958,25 @@ export const ru = {
+ 
+ /** Portuguese dictionary, checked against the English keys. */
+ export const pt = {
++  pairPrimaryGeneral: "Conta e conexão",
++  pairPrimaryConfiguration: "Configuração",
++  pairPrimaryAccount: "Conta",
++  pairPrimaryConnection: "Conexão",
++  pairPrimaryResponse: "Resposta do modelo",
++  pairPrimarySaved: "Perfil salvo",
++  pairPrimaryInherited: "Perfil herdado",
++  pairPrimaryMissing: "Não configurado",
++  pairPrimaryDirty: "Alterações não salvas",
++  pairPrimaryBack: "Voltar aos modelos",
++  pairPrimaryDiscard: "Descartar alterações e voltar",
++  pairPrimaryContinue: "Continuar editando",
++  pairPrimaryAzureDescription: "Azure CLI / Entra · implantações",
++  pairPrimaryCopilotDescription: "Autorização da conta GitHub",
++  pairPrimaryKeyDescription: "Autenticação por chave API",
++  pairPrimaryPendingAccount: "Conta não salva",
++  pairPrimarySaveRouteFirst: 'Salve as alterações das credenciais, da conexão e dos modelos antes de testar ou listar modelos.',
++  pairPrimaryAzureHint: 'Informe o endpoint aqui e adicione a implantação em Modelos. Salve antes de entrar.',
++  pairPrimaryAdvanced: 'Avançado',
+   pairSignedOut: "Sessão encerrada",
+   pairChecking: "Verificando…",
+   pairUnknown: "Estado desconhecido",
+diff --git a/packages/client/ui-settings-models/src/client/useInvalidFocus.ts b/packages/client/ui-settings-models/src/client/useInvalidFocus.ts
+index ee55771..53bc78f 100644
+--- a/packages/client/ui-settings-models/src/client/useInvalidFocus.ts
++++ b/packages/client/ui-settings-models/src/client/useInvalidFocus.ts
+@@ -9,10 +9,12 @@ import type { RefObject } from 'react'
+  * @param attempt - count of the card's refused saves.
+  * @returns the ref the card puts on its root element.
+  */
+-export function useInvalidFocus(attempt: number): RefObject<HTMLDivElement | null> {
++export function useInvalidFocus(attempt: number, visibleOnly = false): RefObject<HTMLDivElement | null> {
+   const card = useRef<HTMLDivElement>(null)
+   useEffect(() => {
+-    if (attempt > 0) card.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+-  }, [attempt])
++    if (attempt <= 0) return
++    const fields = card.current?.querySelectorAll<HTMLElement>('[aria-invalid="true"]')
++    Array.from(fields ?? []).find(field => !visibleOnly || !field.closest('[hidden]'))?.focus()
++  }, [attempt, visibleOnly])
+   return card
+ }

@@ -1,0 +1,10 @@
+# Replacements inside native DSH 0.3 presets
+
+These are observed packed source inputs from an independently verified PAIR native Web tree (DSH 741a7ae, PAIR factory a1beb1d8), not generated runtime config from a user profile. Kept separate from a product launcher, all-model Provider release, and Standard KB/Cordis add-on.
+
+- `base` exact packed manifest replaces the DSH loop with @pair/agent-factory 0.1.0-alpha.1 and adds @pair/llm-provider 0.3.0-rc.6. Exact base patch also changes the Provider adapter/default menu to the contemporaneous 0.3 Web candidate. Stock settings unrelated to the adapter are unchanged and are not edited here.
+- `sdk-minimal` exact packed manifest replaces the DSH loop dependency with @pair/agent-factory 0.1.0-alpha.1. The only profile YAML difference from upstream is the module name under its original agent-loop row. This lane does not imply that the SDK-minimal provider menu is the interactive PAIR Web model settings.
+- Preserve MIT attribution and runtime-root identity. These files are profile compatibility **slots**, not PAIR's public npm root or new names to publish to GitHub/npm. Use them in a PAIR-owned package-set overlay, not by copying into an active installation. Do not combine retail publisher identity with kernel/security bypasses.
+- `node composition/check-native-preset-slots.mjs`: gate exact attached reference bytes. Future intentional Provider upgrade, SDK profile delta, or original-DSH rebase requires refreshing reviewed pins; the gate is not a universal compatibility claim. To check an exact candidate, specify `--base-dir /physical/isolated/base --sdk-minimal-dir /physical/isolated/sdk-minimal`. Use package directories, not parent profile paths. Gate launches nothing, and does not decide whether closure is signed or fit for product.
+
+Exact transferred descriptors: SHA-256 `1012dc122eab54b87bb59c3c02d4cdd03bc1b19273dd2aa085940550c80078d7`. The base YAML pre-exists first source-patch closure and is not altered by this increment.

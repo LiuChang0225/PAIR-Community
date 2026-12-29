@@ -1,0 +1,11 @@
+{
+  "artifactSha256": "7553ec439643cb4b8ab7a5e400560091fb6685a309d0e0cf1c50dbb4020c47a9",
+  "standardProfileRemove": true,
+  "stockRowAfterRemove": 1,
+  "addonRowAfterRemove": 0,
+  "studioRowAfterRemove": 0,
+  "profilePatchUnchanged": true,
+  "standardLocalReadd": true,
+  "subsequentColdAliasRestore": true,
+  "scope": "isolated synthetic stock DSH RC1 profile; no real data or credentials"
+}

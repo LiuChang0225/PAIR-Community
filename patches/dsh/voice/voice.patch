@@ -1,0 +1,776 @@
+diff --git a/packages/boot/plugin-manager/src/index.ts b/packages/boot/plugin-manager/src/index.ts
+index aae6b07..0acd2c7 100644
+--- a/packages/boot/plugin-manager/src/index.ts
++++ b/packages/boot/plugin-manager/src/index.ts
+@@ -1346,6 +1346,7 @@ export class PluginManager extends TypertRemoteService {
+   }
+ 
+   private async selectBundle(name: string, enabled: boolean): Promise<void> {
++    if (enabled && name === '@deepseek-ai/dsh-read-aloud-bundle') throw new ManagementFailure('not-bundle')
+     const manifest = readProfileManifest('dsh', this.profile.dir)
+     const previous = bundleSelection(manifest)
+     if (enabled || !previous.includes(name)) {
+diff --git a/packages/client/ui-settings-general/src/client/index.ts b/packages/client/ui-settings-general/src/client/index.ts
+index 0759da3..c088b4d 100644
+--- a/packages/client/ui-settings-general/src/client/index.ts
++++ b/packages/client/ui-settings-general/src/client/index.ts
+@@ -4,6 +4,7 @@
+  * @see [Understand the implementation](../../README.md#understand-the-implementation)
+  */
+ import type { Context as ClientContext } from '@deepseek-ai/cordis'
++declare module '@deepseek-ai/cordis' { interface Context { pairModelSettings: { open():void } } }
+ // Type-only: pulls the remoteAccess service merge (ctx.remoteAccess).
+ import type {} from '@deepseek-ai/dsh-api-remote-access/client'
+ // Type-only: pulls the ctx.remote merge and its fixed Host facts.
+@@ -271,6 +272,7 @@ export function apply(ctx: ClientContext): void {
+     ctx.slots.inject('sidebar.settings', () => {
+       const shellHandle = createSettingsShellStore()
+       const shellInstance = shellHandle.create()
++      const disposePairModelSettings = ctx.reflect.provide('pairModelSettings', { open: () => shellInstance.actions.openSection('models') })
+       const shellStore: typeof shellHandle = { ...shellHandle, create: () => shellInstance }
+       const disposeCommand = ctx.shortcuts.register({
+         id: 'settings.open' as ShortcutCommandId, label: () => t('shortcut.open'), aliases: ['settings', 'preferences'],
+@@ -310,7 +312,7 @@ export function apply(ctx: ClientContext): void {
+         },
+         inject: shellInjected,
+       }, SettingsRoot)
+-      return () => { disposeCommand(); void disposeNavigation(); disposeSlot() }
++      return () => { void disposePairModelSettings(); disposeCommand(); void disposeNavigation(); disposeSlot() }
+     }))
+ 
+   ctx.slots.inject('settings.trigger', () =>
+diff --git a/packages/experimental/api-speech-to-text/src/index.ts b/packages/experimental/api-speech-to-text/src/index.ts
+index 3fb70e6..0ea547b 100644
+--- a/packages/experimental/api-speech-to-text/src/index.ts
++++ b/packages/experimental/api-speech-to-text/src/index.ts
+@@ -100,6 +100,7 @@ export default class SpeechController extends TypertRemoteService {
+       const spec = this.ctx.speechToText.resolve({ audio,
+         ...request.providerId === undefined ? {} : { providerId: request.providerId },
+         ...request.language === undefined ? {} : { language: request.language },
++        ...request.generation === undefined ? {} : { generation: request.generation },
+       })
+       return await this.ctx.speechToText.transcribe(spec, signal)
+     } catch (error) {
+diff --git a/packages/experimental/api-speech-to-text/src/types.ts b/packages/experimental/api-speech-to-text/src/types.ts
+index b78914c..3105353 100644
+--- a/packages/experimental/api-speech-to-text/src/types.ts
++++ b/packages/experimental/api-speech-to-text/src/types.ts
+@@ -16,6 +16,7 @@ export interface TranscriptionRequest {
+   readonly audioBase64: string
+   readonly providerId?: SpeechProviderId
+   readonly language?: string
++  readonly generation?: string
+ }
+ 
+ /** Current provider choices and audio intake limits. */
+diff --git a/packages/experimental/client-ui-voice-input/src/client/PreparationCard.tsx b/packages/experimental/client-ui-voice-input/src/client/PreparationCard.tsx
+index 6c4cc3d..8e9e353 100644
+--- a/packages/experimental/client-ui-voice-input/src/client/PreparationCard.tsx
++++ b/packages/experimental/client-ui-voice-input/src/client/PreparationCard.tsx
+@@ -172,10 +172,10 @@ export function VoicePreparation({ useSpeechReadiness, useAccountSignIn, signIn,
+   return <div>
+     {catalog && <div className={css.preferences}>
+       <MicrophonePicker {...props} />
+-      <label>{props.t('provider')}<select value={catalog.selection.mode === 'auto' ? 'auto' : catalog.selection.providerId}
++      <label>{props.t('provider')}<select value={selected === undefined ? '' : catalog.selection.providerId}
+         disabled={!readiness.connected || saving}
+-        onChange={(event) => { void configure({ providerId: event.target.value === 'auto' ? 'auto' : event.target.value as SpeechProviderId }) }}>
+-        <option value="auto">{props.t('providerAuto')}</option>
++        onChange={(event) => { void configure({ providerId: event.target.value as SpeechProviderId }) }}>
++        {selected === undefined && <option value="" disabled>{props.t('provider')}</option>}
+         {catalog.providers.map(provider => <option key={provider.id} value={provider.id}>{providerLabel(provider, props.t)}</option>)}
+       </select></label>
+       {selected && <p className={css.selectionHint} role="status">
+@@ -183,7 +183,6 @@ export function VoicePreparation({ useSpeechReadiness, useAccountSignIn, signIn,
+       </p>}
+       {cloudBilled && <p className={css.billing}>
+         <span>{props.t('cloudBilling')}</span>
+-        <a className={css.link} href={props.t('cloudGuideUrl')} target="_blank" rel="noopener noreferrer">{props.t('cloudGuide')}</a>
+       </p>}
+       <label>{props.t('language')}<select value={catalog.selection.language} disabled={!readiness.connected || saving}
+         onChange={(event) => { void configure({ language: event.target.value }) }}>
+diff --git a/packages/experimental/client-ui-voice-input/src/client/VoiceInput.tsx b/packages/experimental/client-ui-voice-input/src/client/VoiceInput.tsx
+index d0e7c59..fa4d147 100644
+--- a/packages/experimental/client-ui-voice-input/src/client/VoiceInput.tsx
++++ b/packages/experimental/client-ui-voice-input/src/client/VoiceInput.tsx
+@@ -59,6 +59,7 @@ interface ActiveRecording {
+   readonly abort: AbortController
+   readonly span: TokenSpan
+   readonly selection: SpeechSelection
++  readonly providerGeneration?: string
+   /** Whether the provider this recording was sent to processes audio in the cloud, fixed when recording starts. */
+   readonly cloud: boolean
+   readonly maxDurationSeconds: number
+@@ -137,7 +138,7 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange, cr
+       if (run !== generation.current) return
+       if (audio.byteLength > active.maxAudioBytes) { feedback(t('tooLarge')); return }
+       const result = await transcribe({ audioBase64: audioBase64(audio), providerId: active.selection.providerId,
+-        language: active.selection.language }, active.abort.signal)
++        language: active.selection.language, ...active.providerGeneration === undefined ? {} : { generation: active.providerGeneration } }, active.abort.signal)
+       if (run !== generation.current) return
+       if (!result.ok) {
+         const code = result.error.code === 'speech/transcription-failed' ? result.error.details.code : undefined
+@@ -160,6 +161,7 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange, cr
+     const run = ++generation.current
+     const active: ActiveRecording = { capture: createRecording(), abort: new AbortController(),
+       span: inputActions.captureInsertion(), selection: catalog.selection, cloud,
++      ...provider?.preparation.phase === 'ready' && provider.preparation.generation !== undefined ? { providerGeneration: provider.preparation.generation } : {},
+       maxDurationSeconds: catalog.maxDurationSeconds, maxAudioBytes: catalog.maxAudioBytes, phase: 'requesting' }
+     current.current = active
+     setMessage(''); setPending(''); setAction(undefined); setPhase('requesting')
+@@ -178,7 +180,7 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange, cr
+       await disposeRecording(active.capture)
+       if (run === generation.current) { current.current = undefined; feedback(failureText(failure, t)) }
+     }
+-  }, [catalog, cloud, createRecording, feedback, finish, inputActions, locked, t, usable])
++  }, [provider, catalog, cloud, createRecording, feedback, finish, inputActions, locked, t, usable])
+   const guidance = voiceGuidance(catalog, readiness.connected)
+   const applyLocalProvider = useCallback((target: SpeechProviderView): void => {
+     setSetupOpen(false); setAction(undefined); setPhase('idle'); setSwitching(target.id)
+diff --git a/packages/experimental/client-ui-voice-input/src/client/guidance.ts b/packages/experimental/client-ui-voice-input/src/client/guidance.ts
+index 6f0f259..e5b901b 100644
+--- a/packages/experimental/client-ui-voice-input/src/client/guidance.ts
++++ b/packages/experimental/client-ui-voice-input/src/client/guidance.ts
+@@ -36,6 +36,7 @@ export function localProvider(catalog: SpeechCatalog | null): SpeechProviderView
+  * @returns whether a recording can start without preparation.
+  */
+ export function canRecord(provider: SpeechProviderView | undefined): boolean {
++  if(provider?.id === 'qwen-asr') return provider.preparation.phase === 'ready' && typeof provider.preparation.generation === 'string' && provider.preparation.generation.length > 0
+   const phase = provider?.preparation.phase
+   return phase === 'ready' || phase === 'standby' || phase === 'waking'
+ }
+diff --git a/packages/experimental/client-ui-voice-input/src/client/locales.ts b/packages/experimental/client-ui-voice-input/src/client/locales.ts
+index 84787ae..d94e048 100644
+--- a/packages/experimental/client-ui-voice-input/src/client/locales.ts
++++ b/packages/experimental/client-ui-voice-input/src/client/locales.ts
+@@ -108,28 +108,28 @@ export const zh = {
+   'providerCloud': '{name} 云端识别',
+   'providerLocal': '{name} 本地识别',
+   'selection.current': '当前使用：{name}',
+-  'selection.autoHelp': '自动：已登录 DeepSeek 或配置了 API Key 时使用云端识别，否则使用本地识别',
++  'selection.autoHelp': "自动仅使用 Qwen AI，不自动切换到本地。",
+   'languageFallback.host-local': '本地识别不支持{language}，将自动识别',
+   'languageFallback.cloud': '云端识别会自动判断语言',
+-  'unavailable.sign-in-required': '登录 DeepSeek 账号或配置 API Key 后即可使用，无需下载模型',
+-  'signIn': '登录 DeepSeek',
++  'unavailable.sign-in-required': "在设置 → 模型 → Qwen AI 配置 API Key 和语音识别模型。",
++  'signIn': "配置 Qwen AI",
+   'useLocal': '改用本地识别',
+-  'signInPrompt.title': '云端识别需要 DeepSeek 账号或 API Key',
+-  'signInPrompt.body': '当前使用 DeepSeek 云端识别。登录 DeepSeek 账号，或在模型设置中配置 API Key 后即可使用，无需下载模型',
++  'signInPrompt.title': "云端识别需要 Qwen AI 配置",
++  'signInPrompt.body': "在设置 → 模型 → Qwen AI 配置 API Key 和语音识别模型后即可使用。录音会发送至云端。",
+   'choicePrompt.title': '准备语音识别',
+-  'choicePrompt.body': '登录 DeepSeek 账号或配置 API Key 即可使用云端识别，无需下载模型。也可以下载本地模型，录音只在运行 DSH 的机器上识别。',
++  'choicePrompt.body': "配置 Qwen AI 或明确选择本地 SenseVoice；不会自动切换。",
+   'choicePrompt.download': '下载本地模型',
+-  'failure.sign-in-required': 'DeepSeek 登录已失效，请重新登录',
++  'failure.sign-in-required': "Qwen AI 配置不可用，请检查模型设置。",
+   'failure.rate-limited': '请求过于频繁，请稍后再试',
+-  'failure.quota-exceeded': 'DeepSeek 余额不足，可改用本地识别，或充值后重试',
++  'failure.quota-exceeded': "Qwen AI 额度不足，请检查账户或明确选择本地识别。",
+   'failure.service-unavailable': '云端识别暂不可用',
+   'failure.invalid-audio': '录音格式不受支持或超过服务时长限制',
+   'failure.timeout': '识别超时，请重试',
+   'failure.service-error': '识别失败，请重试',
+-  'failure.api-key-invalid': 'DeepSeek API Key 无效，请在模型设置中检查',
+-  'cloudBilling': '使用云端识别会产生费用，由 DeepSeek 账号或 API Key 支付。',
++  'failure.api-key-invalid': "Qwen AI API Key 无效，请检查模型设置。",
++  'cloudBilling': "云端识别按 Qwen AI 服务计费，录音发送至云端。",
+   'cloudGuide': '语音识别指南',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/zh-cn/guides/asr',
++  'cloudGuideUrl': '',
+ } as const
+ 
+ /** Keys accepted by the voice input translator. */
+@@ -240,28 +240,28 @@ export const en: Record<VoiceKey, string> = {
+   'providerCloud': '{name} cloud recognition',
+   'providerLocal': '{name} local recognition',
+   'selection.current': 'Currently using: {name}',
+-  'selection.autoHelp': 'Automatic uses cloud recognition while you are signed in to DeepSeek or have an API key configured, and local recognition otherwise.',
++  'selection.autoHelp': "Automatic uses only Qwen AI; it never switches to local recognition.",
+   'languageFallback.host-local': 'Local recognition does not support {language}; the language will be detected automatically.',
+   'languageFallback.cloud': 'Cloud recognition detects the language automatically.',
+-  'unavailable.sign-in-required': 'Sign in to DeepSeek or configure an API key to use it. No model download is needed.',
+-  'signIn': 'Sign in to DeepSeek',
++  'unavailable.sign-in-required': "Configure the API key and recognition model under Settings → Models → Qwen AI.",
++  'signIn': "Configure Qwen AI",
+   'useLocal': 'Use local recognition',
+-  'signInPrompt.title': 'Cloud recognition requires a DeepSeek account or API key',
+-  'signInPrompt.body': 'DeepSeek cloud recognition is selected. Sign in to DeepSeek, or configure an API key in model settings, to use it without downloading models.',
++  'signInPrompt.title': "Qwen AI setup required",
++  'signInPrompt.body': "Set the API key and recognition model in Settings → Models → Qwen AI. Audio is sent to the cloud.",
+   'choicePrompt.title': 'Prepare speech recognition',
+-  'choicePrompt.body': 'Sign in to DeepSeek or configure an API key to use cloud recognition without downloading models. You can also download a local model so recordings stay on the machine running DSH.',
++  'choicePrompt.body': "Configure Qwen AI or explicitly select local SenseVoice; there is no automatic switch.",
+   'choicePrompt.download': 'Download local model',
+-  'failure.sign-in-required': 'Your DeepSeek sign-in has expired. Sign in again.',
++  'failure.sign-in-required': "Qwen AI configuration is unavailable. Check model settings.",
+   'failure.rate-limited': 'Too many requests. Try again later.',
+-  'failure.quota-exceeded': 'Your DeepSeek balance is insufficient for cloud recognition. Use local recognition, or top up and try again.',
++  'failure.quota-exceeded': "Qwen AI quota is insufficient. Check your account or explicitly select local recognition.",
+   'failure.service-unavailable': 'Cloud recognition is temporarily unavailable.',
+   'failure.invalid-audio': 'The recording format is unsupported or exceeds the service duration limit.',
+   'failure.timeout': 'Recognition timed out. Try again.',
+   'failure.service-error': 'Recognition failed. Try again.',
+-  'failure.api-key-invalid': 'The DeepSeek API key is invalid. Check it in model settings.',
+-  'cloudBilling': 'Cloud recognition is billed to your DeepSeek account or API key.',
++  'failure.api-key-invalid': "Qwen AI API key is invalid. Check model settings.",
++  'cloudBilling': "Cloud audio is sent to Qwen AI and billed by that service.",
+   'cloudGuide': 'Speech recognition guide',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/guides/asr',
++  'cloudGuideUrl': '',
+ }
+ 
+ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+@@ -388,28 +388,28 @@ export const ja = {
+   'providerCloud': '{name} クラウド認識',
+   'providerLocal': '{name} ローカル認識',
+   'selection.current': '現在の認識：{name}',
+-  'selection.autoHelp': '自動：DeepSeek にログインしているか API キーが設定されている間はクラウド認識、それ以外はローカル認識を使います。',
++  'selection.autoHelp': "自動は Qwen AI のみを使用し、ローカル認識には切り替えません。",
+   'languageFallback.host-local': 'ローカル認識は{language}に対応していないため、言語を自動で検出します。',
+   'languageFallback.cloud': 'クラウド認識は言語を自動で判別します。',
+-  'unavailable.sign-in-required': 'DeepSeek にログインするか API キーを設定すると利用できます。モデルのダウンロードは不要です。',
+-  'signIn': 'DeepSeek にログイン',
++  'unavailable.sign-in-required': "設定 → モデル → Qwen AI で API キーと音声認識モデルを設定してください。",
++  'signIn': "Qwen AI を設定",
+   'useLocal': 'ローカル認識を使う',
+-  'signInPrompt.title': 'クラウド認識には DeepSeek アカウントまたは API キーが必要です',
+-  'signInPrompt.body': 'DeepSeek クラウド認識が選択されています。DeepSeek にログインするか、モデル設定で API キーを設定すると、モデルをダウンロードせずに利用できます。',
++  'signInPrompt.title': "Qwen AI の設定が必要です",
++  'signInPrompt.body': "設定 → モデル → Qwen AI で API キーと認識モデルを設定してください。音声はクラウドに送信されます。",
+   'choicePrompt.title': '音声認識を準備',
+-  'choicePrompt.body': 'DeepSeek にログインするか API キーを設定すると、モデルをダウンロードせずにクラウド認識を使えます。ローカルモデルをダウンロードして、DSH を実行しているマシン上だけで認識することもできます。',
++  'choicePrompt.body': "Qwen AI を設定するか、SenseVoice を明示的に選択してください。自動切替はありません。",
+   'choicePrompt.download': 'ローカルモデルをダウンロード',
+-  'failure.sign-in-required': 'DeepSeek のログインが期限切れです。もう一度ログインしてください。',
++  'failure.sign-in-required': "Qwen AI の設定を確認してください。",
+   'failure.rate-limited': 'リクエストが多すぎます。しばらくしてから再試行してください。',
+-  'failure.quota-exceeded': 'DeepSeek の残高が不足しているため、クラウド認識を使えません。ローカル認識を使うか、チャージしてから再試行してください。',
++  'failure.quota-exceeded': "Qwen AI の利用枠を確認するか、ローカル認識を選択してください。",
+   'failure.service-unavailable': 'クラウド認識は一時的に利用できません。',
+   'failure.invalid-audio': '録音形式に対応していないか、サービスの時間制限を超えています。',
+   'failure.timeout': '認識がタイムアウトしました。再試行してください。',
+   'failure.service-error': '認識に失敗しました。再試行してください。',
+-  'failure.api-key-invalid': 'DeepSeek API キーが無効です。モデル設定で確認してください。',
+-  'cloudBilling': 'クラウド認識には料金が発生し、DeepSeek アカウントまたは API キーに請求されます。',
++  'failure.api-key-invalid': "Qwen AI の API キーを確認してください。",
++  'cloudBilling': "音声は Qwen AI に送信され、サービス料金が発生します。",
+   'cloudGuide': '音声認識ガイド',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/guides/asr',
++  'cloudGuideUrl': '',
+ } satisfies Record<keyof typeof en, string>
+ 
+ /** Spanish dictionary, checked against the English keys. */
+@@ -517,28 +517,28 @@ export const es = {
+   'providerCloud': 'Reconocimiento en la nube de {name}',
+   'providerLocal': 'Reconocimiento local con {name}',
+   'selection.current': 'En uso: {name}',
+-  'selection.autoHelp': 'Automático usa el reconocimiento en la nube mientras tienes sesión iniciada en DeepSeek o una clave de API configurada, y el local en caso contrario.',
++  'selection.autoHelp': "Automático usa solo Qwen AI, sin cambiar al reconocimiento local.",
+   'languageFallback.host-local': 'El reconocimiento local no admite {language}; el idioma se detectará automáticamente.',
+   'languageFallback.cloud': 'El reconocimiento en la nube detecta el idioma automáticamente.',
+-  'unavailable.sign-in-required': 'Inicia sesión en DeepSeek o configura una clave de API para usarlo. No hace falta descargar modelos.',
+-  'signIn': 'Iniciar sesión en DeepSeek',
++  'unavailable.sign-in-required': "Configura la clave API y el modelo en Ajustes → Modelos → Qwen AI.",
++  'signIn': "Configurar Qwen AI",
+   'useLocal': 'Usar reconocimiento local',
+-  'signInPrompt.title': 'El reconocimiento en la nube requiere una cuenta o una clave de API de DeepSeek',
+-  'signInPrompt.body': 'El reconocimiento en la nube de DeepSeek está seleccionado. Inicia sesión en DeepSeek, o configura una clave de API en los ajustes de modelos, para usarlo sin descargar modelos.',
++  'signInPrompt.title': "Configura Qwen AI",
++  'signInPrompt.body': "Configura la clave API y el modelo en Ajustes → Modelos → Qwen AI. El audio se envía a la nube.",
+   'choicePrompt.title': 'Preparar el reconocimiento de voz',
+-  'choicePrompt.body': 'Inicia sesión en DeepSeek o configura una clave de API para usar el reconocimiento en la nube sin descargar modelos. También puedes descargar un modelo local para que las grabaciones se reconozcan solo en la máquina que ejecuta DSH.',
++  'choicePrompt.body': "Configura Qwen AI o selecciona SenseVoice local explícitamente; no hay cambio automático.",
+   'choicePrompt.download': 'Descargar modelo local',
+-  'failure.sign-in-required': 'Tu sesión de DeepSeek ha caducado. Vuelve a iniciar sesión.',
++  'failure.sign-in-required': "Revisa la configuración de Qwen AI.",
+   'failure.rate-limited': 'Demasiadas solicitudes. Inténtalo más tarde.',
+-  'failure.quota-exceeded': 'Tu saldo de DeepSeek no es suficiente para el reconocimiento en la nube. Usa el reconocimiento local, o recarga y vuelve a intentarlo.',
++  'failure.quota-exceeded': "Revisa la cuota de Qwen AI o elige reconocimiento local.",
+   'failure.service-unavailable': 'El reconocimiento en la nube no está disponible temporalmente.',
+   'failure.invalid-audio': 'El formato de la grabación no es compatible o supera el límite de duración del servicio.',
+   'failure.timeout': 'El reconocimiento agotó el tiempo de espera. Inténtalo de nuevo.',
+   'failure.service-error': 'El reconocimiento falló. Inténtalo de nuevo.',
+-  'failure.api-key-invalid': 'La clave de API de DeepSeek no es válida. Revísala en los ajustes de modelos.',
+-  'cloudBilling': 'El reconocimiento en la nube tiene coste y se cobra a tu cuenta o clave de API de DeepSeek.',
++  'failure.api-key-invalid': "Revisa la clave API de Qwen AI.",
++  'cloudBilling': "El audio se envía a Qwen AI y se factura por ese servicio.",
+   'cloudGuide': 'Guía de reconocimiento de voz',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/guides/asr',
++  'cloudGuideUrl': '',
+ } satisfies Record<keyof typeof en, string>
+ 
+ /** French dictionary, checked against the English keys. */
+@@ -646,28 +646,28 @@ export const fr = {
+   'providerCloud': 'Reconnaissance cloud {name}',
+   'providerLocal': 'Reconnaissance locale {name}',
+   'selection.current': 'Utilisé actuellement : {name}',
+-  'selection.autoHelp': 'Automatique utilise la reconnaissance cloud lorsque vous êtes connecté à DeepSeek ou qu\'une clé API est configurée, et la reconnaissance locale sinon.',
++  'selection.autoHelp': "Automatique utilise uniquement Qwen AI, sans basculer vers la reconnaissance locale.",
+   'languageFallback.host-local': 'La reconnaissance locale ne prend pas en charge {language} ; la langue sera détectée automatiquement.',
+   'languageFallback.cloud': 'La reconnaissance cloud détecte la langue automatiquement.',
+-  'unavailable.sign-in-required': 'Connectez-vous à DeepSeek ou configurez une clé API pour l\'utiliser. Aucun téléchargement de modèle n\'est nécessaire.',
+-  'signIn': 'Se connecter à DeepSeek',
++  'unavailable.sign-in-required': "Configurez la clé API et le modèle dans Paramètres → Modèles → Qwen AI.",
++  'signIn': "Configurer Qwen AI",
+   'useLocal': 'Utiliser la reconnaissance locale',
+-  'signInPrompt.title': 'La reconnaissance cloud nécessite un compte ou une clé API DeepSeek',
+-  'signInPrompt.body': 'La reconnaissance cloud DeepSeek est sélectionnée. Connectez-vous à DeepSeek, ou configurez une clé API dans les réglages des modèles, pour l\'utiliser sans télécharger de modèle.',
++  'signInPrompt.title': "Configuration de Qwen AI requise",
++  'signInPrompt.body': "Configurez la clé API et le modèle dans Paramètres → Modèles → Qwen AI. L’audio est transmis au cloud.",
+   'choicePrompt.title': 'Préparer la reconnaissance vocale',
+-  'choicePrompt.body': 'Connectez-vous à DeepSeek ou configurez une clé API pour utiliser la reconnaissance cloud sans télécharger de modèle. Vous pouvez aussi télécharger un modèle local afin que les enregistrements soient reconnus uniquement sur la machine qui exécute DSH.',
++  'choicePrompt.body': "Configurez Qwen AI ou sélectionnez explicitement SenseVoice local ; aucun basculement automatique.",
+   'choicePrompt.download': 'Télécharger le modèle local',
+-  'failure.sign-in-required': 'Votre connexion DeepSeek a expiré. Reconnectez-vous.',
++  'failure.sign-in-required': "Vérifiez la configuration de Qwen AI.",
+   'failure.rate-limited': 'Trop de requêtes. Réessayez plus tard.',
+-  'failure.quota-exceeded': 'Votre solde DeepSeek est insuffisant pour la reconnaissance cloud. Utilisez la reconnaissance locale, ou rechargez et réessayez.',
++  'failure.quota-exceeded': "Vérifiez le quota Qwen AI ou choisissez la reconnaissance locale.",
+   'failure.service-unavailable': 'La reconnaissance cloud est temporairement indisponible.',
+   'failure.invalid-audio': 'Le format de l\'enregistrement n\'est pas pris en charge ou dépasse la durée maximale du service.',
+   'failure.timeout': 'La reconnaissance a expiré. Réessayez.',
+   'failure.service-error': 'La reconnaissance a échoué. Réessayez.',
+-  'failure.api-key-invalid': 'La clé API DeepSeek n\'est pas valide. Vérifiez-la dans les réglages des modèles.',
+-  'cloudBilling': 'La reconnaissance cloud est payante et facturée à votre compte ou à votre clé API DeepSeek.',
++  'failure.api-key-invalid': "Vérifiez la clé API de Qwen AI.",
++  'cloudBilling': "L’audio est transmis à Qwen AI et facturé par ce service.",
+   'cloudGuide': 'Guide de reconnaissance vocale',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/guides/asr',
++  'cloudGuideUrl': '',
+ } satisfies Record<keyof typeof en, string>
+ 
+ /** German dictionary, checked against the English keys. */
+@@ -775,28 +775,28 @@ export const de = {
+   'providerCloud': '{name}-Cloud-Erkennung',
+   'providerLocal': 'Lokale Erkennung mit {name}',
+   'selection.current': 'Aktuell verwendet: {name}',
+-  'selection.autoHelp': 'Automatisch verwendet die Cloud-Erkennung, solange Sie bei DeepSeek angemeldet sind oder ein API-Schlüssel konfiguriert ist, andernfalls die lokale Erkennung.',
++  'selection.autoHelp': "Automatisch verwendet nur Qwen AI und wechselt nicht zur lokalen Erkennung.",
+   'languageFallback.host-local': 'Die lokale Erkennung unterstützt {language} nicht; die Sprache wird automatisch erkannt.',
+   'languageFallback.cloud': 'Die Cloud-Erkennung erkennt die Sprache automatisch.',
+-  'unavailable.sign-in-required': 'Melden Sie sich bei DeepSeek an oder konfigurieren Sie einen API-Schlüssel, um sie zu verwenden. Es muss kein Modell heruntergeladen werden.',
+-  'signIn': 'Bei DeepSeek anmelden',
++  'unavailable.sign-in-required': "API-Schlüssel und Modell unter Einstellungen → Modelle → Qwen AI konfigurieren.",
++  'signIn': "Qwen AI konfigurieren",
+   'useLocal': 'Lokale Erkennung verwenden',
+-  'signInPrompt.title': 'Die Cloud-Erkennung erfordert ein DeepSeek-Konto oder einen API-Schlüssel',
+-  'signInPrompt.body': 'Die DeepSeek-Cloud-Erkennung ist ausgewählt. Melden Sie sich bei DeepSeek an oder konfigurieren Sie in den Modelleinstellungen einen API-Schlüssel, um sie ohne Modell-Download zu verwenden.',
++  'signInPrompt.title': "Qwen AI muss konfiguriert werden",
++  'signInPrompt.body': "API-Schlüssel und Modell unter Einstellungen → Modelle → Qwen AI konfigurieren. Audio wird an die Cloud gesendet.",
+   'choicePrompt.title': 'Spracherkennung vorbereiten',
+-  'choicePrompt.body': 'Melden Sie sich bei DeepSeek an oder konfigurieren Sie einen API-Schlüssel, um die Cloud-Erkennung ohne Modell-Download zu verwenden. Sie können auch ein lokales Modell herunterladen, damit Aufnahmen nur auf dem Rechner erkannt werden, auf dem DSH läuft.',
++  'choicePrompt.body': "Qwen AI konfigurieren oder SenseVoice explizit lokal wählen; kein automatischer Wechsel.",
+   'choicePrompt.download': 'Lokales Modell herunterladen',
+-  'failure.sign-in-required': 'Ihre DeepSeek-Anmeldung ist abgelaufen. Melden Sie sich erneut an.',
++  'failure.sign-in-required': "Qwen AI-Konfiguration prüfen.",
+   'failure.rate-limited': 'Zu viele Anfragen. Versuchen Sie es später erneut.',
+-  'failure.quota-exceeded': 'Ihr DeepSeek-Guthaben reicht für die Cloud-Erkennung nicht aus. Verwenden Sie die lokale Erkennung oder laden Sie Guthaben auf und versuchen Sie es erneut.',
++  'failure.quota-exceeded': "Qwen AI-Kontingent prüfen oder lokale Erkennung wählen.",
+   'failure.service-unavailable': 'Die Cloud-Erkennung ist vorübergehend nicht verfügbar.',
+   'failure.invalid-audio': 'Das Aufnahmeformat wird nicht unterstützt oder überschreitet die Höchstdauer des Dienstes.',
+   'failure.timeout': 'Zeitüberschreitung bei der Erkennung. Versuchen Sie es erneut.',
+   'failure.service-error': 'Die Erkennung ist fehlgeschlagen. Versuchen Sie es erneut.',
+-  'failure.api-key-invalid': 'Der DeepSeek-API-Schlüssel ist ungültig. Prüfen Sie ihn in den Modelleinstellungen.',
+-  'cloudBilling': 'Die Cloud-Erkennung ist kostenpflichtig und wird Ihrem DeepSeek-Konto oder API-Schlüssel berechnet.',
++  'failure.api-key-invalid': "Qwen AI-API-Schlüssel prüfen.",
++  'cloudBilling': "Audio wird an Qwen AI gesendet und durch diesen Dienst abgerechnet.",
+   'cloudGuide': 'Leitfaden zur Spracherkennung',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/guides/asr',
++  'cloudGuideUrl': '',
+ } satisfies Record<keyof typeof en, string>
+ 
+ /** Russian dictionary, checked against the English keys. */
+@@ -904,28 +904,28 @@ export const ru = {
+   'providerCloud': 'Облачное распознавание {name}',
+   'providerLocal': 'Локальное распознавание {name}',
+   'selection.current': 'Сейчас используется: {name}',
+-  'selection.autoHelp': 'Автоматический режим использует облачное распознавание, пока выполнен вход в DeepSeek или настроен ключ API, и локальное в остальных случаях.',
++  'selection.autoHelp': "Автоматический режим использует только Qwen AI, без перехода на локальное распознавание.",
+   'languageFallback.host-local': 'Локальное распознавание не поддерживает язык «{language}»; язык будет определён автоматически.',
+   'languageFallback.cloud': 'Облачное распознавание определяет язык автоматически.',
+-  'unavailable.sign-in-required': 'Войдите в DeepSeek или настройте ключ API, чтобы пользоваться им. Скачивать модели не нужно.',
+-  'signIn': 'Войти в DeepSeek',
++  'unavailable.sign-in-required': "Настройте API-ключ и модель: Настройки → Модели → Qwen AI.",
++  'signIn': "Настроить Qwen AI",
+   'useLocal': 'Использовать локальное распознавание',
+-  'signInPrompt.title': 'Для облачного распознавания нужен аккаунт или ключ API DeepSeek',
+-  'signInPrompt.body': 'Выбрано облачное распознавание DeepSeek. Войдите в DeepSeek или настройте ключ API в настройках моделей, чтобы пользоваться им без загрузки моделей.',
++  'signInPrompt.title': "Необходима настройка Qwen AI",
++  'signInPrompt.body': "Настройте API-ключ и модель: Настройки → Модели → Qwen AI. Аудио отправляется в облако.",
+   'choicePrompt.title': 'Подготовка распознавания речи',
+-  'choicePrompt.body': 'Войдите в DeepSeek или настройте ключ API, чтобы пользоваться облачным распознаванием без загрузки моделей. Можно также скачать локальную модель, чтобы записи распознавались только на компьютере, где запущен DSH.',
++  'choicePrompt.body': "Настройте Qwen AI или явно выберите локальный SenseVoice; автоматического переключения нет.",
+   'choicePrompt.download': 'Скачать локальную модель',
+-  'failure.sign-in-required': 'Срок действия входа в DeepSeek истёк. Войдите снова.',
++  'failure.sign-in-required': "Проверьте настройки Qwen AI.",
+   'failure.rate-limited': 'Слишком много запросов. Повторите попытку позже.',
+-  'failure.quota-exceeded': 'На балансе DeepSeek недостаточно средств для облачного распознавания. Используйте локальное распознавание или пополните баланс и повторите попытку.',
++  'failure.quota-exceeded': "Проверьте лимит Qwen AI или выберите локальное распознавание.",
+   'failure.service-unavailable': 'Облачное распознавание временно недоступно.',
+   'failure.invalid-audio': 'Формат записи не поддерживается, или ее длительность превышает лимит службы распознавания.',
+   'failure.timeout': 'Время ожидания распознавания истекло. Повторите попытку.',
+   'failure.service-error': 'Не удалось распознать речь. Повторите попытку.',
+-  'failure.api-key-invalid': 'Ключ API DeepSeek недействителен. Проверьте его в настройках моделей.',
+-  'cloudBilling': 'Облачное распознавание платное и оплачивается с аккаунта DeepSeek или по ключу API.',
++  'failure.api-key-invalid': "Проверьте API-ключ Qwen AI.",
++  'cloudBilling': "Аудио передаётся Qwen AI и оплачивается по тарифам сервиса.",
+   'cloudGuide': 'Руководство по распознаванию речи',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/guides/asr',
++  'cloudGuideUrl': '',
+ } satisfies Record<keyof typeof en, string>
+ 
+ /** Portuguese dictionary, checked against the English keys. */
+@@ -1033,26 +1033,26 @@ export const pt = {
+   'providerCloud': 'Reconhecimento na nuvem da {name}',
+   'providerLocal': 'Reconhecimento local com {name}',
+   'selection.current': 'Em uso: {name}',
+-  'selection.autoHelp': 'O modo automático usa o reconhecimento na nuvem enquanto tem sessão iniciada na DeepSeek ou uma chave de API configurada, e o local nos restantes casos.',
++  'selection.autoHelp': "Automático usa apenas Qwen AI, sem alternar para reconhecimento local.",
+   'languageFallback.host-local': 'O reconhecimento local não suporta {language}; o idioma será detetado automaticamente.',
+   'languageFallback.cloud': 'O reconhecimento na nuvem deteta o idioma automaticamente.',
+-  'unavailable.sign-in-required': 'Inicie sessão na DeepSeek ou configure uma chave de API para o utilizar. Não é necessário transferir modelos.',
+-  'signIn': 'Iniciar sessão na DeepSeek',
++  'unavailable.sign-in-required': "Configure a chave API e o modelo em Configurações → Modelos → Qwen AI.",
++  'signIn': "Configurar Qwen AI",
+   'useLocal': 'Usar reconhecimento local',
+-  'signInPrompt.title': 'O reconhecimento na nuvem requer uma conta ou uma chave de API da DeepSeek',
+-  'signInPrompt.body': 'O reconhecimento na nuvem da DeepSeek está selecionado. Inicie sessão na DeepSeek, ou configure uma chave de API nas definições de modelos, para o utilizar sem transferir modelos.',
++  'signInPrompt.title': "Configure Qwen AI",
++  'signInPrompt.body': "Configure a chave API e o modelo em Configurações → Modelos → Qwen AI. O áudio é enviado à nuvem.",
+   'choicePrompt.title': 'Preparar o reconhecimento de voz',
+-  'choicePrompt.body': 'Inicie sessão na DeepSeek ou configure uma chave de API para usar o reconhecimento na nuvem sem transferir modelos. Também pode transferir um modelo local para que as gravações sejam reconhecidas apenas na máquina que executa o DSH.',
++  'choicePrompt.body': "Configure Qwen AI ou escolha explicitamente o SenseVoice local; sem alternância automática.",
+   'choicePrompt.download': 'Transferir modelo local',
+-  'failure.sign-in-required': 'A sua sessão na DeepSeek expirou. Inicie sessão novamente.',
++  'failure.sign-in-required': "Confira a configuração de Qwen AI.",
+   'failure.rate-limited': 'Demasiados pedidos. Tente novamente mais tarde.',
+-  'failure.quota-exceeded': 'O seu saldo DeepSeek é insuficiente para o reconhecimento na nuvem. Use o reconhecimento local, ou carregue o saldo e tente novamente.',
++  'failure.quota-exceeded': "Confira a cota de Qwen AI ou escolha reconhecimento local.",
+   'failure.service-unavailable': 'O reconhecimento na nuvem está temporariamente indisponível.',
+   'failure.invalid-audio': 'O formato da gravação não é suportado ou excede o limite de duração do serviço.',
+   'failure.timeout': 'O reconhecimento excedeu o tempo limite. Tente novamente.',
+   'failure.service-error': 'O reconhecimento falhou. Tente novamente.',
+-  'failure.api-key-invalid': 'A chave de API da DeepSeek não é válida. Verifique-a nas definições de modelos.',
+-  'cloudBilling': 'O reconhecimento na nuvem tem custos, cobrados à sua conta ou chave de API da DeepSeek.',
++  'failure.api-key-invalid': "Confira a chave API de Qwen AI.",
++  'cloudBilling': "O áudio é enviado ao Qwen AI e cobrado pelo serviço.",
+   'cloudGuide': 'Guia de reconhecimento de voz',
+-  'cloudGuideUrl': 'https://api-docs.deepseek.com/guides/asr',
++  'cloudGuideUrl': '',
+ } satisfies Record<keyof typeof en, string>
+diff --git a/packages/experimental/client-ui-voice-input/src/client/mount.ts b/packages/experimental/client-ui-voice-input/src/client/mount.ts
+index 834f9da..a18d134 100644
+--- a/packages/experimental/client-ui-voice-input/src/client/mount.ts
++++ b/packages/experimental/client-ui-voice-input/src/client/mount.ts
+@@ -1,5 +1,6 @@
+ /** Source-safe lifecycle for the optional speech Remote and browser UI. */
+ import type { Context } from '@deepseek-ai/cordis'
++declare module '@deepseek-ai/cordis' { interface Context { pairModelSettings: { open():void } } }
+ import type {} from '@deepseek-ai/dsh-api-remotes/client'
+ import type {} from '@deepseek-ai/dsh-experimental-api-speech-to-text/remote'
+ import type {} from '@deepseek-ai/dsh-client-locale/client'
+@@ -12,7 +13,6 @@ import { Recording } from './audio.ts'
+ import { createMicrophoneDeviceStore } from './microphone-device.ts'
+ import { en, ja, es, fr, de, ru, pt, NS, zh } from './locales.ts'
+ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+-import type {} from '@deepseek-ai/dsh-client-ui-settings-account/client'
+ import { observeReadiness } from './readiness.ts'
+ import { VoicePreparation } from './PreparationCard.tsx'
+ import { VoiceSetupPrompt } from './VoiceSetupPrompt.tsx'
+@@ -36,7 +36,7 @@ function registerUi(ctx: Context): void {
+   })
+   // The account UI provides sign-in only while the current Peer may watch the account.
+   const accountSignIn = createSnapshotStore(false)
+-  ctx.inject(['accountSignIn'], (scope: Context) => {
++  ctx.inject(['pairModelSettings'], (scope: Context) => {
+     scope.effect(() => {
+       accountSignIn.set(true)
+       return () => { accountSignIn.set(false) }
+@@ -44,7 +44,7 @@ function registerUi(ctx: Context): void {
+   })
+   const actions: VoiceInputInjected = {
+     openSettings: () => { ctx.get('pluginNavigation')?.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle') },
+-    signIn: () => { ctx.get('accountSignIn')?.open() },
++    signIn: () => { ctx.get('pairModelSettings')?.open() },
+     hooks: { speechReadiness: readiness.state, microphoneDevice: microphone, pluginNavigation, accountSignIn },
+     selectMicrophone: (device) => { microphone.set(device) },
+     createRecording: () => {
+diff --git a/packages/experimental/speech-to-text/src/index.ts b/packages/experimental/speech-to-text/src/index.ts
+index 2f9793b..95ac2a7 100644
+--- a/packages/experimental/speech-to-text/src/index.ts
++++ b/packages/experimental/speech-to-text/src/index.ts
+@@ -155,11 +155,11 @@ export default class SpeechToText extends Service {
+   private selection(): SpeechSelection {
+     const language = this.savedLanguage(), choice = this.config.defaultProvider.get()
+     if (choice !== AUTO) return { mode: 'explicit', providerId: choice as SpeechProviderId, language }
+-    const registered = this.config.autoOrder.flatMap(id => this.providers.get(id as SpeechProviderId)?.provider ?? [])
++    const registered = ['qwen-asr'].flatMap(id => this.providers.get(id as SpeechProviderId)?.provider ?? [])
+     const phase = (provider: SpeechProvider) => provider.preparation?.snapshot().phase ?? 'ready'
+     const chosen = registered.find(provider => RECORDABLE.has(phase(provider)))
+       ?? registered.find(provider => !REFUSING.has(phase(provider))) ?? registered[0]
+-    return { mode: 'auto', providerId: chosen?.info.id ?? this.config.autoOrder[0] as SpeechProviderId, language }
++    return { mode: 'auto', providerId: chosen?.info.id ?? 'qwen-asr' as SpeechProviderId, language }
+   }
+ 
+   /** The saved language hint, or `auto` when no registered provider lists it, as after its provider is removed. */
+@@ -237,7 +237,7 @@ export default class SpeechToText extends Service {
+     }
+     const provider = this.registered(request.providerId ?? this.selection().providerId)
+     const language = request.language === undefined ? this.savedLanguage() : this.knownLanguage(request.language)
+-    return { provider, audio: request.audio, language: provider.info.languages.includes(language) ? language : AUTO }
++    return { provider, audio: request.audio, language: provider.info.languages.includes(language) ? language : AUTO, ...request.generation === undefined ? {} : { generation: request.generation } }
+   }
+ 
+   /**
+@@ -253,7 +253,7 @@ export default class SpeechToText extends Service {
+     const combined = AbortSignal.any([signal, registration.lifetime.signal])
+     const pending = Promise.resolve().then(() => {
+       combined.throwIfAborted()
+-      return spec.provider.transcribe({ audio: spec.audio, language: spec.language }, combined)
++      return spec.provider.transcribe({ audio: spec.audio, language: spec.language, ...spec.generation === undefined ? {} : { generation: spec.generation } }, combined)
+     })
+     registration.pending.add(pending)
+     try {
+diff --git a/packages/experimental/speech-to-text/src/types.ts b/packages/experimental/speech-to-text/src/types.ts
+index ff416d4..3ddd15d 100644
+--- a/packages/experimental/speech-to-text/src/types.ts
++++ b/packages/experimental/speech-to-text/src/types.ts
+@@ -51,7 +51,8 @@ export type SpeechUnavailableReason = 'sign-in-required'
+ 
+ /** Host-owned preparation state; byte totals describe downloads, never estimated installation percentages. */
+ export type SpeechPreparationState = (
+-  | { readonly phase: 'unprepared' | 'ready' | 'standby' | 'cancelled' }
++  | { readonly phase: 'unprepared' | 'standby' | 'cancelled' }
++  | { readonly phase: 'ready'; readonly generation?: string }
+   | { readonly phase: 'unavailable'; readonly reason: SpeechUnavailableReason }
+   | { readonly phase: 'downloading'; readonly resource: string; readonly completedBytes: number; readonly totalBytes?: number }
+   | { readonly phase: 'checking' | 'loading' | 'waking' | 'cancelling'; readonly startedAt: number }
+@@ -127,6 +128,7 @@ export interface SpeechInput {
+   readonly audio: Uint8Array
+   /** A hint the provider lists in `languages`. */
+   readonly language: string
++  readonly generation?: string
+ }
+ 
+ /** Final transcription; an empty string means no speech was recognized. */
+@@ -154,6 +156,7 @@ export interface SpeechRequest {
+   readonly audio: Uint8Array
+   readonly providerId?: SpeechProviderId
+   readonly language?: string
++  readonly generation?: string
+ }
+ 
+ /** Resolved selection pins the exact registered provider, including its lifetime. */
+diff --git a/packages/experimental/voice-input-bundle/cordis.patch.yml b/packages/experimental/voice-input-bundle/cordis.patch.yml
+index 531390f..b7c1afd 100644
+--- a/packages/experimental/voice-input-bundle/cordis.patch.yml
++++ b/packages/experimental/voice-input-bundle/cordis.patch.yml
+@@ -2,15 +2,15 @@
+     - id: speech-to-text
+       name: '@deepseek-ai/dsh-experimental-speech-to-text'
+       config:
+-        defaultProvider: auto
+-        autoOrder: [deepseek-asr, sensevoice-local]
++        defaultProvider: qwen-asr
++        autoOrder: [qwen-asr]
+     - id: speech-to-text-sensevoice
+       disabled: !!js process.platform === 'win32' && process.arch === 'arm64'
+       name: '@deepseek-ai/dsh-experimental-speech-to-text-sensevoice'
+       config:
+         dataRoot: !!js dshHomePath('speech-to-text', 'sensevoice')
+-    - id: speech-to-text-deepseek
+-      name: '@deepseek-ai/dsh-speech-to-text-deepseek'
++    - id: speech-to-text-qwen
++      name: '@deepseek-ai/dsh-experimental-voice-input-bundle'
+     - id: api-speech-to-text
+       name: '@deepseek-ai/dsh-experimental-api-speech-to-text'
+     - id: ui-voice-input
+diff --git a/packages/experimental/voice-input-bundle/docs/DETAIL.md b/packages/experimental/voice-input-bundle/docs/DETAIL.md
+index 53fbc13..c5722e4 100644
+--- a/packages/experimental/voice-input-bundle/docs/DETAIL.md
++++ b/packages/experimental/voice-input-bundle/docs/DETAIL.md
+@@ -1 +1 @@
+-![Voice input feature preview](preview.svg)
++Configure Qwen AI under Settings → Models, including the API key and recognition model. Cloud audio is sent to Qwen AI and billed by that service. Select local SenseVoice explicitly to use it; recognition never silently switches providers.
+diff --git a/packages/experimental/voice-input-bundle/docs/DETAIL.zh.md b/packages/experimental/voice-input-bundle/docs/DETAIL.zh.md
+index 4804a18..a867506 100644
+--- a/packages/experimental/voice-input-bundle/docs/DETAIL.zh.md
++++ b/packages/experimental/voice-input-bundle/docs/DETAIL.zh.md
+@@ -1 +1 @@
+-![语音输入功能预览](preview.zh.svg)
++在「设置 → 模型 → Qwen AI」配置 API Key 和语音识别模型。云端录音会发送至 Qwen AI 并按服务计费。也可明确选择本地 SenseVoice；不会自动切换。
+diff --git a/packages/experimental/voice-input-bundle/locale/de.json b/packages/experimental/voice-input-bundle/locale/de.json
+index fb5b597..40f14a5 100644
+--- a/packages/experimental/voice-input-bundle/locale/de.json
++++ b/packages/experimental/voice-input-bundle/locale/de.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Spracheingabe",
+-    "description": "Diktieren Sie mit der DeepSeek-Cloud-Erkennung über ein DeepSeek-Konto oder einen API-Schlüssel oder laden Sie das lokale SenseVoice-Modell herunter.",
++    "description": "Qwen AI konfigurieren oder SenseVoice explizit lokal wählen; kein automatischer Wechsel. Audio wird an Qwen AI gesendet und durch diesen Dienst abgerechnet.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/locale/en.json b/packages/experimental/voice-input-bundle/locale/en.json
+index f9486da..94be7c6 100644
+--- a/packages/experimental/voice-input-bundle/locale/en.json
++++ b/packages/experimental/voice-input-bundle/locale/en.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Voice input",
+-    "description": "Dictate with DeepSeek cloud recognition through a DeepSeek account or API key, or download the local SenseVoice model.",
++    "description": "Configure Qwen AI or explicitly select local SenseVoice; there is no automatic switch. Cloud audio is sent to Qwen AI and billed by that service.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/locale/es.json b/packages/experimental/voice-input-bundle/locale/es.json
+index 7579ca7..f12545c 100644
+--- a/packages/experimental/voice-input-bundle/locale/es.json
++++ b/packages/experimental/voice-input-bundle/locale/es.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Entrada de voz",
+-    "description": "Dicta con el reconocimiento en la nube de DeepSeek mediante una cuenta o una clave de API de DeepSeek, o descarga el modelo local SenseVoice.",
++    "description": "Configura Qwen AI o selecciona SenseVoice local explícitamente; no hay cambio automático. El audio se envía a Qwen AI y se factura por ese servicio.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/locale/fr.json b/packages/experimental/voice-input-bundle/locale/fr.json
+index 1ab1eda..107bfac 100644
+--- a/packages/experimental/voice-input-bundle/locale/fr.json
++++ b/packages/experimental/voice-input-bundle/locale/fr.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Saisie vocale",
+-    "description": "Dictez avec la reconnaissance cloud DeepSeek via un compte ou une clé API DeepSeek, ou téléchargez le modèle local SenseVoice.",
++    "description": "Configurez Qwen AI ou sélectionnez explicitement SenseVoice local ; aucun basculement automatique. L’audio est transmis à Qwen AI et facturé par ce service.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/locale/ja.json b/packages/experimental/voice-input-bundle/locale/ja.json
+index a142df1..4546d7e 100644
+--- a/packages/experimental/voice-input-bundle/locale/ja.json
++++ b/packages/experimental/voice-input-bundle/locale/ja.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "音声入力",
+-    "description": "DeepSeek アカウントまたは API キーでクラウド認識を使って音声入力できます。ローカルの SenseVoice モデルをダウンロードすることもできます。",
++    "description": "Qwen AI を設定するか、SenseVoice を明示的に選択してください。自動切替はありません。 音声は Qwen AI に送信され、サービス料金が発生します。",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/locale/pt.json b/packages/experimental/voice-input-bundle/locale/pt.json
+index 4f054e0..f9e92dc 100644
+--- a/packages/experimental/voice-input-bundle/locale/pt.json
++++ b/packages/experimental/voice-input-bundle/locale/pt.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Entrada de voz",
+-    "description": "Dite com o reconhecimento na nuvem da DeepSeek através de uma conta ou chave de API DeepSeek, ou transfira o modelo local SenseVoice.",
++    "description": "Configure Qwen AI ou escolha explicitamente o SenseVoice local; sem alternância automática. O áudio é enviado ao Qwen AI e cobrado pelo serviço.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/locale/ru.json b/packages/experimental/voice-input-bundle/locale/ru.json
+index 7c18d2e..aa22dcb 100644
+--- a/packages/experimental/voice-input-bundle/locale/ru.json
++++ b/packages/experimental/voice-input-bundle/locale/ru.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Голосовой ввод",
+-    "description": "Диктуйте с облачным распознаванием DeepSeek через аккаунт или ключ API DeepSeek или скачайте локальную модель SenseVoice.",
++    "description": "Настройте Qwen AI или явно выберите локальный SenseVoice; автоматического переключения нет. Аудио передаётся Qwen AI и оплачивается по тарифам сервиса.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/locale/zh.json b/packages/experimental/voice-input-bundle/locale/zh.json
+index 306b44d..b2a166b 100644
+--- a/packages/experimental/voice-input-bundle/locale/zh.json
++++ b/packages/experimental/voice-input-bundle/locale/zh.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "语音输入",
+-    "description": "登录 DeepSeek 账号或配置 API Key 后使用云端识别转写录音，也可以下载本地 SenseVoice 模型。",
++    "description": "配置 Qwen AI 或明确选择本地 SenseVoice；不会自动切换。 云端识别按 Qwen AI 服务计费，录音发送至云端。",
+     "detail": "docs/DETAIL.zh.md"
+   }
+ }
+diff --git a/packages/experimental/voice-input-bundle/package.json b/packages/experimental/voice-input-bundle/package.json
+index 7f9f106..502d499 100644
+--- a/packages/experimental/voice-input-bundle/package.json
++++ b/packages/experimental/voice-input-bundle/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "@deepseek-ai/dsh-experimental-voice-input-bundle",
+-  "description": "Experimental voice input with DeepSeek cloud recognition through a DeepSeek account or API key, and optional local SenseVoice",
++  "description": "PAIR voice input with centrally configured Qwen AI cloud recognition and explicitly selected local SenseVoice",
+   "version": "0.4.0-rc.1",
+   "icon": "./icon.svg",
+   "publishConfig": {
+diff --git a/packages/experimental/voice-input-bundle/src/index.ts b/packages/experimental/voice-input-bundle/src/index.ts
+index b9058ad..742c888 100644
+--- a/packages/experimental/voice-input-bundle/src/index.ts
++++ b/packages/experimental/voice-input-bundle/src/index.ts
+@@ -1,2 +1,23 @@
+-/** Experimental voice input composition; runtime rows live in cordis.patch.yml. */
+-export {}
++/** PAIR cloud registration in optional original DSH voice bundle; it consumes only the shared Provider service. */
++import type { Context } from '@deepseek-ai/cordis'
++import { SpeechTranscriptionError } from '@deepseek-ai/dsh-experimental-speech-to-text'
++import type { SpeechProviderId } from '@deepseek-ai/dsh-experimental-speech-to-text/types'
++import { createQwenAsrBridge, type PairQwenAsrService } from './pair-qwen-asr.ts'
++
++declare module '@deepseek-ai/cordis' { interface Context { pairQwenAsr: PairQwenAsrService } }
++export const name = 'speech-to-text-qwen'
++export const inject = ['speechToText']
++export function apply(ctx: Context): void {
++  const bridge = createQwenAsrBridge(() => ctx.get('pairQwenAsr'), (code,message) => new SpeechTranscriptionError(code,message))
++  ctx.effect(() => () => { bridge.dispose() }, 'pair-qwen-asr: readiness')
++  const refresh = (): void => { bridge.scheduleRefresh() }
++  ctx.on('internal/service', (service: string) => { if(service==='pairQwenAsr'||service==='credentials') refresh() })
++  // These are existing Host-wide event names; the optional bundle does not
++  // acquire credential/settings services or import their implementation.
++  const onHostEvent = ctx.on.bind(ctx) as (event:string,callback:()=>void)=>unknown
++  onHostEvent('credentials/record-updated', refresh)
++  onHostEvent('credentials/reference-updated', refresh)
++  onHostEvent('settings/document-updated', refresh)
++  ctx.effect(() => ctx.speechToText.register({info:{id:'qwen-asr' as SpeechProviderId,name:'Qwen AI',location:'cloud',languages:['auto']},preparation:bridge,transcribe:bridge.transcribe}), 'pair-qwen-asr: provider')
++  refresh()
++}
+diff --git a/packages/experimental/voice-input-bundle/tsconfig.json b/packages/experimental/voice-input-bundle/tsconfig.json
+index f1a4496..10bdc6d 100644
+--- a/packages/experimental/voice-input-bundle/tsconfig.json
++++ b/packages/experimental/voice-input-bundle/tsconfig.json
+@@ -10,6 +10,9 @@
+   "references": [
+     {
+       "path": "../../../vendor/cordis"
++    },
++    {
++      "path": "../speech-to-text"
+     }
+   ]
+ }
+diff --git a/packages/util/official-bundles/src/plugin-manager.ts b/packages/util/official-bundles/src/plugin-manager.ts
+index 525b170..08ec965 100644
+--- a/packages/util/official-bundles/src/plugin-manager.ts
++++ b/packages/util/official-bundles/src/plugin-manager.ts
+@@ -23,6 +23,7 @@ export const PROTECTED_PLUGINS: ReadonlySet<string> = new Set([
+  * configuration still enables them.
+  */
+ export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
++  '@deepseek-ai/dsh-read-aloud-bundle',
+   '@deepseek-ai/dsh-base',
+   '@deepseek-ai/dsh-web-app',
+   '@deepseek-ai/dsh-desktop-host',

@@ -1,0 +1,34 @@
+{
+  "packages/client/ui-workspace/src/client/WorkspacePicker.tsx": [
+    "e7a04a4011031c9da218760c47d5c87c7a449bb420d83955ce470049598ac3a1",
+    "1e2395bfb7c52bb7b4aba6d16c608557b6d941875e965610a6c5480e72c2f9a4"
+  ],
+  "packages/client/ui-workspace/src/client/WorkspacePicker.module.css": [
+    "bd1fea15e55afbfacdae5f97c98bb831b080996bf4d920430f1fd31e304abd14",
+    "231545ff08ee3bbe5eba39fbde8e9d35ee567a455b25b7ba32cc0efb3ce5cd0d"
+  ],
+  "packages/client/ui-workspace/src/client/index.ts": [
+    "5c78de8191cd392b103f3b3db9bdfa365f3c52194bde7a39fb1dccc510856ce0",
+    "db008f5f326b3202247a73c3f76451dbcdc02040c7dc11e05275dc38c49e4582"
+  ],
+  "packages/client/ui-workspace/src/client/locales.ts": [
+    "ae689203abff5592dcfcfc0926f0365c55f62394b6d7e9946dbbadf5840cb1d1",
+    "ca36ff3e6039a388a7ee728d8ec107ff817ac9178ee5de49696820361f556a4c"
+  ],
+  "packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx": [
+    "01206d2b2fd20c9e5e469bd71bad94a9488e3af342507539536997edd347a4e4",
+    "df4aad1f9271a617a0826072d27b998af5cca8dcf5160a6ac5d264d7944031be"
+  ],
+  "packages/client/ui-workspace/src/client/contract/slots.ts": [
+    "00e82312757e5ac321c14eb116300277e4fbf2e725ca566ddab1d7880daa6796",
+    "1be5316dc23101588e580106270d67268bc3c3b38cd5236d5de647b4607b93ee"
+  ],
+  "packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx": [
+    "9c59a8a7d94a758da24801b435c71c1d6661bfe35bad0b97cee395e0a5d67b5e",
+    "e8b3924eb46b3e3df9e6a5f93b7f739998077851d1bec321c2bda256ddef2f69"
+  ],
+  "packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx": [
+    "d532be6d0e50f26ea16e6a7cd234911ea190e9e24efebe24eea883f92aa8cabb",
+    "592c4a7867192ccc958b9ea9e75f4554d54a1f8783f7a744b98f023d2f4d2b3c"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "native-dsh.mjs": "b60700c6b74bb5c2488aac74cc89b59bd1dc0d0dce7f498a945849420e8ae0f9",
+  "package.json": "8cb9b9edd7118e02faedb5639bb2170b81ffe2a0481f52566bc61996286619c6",
+  "dsh-provider-signin.mjs": "8455607bfe8905052fc0241e4c3d4f8b2ef5c0d763cd30b9d8ae71ff91a6f0ec",
+  "provider-connection-test.mjs": "75427ac129932277e19b2deff98eafbcbe3dabea31c064165c288d45dc8bafee",
+  "qwen-asr.mjs": "444d0e26c160f99b3212a195254ba0f6854628eade54dc06225bc6d8c3b7ae8f",
+  "model-discovery.mjs": "d83d47f98b312cd9f117716badd059c2fc2d6c1b2e6245c3798c5f2052d03017",
+  "dsh-azure-native.mjs": "dc8d6be8ff88c21aec8c88034019c78ee4bdd4cdacc4fee542eb9127f2d7274e",
+  "azure-auth.mjs": "32960c59fe70c46142dc2ada61d3f1f8598409eb7db604a86afafc9f539d0b42",
+  "provider-account-remotes.mjs": "770f65701ea2b146b5db783cf5a3ab7a4dbf5a6e0ab0fce469e585e4ae0e6da6",
+  "provider-account-wire.mjs": "44b4a1a1544fc40680455614266cb3e67413524cd1e99371fc0f43d5d795f98e",
+  "azure-setup-flow.mjs": "cdafa48bc785ec1843270adc542ebbfed02c433a1041dd07ee195b1e9f425e57",
+  "azure-arm-discovery.mjs": "cede700bc6020a7525253eb45ae421931cd83e6bc2b1937d17d9c85d308a4259",
+  "azure-cli-guided-login.mjs": "df52c2791d06e3919d37e3a004f314d8e3a10671a2494776be6cc7bac2478105",
+  "native-azure-setup-bridge.mjs": "a25a91f95517d23248be2236257db63db0a35e66267a413f3e83c17ac049cf2e",
+  "azure-setup-wire.mjs": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef"
+}

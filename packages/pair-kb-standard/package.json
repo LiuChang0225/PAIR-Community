@@ -1,0 +1,33 @@
+{
+  "name": "@pair/kb-standard",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./cordis.mjs",
+    "./cordis": "./cordis.mjs",
+    "./package.json": "./package.json",
+    "./client": "./client.js",
+    "./standard-documents": {
+      "types": "./standard-documents.d.mts",
+      "default": "./standard-documents.mjs"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.2.0-alpha.4",
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-alpha.1"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-react",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "license": "MIT"
+}

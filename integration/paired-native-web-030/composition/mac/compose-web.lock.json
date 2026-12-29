@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "target": "mac-native-web-030",
+  "repositoryBase": "df0e1a95a53a8b2e989a444770c01f3c7fa792fc",
+  "upstreamDsh": "741a7ae1a55f760398cf93ae3fd9dbd97cb07e90",
+  "product": "@pair/agent-runtime@0.3.0-alpha.1",
+  "baseline": {
+    "treeSha256": "21d1272b16c7222891fb0a21126068e30f739a8cf3dc2384ddd9a2601935dd76",
+    "pathCount": 77003,
+    "brandManifestSha256": "f21afff9f016b888b4e83a061eb8fe52a4f83d3f0b73ec0a1918e2667b930247",
+    "brandClosureSha256": "fa52b25ca77258f25a5806fec739b68cd60d010e7028f3c9fe0013b3812d2335",
+    "brandVerifiedSha256": "b3d54da4a2919a6c3d699b162b16e5788c7d4503676f22fddbb41fdfe84982c5",
+    "brandClientSha256": "473ab1d36ed64a394b59bfc5dcbae0759dfbeae5ae1aa9abc499b09af5fc0813",
+    "brandMapSha256": "0196fa9d6e86f9de6db3ab46e5e55fee89eae08d4167ee508c9e8b68185c2035",
+    "factorySha256": "a1beb1d89f6eac81db6d6c37dd70ff61199f9d37dfa87fea2e0908cb88237b52",
+    "providerNativeDshSha256": "f4bad9ff1ad6e82fb4cbad01fe0b50a4984e498d7a8205fc30eafa6f29fa060f",
+    "oldSettingsClientSha256": "43bf0421669519cdef821f3166d2993fd7639f56050ef12ade96d2e6c850b6ba",
+    "closureVerifierSha256": "34c0c70b1254b47c437ca00dc7222370300dc6553f63f391658fa7fa59cdba2a",
+    "nodeSha256": "ba7073582822078d8c90bca3facacc46690bc5366fab4b815aeef9148cd6e854"
+  },
+  "packages": [
+    [
+      "package.json",
+      "@pair/agent-runtime",
+      "0.3.0-alpha.1",
+      "3b82ff3af29ff1745456fd2cc3e66ebf95d7c98fc9600682ec568e800ff40188"
+    ],
+    [
+      "packages/0466-agent-factory/package.json",
+      "@pair/agent-factory",
+      "0.1.0-alpha.1",
+      "848eb02d273b7d571acbcde86b45b06c7a0bdf70cfa9d4d191a8cef8ff559dbd"
+    ],
+    [
+      "packages/0804-dsh-pair-brand/package.json",
+      "@deepseek-ai/dsh-pair-brand",
+      "0.2.1-alpha.2",
+      "df51e77ad2208a872d5df8e77685880e08ad5868d70d2a97c11e60f855d9f1c9"
+    ],
+    [
+      "packages/0692-dsh-client-ui-settings-models/package.json",
+      "@deepseek-ai/dsh-client-ui-settings-models",
+      "0.3.0-alpha.1",
+      "74aaf9cf7d45df3a036822b2cf02f5b7c9f3620b6f0b93c5aa78efe253cf9c86"
+    ],
+    [
+      "packages/pair-rd-skill-center/package.json",
+      "@deepseek-ai/dsh-pair-skill-center",
+      "0.2.2-rc.1",
+      "701367d5f02cb675c3e056aa9dea46fc669982325878deb3242f25cddd50aa2b"
+    ],
+    [
+      "packages/pair-meeting-notes/package.json",
+      "@deepseek-ai/dsh-pair-meeting-notes",
+      "0.3.0-alpha.1-pair.1",
+      "32115ae908d9d17fc7389b819f554b7314668fae8440be1cb21d8447d9cde416"
+    ],
+    [
+      "packages/pair-llm-provider/package.json",
+      "@pair/llm-provider",
+      "0.3.0-rc.6",
+      "7d270cfd81e494677ef5ce71c5bfd02bee82e6748268ca570b87f4d6bf38af40"
+    ]
+  ],
+  "ordinals": [
+    [
+      "pair-overlays/10-engineering.patch.yml",
+      "c46e5ef498851d71c6cb6a6b063e031a33bc81e07d8760753fab79478de18625"
+    ],
+    [
+      "pair-overlays/20-meeting.patch.yml",
+      "1081601541c197833a6218f904b15c28a1be998205e47c48f70f3af5aab0fb01"
+    ]
+  ],
+  "provider": {
+    "goArchiveSha256": "126663f22d27b513a224ea2261b1a45ff7f0208c37b549752cb85d6e28d0941e",
+    "goProofSha256": "ab6c810676692becbd4ae399fea4f4362f9aa4e33661b1fba2f62c358ec85c7a",
+    "goLoaderSha256": "0aced91120432ca35a4573c08f69eb1ce930bb41c4f835776db55f8870d22fe5",
+    "goRemotesSha256": "16cbfd3809523dc4921cd3507f3ed5ce51d32ac99dee0f032a5bedc9a726852c",
+    "goWireSha256": "3aa20e12417a57aa475c62386d1a425d793c512979ce2da48eb0ec04eb301bfa",
+    "goProbeSha256": "00de8ce3f13ef419e890f1a38d47f033cc14fbc16ae6bd31da8f68457e5350fb",
+    "saveArchiveSha256": "fa6d3c5b92d9809afc034528fab90beafb46691b12dab32c22dff4013bdbbf68",
+    "saveProofSha256": "4af42546a636e24c298d34148e7ae55d727026b865dbf6e836f5a5e400944052",
+    "saveLoaderSha256": "8fc5ff03b0970642706c80d836440f25703a911cf61050cf09f202632ac0f141"
+  },
+  "providerNativeInstall": {
+    "mode": 420,
+    "finalPathCount": 77004,
+    "replaceOldSha256": {
+      "packages/0692-dsh-client-ui-settings-models/lib/client.js": "43bf0421669519cdef821f3166d2993fd7639f56050ef12ade96d2e6c850b6ba",
+      "packages/pair-llm-provider/provider-account-remotes.mjs": "920783c1c28f13bb65fc11fb6a9da9e2acbdd46734cde47870c6c2fc7c0c735d",
+      "packages/pair-llm-provider/provider-account-wire.mjs": "5935b7fc76044aba5f714020c30bda0d8502a4ce484d7739c81b34c1e54e6e98"
+    },
+    "add": {
+      "path": "packages/pair-llm-provider/provider-connection-check.mjs",
+      "sha256": "00de8ce3f13ef419e890f1a38d47f033cc14fbc16ae6bd31da8f68457e5350fb"
+    }
+  }
+}

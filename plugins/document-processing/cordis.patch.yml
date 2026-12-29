@@ -1,0 +1,5 @@
+- insert:
+    - id: '@pair/document-processing:toolbox'
+      name: '@pair/document-processing'
+      config:
+        standardBundle: true

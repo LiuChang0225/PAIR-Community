@@ -1,0 +1,71 @@
+{
+  "schema": "pair.historical-identity-extract/v1",
+  "scope": "Archival identity fields extracted from original source manifests and local evidence. Not evidence of Community runtime qualification. Original machine data and binaries are not distributed.",
+  "components": {
+    "provider-addon": {
+      "source": "929b245b408a2099cde08101f5ffe4dac6807ed8",
+      "manifestPath": "cordis-bundle/package.json",
+      "manifestBlob": "c1ab95bf2794b893c881c2715a7e3bcabf94c2ea",
+      "sourceName": "@pair/llm-provider-bundle",
+      "sourceVersion": "0.4.0-alpha.12",
+      "receiptSha256": "2f833085e6dce1d2477b6d8e6f3a5c50badd02158d913f99c08e5d7099ed4f9f",
+      "archive": "pair-llm-provider-bundle-0.4.0-alpha.12.tgz",
+      "version": "0.4.0-alpha.12",
+      "bytes": 20090024,
+      "sha256": "2be9a2d4d4a8b002fb890e58ff6fa73600d71c2f264f82f24dd944c13345ccd1",
+      "macProfileLocal": null
+    },
+    "document-processing": {
+      "source": "173b534642ca5aaaeab12a5a8405d6766a3833dc",
+      "manifestPath": "plugins/document-processing/package.json",
+      "manifestBlob": "6c971ef882ff3ea063bf1361f4c9fa727b86b86a",
+      "sourceName": "@pair/document-processing",
+      "sourceVersion": "0.1.1",
+      "receiptSha256": "bc82da2d1c58ccd2889b3bc6706e55888893ea3cb666eeb9face8e67e6714f9b",
+      "archive": "pair-document-processing-0.1.1.tgz",
+      "version": "0.1.1",
+      "bytes": 607189,
+      "sha256": "fb6389a19efc55ca83ed4cd8ace65a90bafae8d7c12c0ee42222b16584710831",
+      "macProfileLocal": null
+    },
+    "kb-lite": {
+      "source": "173b534642ca5aaaeab12a5a8405d6766a3833dc",
+      "manifestPath": "plugins/kb-lite/package.json",
+      "manifestBlob": "867e90f187ca84d0ee625556681f406742bc93e8",
+      "sourceName": "@pair/kb-lite",
+      "sourceVersion": "0.1.0-rc.1",
+      "receiptSha256": "bc82da2d1c58ccd2889b3bc6706e55888893ea3cb666eeb9face8e67e6714f9b",
+      "archive": "pair-kb-lite-0.1.0-rc.1.tgz",
+      "version": "0.1.0-rc.1",
+      "bytes": 4555479,
+      "sha256": "a4d55ad43fa0603983285e546fa0e243617446fdea87af3331b1f61a01598251",
+      "macProfileLocal": null
+    },
+    "meeting-notes": {
+      "source": "ee97efc3d1e5ba1f3636f5161398c9d14db63d63",
+      "manifestPath": "plugins/meeting-notes/package.json",
+      "manifestBlob": "2868756a4661c82555ff0fd6acd5c1daeeda70b9",
+      "sourceName": "@pair/meeting-notes",
+      "sourceVersion": "0.2.2-rc.1",
+      "receiptSha256": "79759c40b2f5d4f5e444f630c1beaf99ae3703265359fed791ae9531baa3cc17",
+      "archive": "pair-meeting-notes-0.4.0-rc.1-pair.2.tgz",
+      "version": "0.4.0-rc.1-pair.2",
+      "bytes": 1230214,
+      "sha256": "8daba74eb419d162956c77ac083b7731bb95ec737fcb9d150d3dd30646b8ef8e",
+      "macProfileLocal": true
+    },
+    "skill-center": {
+      "source": "ee97efc3d1e5ba1f3636f5161398c9d14db63d63",
+      "manifestPath": "plugins/skill-center/package.json",
+      "manifestBlob": "e76897157a5db0f550066c1f9a778ae0f7f16577",
+      "sourceName": "@pair/skill-center",
+      "sourceVersion": "0.2.2-rc.1",
+      "receiptSha256": "79759c40b2f5d4f5e444f630c1beaf99ae3703265359fed791ae9531baa3cc17",
+      "archive": "pair-skill-center-0.4.0-rc.1-pair.3.tgz",
+      "version": "0.4.0-rc.1-pair.3",
+      "bytes": 5467912,
+      "sha256": "9ab7ab0653641f4038ff9166c9e49d5515ff5bb9af395ebd1efac30a395d0f2b",
+      "macProfileLocal": true
+    }
+  }
+}

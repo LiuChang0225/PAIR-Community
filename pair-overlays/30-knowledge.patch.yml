@@ -1,0 +1,5 @@
+# Enable only in a reviewed PAIR product composition. It remains inert until
+# the trusted launcher supplies the in-process Standard owner capability.
+- insert:
+    - id: pair-kb-standard
+      name: '@pair/kb-standard'

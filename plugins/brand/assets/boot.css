@@ -1,0 +1,13 @@
+/* Brand only the kernel's wordmark. Keep its progress and failure details. */
+[data-dsh-boot-wordmark="PAIR"] [data-dsh-boot] {
+  --dsw-alias-brand-primary: #00893d;
+}
+[data-dsh-boot-wordmark="PAIR"] [data-dsh-boot] > div > div:first-child {
+  content: url("signature-light.svg") / "PAIR";
+}
+body[data-ds-dark-theme] [data-dsh-boot-wordmark="PAIR"] [data-dsh-boot] {
+  --dsw-alias-brand-primary: #31b96e;
+}
+body[data-ds-dark-theme] [data-dsh-boot-wordmark="PAIR"] [data-dsh-boot] > div > div:first-child {
+  content: url("signature-dark.svg") / "PAIR";
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: addon-persistence-proof
+      name: ./addon-persistence-proof.mjs

@@ -1,0 +1,36 @@
+{
+  "expectedFactorySha256": "cae3f370be0a4b7d334434047a4db421ccf6e841042d62ee77dc8f927e7a1921",
+  "files": {
+    "build-deps/esbuild/package-lock.json": "ca2750870f7af4b14022030706c4fd055f56ba93d2752939c629d58b6fa75369",
+    "build-deps/esbuild/package.json": "e82d1ad730233aba59893e9f4c2b9589e5d5a35703718b30aa129dc03729a788",
+    "build-deps/pi/package-lock.json": "4be811fdae609c7b8500def6f2591b24023fc7ffe2e05e8d3fdec43f322419b9",
+    "build-deps/pi/package.json": "2ca268c3f7c541726f99602b7a245285bd44c12d1a72f99831a885714aa3a2ce",
+    "build-reference.mjs": "a900f709677a49399c171bbdffe350d8d4161ccfaa5451f5b792ba9128980538",
+    "factory/package.json": "4bf2ee0c318feb3061d3dedffe50ee8948c9253d91759be838102a7381bfc171",
+    "factory/src/agent.ts": "18d275ee307c4a4adae5b571abad06dff041a8537ecb5060bcce21fd480ad351",
+    "factory/src/assistant-stream.ts": "5c0d81f97ab4896a80ff34332449245c7323c858c300033674bb938a37ce1223",
+    "factory/src/constants.ts": "a5e0602998da1c7256a070d161d3f704d6792b7e8e39424cc34a1bc8e7dd0ae2",
+    "factory/src/drive.mjs": "6c22e5f17ec860e6cdf91fbd009683162918b0ea9aa23540c037bc6b05a648e7",
+    "factory/src/host-stream.mjs": "ce22b903199887dbbdeaa0f268ad5d934e85bf76d50bd14a4852da6dde9c8e91",
+    "factory/src/inbox.ts": "85d0680d5282015d2a4ee541b7cb0f3ddeea90074f6e5042f5547c0b59f9fbd1",
+    "factory/src/index.ts": "61d64b41265e3439ac51f5419ff53b453ef6c42a9305637d7d6c191df432eb26",
+    "factory/src/journal-step.mjs": "31c99283dd235ce407186145fe196109f19093ff999805d3f1e690460eb57d7f",
+    "factory/src/native-tool-contract.ts": "4344e7b83b478b8dfed67a34c35742b98e8b27ec21c7e624733a4dd6c11a605e",
+    "factory/src/native-tool-step.mjs": "23440aa33752abca6cef3ac5daf9a3e37cec451766e515e68f8d0bb4972a2c8b",
+    "factory/src/pair-pi-tool-round.ts": "1c98c998e2dfd4588ba658756d5e060663ef992a98e2a04ce36daf9942811b4f",
+    "factory/src/runtime-context.ts": "dca6c577c6554deea051131f8af0b951f23f54d5760de5b76dd0bc2a1cd20b3e",
+    "vendor/cordis/lib/types/fiber.d.ts": "eb891ebcaba6c3893e645f241c4ada9d3e8980e9c0e4c64aa16dda19c4cf17fc",
+    "licenses/DSH-MIT.txt": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+    "licenses/PI-AGENT-CORE-MIT.txt": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
+    "licenses/THIRD_PARTY_NOTICES.md": "d4c1a8dcc2b789fea371044b10a8893ab5d73ba78d9f911abf3751c28d8599a6"
+  },
+  "hostAbi": {
+    "dshCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+    "dshTree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+    "fiberSourceSha256": "689b5427779ad125107518af5414e42deac58bb03b3d31f7a4a6fd9f6432c74f",
+    "versions": {
+      "cordis": "4.3.0",
+      "schemastery": "3.21.0"
+    }
+  }
+}

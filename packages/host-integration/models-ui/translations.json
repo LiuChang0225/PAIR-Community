@@ -1,0 +1,10 @@
+{
+  "en": ["Signed out", "Checking…", "Status unknown", "API key not linked"],
+  "zh": ["未登录", "读取中…", "状态未知", "未关联 API 密钥"],
+  "ja": ["未ログイン", "確認中…", "状態不明", "API キーが未連携"],
+  "es": ["Sin sesión", "Comprobando…", "Estado desconocido", "Clave API sin vincular"],
+  "fr": ["Déconnecté", "Vérification…", "État inconnu", "Clé API non liée"],
+  "de": ["Abgemeldet", "Wird geprüft…", "Status unbekannt", "API-Schlüssel nicht verknüpft"],
+  "ru": ["Вход не выполнен", "Проверка…", "Статус неизвестен", "Ключ API не привязан"],
+  "pt": ["Sessão encerrada", "Verificando…", "Estado desconhecido", "Chave de API não vinculada"]
+}

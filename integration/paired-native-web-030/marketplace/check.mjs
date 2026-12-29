@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+export async function test({page,snap,cards,events,errors}) {
+ const ready=page.getByRole('combobox',{name:'按使用状态筛选'})
+ const source=page.getByRole('combobox',{name:'按来源筛选'})
+ const stage=page.getByRole('combobox',{name:'按研发阶段筛选'})
+ const more=page.locator('summary').filter({hasText:'更多筛选'})
+ const openFilters=async()=>{if(!await source.isVisible())await more.click()}
+ const closeFilters=async()=>{
+   if(await source.isVisible())await page.keyboard.press('Escape')
+   await source.waitFor({state:'hidden'})
+ }
+ const showManagement=async()=>{
+   const summary=detail.locator('summary').filter({hasText:'管理技能与查看来源'})
+   await summary.waitFor()
+   if(!await summary.evaluate(el=>el.parentElement.open))await summary.click()
+ }
+ const search=page.getByRole('textbox',{name:'搜索研发内容'})
+ const clear=async()=>page.getByRole('button',{name:'清除筛选'}).first().click()
+ const n=async(expected)=>{assert.equal(await cards.count(),expected)}
+ const real=page.locator('[data-content-id="requirements-parsing"]')
+ const detail=page.getByRole('dialog',{name:'需求解析'})
+ const act=async action=>{const [resp]=await Promise.all([
+   page.waitForResponse(r=>new URL(r.url()).pathname==='/api/pair-skills/action'&&r.request().method()==='POST'),
+   action()]); assert.equal(resp.status(),200); await resp.finished()}
+ const close=async()=>{await page.keyboard.press('Escape'); await detail.waitFor({state:'hidden'})}
+ console.log('first-card',await cards.first().boundingBox())
+ await n(32); assert.equal(await source.isVisible(),false); await more.click(); await source.selectOption('upstream');await n(26)
+ await source.selectOption('unspecified');await n(6)
+ await source.selectOption('local'); await n(0);await closeFilters();await clear();await n(32)
+ await search.fill('mattpocock/skills');await n(25)
+ await search.fill('ＳＷＥ   Requirements-ParSing');await n(1)
+ assert.equal(await real.count(),1)
+ await search.fill('RFQ SWE');await n(1)
+ await ready.selectOption('uninstalled')
+ await openFilters();await source.selectOption('upstream')
+ await page.getByRole('button',{name:/SWE（软件工程）/}).click()
+ await closeFilters();await stage.selectOption('requirement-analysis');await openFilters()
+ assert.equal(await page.getByRole('list',{name:'研发阶段'}).getByRole('button',{name:/需求分析/}).getAttribute('aria-pressed'),'true')
+ await n(1)
+ await snap('filtered');await closeFilters()
+ await real.click()
+ await detail.getByText('版本、来源与运行信息',{exact:true}).click()
+ assert.equal(await detail.getByRole('link',{name:'mattpocock/skills'}).getAttribute('href'),'https://github.com/mattpocock/skills/tree/main/skills/engineering/to-spec')
+ await snap('source')
+ assert.equal(events.filter(e=>e[0]==='POST').length,0)
+ await act(()=>detail.getByRole('button',{name:'安装',exact:true}).click())
+ await showManagement()
+ await detail.getByRole('button',{name:'卸载',exact:true}).waitFor()
+ await n(0)
+ console.log('install via real host completed; modal remains')
+ await close();await clear()
+ await ready.selectOption('ready');await n(1)
+ await page.getByRole('tab',{name:'已安装'}).click()
+ await n(1);await snap('installed')
+ await real.click()
+ await showManagement()
+ await act(()=>detail.getByRole('switch',{name:'启用能力'}).click())
+ await detail.getByText('已停用',{exact:true}).waitFor()
+ await n(0); await close()
+ await ready.selectOption('attention'); await n(1);await snap('attention')
+ await real.click();await act(()=>detail.getByRole('button',{name:'卸载',exact:true}).click())
+ await detail.getByRole('button',{name:'安装',exact:true}).waitFor()
+ await close();await page.getByRole('tab',{name:'发现',exact:true}).click();await clear()
+ await n(32)
+ await ready.selectOption('uninstalled')
+ await page.getByRole('tab',{name:'已安装'}).click()
+ assert.equal(await ready.inputValue(),'all');await n(0)
+ await page.getByRole('tab',{name:'发现',exact:true}).click(); await n(32)
+ await openFilters()
+ await page.getByRole('tab',{name:'V-Cycle'}).click(); await n(32)
+ await page.getByRole('tab',{name:'平铺'}).click()
+ await more.click(); assert.equal(await source.isVisible(),false)
+ for(const width of [1110,860,590,390]) {
+   await page.setViewportSize({width,height:825})
+   const box= await page.locator('[class$="_page"]').filter({has:ready}).last().evaluate(n=>[n.clientWidth,n.scrollWidth])
+   console.log('viewport',width,'client and scroll',box)
+   if(width===590 || width===390)await snap('compact-'+width)
+   assert.ok(box[0]>0&&box[1]<=box[0]+1)
+ }
+ assert.equal(events.filter(e=>e[0]==='POST').length,3)
+ assert.deepEqual(errors,[])
+ console.log('browser PASS',events)
+}

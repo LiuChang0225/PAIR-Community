@@ -1,0 +1,6 @@
+- insert:
+    - id: pair-skill-center
+      name: '@deepseek-ai/dsh-pair-skill-center'
+      config:
+        contentRoot: !!js process.env.PAIR_RND_CONTENT_ROOT
+        dataDir: !!js dshHomePath('pair-skill-center')
