@@ -8,6 +8,7 @@ import {join,relative,isAbsolute,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
 import * as seed from './standard-profile-seeds.mjs'
+import {isClosureFailureCode} from './standard-archive-roster.mjs'
 const digest=b=>createHash('sha256').update(b).digest('hex')
 const fail=code=>{const e=Error(code);e.code=code;throw e}
 const pin=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
@@ -63,6 +64,7 @@ const specificProfileCodes=new Set([
 const checkpointCodes=new Set(['PAIR_RC3_CHECKPOINT_PATH', 'PAIR_RC3_CHECKPOINT_NATIVE_IMPORT', 'PAIR_RC3_CHECKPOINT_PROFILE_STORAGE', 'PAIR_RC3_CHECKPOINT_SEED_CATALOG', 'PAIR_RC3_CHECKPOINT_PROFILE_INIT', 'PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION', 'PAIR_RC3_CHECKPOINT_SEED_CACHE', 'PAIR_RC3_CHECKPOINT_NATIVE_ADD', 'PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE', 'PAIR_RC3_CHECKPOINT_SHIM_REFERENCE', 'PAIR_RC3_CHECKPOINT_SEED_TRANSITION', 'PAIR_RC3_CHECKPOINT_OWNER_RECEIPT', 'PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE'])
 export function profileCheckpointCode(error,checkpoint){
  if(specificProfileCodes.has(error?.code))return error.code
+ if((checkpoint==='PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE'||checkpoint==='PAIR_RC3_CHECKPOINT_SHIM_REFERENCE')&&isClosureFailureCode(error?.code))return error.code
  return checkpointCodes.has(checkpoint)?checkpoint:'PAIR_RC3_PROFILE_ADMISSION_FAILED'
 }
 export async function prepareStandardProfileBoot(options){

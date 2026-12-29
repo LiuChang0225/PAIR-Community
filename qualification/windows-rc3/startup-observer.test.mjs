@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createStartupObserver,summarizeStartupDiagnostic,currentExitReceipt} from './startup-observer.mjs'
+import {isClosureFailureCode} from '../../apps/pair-web/standard-archive-roster.mjs'
 import {profileCheckpointCode,prepareStandardProfileBoot} from '../../apps/pair-web/standard-profile-boot.mjs'
 import {startupVerification} from '../../distribution/windows/pair-carrier.mjs'
 import {readFile} from 'node:fs/promises'
@@ -58,4 +59,30 @@ test('fresh exit is bound to changed observed receipt bytes; previous successful
 })
 test('unqualified standalone host still cannot begin the Windows profile bootstrap',async()=>{
  await assert.rejects(prepareStandardProfileBoot({}),{code:'PAIR_RC3_CHECKPOINT_PATH'})
+})
+
+test('closed role, step and reason survives authorized IPC admission failure; no raw detail or readiness',()=>{
+ const closure='PAIR_RC3_CLOSURE_PROVIDER_SHIMS_BEFORE_SHIM_SHAPE',checkpoint='PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE'
+ assert.equal(isClosureFailureCode(closure),true)
+ const privateError={message:'SECRET path/hash/ACL',code:closure}
+ assert.equal(profileCheckpointCode(privateError,checkpoint),closure)
+ assert.equal(profileCheckpointCode(privateError,'PAIR_RC3_CHECKPOINT_SHIM_REFERENCE'),closure)
+ assert.equal(profileCheckpointCode(privateError,'PAIR_RC3_CHECKPOINT_PATH'),'PAIR_RC3_CHECKPOINT_PATH')
+ for(const bad of [closure+'\n',closure+'\r',closure+'\u2028',closure+'\u2029',closure+'\0',closure+'_SECRET',closure.replace('PROVIDER','SECRET'),closure.replace('SHIM_SHAPE','SECRET'),closure.replace('SHIMS_BEFORE','SECRET')]){
+  assert.equal(isClosureFailureCode(bad),false)
+  assert.equal(profileCheckpointCode({code:bad,message:'SECRET'},checkpoint),checkpoint)
+  assert.equal(summarizeStartupDiagnostic({profileFailure:bad}).profileFailure,'unclassified')
+ }
+ const pin='b'.repeat(64),failures=[]
+ const obs=startupVerification({total:1,manifestSha256:pin,standardProfile:true,progress:()=>{},verified:()=>{},timeout:()=>{},seedFailure:c=>failures.push(c)})
+ try{
+  obs.accept({type:'pair-runtime-verification-progress',completed:1,total:1});obs.accept({type:'pair-runtime-verified',manifestSha256:pin});obs.authorize()
+  obs.accept({type:'pair-runtime-standard-profile-stage',manifestSha256:pin,phase:'prepare'})
+  obs.accept({type:'pair-runtime-standard-profile-failed',manifestSha256:pin,code:closure})
+  assert.deepEqual(failures,[closure]);assert.equal(obs.canAcceptReady(),false)
+ } finally {obs.close()}
+ const rejected=createStartupObserver();for(const raw of [closure+'\u2028',closure+'\u2029',closure+'\0',closure+'_SECRET'])rejected.push('stderr',Buffer.from('PAIR_PROFILE_FAILURE='+raw+'\n'))
+ assert.equal(rejected.snapshot().profileFailure,null)
+ const o=createStartupObserver();o.push('stderr',Buffer.from('PAIR_PROFILE_FAILURE='+closure+'\nPAIR_PROFILE_FAILURE='+closure+'_SECRET\nSECRET path/hash/ACL\n'))
+ assert.equal(o.snapshot().profileFailure,closure);assert(!JSON.stringify(o.snapshot()).includes('SECRET'))
 })

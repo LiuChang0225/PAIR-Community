@@ -10,6 +10,8 @@ const profileFailures=new Set([
  'PAIR_RC3_PROFILE_STAGE_ORDER','PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED','PAIR_RC3_SEED_UNQUALIFIED','PAIR_RC3_PROFILE_ADMISSION_FAILED',
  'PAIR_RC3_CHECKPOINT_PATH','PAIR_RC3_CHECKPOINT_NATIVE_IMPORT','PAIR_RC3_CHECKPOINT_PROFILE_STORAGE','PAIR_RC3_CHECKPOINT_SEED_CATALOG','PAIR_RC3_CHECKPOINT_PROFILE_INIT','PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION','PAIR_RC3_CHECKPOINT_SEED_CACHE','PAIR_RC3_CHECKPOINT_NATIVE_ADD','PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE','PAIR_RC3_CHECKPOINT_SHIM_REFERENCE','PAIR_RC3_CHECKPOINT_SEED_TRANSITION','PAIR_RC3_CHECKPOINT_OWNER_RECEIPT','PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE'
 ])
+const isClosedPackageFailure=code=>typeof code==='string'&&/^PAIR_RC3_CLOSURE_(PROVIDER|DOCUMENT|KB|MEETING|SKILL)_(ROSTER|PROFILE_ROOT|STORE_ROOT|PACKAGE_ROOT|SELECTION|SHIMS_BEFORE|OBSERVE_BEFORE|TREE_SCAN|SHIMS_AFTER|OBSERVE_AFTER)_(REJECTED|CASE|PATH|TYPE_SIZE|CONTENT_IDENTITY|CHANGED|UNEXPECTED_DIR|UNEXPECTED_FILE|MISSING_MEMBER|SHIM_SHAPE|SHIM_COMPARE|OBSERVER_FAILED|OBSERVER_REJECTED|OBSERVER_PROTOCOL|IO_MISSING|IO_DENIED|IO_BUSY|IO_OTHER)$/.test(code)&&!/[^A-Z0-9_]/.test(code)
+const knownProfileFailure=code=>profileFailures.has(code)||isClosedPackageFailure(code)
 const verifyFailures=new Set(['manifest','content','missing','inventory','io','unknown'])
 const timeouts=new Set(['seed-deadline','boot-deadline','verification-deadline','verification-stalled'])
 const deliveryCategories=new Set(['already running or installing','setup-required','checksum mismatch','synced or invalid local path','stop-unconfirmed','unowned-launch-file','repair-path-occupied','insufficient-space','timeout','integrity-failure','matching-source-required','selection-changed','local-runtime-or-policy','browser-open-failure','local-operation-failed'])
@@ -37,7 +39,7 @@ function validProgress(p){return int(p?.completed,2000000)&&int(p?.total,2000000
 export function summarizeStartupDiagnostic(x){
  if(!x||typeof x!=='object')return null
  return {phase:safeSet(x.phase,validationStages),elapsedMs:int(x.elapsedMs,86400000)?x.elapsedMs:null,
-  stages:array(x.stages,startupStages,32),profileStages:array(x.profileStages,profileStages,12),profileFailure:x.profileFailure===null?null:safeSet(x.profileFailure,profileFailures),
+  stages:array(x.stages,startupStages,32),profileStages:array(x.profileStages,profileStages,12),profileFailure:x.profileFailure===null?null:knownProfileFailure(x.profileFailure)?x.profileFailure:'unclassified',
   verifyFailure:x.verifyFailure===null?null:safeSet(x.verifyFailure,verifyFailures),timeout:x.timeout===null?null:safeSet(x.timeout,timeouts),
   failureStage:x.failureStage===null?null:safeSet(x.failureStage,startupStages),category:x.category===null?null:safeSet(x.category,deliveryCategories),
   protocolFailure:x.protocolFailure===true,progress:validProgress(x.progress)?{completed:x.progress.completed,total:x.progress.total}:null,
@@ -54,7 +56,7 @@ export function createStartupObserver(onMilestone=()=>{}){
   let m
   if((m=/^PAIR_STAGE=([a-z-]+) elapsed-ms=([0-9]{1,8})$/.exec(s))&&startupStages.has(m[1])&&int(Number(m[2]),86400000)){append(x.stages,m[1],32);accepted('carrier-stage',m[1])}
   else if((m=/^PAIR_PROFILE_STAGE=([a-z]+)$/.exec(s))&&profileStages.has(m[1])){append(x.profileStages,m[1],12);accepted('profile-stage',m[1])}
-  else if((m=/^PAIR_PROFILE_FAILURE=([A-Z0-9_]+)$/.exec(s))&&profileFailures.has(m[1])){x.profileFailure=m[1];accepted('profile-failure',m[1])}
+  else if((m=/^PAIR_PROFILE_FAILURE=([A-Z0-9_]+)$/.exec(s))&&s==='PAIR_PROFILE_FAILURE='+m[1]&&knownProfileFailure(m[1])){x.profileFailure=m[1];accepted('profile-failure',m[1])}
   else if((m=/^PAIR_VERIFY_PROGRESS=([0-9]{1,7})\/([0-9]{1,7})$/.exec(s))){const p={completed:Number(m[1]),total:Number(m[2])};if(validProgress(p))x.progress=p}
   else if((m=/^PAIR_VERIFY_FAILED=([a-z]+)\. Run the approved Setup\.bat to verify\/repair the installation\.$/.exec(s))&&verifyFailures.has(m[1])){x.verifyFailure=m[1];accepted('verify-failure',m[1])}
   else if((m=/^PAIR_STARTUP_TIMEOUT=([a-z-]+); cancellation requested\.$/.exec(s))&&timeouts.has(m[1])){x.timeout=m[1];accepted('timeout',m[1])}
