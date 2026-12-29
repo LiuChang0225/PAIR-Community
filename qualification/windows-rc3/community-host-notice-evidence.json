@@ -1,0 +1,439 @@
+{
+  "schema": "pair-community-host-notice-evidence/v1",
+  "scope": "Versioned aggregate source notice evidence for exact reviewed Windows host manifest rows only; not a package-local notice repair, release gate exemption, native/embedded/source/terms clearance, or redistribution authorization.",
+  "basis": {
+    "publicSourceRevision": "ae42a89e06b8355d811528e020f9e9316cebd2d1",
+    "publicWorkflowRun": "52497187413",
+    "publicJob": "162409690471",
+    "reviewedCandidateBase": "6708a98b33e651a0a1ceddf7522459f213c94885",
+    "source": "https://github.com/LiuChang0225/PAIR-Community/actions/runs/52497187413/job/162409690471"
+  },
+  "releaseQualified": false,
+  "redistributionAuthorized": false,
+  "publicTransportAuthorized": false,
+  "allSourceAndTermsResolved": false,
+  "packageLocalNoticeFlagsReclassified": false,
+  "finalPayloadBytesVerified": false,
+  "newFamilies": [
+    {
+      "key": "dsh-native-system-BSD3",
+      "member": "release-info/host-notices/dsh-native-system-BSD3.txt",
+      "sourcePath": "vendor/dsh/native/system/LICENSE",
+      "noticeSha256": "fed2134d7f6af959ff9fbf2c0a35ea747db10e21d1b5d2d1ac58be88ce43ad90",
+      "sourceRefs": [
+        "https://github.com/deepseek-ai/deepseek-harness/blob/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/native/system/LICENSE",
+        "https://github.com/deepseek-ai/deepseek-harness/blob/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/THIRD_PARTY_NOTICES.md"
+      ],
+      "association": "Original first-party native BSD3 notice. Not covered by DSH root MIT.",
+      "manifestScopeSha256": "3b77c3306185397bf466e18b5ab6c7fee92d620070fa6d2c41e760f5a0098719",
+      "components": [
+        {
+          "name": "@deepseek-ai/node-addon-system",
+          "version": "0.1.2",
+          "manifestSha256": "3659c047a4e557e6c8927196bdd23a2d10188c97e80994bce28fdf7c8bf765f5",
+          "instances": 1,
+          "declaredLicense": "BSD-3-Clause",
+          "sourceManifestAssociation": "exact-vendored-original-manifest",
+          "independentManifestByteMatch": true
+        }
+      ],
+      "sourceDetails": {
+        "manifestSourcePath": "vendor/dsh/native/system/packages/entry/package.json",
+        "manifestSourceSha256": "3659c047a4e557e6c8927196bdd23a2d10188c97e80994bce28fdf7c8bf765f5",
+        "nativePayloadEvidenceComplete": false
+      },
+      "pending": "Final distribution member set, native/platform and embedded third-party terms remain independent review."
+    },
+    {
+      "key": "saxes-full-ISC-and-inherited-licenses",
+      "member": "release-info/host-notices/saxes-full-ISC-and-inherited-licenses.txt",
+      "sourcePath": "qualification/windows-rc3/host-notices/saxes-full-ISC-and-inherited-licenses.txt",
+      "noticeSha256": "0fac2374380621b22e6b50451057721a9c52935b02d16d106a9f04897f061d0e",
+      "sourceRefs": [
+        "https://github.com/lddubeau/saxes/blob/211fa0ebec9b628affc09219199639887174bfc3/LICENSE"
+      ],
+      "association": "Original exact npm gitHead LICENSE, retain full ISC text and the inherited sax ISC / Mathias Bynens MIT acknowledgments.",
+      "manifestScopeSha256": "40092a2644b3eacddadfe7682ddb69d8ec20f4fd9be333d3d31e0af10470e762",
+      "components": [
+        {
+          "name": "saxes",
+          "version": "6.0.0",
+          "manifestSha256": "32052572b41c2a890ed0854798c48454cc5991dcaafe5fb1718a4253046acfd3",
+          "instances": 1,
+          "declaredLicense": "ISC",
+          "sourceManifestAssociation": "integrity-verified-original-registry-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "1cdf52fbbe1ccbd175c365d2b8e63f46e590e74aff23fa6a44a6ec51522e96db",
+          "registryLockIntegrity": "sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==",
+          "registryArchive": "https://registry.npmjs.org/saxes/-/saxes-6.0.0.tgz",
+          "npmGitHead": "211fa0ebec9b628affc09219199639887174bfc3"
+        }
+      ],
+      "sourceDetails": {
+        "officialSourceNoticeBlob": "187f3ba399862022f4e670b2a3a1dbc6d7e6a800"
+      },
+      "pending": "Notice is aggregate evidence only; actual final payload, embedded assets, and independent legal review remain required."
+    },
+    {
+      "key": "xterm-root-MIT",
+      "member": "release-info/host-notices/xterm-root-MIT.txt",
+      "sourcePath": "qualification/windows-rc3/host-notices/xterm-root-MIT.txt",
+      "noticeSha256": "b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd",
+      "sourceRefs": [
+        "https://github.com/xtermjs/xterm.js/blob/f447274f430fd22513f6adbf9862d19524471c04/LICENSE"
+      ],
+      "association": "Both exact registry packages declare MIT and report the same gitHead; preserve original root text including all attribution lines.",
+      "manifestScopeSha256": "d401972debf9e28b942871692185ff2fad95111d97c9ff02a29b83ab8987678b",
+      "components": [
+        {
+          "name": "@xterm/addon-serialize",
+          "version": "0.14.0",
+          "manifestSha256": "48b1c275c67f141828765fbf188457c430827c333dba069fe4520cbedb729763",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "integrity-verified-original-registry-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "f9a290923dc9c6178446e3fc082c29812a7096a1664fd7bf904022c141c5bbfb",
+          "registryLockIntegrity": "sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==",
+          "registryArchive": "https://registry.npmjs.org/@xterm/addon-serialize/-/addon-serialize-0.14.0.tgz",
+          "npmGitHead": "f447274f430fd22513f6adbf9862d19524471c04"
+        },
+        {
+          "name": "@xterm/headless",
+          "version": "6.0.0",
+          "manifestSha256": "6c39530ee759998113bd8bcc306d1b725c0b1d5b0cdc04e071f6945a5f5edf1a",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "integrity-verified-original-registry-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "07e4970b1674e7ef6cbd57c8c17746eaadcd41aa7df5b33695fd649e6ec4d78a",
+          "registryLockIntegrity": "sha512-5Yj1QINYCyzrZtf8OFIHi47iQtI+0qYFPHmouEfG8dHNxbZ9Tb9YGSuLcsEwj9Z+OL75GJqPyJbyoFer80a2Hw==",
+          "registryArchive": "https://registry.npmjs.org/@xterm/headless/-/headless-6.0.0.tgz",
+          "npmGitHead": "f447274f430fd22513f6adbf9862d19524471c04"
+        }
+      ],
+      "sourceDetails": {
+        "officialSourceNoticeBlob": "4472336c9f3dee53c82f951cff3d9ddbadc65614"
+      },
+      "pending": "Aggregate notice only; no inference that every bundled/static asset or the final artifact is cleared."
+    },
+    {
+      "key": "koffi-MIT",
+      "member": "release-info/host-notices/koffi-MIT.txt",
+      "sourcePath": "qualification/windows-rc3/host-notices/koffi-MIT.txt",
+      "noticeSha256": "22bcbbbacd739b026a8dc484f62a31484ce4c4e31f3408b60b29b4e41d62b290",
+      "sourceRefs": [
+        "https://github.com/Koromix/rygel/blob/koffi/3.1.1/src/koffi/LICENSE.txt"
+      ],
+      "association": "Original source tag koffi/3.1.1 MIT notice; exact small registry archive manifest matches observed host scope.",
+      "manifestScopeSha256": "d0b89ef7a460916536cb41a9550c5c44b1d7d0df357412e9f26ce67987babb73",
+      "components": [
+        {
+          "name": "@koromix/koffi-win32-x64",
+          "version": "3.1.1",
+          "manifestSha256": "b38fcff8641d493656ef4153a37fd7389806ae621bb916aca536fd3bbc158690",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "integrity-verified-small-native-registry-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "b0be9b6a916b9f5de5b97fb5de844efe1121f7ed44cafb481a1479c7c90aec9b",
+          "registryLockIntegrity": "sha512-KqHPmvj6QILhNyI/To8QSihHsijeVGIYYPBOUnXEpcnH2LuLbargY4Hd6dDeTN3Z90uUUxN+1FWz1UnhVzFOiA==",
+          "registryArchive": "https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.1.1.tgz"
+        }
+      ],
+      "sourceDetails": {
+        "officialSourceNoticeBlob": "e96abbaf479e2709b2e6bb58851ea9c90deb8cde",
+        "archiveNativeMemberEvidence": [
+          {
+            "path": "package/win32_x64/koffi.lib",
+            "bytes": 1688,
+            "sha256": "581078774d824496b8250bf436f47ef80e1694700c83955d9e9475fcfaebd980"
+          },
+          {
+            "path": "package/win32_x64/koffi.node",
+            "bytes": 1042944,
+            "sha256": "eb0587c804bb76262968bf83028528da4dc2d4322f558845cce205c709e2ba20"
+          }
+        ],
+        "finalNativePayloadMatched": false
+      },
+      "pending": "Registry package lacks gitHead/attestation. Verify final native binary members, platform build source and embedded third-party attribution; no native payload clearance."
+    },
+    {
+      "key": "sherpa-root-Apache-2.0",
+      "member": "release-info/host-notices/sherpa-root-Apache-2.0.txt",
+      "sourcePath": "qualification/windows-rc3/host-notices/sherpa-root-Apache-2.0.txt",
+      "noticeSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "sourceRefs": [
+        "https://github.com/k2-fsa/sherpa-onnx/blob/11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf/LICENSE",
+        "https://github.com/k2-fsa/sherpa-onnx/blob/v1.13.8/CMakeLists.txt",
+        "https://github.com/k2-fsa/sherpa-onnx/blob/v1.13.8/cmake/espeak-ng-for-piper.cmake",
+        "https://github.com/k2-fsa/sherpa-onnx/blob/v1.13.8/cmake/onnxruntime-win-x64.cmake"
+      ],
+      "association": "Original root project Apache2 LICENSE at reported npm gitHead. The JS wrapper registry manifest is exact. The Windows platform row is an observed candidate-scope pin only: native archive was not retrieved, and root notice does not cover all linked or embedded native libraries.",
+      "manifestScopeSha256": "7af03c503f6fbc3f802d520e0b4e0cc0ab66154c66da737901ebb66ebdcb9186",
+      "components": [
+        {
+          "name": "sherpa-onnx-node",
+          "version": "1.13.8",
+          "manifestSha256": "e93e192e89e06d62e45ba583600af3c2f87b01a58f1dff121906714f06d703aa",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "integrity-verified-js-wrapper-registry-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "db2a7b8b18d950b6e9ca5c1c919afec33fd3dd2bfef1aade0bea5a9fe7a1f0f1",
+          "registryLockIntegrity": "sha512-MsDMBdhLFTZ1GwvcGSSQhnS7g/EA8OMH6IYysCVUOM7j8Icty9KRc0E6YT1A5fWBsZwRfKOeh88QC95aRvS8ag==",
+          "registryArchive": "https://registry.npmjs.org/sherpa-onnx-node/-/sherpa-onnx-node-1.13.8.tgz",
+          "npmGitHead": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf"
+        },
+        {
+          "name": "sherpa-onnx-win-x64",
+          "version": "1.13.8",
+          "manifestSha256": "c9350c0a65f5ea616ce2ae9233a7f405e9a68766a4d4b941a380b6b3dba451d8",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "observed-host-manifest-and-locked-registry-metadata-only",
+          "independentManifestByteMatch": false,
+          "registryLockIntegrity": "sha512-oZF1c9VPOKtMwn83Bboc5XSWL+76BRoyB3eUuVnCknBKxwSULZU2Foia9VHWzU+n4I12rPsP6z6H9Rp1hD9o8g==",
+          "registryArchive": "https://registry.npmjs.org/sherpa-onnx-win-x64/-/sherpa-onnx-win-x64-1.13.8.tgz",
+          "npmGitHead": "11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf"
+        }
+      ],
+      "sourceDetails": {
+        "officialSourceNoticeBlob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+        "windowsArchiveDownloaded": false,
+        "windowsNativeManifestIndependentlyCompared": false,
+        "conditionalSourceBuild": {
+          "espeakFork": "https://github.com/csukuangfj/espeak-ng/tree/ed530aa113046142eb5115cf2fc9157854d0ffe1",
+          "onnxruntimeVersion": "1.28.2",
+          "conditionalNotActualLinkageProof": true
+        },
+        "finalNativePayloadMatched": false
+      },
+      "pending": "Windows native artifact member bytes/build flags and corresponding source/notice obligations remain unverified. Pinned CMake defaults TTS ON and conditionally selects espeak-ng-for-piper; exact Windows inclusion is unknown. The ONNX Runtime source/build route and all actually shipped dependencies require review. Do not infer native/static/embedded clearance from Apache2 root."
+    }
+  ],
+  "existingAssociations": [
+    {
+      "key": "PI-upstream-MIT",
+      "member": "release-info/PI-LICENSE.txt",
+      "sourcePath": "packages/agent-factory/licenses/PI-AGENT-CORE-MIT.txt",
+      "noticeSha256": "4780a6e9d4b2213784027092b8f305d49059728495fab1ddb93f3c6fb8b283c7",
+      "sourceRefs": [
+        "https://github.com/earendil-works/pi/blob/v1.11.0/LICENSE",
+        "https://github.com/earendil-works/pi/blob/v1.12.0/LICENSE"
+      ],
+      "association": "Existing root Pi MIT text matches both exact source tags. Four separately bound host manifest rows; no duplicate text.",
+      "manifestScopeSha256": "245b9de7d99879d205d0d2a6382cee42e29852de7bc126ff772199ba1225d0ed",
+      "components": [
+        {
+          "name": "@earendil-works/pi-telemetry",
+          "version": "1.11.0",
+          "manifestSha256": "6b15da5693af749dd8b44378227fa2c94004b23d4fb7b8504f1a8f0f60c8901d",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "exact-official-tagged-source-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "a775ba97c42233fa45a0ff513eb53a2d2cf998600e5eb2d62fb399891db50f50",
+          "registryLockIntegrity": "sha512-vMX/Y+T+M55ei6l8P5VSteFDLsUHCiAV9CuBob3+H9vTXfDNbABao8qZxTtc+hPMqT+i90A/BuwH5B/DEfqDfg==",
+          "registryArchive": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.11.0.tgz"
+        },
+        {
+          "name": "@earendil-works/pi-ai",
+          "version": "1.12.0",
+          "manifestSha256": "461899ec5dbcdb81c659a4fedacb39458a596a0ac7e8f56259625e28b316239e",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "exact-official-tagged-source-manifest",
+          "independentManifestByteMatch": true,
+          "registryLockIntegrity": "sha512-JaQvaX24cTrreTFmMI9MvU2ISXCHlUe+S5NYRLhdjXkwpUEwUF8JWhNig3bqcZmQqWVj5Mvx+hMqkeWL28zSMw==",
+          "registryArchive": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.12.0.tgz"
+        },
+        {
+          "name": "@earendil-works/pi-ai",
+          "version": "1.11.0",
+          "manifestSha256": "170c53f3687a100cf4be50ae465b0dacfb2a58e4c9a70cea6b433a71b26d5474",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "exact-official-tagged-source-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "b1ccd2f7bdb787ed8d7ee7255e7354a691f9a0a6108addbc6637ef751453ee01",
+          "registryLockIntegrity": "sha512-6quCF6jSNXafeD/zgE7rZR8dahTE31w+UQ4WRCzCxqi3Yuzv3dZrtDbmuwV/QfgCWxUJktvwAGWCRYfvbClyjQ==",
+          "registryArchive": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.11.0.tgz"
+        },
+        {
+          "name": "@earendil-works/pi-telemetry",
+          "version": "1.12.0",
+          "manifestSha256": "cfdef97253e5764261fc0a46a150096963fd2af2048c399cdf22affb58d79265",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "exact-official-tagged-source-manifest",
+          "independentManifestByteMatch": true,
+          "registryLockIntegrity": "sha512-URzs3Soo/BSWxmqT4A+TsrLGwnI7IzD6PQaNinovlsdeHbtrWq904gLtaEQkhqG1z0QSpBTa0lPUfuFhFjPEFw==",
+          "registryArchive": "https://registry.npmjs.org/@earendil-works/pi-telemetry/-/pi-telemetry-1.12.0.tgz"
+        }
+      ],
+      "sourceDetails": {
+        "officialSourceNoticeBlob": "84a048b9045e3c033b64f816af23a8cfde001e06"
+      },
+      "pending": "Final aggregate placement and final payload/embedded terms review still required."
+    },
+    {
+      "key": "AWS-root-Apache-2.0-candidate",
+      "member": "release-info/provider-notices/aws-sdk-Apache-2.0.txt",
+      "sourcePath": "qualification/windows-rc3/community-aws-sdk-Apache-2.0.txt",
+      "noticeSha256": "edea91454b811f127fbdea3d86f378f6719bd372ed440abf82b232f6fca06c3d",
+      "sourceRefs": [
+        "https://github.com/aws/aws-sdk-js-v3/blob/8ce96b9eee28d4dacf268ab9918e8f8bb6c8e41f/LICENSE",
+        "https://github.com/aws/aws-sdk-js-v3/blob/f7aa731022bb14845455077992d1ce9c3a7d5422/LICENSE"
+      ],
+      "association": "Existing exact Provider supplemental root Apache2 text matches two reviewed public source candidates. Six separate host archives/manifest identities and package README bytes were reviewed; do not extend proof of Provider package versions to these host versions.",
+      "manifestScopeSha256": "784d7a79b1523d44f0dfc2cd3407561caab7da17cd9c6309ebfa243de54246a8",
+      "components": [
+        {
+          "name": "@aws-sdk/credential-provider-login",
+          "version": "3.972.95",
+          "manifestSha256": "a4ea95958ec37675240d114e26ace5fe47790b937675e307f75cd4e84c6f98be",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "exact-registry-manifest-source-license-candidate-only",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "8b474042638c43dc78c331bb0d4a6ae791ae916b32cf4d56f4a090d0288c9bab",
+          "registryLockIntegrity": "sha512-gD5ngHIHqFNjvNg/XHQoy1NHGgIELsGnMYvzs2QCmp4ngQ030hu6sGPRFrtXqophyde4TshHfzN+RF5WoUguYA==",
+          "registryArchive": "https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.972.95.tgz"
+        },
+        {
+          "name": "@aws-sdk/credential-provider-http",
+          "version": "3.972.90",
+          "manifestSha256": "ac0d309a55cb8e5aa92eccb80f8322e94c47908e8deec0fa8ebc90d2245413d2",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "exact-registry-manifest-source-license-candidate-only",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "97dc3b2c44d44f2b6cdbf3e2ab168a6686e469a22627adea70f7ea4e3e10b8be",
+          "registryLockIntegrity": "sha512-/LPa/r97SuTV7rmNn1T9oJAOlqi/okigvNp5I5S0LTHlJD6JSbG6tCev8ICew8HyzardwuHSOygXxDWDLLoLLQ==",
+          "registryArchive": "https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.972.90.tgz"
+        },
+        {
+          "name": "@aws-sdk/credential-provider-login",
+          "version": "3.972.79",
+          "manifestSha256": "5993af12213692c03386b8af68d3894c007c87fcbee64356743668aa9ea39696",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "exact-registry-manifest-source-license-candidate-only",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "a6e6626b97e1799f77bdbaa384e32bfe0334343088c2e58c259116d48f64dfe5",
+          "registryLockIntegrity": "sha512-L+Z85anONJd8MaiuraO4wRxATCdEejBZ3K3eymzWI5JPXa9sOS9CkIm72PBKqXKX+Z9p9NGMX5AIMXm0LEflgw==",
+          "registryArchive": "https://registry.npmjs.org/@aws-sdk/credential-provider-login/-/credential-provider-login-3.972.79.tgz"
+        },
+        {
+          "name": "@aws-sdk/nested-clients",
+          "version": "3.998.6",
+          "manifestSha256": "8e3c4ac3b332c43fec62ed3700445d78a9fb33de1a33ce330d31f1d3249fda77",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "exact-registry-manifest-source-license-candidate-only",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "5a92ff73376a8e6c0e18f8169b2bc2150b62ca2759bd2ccae34fe38d7c57d601",
+          "registryLockIntegrity": "sha512-e9lyMp9sAlqvgrg6MAx01f0ydpVeXNAKFVLFnnX6yqj9PF2QhHv9kSFilJBKDUD++qJITCMl7MohN98FbOjPRQ==",
+          "registryArchive": "https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.998.6.tgz"
+        },
+        {
+          "name": "@aws-sdk/credential-provider-http",
+          "version": "3.972.74",
+          "manifestSha256": "6db5ed1c0c41ca8672b0eb663e539f87ed0deb7fc96d241ef766d2b441fe59a1",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "exact-registry-manifest-source-license-candidate-only",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "d721daed3118c28ce3c6af624695e0872ae4baa763ba8066a3ded282113cd1a5",
+          "registryLockIntegrity": "sha512-u91E/hT8f4d1xy0Jl7VG4nVKJ3lxbrZkoBTeSVoJdWBiSEUMwMS/9+e0H/aJVQV//Lt5wuzP+E69v4aRSsNTmw==",
+          "registryArchive": "https://registry.npmjs.org/@aws-sdk/credential-provider-http/-/credential-provider-http-3.972.74.tgz"
+        },
+        {
+          "name": "@aws-sdk/nested-clients",
+          "version": "3.997.46",
+          "manifestSha256": "dd334b9f6453d2e9094bf36a10e3a1a5637fa6c43fe38ca42e649e3fae4fdbd3",
+          "instances": 1,
+          "declaredLicense": "Apache-2.0",
+          "sourceManifestAssociation": "exact-registry-manifest-source-license-candidate-only",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "32c9bfdcdd100106fb86e9c8aae6835030cfde6219acd02c03b547ac7c64a72a",
+          "registryLockIntegrity": "sha512-oRxtBcka/JGHGs9l9p9IVajGoTP8vTPmoAzdHGy4Qcy9P5vPnDf6nhIeM/COQNY9k/OahImTRaLkHftoXvfcmQ==",
+          "registryArchive": "https://registry.npmjs.org/@aws-sdk/nested-clients/-/nested-clients-3.997.46.tgz"
+        }
+      ],
+      "sourceDetails": {
+        "exactHostSourceRevisionMapped": false,
+        "sourceNoticeCandidateOnly": true,
+        "officialSourceNoticeBlob": "0322cba2eac898acb5c8577a20657e7a74af55a4"
+      },
+      "pending": "Host publication gitHead/attestation absent; exact source-version linkage and any version-specific attribution/NOTICE obligations remain unresolved. This row is candidate text evidence only."
+    },
+    {
+      "key": "standardwebhooks-MIT",
+      "member": "release-info/provider-notices/standardwebhooks-MIT.txt",
+      "sourcePath": "qualification/windows-rc3/community-standardwebhooks-MIT.txt",
+      "noticeSha256": "5ec8c7b26b64d881a6706617bed25c049f97f2f35de034c756de8546fd6dbe27",
+      "sourceRefs": [
+        "https://github.com/standard-webhooks/standard-webhooks/blob/b4d2c14fc5b4ccff3ff271e3b087dff812254c59/libraries/LICENSE",
+        "https://github.com/standard-webhooks/standard-webhooks/blob/b4d2c14fc5b4ccff3ff271e3b087dff812254c59/libraries/javascript/package.json"
+      ],
+      "association": "Original 1.1.1 publisher gitHead manifest and libraries/LICENSE exact; same text bytes as existing 1.4.1 Provider supplemental notice. Preserve distinct 1.1.1 scope.",
+      "manifestScopeSha256": "cd2c45022c65dfa5208fb811cbdb156fc33945f4c4a9260ba7bb936282fc446d",
+      "components": [
+        {
+          "name": "standardwebhooks",
+          "version": "1.1.1",
+          "manifestSha256": "686397f0f0202e0b693cfd3f6241d7a8da3df326f9642867a484fbbd295690b6",
+          "instances": 1,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "exact-1.1.1-registry-and-publisher-source-manifest",
+          "independentManifestByteMatch": true,
+          "verifiedRegistryArchiveSha256": "d0bc8fec280c9e30ea3cbc876f44fe71d56f443aeca2bd2bdf745718308d4aed",
+          "registryLockIntegrity": "sha512-bCbX9ZEyFkWPsRz7Bl3NuQUJohmwGSev/yhr7vhaGPlc4AfIrspIRa6cPTBuI1ItmrTDJ4d/S2hCsfe4+vQGnQ==",
+          "registryArchive": "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.1.1.tgz",
+          "npmGitHead": "b4d2c14fc5b4ccff3ff271e3b087dff812254c59"
+        }
+      ],
+      "sourceDetails": {
+        "officialSourceNoticeBlob": "55b14b3a3ce649a2f1b05428dcc9c6db95b37c04"
+      },
+      "pending": "No blanket package/standalone or final distribution approval."
+    },
+    {
+      "key": "proxy-agent-negotiate-MIT",
+      "member": "release-info/provider-notices/proxy-agent-negotiate-MIT.txt",
+      "sourcePath": "qualification/windows-rc3/community-proxy-agent-negotiate-MIT.txt",
+      "noticeSha256": "626a58132caeca2cf0e9352eafbf5d3be47434fe86e2c3eb469d9780899b5052",
+      "sourceRefs": [
+        "https://github.com/TooTallNate/proxy-agents/blob/d5db32ee32882a28f0af06cc8204f7d92762ed7a/packages/negotiate/LICENSE",
+        "https://github.com/TooTallNate/proxy-agents/commit/1428e2994ed1b8344290732a1a22b088dae7169b"
+      ],
+      "association": "Two host instances have same exact manifest digest as previously verified Provider 1.1.0, whose publisher confirmed prior MIT notice omission. Reuse existing notice text, not all host product bytes.",
+      "manifestScopeSha256": "b4cf5071a99b074f99495b97a45fa76f56b9f2d49c36d77037fa52ee4e5682aa",
+      "components": [
+        {
+          "name": "proxy-agent-negotiate",
+          "version": "1.1.0",
+          "manifestSha256": "7b7c2579ea138d20d4f7699ca78ef16c526f35168dbf694f1d47cc861b0954d4",
+          "instances": 2,
+          "declaredLicense": "MIT",
+          "sourceManifestAssociation": "same-manifest-as-exact-Provider-package",
+          "independentManifestByteMatch": true
+        }
+      ],
+      "sourceDetails": {
+        "previousProviderEvidence": "release-info/community-provider-notice-evidence.json",
+        "fullHostPayloadCompared": false
+      },
+      "pending": "Full host distribution member bytes and separate standalone/native/embedded legal review remain open."
+    }
+  ],
+  "remainingReview": [
+    "Folio dfa/brotli/fontkit original copyright and embedded code attribution; no manufactured MIT texts.",
+    "Sherpa exact Windows native archive and build options/linked components/corresponding source and third-party rights; Koffi final native payload/build attribution; Sharp native LGPL/third-party source closure.",
+    "AWS host exact source-version provenance and applicable version-specific notices; root Apache2 text is candidate-only for host.",
+    "R1 special terms, unknown nested Skill original archive/member identity, full final transport/member and independent rights/enterprise review."
+  ]
+}

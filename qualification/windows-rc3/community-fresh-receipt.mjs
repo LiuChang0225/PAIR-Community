@@ -1,6 +1,7 @@
 // Read-only proof from one source checkout, one fresh installation. No upload or publication.
 import assert from 'node:assert/strict'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
+import {hostNoticeMembers,hostNoticeEvidenceMember,verifyHostNoticeEvidence} from './community-host-supplemental.mjs'
 import {createHash} from 'node:crypto'
 import {createReadStream,readFileSync} from 'node:fs'
 import {lstat,realpath,readFile,appendFile,readdir} from 'node:fs/promises'
@@ -50,7 +51,7 @@ export const originalNoticeSources=Object.freeze({
  [webhooksMember]:'qualification/windows-rc3/community-standardwebhooks-MIT.txt',
  ...Object.fromEntries(supplementalNotices.map(entry=>[supplementalMember(entry),'qualification/windows-rc3/'+entry.source]))
 })
-export const noticeMembers=Object.freeze([...Object.keys(originalNoticeSources),sourceRouteMember,auditMember,sbomMember])
+export const noticeMembers=Object.freeze([...Object.keys(originalNoticeSources),sourceRouteMember,auditMember,sbomMember,...hostNoticeMembers])
 const noticeTemplateSource='qualification/windows-rc3/community-binary-notices.md'
 function verifyNoticeEvidence(actual,manifest,cohort,source){
  assert.deepEqual(Object.keys(actual).sort(),[...noticeMembers].sort(),'Missing/extra candidate notice receipt member')
@@ -91,6 +92,7 @@ function verifyNoticeEvidence(actual,manifest,cohort,source){
  assert.equal(supplemental.canonicalProviderMemberByteIdentityMatched,true)
  assert.equal(supplemental.supplementalLicenseSha256,sha(actual[webhooksMember]))
  verifySupplementalNotices(provider,entry=>actual[supplementalMember(entry)])
+ const hostSupplementalNoticeEvidence=verifyHostNoticeEvidence(audit,manifest,actual[hostNoticeEvidenceMember],name=>actual[name])
  // SBOM is a CycloneDX declaration, not a finding of license compliance.
  assert.equal(sbom.bomFormat,'CycloneDX');assert.equal(sbom.specVersion,'1.6')
  assert.equal(sbom.metadata.properties.find(p=>p.name==='pair:source.commit')?.value,source)
@@ -108,7 +110,7 @@ function verifyNoticeEvidence(actual,manifest,cohort,source){
  const census=communityNoticeCensus(audit,provider,actual)
  return {exactRelocatedMembers:true,officeIdentityMatched:true,embeddedArchives:cohort.packages.length,
    declaredComponents:audit.declaredComponentCount,auxiliaryDescriptors:auxiliary,unresolvedPackages:audit.unresolvedPackageCount,
-   noticeCensus:census.summary,noticePages:census.pages,releaseQualified:false,redistributionAuthorized:false}
+   noticeCensus:census.summary,noticePages:census.pages,hostSupplementalNoticeEvidence,releaseQualified:false,redistributionAuthorized:false}
 }
 
 function lifecycle(v,source,manifest,archive){

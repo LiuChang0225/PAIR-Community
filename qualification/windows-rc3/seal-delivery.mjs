@@ -7,6 +7,7 @@ import {lstatSync,statSync,realpathSync,existsSync,mkdirSync,readFileSync,writeF
 import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
+import {prepareHostNoticeMembers} from './community-host-supplemental.mjs'
 import {rc3DeliveryIdentity} from './delivery-identity.mjs'
 import {appendWindowsDocumentSbom,windowsNode} from '../../scripts/pair-runtime-delivery.mjs'
 import {verifyWindowsDocumentOuterManifest} from '../../scripts/pair-runtime-prototype.mjs'
@@ -69,6 +70,9 @@ const supplementalBytes=new Map(supplementalNotices.map(entry=>[entry,readFileSy
 verifySupplementalNotices(providerEvidence,entry=>supplementalBytes.get(entry))
 for(const entry of supplementalNotices)add(supplementalMember(entry),supplementalBytes.get(entry))
 add('release-info/community-provider-notice-evidence.json',providerNoticeEvidence)
+// Add only the five fixed original source texts and one exact evidence manifest.
+// Existing notice pins and package-local audit flags remain unchanged.
+for(const [member,bytes] of prepareHostNoticeMembers(noticeAudit,m,name=>readFileSync(join(r,name))))add(member,bytes)
 
 console.log('Community physical archive and notice audit only: '+noticeAudit.declaredComponentCount+' npm package declarations and '+noticeAudit.auxiliaryModuleDescriptorCount+' auxiliary module descriptors; '+noticeAudit.unresolvedPackageCount+' unresolved by this preliminary inventory. No distribution approval.')
 const sbom={bomFormat:'CycloneDX',specVersion:'1.6',version:1,metadata:{component:{type:'application',name:'PAIR',version:id.packageVersion},properties:[{name:'pair:source.commit',value:m.pair},{name:'pair:scope',value:'Native RC3 candidate inventory; independent full distribution licensing and enterprise review still required'}]},components:[]}

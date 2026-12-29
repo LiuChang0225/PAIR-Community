@@ -5,6 +5,7 @@ import {readFileSync,realpathSync,mkdtempSync,mkdirSync,writeFileSync,existsSync
 import {createHash} from 'node:crypto'
 import {freshChecks,verify,verifyFinalByteAudit,target,originalNoticeSources,noticeMembers as noticeMemberNames} from './community-fresh-receipt.mjs'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
+import {hostNoticeSources,hostNoticeMembers,hostNoticeEvidenceMember,originalHostNoticeEvidence,prepareHostNoticeMembers,verifyHostNoticeEvidence} from './community-host-supplemental.mjs'
 import {communityNoticeCensus} from './community-notice-census.mjs'
 import {officePackage,officeManifestPath,officeFixturePath,officeFixtureOmission,omitCommunityOfficeFixture,verifyCommunityOfficeFixtureOmitted} from './community-production-omission.mjs'
 import {createServer} from 'node:http'
@@ -34,11 +35,19 @@ const make=()=>{
  packages[0].sha256=providerEvidence.canonicalProviderArchiveSha256
  seedHashes[packages[0].archive]=packages[0].sha256;files[packages[0].archive].sha256=packages[0].sha256
  const officeNames=['@deepseek-ai/libreoffice-kit','@deepseek-ai/libreoffice-kit-win32-x64']
- const runtimePackages=officeNames.map((name,i)=>({name,version:['0.2.5','0.2.4'][i],manifestSha256:pin,noticeFiles:[{sha256:pin}],unresolved:[]}))
+ const officeRuntimePackages=officeNames.map((name,i)=>({name,version:['0.2.5','0.2.4'][i],manifestSha256:pin,noticeFiles:[{sha256:pin}],unresolved:[]}))
+ const hostEvidence=JSON.parse(originalHostNoticeEvidence())
+ const scopes=[...hostEvidence.newFamilies,...hostEvidence.existingAssociations].flatMap(f=>f.components.flatMap(c=>Array.from({length:c.instances},()=>c)))
+ const hostPackageRows=scopes.map((c,i)=>({name:c.name,version:c.version,path:'synthetic-host-'+i,license:c.declaredLicense}))
+ const hostRuntimePackages=scopes.map((c,i)=>({name:c.name,version:c.version,manifest:'upstream/'+hostPackageRows[i].path+'/package.json',manifestSha256:c.manifestSha256,declaredLicense:c.declaredLicense,noticeFiles:[],unresolved:['no-package-local-notice-located']}))
+ for(const row of hostRuntimePackages)files[row.manifest]={size:100,sha256:row.manifestSha256}
+ const runtimePackages=[...officeRuntimePackages,...hostRuntimePackages]
+ for(const [member,path] of Object.entries(hostNoticeSources))noticeMembers[member]=readFileSync(new URL('../../'+path,import.meta.url))
+ noticeMembers[hostNoticeEvidenceMember]=originalHostNoticeEvidence()
  const embeddedStandardArchives=packages.map(p=>({archive:p.archive,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256,verifiedMembers:p.memberCount,verifiedExpandedBytes:100,components:[{manifest:'package.json',name:p.name,version:p.version,manifestSha256:pin,noticeFiles:[{sha256:pin}],unresolved:[]}],auxiliaryModuleDescriptors:[]}))
- noticeMembers['release-info/community-binary-notice-audit.json']=encode({schema:'pair-community-candidate-notice-audit/v1',sourceRevision:src,releaseQualified:false,redistributionAuthorized:false,office:{packages:officeNames,completeUpstreamFileIdentityMatched:true,sourceRosterSha256:sha(noticeMembers['release-info/community-office-upstream-roster.json'])},pending:['Review remains mandatory'],runtimePackages,embeddedStandardArchives,declaredComponentCount:7,auxiliaryModuleDescriptorCount:0,unresolvedPackageCount:0})
+ noticeMembers['release-info/community-binary-notice-audit.json']=encode({schema:'pair-community-candidate-notice-audit/v1',sourceRevision:src,releaseQualified:false,redistributionAuthorized:false,office:{packages:officeNames,completeUpstreamFileIdentityMatched:true,sourceRosterSha256:sha(noticeMembers['release-info/community-office-upstream-roster.json'])},pending:['Review remains mandatory'],runtimePackages,embeddedStandardArchives,declaredComponentCount:runtimePackages.length+embeddedStandardArchives.length,auxiliaryModuleDescriptorCount:0,unresolvedPackageCount:hostRuntimePackages.length})
  noticeMembers['release-info/COMMUNITY-NOTICES.md']=Buffer.from(readFileSync(new URL('./community-binary-notices.md',import.meta.url),'utf8').replace('@PAIR_SOURCE_REVISION@',src))
- const sbomOffice=runtimePackages.map((p,i)=>{const path='upstream/test-office'+i+'/NOTICE';files[path]={sha256:pin,size:100};return {...p,licenses:[{license:{name:'MPL-2.0'}}],properties:[{name:'pair:license.notice.paths',value:JSON.stringify([path])}]}})
+ const sbomOffice=officeRuntimePackages.map((p,i)=>{const path='upstream/test-office'+i+'/NOTICE';files[path]={sha256:pin,size:100};return {...p,licenses:[{license:{name:'MPL-2.0'}}],properties:[{name:'pair:license.notice.paths',value:JSON.stringify([path])}]}})
  const sbomSeeds=packages.map(p=>({name:p.name,version:p.version,'bom-ref':p.archive,hashes:[{alg:'SHA-256',content:p.sha256}],properties:[{name:'pair:sealed-member-roster',value:p.memberRoster}]}))
  noticeMembers['release-info/runtime-sbom.json']=encode({bomFormat:'CycloneDX',specVersion:'1.6',metadata:{properties:[{name:'pair:source.commit',value:src}]},components:[...sbomOffice,...sbomSeeds]})
  assert.deepEqual(Object.keys(noticeMembers).sort(),[...noticeMemberNames].sort())
@@ -48,10 +57,10 @@ const make=()=>{
  const receipt={kind:'PAIR-native-windows-delivery-candidate',sourceRevision:src,release:{pair:src,profileMode:'standard-profile-v1',platform:'win32',arch:'x64',node:'24.22.3',manifestSha256:manifestHash,archiveSha256:inner.sha256,archiveBytes:inner.bytes},delivery:{name:target.name,...zip},files:{'node.exe':{sha256:nodeSha,bytes:93944648},'payload.zip':inner}}
  const lifecycle=upgrade=>({kind:'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:src,manifestSha256:manifestHash,archiveSha256:inner.sha256,releaseQualified:false,enterpriseQualified:false,failedPhase:null,checks:[...freshChecks],observations:{differentVersionUpdate:false,cloudModelCalls:0,uninstallSelectionRefusal:true,explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,sharePointEnterprise:false,communityIsolation:{defaultOwnerBase:true,foreignBaseRefused:true,foreignRuntimeRefused:true,foreignMarkerRefused:true,communityOwnerAndShortcut:true,privateFixtureUnchanged:true}}})
  const signatures=['python.exe','pythonw.exe','python314.dll'].map(file=>({file,sha256:pin,status:'Valid',thumbprint:'1'.repeat(40),subject:'CN=Python Software Foundation, O=Python Software Foundation'}))
- return {noticeMembers,identity:{schema:'pair-rc3-source-candidate/v1',scope:'public-community-fresh-candidate',releaseTag:target.tag,packageVersion:'0.4.0-rc.3',pairCommit:src,tree,releaseQualified:false,upstream:{commit:dep,tree},provider:{revision:dep,canonicalVersion:packages[0].version}},build:{schema:'pair-rc3-native-build-receipt/v1',scope:'win32-x64-rc3-standard-profile-candidate',pair:src,platform:'win32-x64',node:'24.22.3',normalPrepare:true,upstreamBuildGates:10,releaseQualified:false,dsh:dep,provider:dep,seedFiles,seedHashes},identitySha256:pin,buildSha256:pin,manifest:{pair:src,dsh:dep,provider:dep,provenance:{dshTree:tree},platform:'win32',arch:'x64',node:'24.22.3',releaseQualified:false,platformScope:'win32-x64-rc3-standard-profile-candidate',profileStandardBundles:cohort,files,links:{},packages:[{...officePackage}],omissions:[{...officeFixtureOmission}]},manifestSha256:manifestHash,zip,inner,admission:{kind:'PAIR-rc3-native-unmodified-candidate-admission',pair:src,releaseQualified:false,archive:inner,manifestSha256:manifestHash,originalManifestSha256:manifestHash},delivery:receipt,actualDescriptor:{kind:'PAIR-Community-Windows-one-click-carrier',schema:1,release:receipt.release,carrierSourceRevision:src,files:receipt.files},actualCarrierFiles:structuredClone(receipt.files),fresh:lifecycle(false),observer:{programMembersVerified:3,publicProgramHardlinkAllowed:true,privateArchiveHardlinkRejected:true,modifiedProgramRejected:true,managedRootJunctionRejected:true,outOfScopePathRejected:true,ordinaryStoredCasingCanonicalized:true,carrierJunctionRejected:true},python:{schema:'pair-full-native-w0-authenticode-observation/v1',pair:src,releaseQualified:false,productActivated:false,signatures},relocated:structuredClone(signatures),node:{nodeSha256:nodeSha,authenticode:{status:'Valid',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'}}}
+ return {noticeMembers,identity:{schema:'pair-rc3-source-candidate/v1',scope:'public-community-fresh-candidate',releaseTag:target.tag,packageVersion:'0.4.0-rc.3',pairCommit:src,tree,releaseQualified:false,upstream:{commit:dep,tree},provider:{revision:dep,canonicalVersion:packages[0].version}},build:{schema:'pair-rc3-native-build-receipt/v1',scope:'win32-x64-rc3-standard-profile-candidate',pair:src,platform:'win32-x64',node:'24.22.3',normalPrepare:true,upstreamBuildGates:10,releaseQualified:false,dsh:dep,provider:dep,seedFiles,seedHashes},identitySha256:pin,buildSha256:pin,manifest:{pair:src,dsh:dep,provider:dep,provenance:{dshTree:tree},platform:'win32',arch:'x64',node:'24.22.3',releaseQualified:false,platformScope:'win32-x64-rc3-standard-profile-candidate',profileStandardBundles:cohort,files,links:{},packages:[{...officePackage},...hostPackageRows],omissions:[{...officeFixtureOmission}]},manifestSha256:manifestHash,zip,inner,admission:{kind:'PAIR-rc3-native-unmodified-candidate-admission',pair:src,releaseQualified:false,archive:inner,manifestSha256:manifestHash,originalManifestSha256:manifestHash},delivery:receipt,actualDescriptor:{kind:'PAIR-Community-Windows-one-click-carrier',schema:1,release:receipt.release,carrierSourceRevision:src,files:receipt.files},actualCarrierFiles:structuredClone(receipt.files),fresh:lifecycle(false),observer:{programMembersVerified:3,publicProgramHardlinkAllowed:true,privateArchiveHardlinkRejected:true,modifiedProgramRejected:true,managedRootJunctionRejected:true,outOfScopePathRejected:true,ordinaryStoredCasingCanonicalized:true,carrierJunctionRejected:true},python:{schema:'pair-full-native-w0-authenticode-observation/v1',pair:src,releaseQualified:false,productActivated:false,signatures},relocated:structuredClone(signatures),node:{nodeSha256:nodeSha,authenticode:{status:'Valid',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'}}}
 }
 test('complete fresh-install receipt accepted; upgrade and release remain unqualified',()=>{
- const proof=verify(env,make());assert.equal(proof.candidateOnly,true);assert.equal(proof.nativeChecks.length,14);assert.equal(proof.upgradeQualified,false);assert.equal(proof.releaseQualified,false);assert.equal(proof.noticeInventory.exactRelocatedMembers,true);assert.equal(proof.noticeInventory.redistributionAuthorized,false);assert.equal(proof.officeFixtureOmitted,true)
+ const proof=verify(env,make());assert.equal(proof.candidateOnly,true);assert.equal(proof.nativeChecks.length,14);assert.equal(proof.upgradeQualified,false);assert.equal(proof.releaseQualified,false);assert.equal(proof.noticeInventory.exactRelocatedMembers,true);assert.equal(proof.noticeInventory.redistributionAuthorized,false);assert.equal(proof.officeFixtureOmitted,true);assert.equal(proof.noticeInventory.hostSupplementalNoticeEvidence.newOriginalNoticeMembers,5);assert.equal(proof.noticeInventory.hostSupplementalNoticeEvidence.scopedManifestRows,20);assert.equal(proof.noticeInventory.hostSupplementalNoticeEvidence.independentlyMatchedSourceManifestRows,19);assert.equal(proof.noticeInventory.hostSupplementalNoticeEvidence.sourceAndTermsReviewOutstanding,true);assert.equal(proof.noticeInventory.hostSupplementalNoticeEvidence.redistributionAuthorized,false);assert.equal(proof.noticeInventory.unresolvedPackages,20)
 })
 function stagedOfficeFixture(t){
  const root=mkdtempSync(join(realpathSync(tmpdir()),'pair-community-prune-'))
@@ -155,6 +164,52 @@ test('supplemental publisher notice bytes and exact locked package mappings are 
  const wrong=structuredClone(provider);wrong.packages.find(p=>p.name==='proxy-agent-negotiate').publisherConfirmedPreviouslyMIT=false
  assert.throws(()=>verifySupplementalNotices(wrong,read));assert.equal(provider.redistributionAuthorized,false)
 })
+test('additive host aggregate evidence preserves original 15 paths and only permits six exact new paths',()=>{
+ const original=['PAIR-LICENSE.txt','DSH-LICENSE.txt','DSH-THIRD-PARTY.md','PI-LICENSE.txt','KC-LICENSE.txt','KC-NOTICE.txt','community-office-upstream-roster.json','community-provider-notice-evidence.json','provider-notices/standardwebhooks-MIT.txt','provider-notices/aws-sdk-Apache-2.0.txt','provider-notices/proxy-agent-negotiate-MIT.txt','provider-notices/fast-sha256-Unlicense.txt','COMMUNITY-NOTICES.md','community-binary-notice-audit.json','runtime-sbom.json']
+ assert.deepEqual(noticeMemberNames.slice(0,15),original.map(n=>'release-info/'+n))
+ assert.deepEqual(noticeMemberNames.slice(15),hostNoticeMembers)
+ assert.equal(hostNoticeMembers.length,6)
+ const workflow=readFileSync(new URL('../../.github/workflows/community-windows-fresh.yml',import.meta.url),'utf8')
+ const line=workflow.split('\n').find(line=>line.includes('foreach($name in @(')&&line.includes('PAIR-LICENSE.txt'))
+ assert(line)
+ assert.deepEqual([...line.matchAll(/'([^']+)'/g)].map(x=>'release-info/'+x[1]),noticeMemberNames)
+ assert.match(workflow,/New-Item -ItemType Directory -Path \(Join-Path \$noticeReceipts 'host-notices'\)/)
+ const r=make(),a=JSON.parse(r.noticeMembers['release-info/community-binary-notice-audit.json'])
+ const stagedBefore=JSON.stringify(a)
+ const prepared=prepareHostNoticeMembers(a,r.manifest,key=>r.noticeMembers[key])
+ assert.deepEqual([...prepared.keys()],hostNoticeMembers)
+ for(const key of hostNoticeMembers)assert(prepared.get(key).equals(r.noticeMembers[key]))
+ const out=verifyHostNoticeEvidence(a,r.manifest,r.noticeMembers[hostNoticeEvidenceMember],key=>r.noticeMembers[key])
+ assert.equal(JSON.stringify(a),stagedBefore)
+ assert.equal(out.packageLocalNoticeFlagsReclassified,false);assert.equal(out.publicTransportAuthorized,false)
+ assert.equal(out.releaseQualified,false);assert.equal(out.redistributionAuthorized,false);assert.equal(out.nativeAndEmbeddedPayloadReviewOutstanding,true)
+})
+test('host notice evidence rejects changed texts and scope, spoofed manifest ownership and extra receipt members',()=>{
+ const auditKey='release-info/community-binary-notice-audit.json'
+ const repin=(r,key,bytes)=>{r.noticeMembers[key]=bytes;r.manifest.files[key]={size:bytes.length,sha256:sha(bytes)}}
+ const editAudit=(r,fn)=>{const a=JSON.parse(r.noticeMembers[auditKey]);fn(a);repin(r,auditKey,encode(a))}
+ const firstScope=x=>x.runtimePackages.find(c=>c.name==='@deepseek-ai/node-addon-system')
+ const firstKey=hostNoticeMembers[0]
+ for(const mutate of [
+   r=>delete r.noticeMembers[firstKey],
+   r=>{const b=Buffer.alloc(16,7);repin(r,firstKey,b)},
+   r=>{const b=JSON.parse(r.noticeMembers[hostNoticeEvidenceMember]);b.redistributionAuthorized=true;repin(r,hostNoticeEvidenceMember,encode(b))},
+   r=>editAudit(r,a=>{firstScope(a).manifestSha256=digest}),
+   r=>editAudit(r,a=>{firstScope(a).version='wrong'}),
+   r=>editAudit(r,a=>{firstScope(a).unresolved=[];a.unresolvedPackageCount--}),
+   r=>editAudit(r,a=>{firstScope(a).noticeFiles=[{sha256:pin}]}),
+   r=>editAudit(r,a=>{firstScope(a).manifest='unsealed/foreign.json'}),
+   r=>editAudit(r,a=>{a.runtimePackages.push({...firstScope(a)});a.declaredComponentCount++;a.unresolvedPackageCount++}),
+   r=>{delete r.manifest.files[firstScope(JSON.parse(r.noticeMembers[auditKey])).manifest]},
+   r=>{r.manifest.packages=r.manifest.packages.filter(p=>p.name!=='@deepseek-ai/node-addon-system')},
+   r=>{const k='release-info/extra-host-notice.txt';repin(r,k,Buffer.from('not in fixed source paths'))}
+ ]){const r=make();mutate(r);assert.throws(()=>verify(env,r))}
+ const r=make(),a=JSON.parse(r.noticeMembers[auditKey]),tampered=JSON.parse(r.noticeMembers[hostNoticeEvidenceMember])
+ tampered.newFamilies[0].member='release-info/../../unreviewed'
+ let reads=0
+ assert.throws(()=>verifyHostNoticeEvidence(a,r.manifest,encode(tampered),key=>{reads++;return r.noticeMembers[key]}))
+ assert.equal(reads,0)
+})
 test('notice census groups exact digests without hiding per-layer instances, flags or private identifiers',()=>{
  const bytes=Buffer.from('publisher notice'),path='private-path-must-not-appear',name='private-name-must-not-appear',component=(manifestSha256,unresolved)=>({name,version:'0.1',manifest:path,declaredLicense:'private-license-string',manifestSha256,unresolved,noticeFiles:[{path,sha256:pin}]})
  const a=component(digest,['no-package-local-notice-located']),b=component(pin,['missing-or-unclassified-license-declaration','no-package-local-notice-located']),c=component(pin,[]),known={...a,name:'@aws-sdk/credential-provider-http',version:'3.972.89',manifestSha256:'4b1ab7a79c45f0c6ed8efc92dad3e31ebcf7ea022210f39cfaa84bb4db2fc01b'}
@@ -179,9 +234,9 @@ test('notice census caps digest-only pages and explicitly reports omitted groups
  assert.equal(result.pages.flatMap(p=>p.groups).length,512);assert(!JSON.stringify(result).includes('not-emitted'))
 })
 test('final byte evidence is same-run exact archive evidence only; raw findings never leave verification',()=>{
- const proof=verify(env,make()),audit={schema:'pair-community-exact-final-byte-audit/v1',sourceRevision:proof.source,outerSha256:proof.delivery.sha256,outerBytes:proof.delivery.bytes,innerSha256:proof.archiveSha256,manifestSha256:proof.manifestSha256,outerMembers:3,innerMembers:20,recursiveScannedMembers:25,recursiveExpandedBytes:400,magicCounts:{zip:1},findingCounts:{'unclassified-binary-or-document':1},findings:[{id:pin,sha256:digest,bytes:10,type:'font',reason:'unclassified-binary-or-document',provenance:'sealed-candidate-member',privatePath:'never emit this'}],packageUnresolved:[],sourceAssetInventory:{'dsh-montserrat':{matchingAssets:3,matchingNotices:1,expectedNotices:1,sourceNoticePresentWhenUsed:true},'official-pinned-skill-shadcn':{matchingAssets:1,matchingNotices:1,expectedNotices:2,sourceNoticePresentWhenUsed:false}},sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
+ const proof=verify(env,make()),audit={schema:'pair-community-exact-final-byte-audit/v1',sourceRevision:proof.source,outerSha256:proof.delivery.sha256,outerBytes:proof.delivery.bytes,innerSha256:proof.archiveSha256,manifestSha256:proof.manifestSha256,outerMembers:3,innerMembers:20,recursiveScannedMembers:25,recursiveExpandedBytes:400,magicCounts:{zip:1},findingCounts:{'unclassified-binary-or-document':1},findings:[{id:pin,sha256:digest,bytes:10,type:'font',reason:'unclassified-binary-or-document',provenance:'sealed-candidate-member',privatePath:'never emit this'}],packageUnresolved:Array.from({length:proof.noticeInventory.unresolvedPackages},(_,i)=>({id:sha(Buffer.from('synthetic-unresolved-'+i)),manifestSha256:pin,reasonCodes:['no-package-local-notice-located'],noticeSha256:[]})),sourceAssetInventory:{'dsh-montserrat':{matchingAssets:3,matchingNotices:1,expectedNotices:1,sourceNoticePresentWhenUsed:true},'official-pinned-skill-shadcn':{matchingAssets:1,matchingNotices:1,expectedNotices:2,sourceNoticePresentWhenUsed:false}},sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
  const result=verifyFinalByteAudit(audit,proof,env);assert.equal(result.run,env.GITHUB_RUN_ID);assert.equal(result.attempt,env.GITHUB_RUN_ATTEMPT);assert.equal(result.releaseQualified,false);assert(!JSON.stringify(result).includes('never emit this'));assert(!Object.hasOwn(result,'findings'));assert(!Object.hasOwn(result,'packageUnresolved'))
- for(const alter of [x=>x.outerSha256=pin,x=>x.outerBytes++,x=>x.innerSha256=digest,x=>x.manifestSha256=pin,x=>x.sourceRevision=dep,x=>x.releaseQualified=true,x=>x.publicTransportAuthorized=true,x=>x.redistributionAuthorized=true,x=>x.nonFileArchiveMetadataReviewOutstanding=false,x=>x.findingCounts.unknown=1,x=>x.findingCounts['unclassified-binary-or-document']=2,x=>x.findings[0].id='sensitive',x=>x.findings[0].provenance='private-path',x=>x.sourceAssetInventory['dsh-montserrat'].sourceNoticePresentWhenUsed=false]){const bad=structuredClone(audit);alter(bad);assert.throws(()=>verifyFinalByteAudit(bad,proof,env))}
+ for(const alter of [x=>x.outerSha256=pin,x=>x.outerBytes++,x=>x.innerSha256=digest,x=>x.manifestSha256=pin,x=>x.sourceRevision=dep,x=>x.releaseQualified=true,x=>x.publicTransportAuthorized=true,x=>x.redistributionAuthorized=true,x=>x.nonFileArchiveMetadataReviewOutstanding=false,x=>x.findingCounts.unknown=1,x=>x.findingCounts['unclassified-binary-or-document']=2,x=>x.findings[0].id='sensitive',x=>x.findings[0].provenance='private-path',x=>x.packageUnresolved.pop(),x=>x.sourceAssetInventory['dsh-montserrat'].sourceNoticePresentWhenUsed=false]){const bad=structuredClone(audit);alter(bad);assert.throws(()=>verifyFinalByteAudit(bad,proof,env))}
  assert.throws(()=>verifyFinalByteAudit(audit,proof,{...env,GITHUB_RUN_ID:'456'}));assert.throws(()=>verifyFinalByteAudit(audit,proof,{...env,GITHUB_RUN_ATTEMPT:'2'}))
 })
 test('uninstall diagnostic distinguishes actual worker refusal and unfinished module without leaking output',()=>{

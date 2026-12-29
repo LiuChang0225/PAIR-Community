@@ -159,7 +159,8 @@ jobs:
           $noticeReceipts=Join-Path $root 'receipts/notice-members'
           New-Item -ItemType Directory -Path $noticeReceipts | Out-Null
           New-Item -ItemType Directory -Path (Join-Path $noticeReceipts 'provider-notices') | Out-Null
-          foreach($name in @('PAIR-LICENSE.txt','DSH-LICENSE.txt','DSH-THIRD-PARTY.md','PI-LICENSE.txt','KC-LICENSE.txt','KC-NOTICE.txt','community-office-upstream-roster.json','community-provider-notice-evidence.json','provider-notices/standardwebhooks-MIT.txt','provider-notices/aws-sdk-Apache-2.0.txt','provider-notices/proxy-agent-negotiate-MIT.txt','provider-notices/fast-sha256-Unlicense.txt','COMMUNITY-NOTICES.md','community-binary-notice-audit.json','runtime-sbom.json')) {
+          New-Item -ItemType Directory -Path (Join-Path $noticeReceipts 'host-notices') | Out-Null
+          foreach($name in @('PAIR-LICENSE.txt','DSH-LICENSE.txt','DSH-THIRD-PARTY.md','PI-LICENSE.txt','KC-LICENSE.txt','KC-NOTICE.txt','community-office-upstream-roster.json','community-provider-notice-evidence.json','provider-notices/standardwebhooks-MIT.txt','provider-notices/aws-sdk-Apache-2.0.txt','provider-notices/proxy-agent-negotiate-MIT.txt','provider-notices/fast-sha256-Unlicense.txt','COMMUNITY-NOTICES.md','community-binary-notice-audit.json','runtime-sbom.json','host-notices/dsh-native-system-BSD3.txt','host-notices/saxes-full-ISC-and-inherited-licenses.txt','host-notices/xterm-root-MIT.txt','host-notices/koffi-MIT.txt','host-notices/sherpa-root-Apache-2.0.txt','community-host-notice-evidence.json')) {
             Copy-Item -LiteralPath (Join-Path $target ('release-info/'+$name)) -Destination (Join-Path $noticeReceipts $name)
           }
           $admission=Join-Path $root 'receipts/runtime-admission.json'
