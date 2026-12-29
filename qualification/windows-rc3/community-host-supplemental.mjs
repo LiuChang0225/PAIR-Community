@@ -88,7 +88,7 @@ export function verifyHostNoticeEvidence(audit,manifest,evidenceBytes,readMember
   }
  }
  return {newOriginalNoticeMembers:e.newFamilies.length,existingOriginalNoticeMembers:e.existingAssociations.length,scopedManifestRows:scopedRows,
-  independentlyMatchedSourceManifestRows:independentManifestRows,packageLocalNoticeFlagsReclassified:false,sourceAndTermsReviewOutstanding:true,
+  independentlyMatchedManifestRows:independentManifestRows,packageLocalNoticeFlagsReclassified:false,sourceAndTermsReviewOutstanding:true,
   nativeAndEmbeddedPayloadReviewOutstanding:true,releaseQualified:false,redistributionAuthorized:false,publicTransportAuthorized:false}
 }
 export function prepareHostNoticeMembers(audit,manifest,readExistingMember){
