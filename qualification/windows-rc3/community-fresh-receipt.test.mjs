@@ -8,7 +8,7 @@ import {join} from 'node:path'
 import {createNativePersonalAuthority} from '../../plugins/kb-lite/host/native-personal-authority.mjs'
 import {createLiteRoute} from '../../plugins/kb-lite/host/lite-route.mjs'
 import {createLiteService} from '../../plugins/kb-lite/host/lite-service.mjs'
-import {readGlobalManagerState,pollStandardKbStatus,standardReasons,summarizeKbFailure} from './kb-gate-observer.mjs'
+import {readGlobalManagerState,pollStandardKbStatus,standardReasons,summarizeKbFailure,observeStandardKbStatus} from './kb-gate-observer.mjs'
 const src='a'.repeat(40),dep='b'.repeat(40),tree='c'.repeat(40),manifestHash='d'.repeat(64),digest='e'.repeat(64),pin='f'.repeat(64),nodeSha='86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6'
 const env={GITHUB_REPOSITORY:target.repo,GITHUB_REF:target.ref,GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_ACTIONS:'true',GITHUB_SHA:src,PAIR_SOURCE_SHA:src,GITHUB_RUN_ID:'1234',GITHUB_RUN_ATTEMPT:'1'}
 const make=()=>{
@@ -77,7 +77,10 @@ test('only the actual owner’s existing manager lease can observe profile state
 
 test('KB diagnostics classify without logging bodies or accepting denial as readiness',async t=>{
  let reply
- t.mock.method(globalThis,'fetch',async()=>reply)
+ t.mock.method(globalThis,'fetch',async(route,options)=>{
+   assert.equal(route,'/api/pair-kc/standard/status');assert.deepEqual(options,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{accept:'application/json'}})
+   return typeof reply==='function'?reply():reply
+ })
  const check=async(expected,body,status=200)=>{reply=new Response(body,{status});assert.equal(await pollStandardKbStatus(standardReasons),expected)}
  await check(false,'',404);await check('http-404-nonempty','opaque',404)
  await check('http-401','opaque',401);await check('http-403','opaque',403);await check('http-5xx','opaque',500);await check('http-other','opaque',400)
@@ -85,10 +88,15 @@ test('KB diagnostics classify without logging bodies or accepting denial as read
  for(const reason of standardReasons)await check(reason,JSON.stringify({ready:false,reason}))
  await check('invalid-json','synthetic untrusted content');await check('unclassified','{"reason":"synthetic private value"}')
  await check('ready','{"ready":true,"reason":null}')
+ reply=()=>{throw Error('synthetic private error')};assert.equal(await pollStandardKbStatus(standardReasons),'network-fetch')
+ reply={status:404,text:async()=>{throw Error('synthetic private error')}};assert.equal(await pollStandardKbStatus(standardReasons),'response-read')
  const sample={step:'standard-status',code:'synthetic private value',body:'opaque',extra:'opaque'}
  assert.deepEqual(summarizeKbFailure(sample),{step:'standard-status',code:'unclassified'})
  assert.deepEqual(summarizeKbFailure({...sample,step:'review-draft'}),{step:'review-draft'})
  assert.equal(summarizeKbFailure({...sample,step:'foreign-step'}),null)
+ assert.deepEqual(summarizeKbFailure({...sample,step:'shell-ready',code:'shell-observe'}),{step:'shell-ready',code:'shell-observe'})
+ assert.deepEqual(summarizeKbFailure({...sample,step:'shell-ready'}),{step:'shell-ready',code:'unclassified'})
+ assert.deepEqual(summarizeKbFailure({...sample,code:'browser-evaluate'}),{step:'standard-status',code:'browser-evaluate'})
 })
 
 test('manager observer refuses a session/workspace-shaped response even if the server replies 200',async t=>{
@@ -99,4 +107,48 @@ test('manager observer refuses a session/workspace-shaped response even if the s
    scope=bad;await assert.rejects(readGlobalManagerState,/profile-only/)
  }
  scope=manager;assert.deepEqual((await readGlobalManagerState()).scope,manager)
+})
+
+test('authenticated shell precedes bounded primitive KB reads; only pending is retried',async()=>{
+ const requests=[],responses=[false,false,'ready']
+ const observer=()=>observeStandardKbStatus(ms=>{assert(ms>0);requests.push('shell')},
+  async ms=>{assert(ms>0);requests.push('read');return responses.shift()},{timeoutMs:2000,pollMs:1})
+ assert.deepEqual(await observer(),{step:'standard-status',code:'ready'})
+ assert.deepEqual(requests,['shell','read','read','read'])
+ for(const denied of ['http-401','http-403','http-404-nonempty','http-5xx','http-other','invalid-json','network-fetch','response-read',...standardReasons]){
+   let calls=0
+   assert.deepEqual(await observeStandardKbStatus(()=>{},()=>{calls++;return denied}),{step:'standard-status',code:denied})
+   assert.equal(calls,1)
+ }
+ for(const foreign of [null,undefined,true,0,'','private value',{ready:true}]){
+   let calls=0
+   assert.deepEqual(await observeStandardKbStatus(()=>{},()=>{calls++;return foreign}),{step:'standard-status',code:'unclassified'})
+   assert.equal(calls,1)
+ }
+})
+
+test('shell or browser errors are terminal and diagnostics contain no exception detail',async()=>{
+ let calls=0
+ const foreign=()=>{throw Error('synthetic private error')}
+ assert.deepEqual(await observeStandardKbStatus(foreign,()=>{calls++}),{step:'shell-ready',code:'shell-observe'})
+ assert.equal(calls,0)
+ assert.deepEqual(await observeStandardKbStatus(()=>{},()=>{calls++;foreign()}),{step:'standard-status',code:'browser-evaluate'})
+ assert.equal(calls,1)
+})
+
+test('one deadline includes shell and a hung browser read; no read is retried after timeout',async()=>{
+ let calls=0,late,shellBudget,readBudget
+ const read=()=>{calls++;return 'ready'}
+ assert.deepEqual(await observeStandardKbStatus(()=>{throw Error('Must not run')},read,{timeoutMs:0}),{step:'shell-ready',code:'poll-timeout'})
+ assert.equal(calls,0)
+ assert.deepEqual(await observeStandardKbStatus(()=>new Promise(()=>{}),read,{timeoutMs:20}),{step:'shell-ready',code:'poll-timeout'})
+ assert.equal(calls,0)
+ assert.deepEqual(await observeStandardKbStatus(async ms=>{shellBudget=ms;await new Promise(resolve=>setTimeout(resolve,20))},ms=>{
+   calls++;readBudget=ms;return new Promise(resolve=>{late=resolve})
+ },{timeoutMs:1000,pollMs:1}),{step:'standard-status',code:'poll-timeout'})
+ assert(readBudget>0&&readBudget<shellBudget);assert.equal(calls,1)
+ late(false);await new Promise(resolve=>setTimeout(resolve,10));assert.equal(calls,1)
+ let pending=0
+ assert.deepEqual(await observeStandardKbStatus(()=>{},()=>{pending++;return false},{timeoutMs:100,pollMs:250}),{step:'standard-status',code:'poll-timeout'})
+ assert.equal(pending,1)
 })

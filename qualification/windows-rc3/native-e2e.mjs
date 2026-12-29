@@ -10,7 +10,7 @@ import {join,dirname,resolve,relative,isAbsolute,sep} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
 import {connect} from 'node:net'
-import {readGlobalManagerState,kbSteps,summarizeKbFailure,pollStandardKbStatus,standardReasons} from './kb-gate-observer.mjs'
+import {readGlobalManagerState,kbSteps,summarizeKbFailure,pollStandardKbStatus,standardReasons,observeStandardKbStatus} from './kb-gate-observer.mjs'
 import {verifyWindowsStandardHost} from '../../plugins/kb-lite/scripts/verify-windows-standard-host.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
 
@@ -217,11 +217,14 @@ async function openKb(url){
  const view=await contextFor(new URL(url).origin),p=view.p
  try{
   await p.goto(url,{waitUntil:'domcontentloaded'})
-  // Wait bounded only for initial zero-byte route absence. A real 403/500 or
-  // a structured unqualified reason is not converted into success.
-  kbStep('standard-status')
-  const status=await p.waitForFunction(pollStandardKbStatus,standardReasons,{timeout:120000})
-  try{const code=await status.jsonValue();if(code!=='ready'){kbProgress.code=code;throw Error('Actual standard KB admission refused')}}finally{await status.dispose()}
+  // Observe the existing authenticated shell, without clicking or creating a
+  // session/workspace, then poll the real protected route in that page. Share
+  // the original 120s budget; do not wait through any terminal denial/error.
+  kbStep('shell-ready')
+  const status=await observeStandardKbStatus(
+   ms=>p.getByRole('button',{name:/^(Engineering skills|研发技能)$/}).first().waitFor({timeout:ms}),
+   ()=>p.evaluate(pollStandardKbStatus,standardReasons))
+  if(status.code!=='ready'){kbProgress=status;throw Error('Actual standard KB admission refused')}
   kbStep('verify-native-owner')
   await verifyWindowsStandardHost({page:p,profileRoot:profile})
   kbStep('authority')
