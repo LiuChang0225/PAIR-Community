@@ -221,6 +221,15 @@ async function local(root){
   observer:await readReceipt('native-observer-fixture'),python:await readReceipt('w0-authenticode'),relocated:await readReceipt('relocated-python-authenticode'),node:JSON.parse(await read(join(root,'official-node-proof.json')))}
  return {file,proof:verify(env,r)}
 }
+// Custody only: reuse the exact same-run native verifier and final-byte audit
+// gate without printing raw review rows or changing any clearance flags.
+export async function verifiedCustodyFacts(root){
+ const {proof}=await local(root)
+ const path=join(root,'receipts','final-byte-audit.json'),stat=await physicalFile(path)
+ assert(stat.size>0&&stat.size<=32*1024*1024)
+ const bytes=await readFile(path);assert.equal(bytes.length,stat.size)
+ return Object.freeze({...verifyFinalByteAudit(JSON.parse(bytes),proof,process.env),auditSha256:sha(bytes)})
+}
 // Failed candidate diagnostics contain only known phase names and check IDs,
 // never raw exception text, opaque response bodies, credentials or paths.
 export async function sanitizedDiagnostics(root){

@@ -1,0 +1,16 @@
+{
+  "version": "v1.4.0",
+  "release": "https://github.com/FiloSottile/age/releases/tag/v1.4.0",
+  "recipientSha256": "6f98b0b593f4ee4b1a70a7daf324e7d50a64b7df86e9afd555c268030506a2dd",
+  "windows": {
+    "url": "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip",
+    "archive": {"bytes": 20272849, "sha256": "127128b0b996b289f83515cf623665c720260cbfbb3546fbf5954e5f50b7b45f"},
+    "executable": {"bytes": 7209984, "sha256": "9524968f96e3295ff5366c722aa60270e6833f3e4f6886660558fba34fc377a7"}
+  },
+  "mac": {
+    "url": "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-darwin-arm64.tar.gz",
+    "archive": {"bytes": 18128277, "sha256": "4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876"},
+    "executable": {"bytes": 6521202, "sha256": "07af3c9eb6db71ff3a59ab89a08fa7af08bd80bbf4d8295b1c5fe0a61de2dc81"},
+    "keygen": {"bytes": 3806626, "sha256": "950cb06b5860ead929d6723d71e9aa126ff6a70f49ed3c7084a1e416dd78f152"}
+  }
+}
