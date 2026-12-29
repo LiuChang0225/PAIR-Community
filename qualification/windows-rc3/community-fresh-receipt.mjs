@@ -11,6 +11,7 @@ import {summarizeKbFailure} from './kb-gate-observer.mjs'
 import {summarizeStartupDiagnostic} from './startup-observer.mjs'
 import {summarizeUninstallFailure} from './uninstall-observer.mjs'
 import {communityNoticeCensus} from './community-notice-census.mjs'
+import {verifyCommunityOfficeFixtureOmitted} from './community-production-omission.mjs'
 export const target=Object.freeze({repo:'LiuChang0225/PAIR-Community',ref:'refs/heads/main',tag:'community-source-0.4.0-rc.3',name:'PAIR-Community-source-candidate-windows-x64.zip'})
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)
@@ -134,6 +135,7 @@ export function verify(env,r){
  assert(hash(manifestSha256)&&hash(inner.sha256)&&hash(zip.sha256)&&size(inner.bytes)&&size(zip.bytes))
  assert.equal(manifest.pair,source);assert.equal(manifest.dsh,identity.upstream.commit);assert.equal(manifest.provider,identity.provider.revision);assert.equal(manifest.provenance?.dshTree,identity.upstream.tree);assert.equal(manifest.platform,'win32');assert.equal(manifest.arch,'x64');assert.equal(manifest.node,'24.22.3');assert.equal(manifest.releaseQualified,false)
  assert.equal(manifest.platformScope,build.scope)
+ const officeFixtureOmitted=verifyCommunityOfficeFixtureOmitted(manifest)
  const cohort=manifest.profileStandardBundles;assert.equal(cohort.schema,1);assert.deepEqual(cohort.packages.map(x=>x.name),seedNames)
  assert.equal(cohort.packages[0].version,identity.provider.canonicalVersion)
  assert.equal(cohort.packages[1].version,'0.1.3-community.1');assert.equal(cohort.packages[2].version,'0.1.0-community.1')
@@ -157,7 +159,7 @@ export function verify(env,r){
  assert.equal(delivery.files['node.exe'].sha256,node.nodeSha256)
  return {source,manifestSha256,archiveSha256:inner.sha256,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,delivery:{name:target.name,...zip},
    seedPackages:cohort.packages.map(p=>({name:p.name,version:p.version,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256})),
-   nativeChecks:[...freshChecks],communityIsolation:true,uninstallSelectionRefusal:true,noticeInventory,upgradeQualified:false,releaseQualified:false,candidateOnly:true}
+   nativeChecks:[...freshChecks],communityIsolation:true,uninstallSelectionRefusal:true,officeFixtureOmitted,noticeInventory,upgradeQualified:false,releaseQualified:false,candidateOnly:true}
 }
 // Never emit local audit rows; independently bind its bounded counts to the
 // just-verified same-run native proof. Review decisions are not part of this gate.
@@ -169,7 +171,7 @@ export function verifyFinalByteAudit(a,proof,env){
  for(const flag of ['publicTransportAuthorized','redistributionAuthorized','releaseQualified'])assert.equal(a[flag],false)
  assert.equal(proof.releaseQualified,false);assert.equal(proof.upgradeQualified,false);assert.equal(proof.candidateOnly,true)
  for(const flag of ['sourceAndTermsReviewOutstanding','nonFileArchiveMetadataReviewOutstanding'])assert.equal(a[flag],true)
- assert.deepEqual(proof.nativeChecks,freshChecks);assert.equal(proof.communityIsolation,true);assert.equal(proof.uninstallSelectionRefusal,true)
+ assert.deepEqual(proof.nativeChecks,freshChecks);assert.equal(proof.communityIsolation,true);assert.equal(proof.uninstallSelectionRefusal,true);assert.equal(proof.officeFixtureOmitted,true)
  const count=(n,max=200000)=>Number.isSafeInteger(n)&&n>=0&&n<=max
  for(const key of ['outerMembers','innerMembers','recursiveScannedMembers'])assert(count(a[key])&&a[key]>0)
  assert(count(a.recursiveExpandedBytes,4*1024**3)&&a.recursiveExpandedBytes>0)
@@ -191,7 +193,7 @@ export function verifyFinalByteAudit(a,proof,env){
    const x=a.sourceAssetInventory[key];assert(count(x.matchingAssets)&&count(x.matchingNotices,expected)&&x.expectedNotices===expected);assert.equal(x.sourceNoticePresentWhenUsed,x.matchingAssets===0||x.matchingNotices===expected)
    sourceAssetInventory[key]={matchingAssets:x.matchingAssets,matchingNotices:x.matchingNotices,expectedNotices:expected,sourceNoticePresentWhenUsed:x.sourceNoticePresentWhenUsed}
  }
- return {result:'exact-final-byte-evidence-only',source:proof.source,run:proof.run,attempt:proof.attempt,outerSha256:a.outerSha256,outerBytes:a.outerBytes,innerSha256:a.innerSha256,manifestSha256:a.manifestSha256,recursiveScannedMembers:a.recursiveScannedMembers,recursiveExpandedBytes:a.recursiveExpandedBytes,magicCounts,findingCounts,unresolvedPackages:a.packageUnresolved.length,uninstallSelectionRefusal:true,sourceAssetInventory,sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
+ return {result:'exact-final-byte-evidence-only',source:proof.source,run:proof.run,attempt:proof.attempt,outerSha256:a.outerSha256,outerBytes:a.outerBytes,innerSha256:a.innerSha256,manifestSha256:a.manifestSha256,recursiveScannedMembers:a.recursiveScannedMembers,recursiveExpandedBytes:a.recursiveExpandedBytes,magicCounts,findingCounts,unresolvedPackages:a.packageUnresolved.length,uninstallSelectionRefusal:true,officeFixtureOmitted:true,sourceAssetInventory,sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
 }
 async function physicalFile(path){const s=await lstat(path);assert(s.isFile()&&!s.isSymbolicLink()&&await realpath(path)===path);return s}
 async function digestFile(path){const s=await physicalFile(path),h=createHash('sha256');for await(const chunk of createReadStream(path))h.update(chunk);return {bytes:s.size,sha256:h.digest('hex')}}
@@ -238,7 +240,7 @@ async function main(){
    await writeSummary(JSON.stringify({...verifyFinalByteAudit(JSON.parse(bytes),proof,process.env),auditSha256:sha(bytes)}));return
  }
  const {noticePages,...noticeInventory}=proof.noticeInventory
- await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,communityIsolation:proof.communityIsolation,uninstallSelectionRefusal:proof.uninstallSelectionRefusal,noticeInventory,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
+ await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,communityIsolation:proof.communityIsolation,uninstallSelectionRefusal:proof.uninstallSelectionRefusal,officeFixtureOmitted:proof.officeFixtureOmitted,noticeInventory,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
  // Digest-only, paged and capped. Never emit raw component or notice rows.
  for(const page of noticePages)await writeSummary(JSON.stringify({source:proof.source,run:proof.run,attempt:proof.attempt,...page}))
 }

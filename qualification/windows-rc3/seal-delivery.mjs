@@ -1,5 +1,5 @@
 // Final source-assembly evidence + official signed Node for the RC3 candidate.
-// No old carrier identity, omission, source rewrite, policy change, or release.
+// No old carrier identity, source rewrite, validation exemption or release.
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
@@ -10,6 +10,7 @@ import {supplementalNotices,supplementalMember,verifySupplementalNotices} from '
 import {rc3DeliveryIdentity} from './delivery-identity.mjs'
 import {appendWindowsDocumentSbom,windowsNode} from '../../scripts/pair-runtime-delivery.mjs'
 import {verifyWindowsDocumentOuterManifest} from '../../scripts/pair-runtime-prototype.mjs'
+import {omitCommunityOfficeFixture,verifyCommunityOfficeFixtureOmitted} from './community-production-omission.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex'),encode=x=>Buffer.from(JSON.stringify(x,null,2)+'\n')
 const [runtime,receipt,nodeDir,nodeProof,identityOut]=process.argv.slice(2)
 assert(runtime&&receipt&&nodeDir&&nodeProof&&identityOut&&process.platform==='win32'&&process.arch==='x64'&&process.versions.node==='24.22.3')
@@ -42,6 +43,9 @@ assert.equal(noticeAudit.releaseQualified,false);assert.equal(noticeAudit.redist
 assert.equal(noticeAudit.office.completeUpstreamFileIdentityMatched,true)
 assert.equal(noticeAudit.office.sourceRosterSha256,sha(officeBytes))
 assert.equal(noticeAudit.embeddedStandardArchives.length,5)
+// The preliminary inventory concerns package metadata, notices and seed bytes.
+// Remove one exact test-only source member before final sealing; no package or notice changes.
+omitCommunityOfficeFixture({runtimeRoot:r,sourceRoot:realpathSync(sourceRoot),manifest:m})
 for(const [src,dest] of [
  ['LICENSE','PAIR-LICENSE.txt'],
  ['vendor/dsh/LICENSE','DSH-LICENSE.txt'],
@@ -83,6 +87,7 @@ windowsNode(r,m,nodeDir,nodeProof)
 sbom.components.push({type:'application',name:'Node.js',version:m.node,'bom-ref':'bin/node.exe',hashes:[{alg:'SHA-256',content:m.files['bin/node.exe'].sha256}],properties:[{name:'pair:license',value:'NODE-LICENSE.txt'},{name:'pair:signature-evidence',value:'NODE-PROVENANCE.json'}]})
 add('release-info/source-identity.json',encode(id));add('release-info/build-receipt.json',proof);add('release-info/runtime-sbom.json',encode(sbom))
 m.logicalBytes=Object.values(m.files).reduce((sum,x)=>sum+x.size,0)
+assert(verifyCommunityOfficeFixtureOmitted(m))
 writeFileSync(manifest,encode(m));verify()
 writeFileSync(identityOut,encode(id),{flag:'wx'})
 console.log(JSON.stringify({pair:m.pair,scope:m.platformScope,releaseQualified:false,manifestSha256:sha(readFileSync(manifest))}))

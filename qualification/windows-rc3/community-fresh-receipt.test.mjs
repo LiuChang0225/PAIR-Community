@@ -1,14 +1,16 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {readFileSync} from 'node:fs'
+import {readFileSync,realpathSync,mkdtempSync,mkdirSync,writeFileSync,existsSync,rmSync,unlinkSync,linkSync,renameSync,symlinkSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {freshChecks,verify,verifyFinalByteAudit,target,originalNoticeSources,noticeMembers as noticeMemberNames} from './community-fresh-receipt.mjs'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
 import {communityNoticeCensus} from './community-notice-census.mjs'
+import {officePackage,officeManifestPath,officeFixturePath,officeFixtureOmission,omitCommunityOfficeFixture,verifyCommunityOfficeFixtureOmitted} from './community-production-omission.mjs'
 import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {createNativePersonalAuthority} from '../../plugins/kb-lite/host/native-personal-authority.mjs'
 import {createLiteRoute} from '../../plugins/kb-lite/host/lite-route.mjs'
 import {createLiteService} from '../../plugins/kb-lite/host/lite-service.mjs'
@@ -17,6 +19,11 @@ import {summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-
 const src='a'.repeat(40),dep='b'.repeat(40),tree='c'.repeat(40),manifestHash='d'.repeat(64),digest='e'.repeat(64),pin='f'.repeat(64),nodeSha='86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6'
 const env={GITHUB_REPOSITORY:target.repo,GITHUB_REF:target.ref,GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_ACTIONS:'true',GITHUB_SHA:src,PAIR_SOURCE_SHA:src,GITHUB_RUN_ID:'1234',GITHUB_RUN_ATTEMPT:'1'}
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),encode=x=>Buffer.from(JSON.stringify(x))
+const sourceRoot=realpathSync(fileURLToPath(new URL('../../',import.meta.url)))
+const pristineFixture=join(sourceRoot,'vendor/dsh',officeFixtureOmission.path)
+const pristineManifest=join(sourceRoot,'vendor/dsh',officePackage.path,'package.json')
+const officeManifestBytes=readFileSync(pristineManifest),officeFixtureBytes=readFileSync(pristineFixture)
+const officeManifestRow={size:officeManifestBytes.length,sha256:sha(officeManifestBytes)}
 const make=()=>{
  const packages=['llm-provider-canonical','document-processing','kb-lite','meeting-notes','skill-center'].map((n,i)=>({name:'@pair/'+n,version:['0.4.0-community.1','0.1.3-community.1','0.1.0-community.1','1.0.0','1.0.0'][i],platforms:['win32-x64'],archive:n+'.tgz',bytes:100,sha256:pin,memberRoster:n+'.members.json',memberRosterSha256:pin,memberCount:3}))
  const cohort={schema:1,catalog:'catalog.json',catalogSha256:pin,packages},
@@ -36,14 +43,74 @@ const make=()=>{
  noticeMembers['release-info/runtime-sbom.json']=encode({bomFormat:'CycloneDX',specVersion:'1.6',metadata:{properties:[{name:'pair:source.commit',value:src}]},components:[...sbomOffice,...sbomSeeds]})
  assert.deepEqual(Object.keys(noticeMembers).sort(),[...noticeMemberNames].sort())
  for(const [key,raw] of Object.entries(noticeMembers))files[key]={size:raw.length,sha256:sha(raw)}
+ files[officeManifestPath]=officeManifestRow
  const zip={bytes:450000000,sha256:digest},inner={bytes:440000000,sha256:pin}
  const receipt={kind:'PAIR-native-windows-delivery-candidate',sourceRevision:src,release:{pair:src,profileMode:'standard-profile-v1',platform:'win32',arch:'x64',node:'24.22.3',manifestSha256:manifestHash,archiveSha256:inner.sha256,archiveBytes:inner.bytes},delivery:{name:target.name,...zip},files:{'node.exe':{sha256:nodeSha,bytes:93944648},'payload.zip':inner}}
  const lifecycle=upgrade=>({kind:'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:src,manifestSha256:manifestHash,archiveSha256:inner.sha256,releaseQualified:false,enterpriseQualified:false,failedPhase:null,checks:[...freshChecks],observations:{differentVersionUpdate:false,cloudModelCalls:0,uninstallSelectionRefusal:true,explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,sharePointEnterprise:false,communityIsolation:{defaultOwnerBase:true,foreignBaseRefused:true,foreignRuntimeRefused:true,foreignMarkerRefused:true,communityOwnerAndShortcut:true,privateFixtureUnchanged:true}}})
  const signatures=['python.exe','pythonw.exe','python314.dll'].map(file=>({file,sha256:pin,status:'Valid',thumbprint:'1'.repeat(40),subject:'CN=Python Software Foundation, O=Python Software Foundation'}))
- return {noticeMembers,identity:{schema:'pair-rc3-source-candidate/v1',scope:'public-community-fresh-candidate',releaseTag:target.tag,packageVersion:'0.4.0-rc.3',pairCommit:src,tree,releaseQualified:false,upstream:{commit:dep,tree},provider:{revision:dep,canonicalVersion:packages[0].version}},build:{schema:'pair-rc3-native-build-receipt/v1',scope:'win32-x64-rc3-standard-profile-candidate',pair:src,platform:'win32-x64',node:'24.22.3',normalPrepare:true,upstreamBuildGates:10,releaseQualified:false,dsh:dep,provider:dep,seedFiles,seedHashes},identitySha256:pin,buildSha256:pin,manifest:{pair:src,dsh:dep,provider:dep,provenance:{dshTree:tree},platform:'win32',arch:'x64',node:'24.22.3',releaseQualified:false,platformScope:'win32-x64-rc3-standard-profile-candidate',profileStandardBundles:cohort,files},manifestSha256:manifestHash,zip,inner,admission:{kind:'PAIR-rc3-native-unmodified-candidate-admission',pair:src,releaseQualified:false,archive:inner,manifestSha256:manifestHash,originalManifestSha256:manifestHash},delivery:receipt,actualDescriptor:{kind:'PAIR-Community-Windows-one-click-carrier',schema:1,release:receipt.release,carrierSourceRevision:src,files:receipt.files},actualCarrierFiles:structuredClone(receipt.files),fresh:lifecycle(false),observer:{programMembersVerified:3,publicProgramHardlinkAllowed:true,privateArchiveHardlinkRejected:true,modifiedProgramRejected:true,managedRootJunctionRejected:true,outOfScopePathRejected:true,ordinaryStoredCasingCanonicalized:true,carrierJunctionRejected:true},python:{schema:'pair-full-native-w0-authenticode-observation/v1',pair:src,releaseQualified:false,productActivated:false,signatures},relocated:structuredClone(signatures),node:{nodeSha256:nodeSha,authenticode:{status:'Valid',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'}}}
+ return {noticeMembers,identity:{schema:'pair-rc3-source-candidate/v1',scope:'public-community-fresh-candidate',releaseTag:target.tag,packageVersion:'0.4.0-rc.3',pairCommit:src,tree,releaseQualified:false,upstream:{commit:dep,tree},provider:{revision:dep,canonicalVersion:packages[0].version}},build:{schema:'pair-rc3-native-build-receipt/v1',scope:'win32-x64-rc3-standard-profile-candidate',pair:src,platform:'win32-x64',node:'24.22.3',normalPrepare:true,upstreamBuildGates:10,releaseQualified:false,dsh:dep,provider:dep,seedFiles,seedHashes},identitySha256:pin,buildSha256:pin,manifest:{pair:src,dsh:dep,provider:dep,provenance:{dshTree:tree},platform:'win32',arch:'x64',node:'24.22.3',releaseQualified:false,platformScope:'win32-x64-rc3-standard-profile-candidate',profileStandardBundles:cohort,files,links:{},packages:[{...officePackage}],omissions:[{...officeFixtureOmission}]},manifestSha256:manifestHash,zip,inner,admission:{kind:'PAIR-rc3-native-unmodified-candidate-admission',pair:src,releaseQualified:false,archive:inner,manifestSha256:manifestHash,originalManifestSha256:manifestHash},delivery:receipt,actualDescriptor:{kind:'PAIR-Community-Windows-one-click-carrier',schema:1,release:receipt.release,carrierSourceRevision:src,files:receipt.files},actualCarrierFiles:structuredClone(receipt.files),fresh:lifecycle(false),observer:{programMembersVerified:3,publicProgramHardlinkAllowed:true,privateArchiveHardlinkRejected:true,modifiedProgramRejected:true,managedRootJunctionRejected:true,outOfScopePathRejected:true,ordinaryStoredCasingCanonicalized:true,carrierJunctionRejected:true},python:{schema:'pair-full-native-w0-authenticode-observation/v1',pair:src,releaseQualified:false,productActivated:false,signatures},relocated:structuredClone(signatures),node:{nodeSha256:nodeSha,authenticode:{status:'Valid',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'}}}
 }
 test('complete fresh-install receipt accepted; upgrade and release remain unqualified',()=>{
- const proof=verify(env,make());assert.equal(proof.candidateOnly,true);assert.equal(proof.nativeChecks.length,14);assert.equal(proof.upgradeQualified,false);assert.equal(proof.releaseQualified,false);assert.equal(proof.noticeInventory.exactRelocatedMembers,true);assert.equal(proof.noticeInventory.redistributionAuthorized,false)
+ const proof=verify(env,make());assert.equal(proof.candidateOnly,true);assert.equal(proof.nativeChecks.length,14);assert.equal(proof.upgradeQualified,false);assert.equal(proof.releaseQualified,false);assert.equal(proof.noticeInventory.exactRelocatedMembers,true);assert.equal(proof.noticeInventory.redistributionAuthorized,false);assert.equal(proof.officeFixtureOmitted,true)
+})
+function stagedOfficeFixture(t){
+ const root=mkdtempSync(join(realpathSync(tmpdir()),'pair-community-prune-'))
+ t.after(()=>rmSync(root,{recursive:true,force:true}))
+ const stage=join(root,'stage');mkdirSync(stage)
+ const fixture=join(stage,officeFixturePath),manifestPath=join(stage,officeManifestPath)
+ const keepPath=dirname(officeFixturePath).replaceAll('\\','/')+'/other-test.txt',keep=join(stage,keepPath)
+ mkdirSync(dirname(fixture),{recursive:true})
+ writeFileSync(fixture,officeFixtureBytes);writeFileSync(manifestPath,officeManifestBytes);writeFileSync(keep,'unchanged')
+ const files={
+   [officeFixturePath]:{size:officeFixtureBytes.length,sha256:sha(officeFixtureBytes)},
+   [officeManifestPath]:{...officeManifestRow},
+   [keepPath]:{size:9,sha256:sha(Buffer.from('unchanged'))}
+ }
+ const m={kind:'PAIR-Web-Pi-runtime-prototype',platform:'win32',arch:'x64',platformScope:'win32-x64-rc3-standard-profile-candidate',releaseQualified:false,packages:[{...officePackage}],links:{},files,omissions:[{path:'other/previous-test-file',reason:'previous omission'}],logicalBytes:Object.values(files).reduce((n,x)=>n+x.size,0)}
+ const save=()=>writeFileSync(join(stage,'pair-runtime-prototype.json'),JSON.stringify(m))
+ save()
+ return {root,stage,fixture,manifestPath,keepPath,keep,m,save,prune:()=>omitCommunityOfficeFixture({runtimeRoot:stage,sourceRoot,manifest:m})}
+}
+test('sealed production stage excludes only pinned test-only Office fixture; pristine source and other staged bytes persist',t=>{
+ assert.equal(officeFixtureBytes.length,224);assert.equal(sha(officeFixtureBytes),officeFixtureOmission.sha256)
+ const f=stagedOfficeFixture(t),before=f.m.logicalBytes,retained=structuredClone(f.m.files)
+ delete retained[officeFixturePath]
+ const row=f.prune();assert.deepEqual(row,officeFixtureOmission)
+ assert(!existsSync(f.fixture));assert.equal(f.m.logicalBytes,before-224)
+ assert.deepEqual(f.m.files,retained);assert.deepEqual(f.m.omissions,[{path:'other/previous-test-file',reason:'previous omission'},{...officeFixtureOmission}])
+ assert(readFileSync(f.manifestPath).equals(officeManifestBytes));assert.equal(readFileSync(f.keep,'utf8'),'unchanged')
+ assert(readFileSync(pristineFixture).equals(officeFixtureBytes));assert(readFileSync(pristineManifest).equals(officeManifestBytes))
+ assert(verifyCommunityOfficeFixtureOmitted(f.m))
+})
+test('fixture omission refuses unexpected bytes, manifest ownership, aliases, missing pin and already-omitted claim before deleting',async t=>{
+ for(const [label,mutate] of [
+   ['changed fixture bytes',f=>writeFileSync(f.fixture,Buffer.alloc(224))],
+   ['changed staged package manifest',f=>writeFileSync(f.manifestPath,'{}')],
+   ['wrong scope',f=>{f.m.platformScope='another';f.save()}],
+   ['wrong package',f=>{f.m.packages[0].version='other';f.save()}],
+   ['changed pin',f=>{f.m.files[officeFixturePath].sha256=pin;f.save()}],
+   ['unlisted fixture',f=>{delete f.m.files[officeFixturePath];f.save()}],
+   ['unmatched stage manifest',f=>{f.m.files[officeFixturePath].size=223}],
+   ['duplicate encrypted bytes elsewhere',f=>{f.m.files['unrelated.bin']={...f.m.files[officeFixturePath]};f.save()}],
+   ['direct file alias',f=>{f.m.links['some-alias']=officeFixturePath;f.save()}],
+   ['case-insensitive alias',f=>{f.m.links[officeFixturePath.toUpperCase()]='some-target';f.save()}],
+   ['already omitted',f=>{f.m.omissions.push({...officeFixtureOmission});f.save()}],
+   ['hardlinked fixture',f=>{const duplicate=join(f.root,'duplicate.xlsx');writeFileSync(duplicate,officeFixtureBytes);unlinkSync(f.fixture);linkSync(duplicate,f.fixture)}],
+   ['linked fixture ancestor',f=>{const dir=dirname(f.fixture),renamed=join(f.root,'relocated-fixture');renameSync(dir,renamed);symlinkSync(renamed,dir,process.platform==='win32'?'junction':'dir')}]
+ ])await t.test(label,t=>{
+   const f=stagedOfficeFixture(t);mutate(f)
+   assert.throws(f.prune);assert(existsSync(f.fixture));assert(readFileSync(pristineFixture).equals(officeFixtureBytes))
+ })
+})
+test('native relocated manifest receipt requires exact production omission and no surviving fixture or alias',()=>{
+ for(const mutate of [
+   m=>{m.omissions=[]},
+   m=>{m.omissions[0].sha256=pin},
+   m=>{m.omissions.push({...officeFixtureOmission})},
+   m=>{m.files[officeFixturePath]={size:224,sha256:officeFixtureOmission.sha256}},
+   m=>{m.files['some-other-name']={size:224,sha256:officeFixtureOmission.sha256}},
+   m=>{m.links['other-link']=officeFixturePath},
+ ]){const r=make();mutate(r.manifest);assert.throws(()=>verify(env,r))}
 })
 test('identity mismatch, skipped/incomplete native checks, wrong signatures, cohort, old source/admission, and changed actual ZIP all refuse staging',()=>{
  for(const mutate of [
@@ -128,6 +195,8 @@ test('uninstall diagnostic distinguishes actual worker refusal and unfinished mo
 
 test('Community native lane has no publishing permissions, private baselines, PR execution or external upload',async()=>{
  const workflow=await readFile(new URL('../../.github/workflows/community-windows-fresh.yml',import.meta.url),'utf8')
+ const seal=await readFile(new URL('./seal-delivery.mjs',import.meta.url),'utf8')
+ assert.match(seal,/verify\(\)[\s\S]*noticeAudit\.embeddedStandardArchives\.length[\s\S]*omitCommunityOfficeFixture\([\s\S]*verifyCommunityOfficeFixtureOmitted\(m\)[\s\S]*writeFileSync\(manifest,encode\(m\)\);verify\(\)/)
  assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/permissions:\n  contents: read/)
  assert.match(workflow,/persist-credentials: false/);assert.match(workflow,/--verify-fresh/);assert.match(workflow,/python -B qualification\/windows-rc3\/community-binary-notice-audit\.test\.py/);assert.match(workflow,/receipts\/notice-members/);assert.match(workflow,/community-final-byte-audit\.test\.py/);assert.match(workflow,/--verify-fresh[\s\S]*community-final-byte-audit\.py[\s\S]*--verify-final-byte-audit/);assert.match(workflow,/community-final-byte-audit\.py[^\n]*\| Out-Null/)
  assert.doesNotMatch(workflow,/contents: write|secrets\.|github\.token|pull_request|upload-artifact|stage-tested-draft|api\.github\.com\/repos|continue-on-error/i)

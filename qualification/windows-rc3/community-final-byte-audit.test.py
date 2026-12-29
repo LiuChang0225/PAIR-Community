@@ -59,6 +59,18 @@ class Tests(unittest.TestCase):
   for bad in ('extra','changed'):
    with tempfile.TemporaryDirectory() as d:
     with self.assertRaises(a.Refused):a.audits(*self.candidate(Path(d).resolve(),bad))
+ def test_original_public_office_encrypted_test_fixture_remains_fatal(self):
+  path=p.resolve().parents[2]/'vendor/dsh/packages/skill/skill-office/tests/fixtures/encrypted.xlsx'
+  b=path.read_bytes()
+  self.assertEqual(len(b),224)
+  self.assertEqual(a.sha(b),'c77b1106480e52879f95d446df8f2e901a70ce46cd925e098632383d29b83027')
+  with zipfile.ZipFile(io.BytesIO(b)) as z:
+   infos=z.infolist()
+   self.assertEqual(len(infos),1);self.assertEqual(infos[0].compress_type,zipfile.ZIP_STORED);self.assertTrue(infos[0].flag_bits&1)
+  diagnostic=a.AuditDiagnostic()
+  with self.assertRaisesRegex(a.Refused,'ZIP_METADATA'):
+   a.Scan(lambda *x:False,lambda *x:'sealed-candidate-member',diagnostic).scan('synthetic-sealed-office-fixture',b)
+  self.assertEqual(diagnostic.failure(a.Refused('ZIP_METADATA')),{'phase':'nested-archive','code':'ZIP_METADATA','releaseQualified':False,'publicTransportAuthorized':False,'redistributionAuthorized':False,'memberOrdinal':1})
  def test_recursive_link_and_path_rejected(self):
   for b in (tdata('package/link',b'',True),tdata('../escape',b'test')):
    with self.assertRaises(a.Refused):a.Scan(lambda *x:False,lambda *x:'synthetic').scan('container',b)
