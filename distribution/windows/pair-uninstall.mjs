@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import {communityIdentity,communityRuntimeRootSelection,assertCommunityMarker} from './pair-carrier.mjs'
 
 const markerName='carrier-owner.json', pointerName='current.json', statusName='status.json', manifestName='pair-runtime-prototype.json'
 const stableNames=new Set(['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','pair-carrier.mjs','Start.bat','Stop.bat','pair.ico','pair-install-web.mjs','pair-install-ui.html','Uninstall.bat','pair-uninstall.mjs','carrier.json'])
@@ -112,13 +113,18 @@ function ownedEnvelope(base,pointer,expected){
 }
 function verifyPointer(base,record,release,carrierVersion,physicalPath){
  const p=JSON.parse(record.bytes)
- assert(p?.kind==='PAIR-selected-runtime'&&p.carrierVersion===carrierVersion,'Use the approved package for the selected installation')
+ assert(p?.kind===communityIdentity.pointerKind&&p.carrierVersion===carrierVersion,'Use the approved package for the selected installation')
  for(const key of pins)assert.equal(p[key],release[key],'Use the approved package for the selected installation')
  assert(typeof p.runtimeRoot==='string'&&typeof p.runtime==='string'&&isAbsolute(p.runtimeRoot)&&isAbsolute(p.runtime),'Invalid uninstall pointer paths')
  assert(same(resolve(p.runtimeRoot),p.runtimeRoot)&&same(resolve(p.runtime),p.runtime),'Uninstall pointer paths are not canonical')
+ // Preserve preflight overlap rejection before any path inspection, even
+ // when a foreign path would also fail the Community namespace rule.
+ assert(!overlap(p.runtimeRoot,join(base,'data'))&&!same(p.runtime,base)&&!below(p.runtime,base),'Uninstall runtime/profile overlap')
+ if(process.platform==='win32')communityRuntimeRootSelection(base,p.runtimeRoot)
  const root=physicalPath(p.runtimeRoot),runtime=physicalPath(p.runtime)
  assert(same(root,p.runtimeRoot)&&same(runtime,p.runtime)&&same(dirname(runtime),root),'Uninstall runtime is not a direct physical version child')
  assert(!overlap(root,join(base,'data'))&&!same(runtime,base)&&!below(runtime,base),'Uninstall runtime/profile overlap')
+ assertCommunityMarker(join(root,communityIdentity.runtimeMarker),communityIdentity.runtimeKind,base,root)
  const name=basename(runtime),suffix=name.slice(release.version.length)
  assert(name===release.version||name.startsWith(release.version)&&/^-[a-f0-9]{4}$/.test(suffix),'Uninstall runtime is not the selected release version directory')
  physicalDir(root);physicalDir(runtime)
@@ -275,7 +281,7 @@ async function planStable(base,expected,localCarrier,retainStableFiles){
  * - physicalPath performs approved local/NTFS/non-synced ancestor validation,
  *   never creates directories. stop uses normal Stop receipt; lock is the
  *   existing carrier exclusive ownership lock. removeShortcut must verify
- *   target, arguments and working directory before deleting PAIR.lnk.
+ *   target, arguments and working directory before deleting PAIR Community.lnk.
  * - expectedStableFiles is built from the approved carrier descriptor, not
  *   from current.json. localCarrier is true when the approved uninstall
  *   worker is executing its own installed Node; leave its tools intact.
@@ -291,7 +297,8 @@ export async function uninstallLocal({base,confirm,localCarrier=false,release,ca
  assert(same(physicalPath(base),base),'Uninstall local base identity mismatch')
  assert(localCarrier||!below(base,realpathSync(process.execPath)),'Cannot remove the running installed Node or launcher tools')
  const baseStat=physicalDir(base),mp=join(base,markerName),marker=readPhysical(mp)
- assert.deepEqual(JSON.parse(marker.bytes),{kind:'PAIR-local-carrier',schema:1},'Not an owned PAIR carrier base')
+ assert.deepEqual(JSON.parse(marker.bytes),{kind:communityIdentity.ownerKind,schema:1},'Not an owned PAIR carrier base')
+ assertCommunityMarker(mp,communityIdentity.ownerKind)
  const pp=join(base,pointerName),sp=join(base,statusName)
  assertNoPendingRecords(base)
  const original=stat(pp)?readPhysical(pp):null

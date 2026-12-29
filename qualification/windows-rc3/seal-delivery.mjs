@@ -6,6 +6,7 @@ import {execFileSync} from 'node:child_process'
 import {lstatSync,statSync,realpathSync,existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
 import {rc3DeliveryIdentity} from './delivery-identity.mjs'
 import {appendWindowsDocumentSbom,windowsNode} from '../../scripts/pair-runtime-delivery.mjs'
 import {verifyWindowsDocumentOuterManifest} from '../../scripts/pair-runtime-prototype.mjs'
@@ -22,6 +23,50 @@ assert(!m.derivative&&!m.leanOptimization)
 assert(verifyWindowsDocumentOuterManifest(m))
 const ev=JSON.parse(proof);assert.equal(ev.schema,'pair-rc3-native-build-receipt/v1');assert.equal(ev.pair,m.pair);assert.equal(ev.normalPrepare,true);assert.equal(ev.upstreamBuildGates,10)
 const add=(name,bytes)=>{const p=join(r,name);assert(!existsSync(p)&&!m.files[name]&&!m.links[name]);mkdirSync(dirname(p),{recursive:true});assert.equal(realpathSync(dirname(p)),dirname(p));writeFileSync(p,bytes,{flag:'wx'});m.files[name]={size:bytes.length,sha256:sha(bytes),mode:statSync(p).mode&0o777}}
+// Add a release-readable original-license/source route and an independent
+// read-only audit of the *actual sealed seed archive members*. This is evidence,
+// not approval to redistribute the runtime or any unresolved component.
+const sourceRoot=fileURLToPath(new URL('../../',import.meta.url))
+const auditFile=fileURLToPath(new URL('./community-binary-notice-audit.py',import.meta.url))
+const officeFile=fileURLToPath(new URL('./community-office-upstream-roster.json',import.meta.url))
+const officeBytes=readFileSync(officeFile)
+assert.equal(sha(officeBytes),'0fe4a809d9c352019b415145df9a8d1e772d676608c4d6677b7ec7f55987bb44','Unreviewed OfficeKit upstream member inventory')
+let noticeAudit
+try{
+ noticeAudit=JSON.parse(execFileSync(process.env.PAIR_RC3_PACK_PYTHON||'python',[auditFile,r,officeFile],
+   {stdio:['ignore','pipe','pipe'],encoding:'utf8',windowsHide:true,timeout:180000,maxBuffer:32*1024*1024}))
+}catch{throw Error('Community actual archive/notice inventory refused')}
+assert.equal(noticeAudit.schema,'pair-community-candidate-notice-audit/v1')
+assert.equal(noticeAudit.sourceRevision,m.pair)
+assert.equal(noticeAudit.releaseQualified,false);assert.equal(noticeAudit.redistributionAuthorized,false)
+assert.equal(noticeAudit.office.completeUpstreamFileIdentityMatched,true)
+assert.equal(noticeAudit.office.sourceRosterSha256,sha(officeBytes))
+assert.equal(noticeAudit.embeddedStandardArchives.length,5)
+for(const [src,dest] of [
+ ['LICENSE','PAIR-LICENSE.txt'],
+ ['vendor/dsh/LICENSE','DSH-LICENSE.txt'],
+ ['vendor/dsh/THIRD_PARTY_NOTICES.md','DSH-THIRD-PARTY.md'],
+ ['packages/agent-factory/licenses/PI-AGENT-CORE-MIT.txt','PI-LICENSE.txt'],
+ ['plugins/kb-lite/vendor/knowledge-compiler/LICENSE','KC-LICENSE.txt'],
+ ['plugins/kb-lite/NOTICE','KC-NOTICE.txt']])add('release-info/'+dest,readFileSync(join(sourceRoot,src)))
+const noticeTemplate=readFileSync(fileURLToPath(new URL('./community-binary-notices.md',import.meta.url)),'utf8')
+assert.equal(noticeTemplate.split('@PAIR_SOURCE_REVISION@').length,2)
+add('release-info/COMMUNITY-NOTICES.md',Buffer.from(noticeTemplate.replace('@PAIR_SOURCE_REVISION@',m.pair),'utf8'))
+add('release-info/community-office-upstream-roster.json',officeBytes)
+add('release-info/community-binary-notice-audit.json',encode(noticeAudit))
+const providerNoticeEvidence=readFileSync(fileURLToPath(new URL('./community-provider-notice-evidence.json',import.meta.url)))
+const providerEvidence=JSON.parse(providerNoticeEvidence)
+assert.equal(providerEvidence.redistributionAuthorized,false)
+assert.equal(providerEvidence.canonicalProviderArchiveSha256,m.profileStandardBundles.packages.find(x=>x.name==='@pair/llm-provider-canonical').sha256)
+const webhooksNotice=readFileSync(fileURLToPath(new URL('./community-standardwebhooks-MIT.txt',import.meta.url)))
+assert.equal(sha(webhooksNotice),'5ec8c7b26b64d881a6706617bed25c049f97f2f35de034c756de8546fd6dbe27')
+add('release-info/provider-notices/standardwebhooks-MIT.txt',webhooksNotice)
+const supplementalBytes=new Map(supplementalNotices.map(entry=>[entry,readFileSync(fileURLToPath(new URL('./'+entry.source,import.meta.url)))]))
+verifySupplementalNotices(providerEvidence,entry=>supplementalBytes.get(entry))
+for(const entry of supplementalNotices)add(supplementalMember(entry),supplementalBytes.get(entry))
+add('release-info/community-provider-notice-evidence.json',providerNoticeEvidence)
+
+console.log('Community physical archive and notice audit only: '+noticeAudit.declaredComponentCount+' npm package declarations and '+noticeAudit.auxiliaryModuleDescriptorCount+' auxiliary module descriptors; '+noticeAudit.unresolvedPackageCount+' unresolved by this preliminary inventory. No distribution approval.')
 const sbom={bomFormat:'CycloneDX',specVersion:'1.6',version:1,metadata:{component:{type:'application',name:'PAIR',version:id.packageVersion},properties:[{name:'pair:source.commit',value:m.pair},{name:'pair:scope',value:'Native RC3 candidate inventory; independent full distribution licensing and enterprise review still required'}]},components:[]}
 for(const pkg of m.packages){
  const path='upstream/'+pkg.path+'/package.json',p=join(r,path),st=lstatSync(p)

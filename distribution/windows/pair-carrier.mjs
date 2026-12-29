@@ -11,6 +11,48 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
 
 const here=dirname(fileURLToPath(import.meta.url))
+// Community has its own installation/data ownership. A historical PAIR marker,
+// descriptor or pointer is not a Community owner and must never be adopted.
+export const communityIdentity=Object.freeze({
+ baseName:'PAIR-C',shortcutName:'PAIR Community.lnk',ownerKind:'PAIR-Community-local-carrier',
+ descriptorKind:'PAIR-Community-Windows-one-click-carrier',pointerKind:'PAIR-Community-selected-runtime',
+ runtimeMarker:'pair-community-runtime-owner.json',runtimeKind:'PAIR-Community-runtime-root'
+})
+export function communityBaseSelection(localAppData,requested){
+ assert(sameOrdinaryStandardRoot(localAppData,localAppData),'Community requires ordinary local user data')
+ const expected=win32.join(localAppData,communityIdentity.baseName)
+ assert(requested===undefined||sameOrdinaryStandardRoot(requested,expected),'Community requires its own local data base; existing PAIR is not a target')
+ return expected
+}
+export function communityRuntimeRootSelection(base,root){
+ assert(sameOrdinaryStandardRoot(base,base)&&win32.basename(base).toLowerCase()===communityIdentity.baseName.toLowerCase()&&sameOrdinaryStandardRoot(root,root),'Community requires an ordinary local runtime root')
+ const internal=win32.join(base,'r'),external=win32.join(win32.parse(root).root,communityIdentity.baseName)
+ assert(same(root,internal)||same(root,external),'Community runtime requires its dedicated per-user or drive-root PAIR-C directory')
+ const privateBase=win32.join(win32.dirname(base),'PAIR')
+ const inside=(a,b)=>{const rel=win32.relative(a,b);return rel===''||(!win32.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+win32.sep))}
+ assert(!inside(privateBase,root)&&!inside(root,privateBase),'Community runtime cannot overlap an existing PAIR root')
+ return root
+}
+export function communityRuntimeMarkerRecord(base,root){return {kind:communityIdentity.runtimeKind,schema:1,ownerBaseSha256:sha(base.toLowerCase()),runtimeRootSha256:sha(root.toLowerCase())}}
+export function assertCommunityMarker(file,kind,base,root){
+ const st=lstatSync(file)
+ assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=1024&&same(realpathSync(file),file),'Invalid physical Community ownership marker')
+ assert.deepEqual(read(file),base===undefined?{kind,schema:1}:communityRuntimeMarkerRecord(base,root),'Not an owned Community directory')
+}
+function inspectCommunityRuntimeRoot(base,root,owned=false){
+ const marker=join(root,communityIdentity.runtimeMarker)
+ if(exists(marker))assertCommunityMarker(marker,communityIdentity.runtimeKind,base,root)
+ else assert(!owned&&(!exists(root)||readdirSync(root).length===0),'Choose a new or empty Community runtime root; other installations are not adopted')
+}
+function claimCommunityRuntimeRoot(base,root){
+ // Recheck under the existing carrier lock before creating an owner record.
+ inspectCommunityRuntimeRoot(base,root)
+ const physical=physicalPath(root,{create:true}),marker=join(physical,communityIdentity.runtimeMarker)
+ inspectCommunityRuntimeRoot(base,physical)
+ if(!exists(marker))writeFileSync(marker,JSON.stringify(communityRuntimeMarkerRecord(base,physical))+'\n',{flag:'wx'})
+ assertCommunityMarker(marker,communityIdentity.runtimeKind,base,physical)
+ return physical
+}
 // Build-only template. The checked-out source cannot launch/install any runtime.
 // The packer replaces this exact marker with a verified, immutable artifact pin.
 const generatedCarrierPins=/* @PAIR_GENERATED_CARRIER_PINS@ */null
@@ -116,7 +158,7 @@ export function safeReadyUrl(value){
 // Pinned to the existing immutable Win manifest, SHA-256 above. Compute the
 // actual final version-directory length before creating any installer data.
 export function projectedRuntimeBudget(root,version=release.version){
- assert(typeof root==='string'&&/^[A-Za-z]:[\\/]/.test(root),'Enter an absolute local drive folder (for example D:\\PAIR).')
+ assert(typeof root==='string'&&/^[A-Za-z]:[\\/]/.test(root),'Enter an absolute local drive folder (for example D:\\PAIR-C).')
  const runtimeRoot=win32.normalize(root)
  const versionPath=win32.join(runtimeRoot,version)
  const maxVersionPath=240-1-release.longestRelativePath
@@ -134,7 +176,7 @@ export function manifestBudget(manifest,target,limit=240){
    const full=target.length+1+name.length;longest=Math.max(longest,full);longestRelative=Math.max(longestRelative,name.length)
  }
  assert(longestRelative<=release.longestRelativePath,'Immutable runtime exceeds pinned preflight path budget')
- assert(longest<=limit,'The local runtime path is too long. Choose a shorter local NTFS folder (e.g. D:\\PAIR) using --runtime-root; no system policy change.')
+ assert(longest<=limit,'The local runtime path is too long. Choose a shorter local NTFS folder (e.g. D:\\PAIR-C) using --runtime-root; no system policy change.')
  return {files:Object.keys(manifest.files).length,aliases:Object.keys(manifest.links).length,longestFull:longest}
 }
 async function fileSha(p){
@@ -216,12 +258,13 @@ function priorRuntimeRoot(base){
  const p=join(base,marker)
  if(!exists(p)){assert(readdirSync(base).length===0,'Existing folder is not a PAIR carrier installation; choose a new local folder.');return null}
  assert(lstatSync(p).isFile()&&!lstatSync(p).isSymbolicLink(),'Invalid installation marker')
- const m=read(p);assert(m.kind==='PAIR-local-carrier'&&m.schema===1,'Not a PAIR local carrier installation')
+ assertCommunityMarker(p,communityIdentity.ownerKind)
  const c=join(base,pointer)
  if(!exists(c))return null
  assert(lstatSync(c).isFile()&&!lstatSync(c).isSymbolicLink(),'Invalid selected runtime pointer')
  const value=read(c)
- return value.kind==='PAIR-selected-runtime'&&typeof value.runtimeRoot==='string'?value.runtimeRoot:null
+ assert(value.kind===communityIdentity.pointerKind&&typeof value.runtimeRoot==='string','Foreign selected runtime is not owned by Community')
+ return value.runtimeRoot
 }
 function promptRoot(){
  if(process.stdin.readableEnded||process.stdin.destroyed)return Promise.resolve(null)
@@ -238,11 +281,12 @@ function promptRoot(){
 function validateRuntimeSelection(base,root){
  // Use lexical projection first; on failure do not inspect/create a path.
  const budget=projectedRuntimeBudget(root)
- const candidate=requireLocalData(resolve(budget.runtimeRoot))
+ const candidate=requireLocalData(communityRuntimeRootSelection(base,resolve(budget.runtimeRoot)))
  assert(budget.fits,'Version path too long ('+budget.longestFull+' > 240). Choose a shorter folder; final version path must be at most '+budget.maxVersionPath+' characters.')
  const p=physicalPath(candidate)
  const data=join(base,'data')
  assert(!same(p,data)&&!below(data,p)&&!below(p,data),'Runtime root cannot overlap personal data')
+ inspectCommunityRuntimeRoot(base,p)
  return p
 }
 async function chooseRuntimeRoot(base,options){
@@ -255,7 +299,7 @@ async function chooseRuntimeRoot(base,options){
  catch(error){
    if(requested||(!options.launch&&!process.stdin.isTTY))throw error
    console.log('安装目录需要更短的本机路径。')
-   console.log('个人数据仍保存在本机。请输入短的本地 NTFS 目录（例如 D:\\PAIR），直接回车可取消。')
+   console.log('个人数据仍保存在本机。请输入短的本地 NTFS 目录（例如 D:\\PAIR-C），直接回车可取消。')
    for(;;){
      const answer=await promptRoot()
      if(!answer)return null
@@ -292,7 +336,7 @@ function assertCapacity(base,root,stageNeeded,runtimeNeeded){
 }
 function recommendedRoots(){
  const result=powershell("foreach($d in [IO.DriveInfo]::GetDrives()){if($d.IsReady -and $d.DriveType.ToString() -in @('Fixed','Removable') -and $d.DriveFormat -eq 'NTFS'){[Console]::WriteLine($d.Name)}}")
- return result.trim().split(/\r?\n/).filter(s=>/^[A-Za-z]:\\$/.test(s)).map(s=>join(s,'PAIR'))
+ return result.trim().split(/\r?\n/).filter(s=>/^[A-Za-z]:\\$/.test(s)).map(s=>join(s,communityIdentity.baseName))
 }
 function selectedPointerStamp(base){
  const p=join(base,pointer),st=exists(p)
@@ -339,15 +383,14 @@ function ownerBase(base,create=false){
  const p=join(base,marker)
  if(!exists(p)){
    assert(create&&readdirSync(base).length===0,'Existing folder is not a PAIR carrier installation; choose a new local folder.')
-   writeFileSync(p,JSON.stringify({kind:'PAIR-local-carrier',schema:1})+'\n',{flag:'wx'})
+   writeFileSync(p,JSON.stringify({kind:communityIdentity.ownerKind,schema:1})+'\n',{flag:'wx'})
  }
  assert(lstatSync(p).isFile()&&!lstatSync(p).isSymbolicLink(),'Invalid installation marker')
- const m=read(p)
- assert(m.kind==='PAIR-local-carrier'&&m.schema===1,'Not a PAIR local carrier installation')
+ assertCommunityMarker(p,communityIdentity.ownerKind)
  return base
 }
 function lock(base){
- const pipe='\\\\.\\pipe\\PAIR-Carrier-'+sha(base.toLowerCase()).slice(0,32)
+ const pipe='\\\\.\\pipe\\PAIR-Community-Carrier-'+sha(base.toLowerCase()).slice(0,32)
  return new Promise((ok,fail)=>{
    const server=createServer(socket=>socket.destroy()) // OS lifetime only, no commands or credentials.
    server.once('error',e=>{if(e.code==='EADDRINUSE')fail(Error('PAIR is already running or installing. Use the existing browser or Stop PAIR.'));else fail(e)})
@@ -401,8 +444,11 @@ function current(base,requireRelease=true,{createData=true}={}){
  const p=join(base,pointer)
  assert(exists(p)?.isFile()&&!exists(p).isSymbolicLink(),'PAIR is not installed. Run Setup.bat first.')
  const c=read(p)
- assert(c.kind==='PAIR-selected-runtime'&&typeof c.runtime==='string'&&typeof c.runtimeRoot==='string','Invalid selected runtime')
- const rt=requireLocalData(physicalPath(c.runtime)),root=requireLocalData(physicalPath(c.runtimeRoot)),data=requireLocalData(physicalPath(join(base,'data'),{create:createData}))
+ assert(c.kind===communityIdentity.pointerKind&&typeof c.runtime==='string'&&typeof c.runtimeRoot==='string','Invalid selected runtime')
+ const root=requireLocalData(physicalPath(communityRuntimeRootSelection(base,c.runtimeRoot)))
+ inspectCommunityRuntimeRoot(base,root,true)
+ const rt=requireLocalData(physicalPath(c.runtime)),data=requireLocalData(physicalPath(join(base,'data'),{create:createData}))
+ assert(same(dirname(rt),root),'Selected runtime is not a direct Community version child')
  assert(below(root,rt)&&!below(rt,data)&&!below(data,rt)&&!same(rt,data),'Runtime/data path overlap')
  // The pointer is the carrier's locally validated release identity, not a URL.
  if(requireRelease){
@@ -441,8 +487,8 @@ function installShortcut(base,options,checkOnly=false){
  const args='--base "'+base+'"'
  const output=powershell(
    "$desktop=$env:PAIR_SHORTCUT_DIR; if ([string]::IsNullOrEmpty($desktop)) { $desktop=[Environment]::GetFolderPath('DesktopDirectory') }; if (![IO.Directory]::Exists($desktop)) { throw 'Desktop folder not found' }; "+
-   "$path=Join-Path $desktop 'PAIR.lnk'; if ([IO.File]::Exists($path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR.lnk is a reparse point' }; $shell=New-Object -ComObject WScript.Shell; $link=$shell.CreateShortcut($path); if ([IO.File]::Exists($path) -and ("+shortcutNotOwned+")) { throw 'Existing unrelated PAIR.lnk; not overwritten' }; "+
-   "if ($env:PAIR_SHORTCUT_CHECK -eq '1') { Write-Output 'PAIR shortcut available.'; exit 0 }; $link.TargetPath=$env:PAIR_SHORTCUT_TARGET; $link.Arguments=$env:PAIR_SHORTCUT_ARGS; $link.WorkingDirectory=$env:PAIR_BASE; $link.IconLocation=$env:PAIR_ICON+',0'; $link.Description='PAIR personal local workspace'; $link.Save(); Write-Output 'PAIR shortcut installed.'",
+   "$path=Join-Path $desktop 'PAIR Community.lnk'; if ([IO.File]::Exists($path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR Community.lnk is a reparse point' }; $shell=New-Object -ComObject WScript.Shell; $link=$shell.CreateShortcut($path); if ([IO.File]::Exists($path) -and ("+shortcutNotOwned+")) { throw 'Existing unrelated PAIR Community.lnk; not overwritten' }; "+
+   "if ($env:PAIR_SHORTCUT_CHECK -eq '1') { Write-Output 'PAIR shortcut available.'; exit 0 }; $link.TargetPath=$env:PAIR_SHORTCUT_TARGET; $link.Arguments=$env:PAIR_SHORTCUT_ARGS; $link.WorkingDirectory=$env:PAIR_BASE; $link.IconLocation=$env:PAIR_ICON+',0'; $link.Description='PAIR Community personal local workspace'; $link.Save(); Write-Output 'PAIR shortcut installed.'",
    {PAIR_SHORTCUT_CHECK:checkOnly?'1':'0',PAIR_SHORTCUT_DIR:options['shortcut-dir']??'',PAIR_SHORTCUT_TARGET:join(base,'Start.bat'),PAIR_SHORTCUT_ARGS:args,PAIR_BASE:base,PAIR_ICON:join(base,'pair.ico')})
  assert(output.includes(checkOnly?'PAIR shortcut available.':'PAIR shortcut installed.'),'Desktop shortcut was not created')
 }
@@ -450,7 +496,7 @@ function removeOwnedShortcut(base,options){
  const args='--base "'+base+'"'
  const output=powershell(
    "$desktop=$env:PAIR_SHORTCUT_DIR; if ([string]::IsNullOrEmpty($desktop)) { $desktop=[Environment]::GetFolderPath('DesktopDirectory') }; if (![IO.Directory]::Exists($desktop)) { Write-Output 'PAIR_SHORTCUT_ABSENT'; exit 0 }; "+
-   "$path=Join-Path $desktop 'PAIR.lnk'; if (![IO.File]::Exists($path)) { Write-Output 'PAIR_SHORTCUT_ABSENT'; exit 0 }; if (((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR.lnk is a reparse point' }; "+
+   "$path=Join-Path $desktop 'PAIR Community.lnk'; if (![IO.File]::Exists($path)) { Write-Output 'PAIR_SHORTCUT_ABSENT'; exit 0 }; if (((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR Community.lnk is a reparse point' }; "+
    "$shell=New-Object -ComObject WScript.Shell; $link=$shell.CreateShortcut($path); if ("+shortcutNotOwned+"){Write-Output 'PAIR_SHORTCUT_FOREIGN'; exit 0}; "+
    "[IO.File]::Delete($path); Write-Output 'PAIR_SHORTCUT_REMOVED'",
    {PAIR_SHORTCUT_DIR:options['shortcut-dir']??'',PAIR_SHORTCUT_TARGET:join(base,'Start.bat'),PAIR_SHORTCUT_ARGS:args,PAIR_BASE:base})
@@ -484,7 +530,7 @@ function readCarrierDescriptor(root){
  const file=join(root,'carrier.json'),st=lstatSync(file)
  assert(st.isFile()&&!st.isSymbolicLink()&&same(realpathSync(file),file),'Missing physical carrier descriptor')
  const bytes=readFileSync(file),value=JSON.parse(bytes)
- assert.equal(value.kind,'PAIR-Windows-one-click-carrier')
+ assert.equal(value.kind,communityIdentity.descriptorKind)
  assert.equal(value.schema,1)
  assert.equal(value.carrierVersion,carrierVersion,'Carrier version mismatch')
  assert.equal(value.carrierSourceRevision,release.pair,'Carrier source revision must match the sealed runtime source')
@@ -520,7 +566,7 @@ function validateNewStableOwnership(base,launchers){
  if(d?.isFile()&&!d.isSymbolicLink()&&same(realpathSync(descriptor),descriptor)&&p?.isFile()&&!p.isSymbolicLink()){
    try{
      const bytes=readFileSync(descriptor),selected=read(ptr),parsed=JSON.parse(bytes)
-     if(selected.kind==='PAIR-selected-runtime'&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind==='PAIR-Windows-one-click-carrier'&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
+     if(selected.kind===communityIdentity.pointerKind&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind===communityIdentity.descriptorKind&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
        previous={descriptor:{bytes:bytes.length,sha256:sha(bytes)},files:parsed.files}
    }catch{} // Unrecognized prior files cannot be claimed during setup.
  }
@@ -564,7 +610,7 @@ async function setup(base,options){
    let old=null
    if(exists(join(base,pointer))){try{old=current(base,false)}catch{console.log('原版本无法确认，将保留原目录并安装新版本。') }}
    milestone('runtime-root-start')
-   const runtimeRoot=physicalPath(requireLocalData(resolve(options['runtime-root']??old?.runtimeRoot??join(base,'r'))),{create:true})
+   const runtimeRoot=claimCommunityRuntimeRoot(base,validateRuntimeSelection(base,options['runtime-root']??old?.runtimeRoot??join(base,'r')))
    const data=requireLocalData(physicalPath(join(base,'data'),{create:true}))
    assert(!same(runtimeRoot,data)&&!below(data,runtimeRoot)&&!below(runtimeRoot,data),'Runtime root cannot overlap personal data')
    // Preflight exact immutable ZIP before creating the version directory.
@@ -627,7 +673,7 @@ async function setup(base,options){
      if(oldFile)assert(oldFile.isFile()&&!oldFile.isSymbolicLink(),'Stable launcher path is not physical')
      const tmp=p+'.'+randomUUID()+'.tmp';writeFileSync(tmp,launchers[name],{flag:'wx'});renameSync(tmp,p)
    }
-   const next={kind:'PAIR-selected-runtime',carrierVersion,carrierDescriptorSha256:sha(launchers['carrier.json']),runtime:candidate,runtimeRoot,manifestSha256,archiveSha256:release.archiveSha256,
+   const next={kind:communityIdentity.pointerKind,carrierVersion,carrierDescriptorSha256:sha(launchers['carrier.json']),runtime:candidate,runtimeRoot,manifestSha256,archiveSha256:release.archiveSha256,
      pair:release.pair,dsh:release.dsh,provider:release.provider,platform:release.platform,arch:release.arch,node:release.node,
      installVerification:createInstallReceipt(zipManifest,release)}
    atomicJson(join(base,pointer),next)
@@ -965,8 +1011,9 @@ export function friendlyFailure(error,stage){
  if(/already running or installing/.test(message))return ['PAIR 正在运行或安装。请使用已打开的浏览器，或运行 Stop.bat。','already running or installing']
  if(/not installed|selected release|verified installation|Invalid selected runtime/i.test(message))return ['尚未安装或版本不一致。请先运行批准的 Setup.bat。','setup-required']
  if(/checksum mismatch|manifest drift|manifest checksum|launcher checksum/i.test(message))return ['安装包或启动文件完整性异常。请重新获取批准的安装包并运行 Setup.bat。','checksum mismatch']
- if(/synced|delivered package|SharePoint|too long|local NTFS|network path/i.test(message))return ['请选择短的本地 NTFS 目录，不要安装到同步或网络目录。','synced or invalid local path']
+ if(/synced|delivered package|SharePoint|too long|local NTFS|network path/i.test(message))return ['请选择专用本地 NTFS 位置（例如 D:\\PAIR-C），不要使用同步或网络目录。','synced or invalid local path']
  if(/No.*stop|normal shutdown|normal stop|stop.*confirm|exited abnormally/i.test(message)||stage.startsWith('stop-'))return ['尚未确认 PAIR 已正常停止，请稍候再运行 Stop.bat。','stop-unconfirmed']
+ if(/Community requires|Community runtime cannot overlap|Not an owned Community|Community runtime root|Foreign selected runtime/i.test(message))return ['Community 使用独立目录；请选择专用本地 PAIR-C 程序目录（新建、空白或本 Community 已拥有），不会覆盖其他 PAIR。','unowned-launch-file']
  if(/Unowned new launcher/i.test(message))return ['安装目录已有无法确认归属的文件，未覆盖。请保留它并联系 IT。','unowned-launch-file']
  if(/repair candidate path already exists/i.test(message))return ['修复所需的新目录已存在，未覆盖。请重新运行安装程序。','repair-path-occupied']
  if(/insufficient local disk space|disk full|ENOSPC/i.test(message))return ['本地磁盘空间不足。请选择容量足够的磁盘，或安全释放空间后重试。','insufficient-space']
@@ -980,9 +1027,9 @@ export function friendlyFailure(error,stage){
 }
 
 function defaultOwnerBase(){
- // Ordinary installed Start/Stop/Uninstall directly use their physical owner.
- // A delivered package always uses the per-user LocalAppData default.
- return exists(join(here,marker))&&!exists(join(here,'payload.zip'))?here:join(process.env.LOCALAPPDATA,'PAIR')
+ // Only Community's per-user owner can be selected, including an explicit
+ // --base from an already installed shortcut. No historical data migration.
+ return communityBaseSelection(process.env.LOCALAPPDATA)
 }
 async function showLocalInstaller(base,options){
  // Verify exact sealed Web module and static UI alongside original launcher assets.
@@ -1005,7 +1052,7 @@ if(import.meta.main){
    const {positionals:[command],values}=parseArgs({allowPositionals:true,options:{base:{type:'string'},'runtime-root':{type:'string'},'shortcut-dir':{type:'string'},'no-shortcut':{type:'boolean'},'no-open':{type:'boolean'},'full-verify':{type:'boolean'},'install-only':{type:'boolean'},launch:{type:'boolean'},diagnostics:{type:'boolean'},uninstall:{type:'boolean'},confirm:{type:'boolean'},'expected-selection':{type:'string'}}})
    assert(['setup','start','stop','web','plan','uninstall'].includes(command),'Run Setup.bat, Start.bat, Stop.bat or Uninstall.bat')
    diagnostics=Boolean(values.diagnostics||process.env.CI==='true')
-   const requestedBase=values.base??defaultOwnerBase()
+   const requestedBase=communityBaseSelection(process.env.LOCALAPPDATA,values.base??defaultOwnerBase())
    if(command==='web'){await showLocalInstaller(requestedBase,values)}
    else if(command==='plan'){
      const plan=installPlan(requestedBase,values);console.log('PAIR_INSTALL_PLAN='+JSON.stringify(plan))

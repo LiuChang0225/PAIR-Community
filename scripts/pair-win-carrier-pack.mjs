@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { sealedCarrier, bundledNode, carrierVersion, distributionFiles, validateNodeProof } from '../distribution/windows/pair-carrier.mjs'
+import { sealedCarrier, bundledNode, carrierVersion, distributionFiles, validateNodeProof, communityIdentity } from '../distribution/windows/pair-carrier.mjs'
 import { localSourceIdentity, verifySourceIdentity } from './pair-release-manifest.mjs'
 import {rc3DeliveryIdentity} from '../qualification/windows-rc3/delivery-identity.mjs'
 import { makeCarrierPins, renderCarrierSource } from './pair-delivery-pins.mjs'
@@ -62,5 +62,5 @@ copyFileSync(inner,join(out,'payload.zip'))
 assert.equal(await hash(join(out,'payload.zip')),release.archiveSha256)
 const files={}
 for(const name of [...exact,'node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','payload.zip'])files[name]={bytes:statSync(join(out,name)).size,sha256:await hash(join(out,name))}
-writeFileSync(join(out,'carrier.json'),JSON.stringify({schema:1,kind:'PAIR-Windows-one-click-carrier',carrierVersion:selectedCarrierVersion,carrierSourceRevision,release,files},null,2)+'\n',{flag:'wx'})
+writeFileSync(join(out,'carrier.json'),JSON.stringify({schema:1,kind:communityIdentity.descriptorKind,carrierVersion:selectedCarrierVersion,carrierSourceRevision,release,files},null,2)+'\n',{flag:'wx'})
 console.log(JSON.stringify({carrier:out,release,runtimeSpace,files,totalBytes:Object.values(files).reduce((s,f)=>s+f.bytes,0)},null,2))

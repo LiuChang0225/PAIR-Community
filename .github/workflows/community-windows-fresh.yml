@@ -44,6 +44,8 @@ jobs:
           "PAIR_RC3_PACK_PYTHON=$((Get-Command python).Source)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           node --test tests/pair-win-rc3-candidate.test.mjs tests/pair-runtime-prototype.test.mjs tests/pair-win-carrier.test.mjs qualification/windows-rc3/community-fresh-receipt.test.mjs qualification/windows-rc3/community-distribution-inventory.test.mjs qualification/windows-rc3/startup-observer.test.mjs tests/pair-rc3-profile-boot.test.mjs packages/host-integration/provider/canonical-runtime.test.mjs packages/host-integration/provider/canonical-archive.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B qualification/windows-rc3/community-binary-notice-audit.test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Stage exact W0 official shared Python and parser component
         id: w0_component
         shell: pwsh
@@ -149,6 +151,15 @@ jobs:
           if ($m.pair -ne $env:GITHUB_SHA -or $m.platformScope -ne 'win32-x64-rc3-standard-profile-candidate' -or $m.releaseQualified -ne $false -or $m.profileStandardBundles.packages.Count -ne 5) { throw 'Wrong RC3 candidate graph' }
           Copy-Item -LiteralPath (Join-Path $target 'pair-runtime-prototype.json') -Destination (Join-Path $root 'receipts/runtime-manifest.json')
           Copy-Item -LiteralPath (Join-Path $target 'release-info/runtime-sbom.json') -Destination (Join-Path $root 'receipts/runtime-sbom.json')
+          # Fixed local receipts only, from the relocated full-verified native
+          # payload. The final receipt verifies actual bytes and source hashes;
+          # there is no artifact upload or approval of redistribution here.
+          $noticeReceipts=Join-Path $root 'receipts/notice-members'
+          New-Item -ItemType Directory -Path $noticeReceipts | Out-Null
+          New-Item -ItemType Directory -Path (Join-Path $noticeReceipts 'provider-notices') | Out-Null
+          foreach($name in @('PAIR-LICENSE.txt','DSH-LICENSE.txt','DSH-THIRD-PARTY.md','PI-LICENSE.txt','KC-LICENSE.txt','KC-NOTICE.txt','community-office-upstream-roster.json','community-provider-notice-evidence.json','provider-notices/standardwebhooks-MIT.txt','provider-notices/aws-sdk-Apache-2.0.txt','provider-notices/proxy-agent-negotiate-MIT.txt','provider-notices/fast-sha256-Unlicense.txt','COMMUNITY-NOTICES.md','community-binary-notice-audit.json','runtime-sbom.json')) {
+            Copy-Item -LiteralPath (Join-Path $target ('release-info/'+$name)) -Destination (Join-Path $noticeReceipts $name)
+          }
           $admission=Join-Path $root 'receipts/runtime-admission.json'
           node scripts/pair-win-payload-admit.mjs --inner $payload --identity $identity --base-manifest (Join-Path $stage 'pair-runtime-prototype.json') --retain-complete --archive-sha256 $digest --out $admission
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

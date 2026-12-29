@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {createReadStream} from 'node:fs'
-import {lstat,readFile,realpath,mkdir,writeFile,readdir} from 'node:fs/promises'
+import {lstat,readFile,realpath,mkdir,writeFile,readdir,unlink,rmdir,symlink,rm} from 'node:fs/promises'
 import {execFileSync,fork,spawn} from 'node:child_process'
-import {join,dirname,resolve,relative,isAbsolute,sep} from 'node:path'
+import {join,dirname,resolve,relative,isAbsolute,sep,parse} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
 import {connect} from 'node:net'
@@ -50,13 +50,17 @@ assert.equal(process.platform,'win32');assert.equal(process.arch,'x64');assert.e
 const [carrierArg,deliveryArg,manifestArg,fixtureArg,scratchArg,receiptArg]=process.argv.slice(2)
 assert.equal(process.argv.length,8);assert(carrierArg&&deliveryArg&&manifestArg&&fixtureArg&&scratchArg&&receiptArg)
 const carrier=await realpath(carrierArg),scratch=resolve(scratchArg),receipt=resolve(receiptArg)
-const installedBase=join(await realpath(process.env.LOCALAPPDATA),'PAIR-QA-'+randomUUID().slice(0,8))
+// Run only the maintainer-triggered public Windows CI lane. Both real default
+// namespaces must be absent: never open a pre-existing user's PAIR directory.
+assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GITHUB_REPOSITORY,'LiuChang0225/PAIR-Community')
+assert.equal(process.env.GITHUB_REF,'refs/heads/main');assert.equal(process.env.GITHUB_EVENT_NAME,'workflow_dispatch')
+const localAppData=await realpath(process.env.LOCALAPPDATA),installedBase=join(localAppData,'PAIR-C'),privateBase=join(localAppData,'PAIR')
 assert(same(await realpath(process.execPath),join(carrier,'node.exe')),'Run with exact shipped Node')
-assert(!await exists(scratch)&&!await exists(receipt)&&!await exists(installedBase));assert(same(await realpath(dirname(scratch)),dirname(scratch)))
+assert(!await exists(scratch)&&!await exists(receipt)&&!await exists(installedBase)&&!await exists(privateBase));assert(same(await realpath(dirname(scratch)),dirname(scratch)))
 assert(!within(carrier,scratch)&&!within(scratch,carrier)&&!within(scratch,receipt)&&!within(installedBase,receipt))
 const delivery=await json(deliveryArg),descriptorBytes=await readFile(join(carrier,'carrier.json')),descriptor=JSON.parse(descriptorBytes)
 const manifestBytes=await readFile(manifestArg),manifest=JSON.parse(manifestBytes)
-assert.equal(delivery.kind,'PAIR-native-windows-delivery-candidate');assert.equal(descriptor.kind,'PAIR-Windows-one-click-carrier');assert.equal(descriptor.schema,1)
+assert.equal(delivery.kind,'PAIR-native-windows-delivery-candidate');assert.equal(descriptor.kind,'PAIR-Community-Windows-one-click-carrier');assert.equal(descriptor.schema,1)
 assert(/^[a-f0-9]{40}$/.test(process.env.PAIR_SOURCE_SHA??''));assert.equal(delivery.sourceRevision,process.env.PAIR_SOURCE_SHA);assert.equal(descriptor.carrierSourceRevision,delivery.sourceRevision)
 assert.deepEqual(descriptor.release,delivery.release);assert.deepEqual(descriptor.files,delivery.files);assert.equal(manifest.pair,descriptor.release.pair);assert.equal(sha(manifestBytes),descriptor.release.manifestSha256)
 assert.equal(manifest.platform,'win32');assert.equal(manifest.arch,'x64');assert.equal(manifest.releaseQualified,false)
@@ -80,10 +84,100 @@ const {createLocalSetupServer,createCarrierAdapter}=await import(pathToFileURL(j
 const playwright=await realpath(process.env.PAIR_WEB_UI_PLAYWRIGHT),browserExe=await realpath(process.env.PAIR_WEB_UI_BROWSER)
 const pkg=await json(join(playwright,'package.json'));assert.equal(pkg.name,'playwright-core');assert.equal(pkg.version,'1.61.1')
 const {chromium}=await import(pathToFileURL(join(playwright,'index.mjs')))
-await mkdir(scratch);const shortcutDir=join(scratch,'desktop'),runtimeRoot=join(scratch,'r');await mkdir(shortcutDir)
-const shortcut=join(shortcutDir,'PAIR.lnk'),data=join(installedBase,'data'),profile=join(data,'profile'),docName='PAIR-synthetic-Office.docx'
+await mkdir(scratch);const shortcutDir=join(scratch,'desktop'),runtimeRoot=join(parse(scratch).root,'PAIR-C');assert(!await exists(runtimeRoot));await mkdir(shortcutDir)
+const shortcut=join(shortcutDir,'PAIR Community.lnk'),privateShortcut=join(shortcutDir,'PAIR.lnk'),privateRuntime=join(scratch,'o')
+const data=join(installedBase,'data'),profile=join(data,'profile'),docName='PAIR-synthetic-Office.docx'
+const isolation={defaultOwnerBase:false,foreignBaseRefused:false,foreignRuntimeRefused:false,foreignMarkerRefused:false,communityOwnerAndShortcut:false,privateFixtureUnchanged:false}
+let privateFixture=null
+async function shortcutFingerprint(){
+ const st=await lstat(privateShortcut,{bigint:true});assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1n&&same(await realpath(privateShortcut),privateShortcut))
+ const bytes=await readFile(privateShortcut),after=await lstat(privateShortcut,{bigint:true})
+ const identity=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.birthtimeNs].map(String)
+ assert.deepEqual(identity(st),identity(after));return {sha256:sha(bytes),identity:identity(st)}
+}
+async function assertPrivateFixture(){
+ assert(privateFixture)
+ assert.equal(await fixtureTree(privateBase),privateFixture.base)
+ assert.equal(await fixtureTree(privateRuntime),privateFixture.runtime)
+ assert.deepEqual(await shortcutFingerprint(),privateFixture.shortcut)
+}
+async function refusal(args){
+ const c=spawn(join(carrier,'node.exe'),[join(carrier,'pair-carrier.mjs'),...args],{stdio:['ignore','pipe','pipe'],windowsHide:true,shell:false})
+ const ended=childOutcome(c);c.stdout.resume();c.stderr.resume()
+ assert.deepEqual(await eventDeadline(ended,120000,'Community foreign target refusal did not finish'),{code:1,signal:null})
+}
+async function observeCommunityNamespace(){
+ assert(!await exists(privateBase)&&!await exists(installedBase))
+ assert(sealed.projectedRuntimeBudget(join(privateRuntime,'x')).fits,'Foreign root must be short enough to test namespace, not path length')
+ // Only synthetic private installation data, never an old/downloaded private
+ // binary, profile or account. Create actual foreign shortcut in QA desktop.
+ await mkdir(privateBase);await mkdir(join(privateBase,'data','profile'),{recursive:true});await mkdir(privateRuntime)
+ await writeFile(join(privateBase,'carrier-owner.json'),JSON.stringify({kind:'PAIR-local-carrier',schema:1}),{flag:'wx'})
+ await writeFile(join(privateBase,'current.json'),JSON.stringify({kind:'PAIR-selected-runtime',runtimeRoot:privateRuntime}),{flag:'wx'})
+ await writeFile(join(privateBase,'data','profile','synthetic.txt'),'Private PAIR synthetic sentinel only.',{flag:'wx'})
+ await writeFile(join(privateBase,'Start.bat'),'@echo off\r\nexit /b 1\r\n',{flag:'wx'})
+ await writeFile(join(privateRuntime,'synthetic.txt'),'Private runtime synthetic sentinel only.',{flag:'wx'})
+ await mkdir(join(privateRuntime,'123abcd'))
+ await writeFile(join(privateRuntime,'123abcd','pair-runtime-prototype.json'),'Legacy runtime synthetic manifest sentinel only.',{flag:'wx'})
+ const ps=join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe')
+ execFileSync(ps,['-NoLogo','-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $l=$w.CreateShortcut($env:PAIR_QA_LINK); $l.TargetPath=$env:PAIR_QA_TARGET; $l.WorkingDirectory=$env:PAIR_QA_BASE; $l.Arguments='--base '+[char]34+$env:PAIR_QA_BASE+[char]34; $l.Save()"],{env:{...process.env,PAIR_QA_LINK:privateShortcut,PAIR_QA_TARGET:join(privateBase,'Start.bat'),PAIR_QA_BASE:privateBase},stdio:['ignore','pipe','pipe'],windowsHide:true,timeout:15000,maxBuffer:65536})
+ privateFixture={base:await fixtureTree(privateBase),runtime:await fixtureTree(privateRuntime),shortcut:await shortcutFingerprint()}
+ // Exact default CLI resolution, no --base. The actual UI's adapter then
+ // receives the same owner path as the ordinary Web installer.
+ const raw=execFileSync(join(carrier,'node.exe'),[join(carrier,'pair-carrier.mjs'),'plan','--runtime-root',runtimeRoot],{encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:true,timeout:120000,maxBuffer:65536})
+ const rows=raw.split(/\r?\n/).filter(x=>x.startsWith('PAIR_INSTALL_PLAN='))
+ assert.equal(rows.length,1);const defaultPlan=JSON.parse(rows[0].slice('PAIR_INSTALL_PLAN='.length))
+ assert.equal(defaultPlan.installed,false);assert(same(defaultPlan.profile,data));assert(same(defaultPlan.root,runtimeRoot));assert(!await exists(installedBase))
+ isolation.defaultOwnerBase=true
+ for(const cmd of [
+  ['plan','--base',privateBase],['setup','--base',privateBase,'--runtime-root',runtimeRoot,'--install-only','--no-shortcut'],
+  ['start','--base',privateBase,'--no-open'],['stop','--base',privateBase],['uninstall','--base',privateBase,'--confirm']]){
+    await refusal(cmd);await assertPrivateFixture();assert(!await exists(installedBase)&&!await exists(runtimeRoot))
+ }
+ isolation.foreignBaseRefused=true
+ // A selected runtime root cannot be a historical data root or non-empty
+ // external runtime without the Community owner marker.
+ for(const root of [privateBase,privateRuntime,join(privateRuntime,'x')]){
+   await refusal(['plan','--runtime-root',root]);await refusal(['setup','--runtime-root',root,'--no-shortcut','--install-only'])
+   assert(!await exists(installedBase)&&!await exists(runtimeRoot));if(same(root,join(privateRuntime,'x')))assert(!await exists(root));await assertPrivateFixture()
+ }
+ // A permitted spelling cannot replace the native physical-path gate.
+ // The junction points only to our synthetic historical fixture.
+ await symlink(privateRuntime,runtimeRoot,'junction')
+ await refusal(['plan','--runtime-root',runtimeRoot]);await refusal(['setup','--runtime-root',runtimeRoot,'--no-shortcut','--install-only'])
+ assert((await lstat(runtimeRoot)).isSymbolicLink()&&same(await realpath(runtimeRoot),privateRuntime));assert(!await exists(installedBase));await assertPrivateFixture()
+ await rm(runtimeRoot,{force:true});assert(!await exists(runtimeRoot));await assertPrivateFixture()
+ // A permitted dedicated directory must still be empty or owned; no
+ // marker can be created over an arbitrary existing directory.
+ await mkdir(runtimeRoot);const unowned=join(runtimeRoot,'synthetic-foreign.txt')
+ await writeFile(unowned,'Unowned program directory sentinel only.',{flag:'wx'})
+ const unownedFixture=await fixtureTree(runtimeRoot)
+ await refusal(['plan','--runtime-root',runtimeRoot]);await refusal(['setup','--runtime-root',runtimeRoot,'--no-shortcut','--install-only'])
+ assert.equal(await fixtureTree(runtimeRoot),unownedFixture);assert(!await exists(installedBase));await assertPrivateFixture()
+ await unlink(unowned);await rmdir(runtimeRoot);assert(!await exists(runtimeRoot))
+ // An otherwise valid dedicated root cannot adopt a marker copied from
+ // another path, even for the same per-user Community base.
+ await mkdir(runtimeRoot);const copied=join(runtimeRoot,'pair-community-runtime-owner.json')
+ await writeFile(copied,JSON.stringify({kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(privateRuntime.toLowerCase())}),{flag:'wx'})
+ const copiedFixture=await fixtureTree(runtimeRoot)
+ await refusal(['plan','--runtime-root',runtimeRoot]);await refusal(['setup','--runtime-root',runtimeRoot,'--no-shortcut','--install-only'])
+ assert.equal(await fixtureTree(runtimeRoot),copiedFixture);assert(!await exists(installedBase));await assertPrivateFixture()
+ await unlink(copied);await rmdir(runtimeRoot);assert(!await exists(runtimeRoot))
+ isolation.foreignRuntimeRefused=true
+ // Even a legacy marker presented at the expected new base is not accepted.
+ await mkdir(installedBase);const foreignMarker=join(installedBase,'carrier-owner.json')
+ await writeFile(foreignMarker,JSON.stringify({kind:'PAIR-local-carrier',schema:1}),{flag:'wx'})
+ const foreign=await fixtureTree(installedBase)
+ await refusal(['plan','--runtime-root',runtimeRoot])
+ await refusal(['setup','--runtime-root',runtimeRoot,'--no-shortcut','--install-only'])
+ await refusal(['start','--no-open']);await refusal(['uninstall','--confirm'])
+ assert.equal(await fixtureTree(installedBase),foreign);assert(!await exists(runtimeRoot));await assertPrivateFixture()
+ // Remove only the exact synthetic marker we just created and empty directory.
+ await unlink(foreignMarker);await rmdir(installedBase);assert(!await exists(installedBase))
+ isolation.foreignMarkerRefused=true
+}
 const doc=await readFile(fixtureArg);assert.equal(doc.subarray(0,2).toString(),'PK');const docSha=sha(doc)
-const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0}
+const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0,communityIsolation:isolation}
 let browser,stage='open',activeHost=null
 let kbProgress=null
 const kbStep=step=>{assert(kbSteps.includes(step));kbProgress={step}}
@@ -127,7 +221,11 @@ async function installer({mode,expected,cancel=false,sourceCarrier=carrier,sourc
  }
 }
 async function checkInstalled(){
- const current=await json(join(installedBase,'current.json'));assert.equal(current.pair,descriptor.release.pair);assert.equal(current.manifestSha256,descriptor.release.manifestSha256);assert.equal(current.archiveSha256,descriptor.release.archiveSha256)
+ const current=await json(join(installedBase,'current.json'))
+ assert.equal(current.kind,'PAIR-Community-selected-runtime')
+ assert.deepEqual(await json(join(installedBase,'carrier-owner.json')),{kind:'PAIR-Community-local-carrier',schema:1})
+ assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())})
+ assert.equal(current.pair,descriptor.release.pair);assert.equal(current.manifestSha256,descriptor.release.manifestSha256);assert.equal(current.archiveSha256,descriptor.release.archiveSha256)
  assert(within(runtimeRoot,current.runtime)&&!same(runtimeRoot,current.runtime)&&!within(current.runtime,data));assert.equal(current.installVerification.policy,'full-install-verification');assert.equal(current.installVerification.manifestSha256,descriptor.release.manifestSha256)
  assert.equal(sha(await readFile(join(current.runtime,'pair-runtime-prototype.json'))),descriptor.release.manifestSha256)
  for(const name of [...sealed.stableFiles,'carrier.json'])await exactFile(join(installedBase,name),snapshot[name])
@@ -137,6 +235,7 @@ async function checkInstalled(){
  const ps=join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe')
  const link=JSON.parse(execFileSync(ps,['-NoLogo','-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $l=$w.CreateShortcut($env:PAIR_QA_LINK); @{target=$l.TargetPath; args=$l.Arguments; cwd=$l.WorkingDirectory; icon=$l.IconLocation} | ConvertTo-Json -Compress"],{env:{...process.env,PAIR_QA_LINK:shortcut},encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:true,timeout:15000,maxBuffer:65536}))
  assert(same(link.target,join(installedBase,'Start.bat'))&&same(link.cwd,installedBase));assert.equal(link.args,'--base \"'+installedBase+'\"');assert(same(link.icon,join(installedBase,'pair.ico')+',0'))
+ isolation.communityOwnerAndShortcut=true;await assertPrivateFixture()
  return current
 }
 // Read only this synthetic installed owner's small exit receipt and do
@@ -155,7 +254,7 @@ async function startHost(expectedPair=descriptor.release.pair){
  const observer=createStartupObserver(event=>console.log('PAIR native startup marker '+JSON.stringify(event)))
  let phase='carrier-fork',outcome
  try{
-  const child=fork(join(installedBase,'pair-carrier.mjs'),['start','--base',installedBase,'--no-open','--diagnostics'],{execPath:node,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
+  const child=fork(join(installedBase,'pair-carrier.mjs'),['start','--no-open','--diagnostics'],{execPath:node,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
   const ended=childOutcome(child);activeHost={child,ended,port:null,nonce:null}
   void ended.then(v=>{outcome=v})
   child.stdout.on('data',chunk=>observer.push('stdout',chunk));child.stderr.on('data',chunk=>observer.push('stderr',chunk))
@@ -179,7 +278,7 @@ async function startHost(expectedPair=descriptor.release.pair){
 async function stopHost(){
  const host=activeHost;if(!host)return;const begin=performance.now()
  if(host.child.exitCode!==null)throw Error('Actual host exited without requested ordinary stop')
- await run(join(installedBase,'node.exe'),[join(installedBase,'pair-carrier.mjs'),'stop','--base',installedBase],45_000)
+ await run(join(installedBase,'node.exe'),[join(installedBase,'pair-carrier.mjs'),'stop'],45_000)
  assert.deepEqual(await eventDeadline(host.ended,45_000,'Host exit not observed'),{code:0,signal:null})
  const exit=await json(join(installedBase,'last-exit.json'));assert.equal(exit.requested,true);assert.equal(exit.normal,true);assert.equal(exit.code,0);assert.equal(exit.signal,null)
  if(host.nonce)assert.equal(exit.nonce,host.nonce)
@@ -335,9 +434,10 @@ const known=(x,v)=>({id:x.selectedVaultId,snapshot:x.vault.snapshotId,generation
 let saved=null,failure=null,seedJournal=null
 try{
  browser=await chromium.launch({headless:true,executablePath:browserExe,chromiumSandbox:true})
- mark('cancel-install');await installer({mode:'setup',expected:'安装 PAIR',cancel:true});assert(!await exists(installedBase));checks.push('cancel-before-mutation')
- mark('install');await installer({mode:'setup',expected:'安装 PAIR'});const installed=await checkInstalled();checks.push('actual-confirmed-web-install-and-shortcut-created')
- mark('start');const url=await startHost();checks.push('installed-sealed-supervisor-ready')
+ mark('community-isolation');await observeCommunityNamespace()
+ mark('cancel-install');await installer({mode:'setup',expected:'安装 PAIR Community',cancel:true});assert(!await exists(installedBase));await assertPrivateFixture();checks.push('cancel-before-mutation')
+ mark('install');await installer({mode:'setup',expected:'安装 PAIR Community'});const installed=await checkInstalled();checks.push('actual-confirmed-web-install-and-shortcut-created')
+ mark('start');const url=await startHost();checks.push('installed-sealed-supervisor-ready');await assertPrivateFixture()
  mark('actual-five-profile-owner');seedJournal=await observeSeedOwner('first');checks.push('five-exact-profile-selected-full-closure-no-installation-fallback')
  mark('canonical-models');await observeModels(url);checks.push('actual-native-canonical-models-and-azure-shared-settings')
  mark('meeting-and-skill-connector');await meetingMetadataAndSkillCatalog(url)
@@ -366,10 +466,10 @@ try{
    kbStep('wiki-graph')
    await p.getByRole('tab',{name:'Wiki',exact:true}).click();await p.getByRole('tab',{name:'关系图'}).click();await p.getByTitle('KC 离线关系图与 Wiki 阅读器').waitFor()
    kbStep('browser-check')
-   view.check();checks.push('global-kb-original-approved-parser-wiki-graph-without-session')
+   view.check();checks.push('global-kb-original-approved-parser-wiki-graph-without-session');await assertPrivateFixture()
  }finally{await view.ctx.close()}
- mark('stop');await stopHost();checks.push('ordinary-stop')
- mark('repair');await installer({mode:'setup',expected:'更新或修复 PAIR'});await checkInstalled();checks.push('web-same-version-repair')
+ mark('stop');await stopHost();checks.push('ordinary-stop');await assertPrivateFixture()
+ mark('repair');await installer({mode:'setup',expected:'更新或修复 PAIR Community'});await checkInstalled();checks.push('web-same-version-repair')
  mark('cold-reopen');const second=await startHost();assert.equal(await observeSeedOwner('cold'),seedJournal)
  const reopened=await openKb(second)
  try{
@@ -377,13 +477,13 @@ try{
   const p=reopened.p;await p.getByLabel('当前知识库').selectOption({label});await p.getByRole('tab',{name:'文档'}).click();await p.getByRole('checkbox',{name:'选择 '+docName}).waitFor()
   kbStep('cold-state')
   const state=await kbState(p);assert.deepEqual(known(state,confirmedVersion(state)),saved);reopened.check()
-  checks.push('cold-profile-owner-and-global-original-preserved-no-reseed')
+  checks.push('cold-profile-owner-and-global-original-preserved-no-reseed');await assertPrivateFixture()
  }finally{await reopened.ctx.close()}
- mark('stop-reopened');await stopHost();checks.push('normal-reopened-stop')
+ mark('stop-reopened');await stopHost();checks.push('normal-reopened-stop');await assertPrivateFixture()
  mark('uninstall');const personal=join(profile,'pair-kb-lite');assert(await exists(personal));const retained=await fixtureTree(personal)
- await installer({mode:'uninstall',expected:'卸载 PAIR'});assert(!await exists(installed.runtime));assert(!await exists(shortcut));assert(!await exists(join(installedBase,'current.json')))
- assert.equal(await fixtureTree(personal),retained);checks.push('actual-web-uninstall-retained-profile-and-removed-shortcut')
- mark('source-unchanged');await verifySource();assert.equal(sha(await readFile(fixtureArg)),docSha);checks.push('exact-distribution-source-and-fixture-unchanged')
+ await installer({mode:'uninstall',expected:'卸载 PAIR Community'});assert(!await exists(installed.runtime));assert(!await exists(shortcut));assert(!await exists(join(installedBase,'current.json')))
+ assert.equal(await fixtureTree(personal),retained);assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())});await assertPrivateFixture();checks.push('actual-web-uninstall-retained-profile-and-removed-shortcut')
+ mark('source-unchanged');await verifySource();assert.equal(sha(await readFile(fixtureArg)),docSha);await assertPrivateFixture();isolation.privateFixtureUnchanged=true;checks.push('exact-distribution-source-and-fixture-unchanged')
 }catch(e){failure=stage;if(kbProgress)observations.kbFailure=summarizeKbFailure(kbProgress);process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
 finally{
  if(activeHost)try{await stopHost()}catch{observations.normalCleanupUnconfirmed=true;process.exitCode=1;failure??='normal-cleanup'}

@@ -1,7 +1,8 @@
 // Read-only proof from one source checkout, one fresh installation. No upload or publication.
 import assert from 'node:assert/strict'
+import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
 import {createHash} from 'node:crypto'
-import {createReadStream} from 'node:fs'
+import {createReadStream,readFileSync} from 'node:fs'
 import {lstat,realpath,readFile,appendFile,readdir} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -22,9 +23,90 @@ const steps=Object.freeze([
  'actual-web-uninstall-retained-profile-and-removed-shortcut','exact-distribution-source-and-fixture-unchanged'
 ])
 export const freshChecks=steps
-const allowedPhases=new Set(['cancel-install','install','start','actual-five-profile-owner','canonical-models','meeting-and-skill-connector','global-kb-and-original','stop','repair','cold-reopen','stop-reopened','uninstall','source-unchanged','normal-cleanup'])
+const allowedPhases=new Set(['community-isolation','cancel-install','install','start','actual-five-profile-owner','canonical-models','meeting-and-skill-connector','global-kb-and-original','stop','repair','cold-reopen','stop-reopened','uninstall','source-unchanged','normal-cleanup'])
+const isolationKeys=['defaultOwnerBase','foreignBaseRefused','foreignRuntimeRefused','foreignMarkerRefused','communityOwnerAndShortcut','privateFixtureUnchanged']
 const observerChecks=['publicProgramHardlinkAllowed','privateArchiveHardlinkRejected','modifiedProgramRejected','managedRootJunctionRejected','outOfScopePathRejected','ordinaryStoredCasingCanonicalized','carrierJunctionRejected']
 const seedNames=['@pair/llm-provider-canonical','@pair/document-processing','@pair/kb-lite','@pair/meeting-notes','@pair/skill-center']
+const auditMember='release-info/community-binary-notice-audit.json'
+const sbomMember='release-info/runtime-sbom.json'
+const officeMember='release-info/community-office-upstream-roster.json'
+const providerMember='release-info/community-provider-notice-evidence.json'
+const webhooksMember='release-info/provider-notices/standardwebhooks-MIT.txt'
+const sourceRouteMember='release-info/COMMUNITY-NOTICES.md'
+// Only these exact reviewed public members are read from the relocated payload.
+// No arbitrary member path from a JSON response is used as a file destination.
+export const originalNoticeSources=Object.freeze({
+ 'release-info/PAIR-LICENSE.txt':'LICENSE',
+ 'release-info/DSH-LICENSE.txt':'vendor/dsh/LICENSE',
+ 'release-info/DSH-THIRD-PARTY.md':'vendor/dsh/THIRD_PARTY_NOTICES.md',
+ 'release-info/PI-LICENSE.txt':'packages/agent-factory/licenses/PI-AGENT-CORE-MIT.txt',
+ 'release-info/KC-LICENSE.txt':'plugins/kb-lite/vendor/knowledge-compiler/LICENSE',
+ 'release-info/KC-NOTICE.txt':'plugins/kb-lite/NOTICE',
+ [officeMember]:'qualification/windows-rc3/community-office-upstream-roster.json',
+ [providerMember]:'qualification/windows-rc3/community-provider-notice-evidence.json',
+ [webhooksMember]:'qualification/windows-rc3/community-standardwebhooks-MIT.txt',
+ ...Object.fromEntries(supplementalNotices.map(entry=>[supplementalMember(entry),'qualification/windows-rc3/'+entry.source]))
+})
+export const noticeMembers=Object.freeze([...Object.keys(originalNoticeSources),sourceRouteMember,auditMember,sbomMember])
+const noticeTemplateSource='qualification/windows-rc3/community-binary-notices.md'
+function verifyNoticeEvidence(actual,manifest,cohort,source){
+ assert.deepEqual(Object.keys(actual).sort(),[...noticeMembers].sort(),'Missing/extra candidate notice receipt member')
+ for(const key of noticeMembers){
+   const raw=actual[key],row=manifest.files[key]
+   assert(raw instanceof Uint8Array&&raw.length>0&&raw.length<=32*1024*1024)
+   assert(row&&row.size===raw.length&&row.sha256===sha(raw),'Actual relocated notice member differs from sealed manifest')
+ }
+ for(const [member,path] of Object.entries(originalNoticeSources))
+   assert(Buffer.from(actual[member]).equals(readFileSync(new URL('../../'+path,import.meta.url))),'Original source notice changed')
+ const template=readFileSync(new URL('../../'+noticeTemplateSource,import.meta.url),'utf8')
+ assert.equal(template.split('@PAIR_SOURCE_REVISION@').length,2)
+ assert.equal(Buffer.from(actual[sourceRouteMember]).toString('utf8'),template.replace('@PAIR_SOURCE_REVISION@',source),'Source route does not identify exact Community candidate')
+ const parse=key=>JSON.parse(Buffer.from(actual[key]).toString('utf8'))
+ const audit=parse(auditMember),sbom=parse(sbomMember),provider=parse(providerMember)
+ const officeNames=['@deepseek-ai/libreoffice-kit','@deepseek-ai/libreoffice-kit-win32-x64']
+ assert.equal(audit.schema,'pair-community-candidate-notice-audit/v1');assert.equal(audit.sourceRevision,source)
+ assert.equal(audit.releaseQualified,false);assert.equal(audit.redistributionAuthorized,false)
+ assert.deepEqual(audit.office.packages,officeNames);assert.equal(audit.office.completeUpstreamFileIdentityMatched,true)
+ assert.equal(audit.office.sourceRosterSha256,sha(actual[officeMember]))
+ assert(Array.isArray(audit.pending)&&audit.pending.length>0)
+ assert(Array.isArray(audit.runtimePackages)&&audit.runtimePackages.length>0)
+ assert(Array.isArray(audit.embeddedStandardArchives)&&audit.embeddedStandardArchives.length===5)
+ const all=[...audit.runtimePackages];let auxiliary=0
+ for(const [i,p] of cohort.packages.entries()){
+   const row=audit.embeddedStandardArchives[i]
+   assert.equal(row.archive,p.archive);assert.equal(row.archiveSha256,p.sha256);assert.equal(row.memberRosterSha256,p.memberRosterSha256)
+   assert.equal(row.verifiedMembers,p.memberCount);assert(size(row.verifiedExpandedBytes))
+   assert(Array.isArray(row.components)&&row.components.some(c=>c.manifest==='package.json'&&c.name===p.name&&c.version===p.version))
+   assert(Array.isArray(row.auxiliaryModuleDescriptors));auxiliary+=row.auxiliaryModuleDescriptors.length;all.push(...row.components)
+ }
+ for(const component of all)assert(Array.isArray(component.unresolved))
+ assert.equal(audit.declaredComponentCount,all.length);assert.equal(audit.auxiliaryModuleDescriptorCount,auxiliary)
+ assert.equal(audit.unresolvedPackageCount,all.filter(c=>c.unresolved.length>0).length)
+ assert.equal(provider.schema,'pair-provider-public-license-followup/v1');assert.equal(provider.redistributionAuthorized,false)
+ assert.equal(provider.canonicalProviderArchiveSha256,cohort.packages[0].sha256)
+ const supplemental=provider.packages.find(p=>p.name==='standardwebhooks'&&p.version==='1.4.1')
+ assert.equal(supplemental.canonicalProviderMemberByteIdentityMatched,true)
+ assert.equal(supplemental.supplementalLicenseSha256,sha(actual[webhooksMember]))
+ verifySupplementalNotices(provider,entry=>actual[supplementalMember(entry)])
+ // SBOM is a CycloneDX declaration, not a finding of license compliance.
+ assert.equal(sbom.bomFormat,'CycloneDX');assert.equal(sbom.specVersion,'1.6')
+ assert.equal(sbom.metadata.properties.find(p=>p.name==='pair:source.commit')?.value,source)
+ for(const p of cohort.packages){
+   const row=sbom.components.find(c=>c.name===p.name&&c.version===p.version&&c['bom-ref']===p.archive)
+   assert(row?.hashes?.some(h=>h.alg==='SHA-256'&&h.content===p.sha256))
+   assert(row.properties?.some(x=>x.name==='pair:sealed-member-roster'&&x.value===p.memberRoster))
+ }
+ for(const [i,name] of officeNames.entries()){
+   const row=sbom.components.find(c=>c.name===name&&c.version===['0.2.5','0.2.4'][i])
+   assert(row?.licenses?.some(x=>x.license?.name==='MPL-2.0'||x.license?.id==='MPL-2.0'))
+   const paths=JSON.parse(row.properties?.find(x=>x.name==='pair:license.notice.paths')?.value)
+   assert(Array.isArray(paths)&&paths.length>0&&paths.every(path=>Object.hasOwn(manifest.files,path)))
+ }
+ return {exactRelocatedMembers:true,officeIdentityMatched:true,embeddedArchives:cohort.packages.length,
+   declaredComponents:audit.declaredComponentCount,auxiliaryDescriptors:auxiliary,unresolvedPackages:audit.unresolvedPackageCount,
+   releaseQualified:false,redistributionAuthorized:false}
+}
+
 function lifecycle(v,source,manifest,archive){
  assert.equal(v.kind,'PAIR-actual-rc3-windows-standard-profile-lifecycle')
  assert.equal(v.sourceRevision,source);assert.equal(v.manifestSha256,manifest);assert.equal(v.archiveSha256,archive)
@@ -34,6 +116,8 @@ function lifecycle(v,source,manifest,archive){
  for(const k of ['explorerSetupDoubleClick','explorerShortcutDoubleClick','sharePointEnterprise'])assert.equal(o[k],false)
  assert(o.normalCleanupUnconfirmed===undefined||o.normalCleanupUnconfirmed===false)
  assert(!Object.hasOwn(o,'historicalDistributionUnchanged'))
+ assert.deepEqual(o.communityIsolation,{defaultOwnerBase:true,foreignBaseRefused:true,foreignRuntimeRefused:true,
+   foreignMarkerRefused:true,communityOwnerAndShortcut:true,privateFixtureUnchanged:true})
 }
 export function verify(env,r){
  for(const [k,v] of Object.entries({GITHUB_REPOSITORY:target.repo,GITHUB_REF:target.ref,GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_ACTIONS:'true'}))assert.equal(env[k],v)
@@ -55,11 +139,12 @@ export function verify(env,r){
  assert.equal(cohort.catalogSha256,build.seedHashes[cohort.catalog])
  for(const p of cohort.packages){assert.deepEqual(p.platforms,['win32-x64']);assert.equal(p.sha256,build.seedHashes[p.archive]);assert.equal(p.memberRosterSha256,build.seedHashes[p.memberRoster]);assert.equal(manifest.files[p.archive].size,p.bytes);assert(Number.isSafeInteger(p.memberCount)&&p.memberCount>0)}
  for(const k of names){assert(hash(build.seedHashes[k]));assert.equal(manifest.files[k].sha256,build.seedHashes[k])}
+ const noticeInventory=verifyNoticeEvidence(r.noticeMembers,manifest,cohort,source)
  for(const [k,v] of [['release-info/source-identity.json',r.identitySha256],['release-info/build-receipt.json',r.buildSha256]]){assert(hash(v));assert.equal(manifest.files[k].sha256,v)}
  assert.equal(admission.kind,'PAIR-rc3-native-unmodified-candidate-admission');assert.equal(admission.pair,source);assert.equal(admission.releaseQualified,false);assert.deepEqual(admission.archive,inner);assert.equal(admission.manifestSha256,manifestSha256);assert.equal(admission.originalManifestSha256,manifestSha256)
  assert.equal(delivery.kind,'PAIR-native-windows-delivery-candidate');assert.equal(delivery.sourceRevision,source);assert.equal(delivery.release.pair,source);assert.equal(delivery.release.profileMode,'standard-profile-v1')
  for(const [k,v] of Object.entries({platform:'win32',arch:'x64',node:'24.22.3',manifestSha256,archiveSha256:inner.sha256,archiveBytes:inner.bytes}))assert.equal(delivery.release[k],v)
- assert.deepEqual(delivery.delivery,{name:target.name,...zip});assert.equal(r.actualDescriptor.kind,'PAIR-Windows-one-click-carrier');assert.equal(r.actualDescriptor.schema,1);assert.deepEqual(r.actualDescriptor.release,delivery.release);assert.equal(r.actualDescriptor.carrierSourceRevision,source);assert.deepEqual(r.actualDescriptor.files,delivery.files);assert.deepEqual(r.actualCarrierFiles,delivery.files);assert.deepEqual(delivery.files['payload.zip'],inner)
+ assert.deepEqual(delivery.delivery,{name:target.name,...zip});assert.equal(r.actualDescriptor.kind,'PAIR-Community-Windows-one-click-carrier');assert.equal(r.actualDescriptor.schema,1);assert.deepEqual(r.actualDescriptor.release,delivery.release);assert.equal(r.actualDescriptor.carrierSourceRevision,source);assert.deepEqual(r.actualDescriptor.files,delivery.files);assert.deepEqual(r.actualCarrierFiles,delivery.files);assert.deepEqual(delivery.files['payload.zip'],inner)
  assert(!Object.hasOwn(r,'upgrade'));lifecycle(fresh,source,manifestSha256,inner.sha256)
  assert.equal(observer.programMembersVerified,3);for(const k of observerChecks)assert.equal(observer[k],true)
  assert.equal(python.schema,'pair-full-native-w0-authenticode-observation/v1');assert.equal(python.pair,source);assert.equal(python.releaseQualified,false);assert.equal(python.productActivated,false)
@@ -69,7 +154,7 @@ export function verify(env,r){
  assert.equal(delivery.files['node.exe'].sha256,node.nodeSha256)
  return {source,manifestSha256,archiveSha256:inner.sha256,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,delivery:{name:target.name,...zip},
    seedPackages:cohort.packages.map(p=>({name:p.name,version:p.version,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256})),
-   nativeChecks:[...freshChecks],upgradeQualified:false,releaseQualified:false,candidateOnly:true}
+   nativeChecks:[...freshChecks],communityIsolation:true,noticeInventory,upgradeQualified:false,releaseQualified:false,candidateOnly:true}
 }
 async function physicalFile(path){const s=await lstat(path);assert(s.isFile()&&!s.isSymbolicLink()&&await realpath(path)===path);return s}
 async function digestFile(path){const s=await physicalFile(path),h=createHash('sha256');for await(const chunk of createReadStream(path))h.update(chunk);return {bytes:s.size,sha256:h.digest('hex')}}
@@ -85,7 +170,11 @@ async function local(root){
  actualCarrierFiles={},listed=Object.keys(actualDescriptor.files)
  assert.deepEqual((await readdir(shared)).sort(),['carrier.json',...listed].sort())
  for(const name of listed){assert(/^[A-Za-z0-9_.-]+$/.test(name)&&name!=='.'&&name!=='..');actualCarrierFiles[name]=await digestFile(join(shared,name))}
- const r={identity:JSON.parse(identityBytes),identitySha256:sha(identityBytes),build:JSON.parse(buildBytes),buildSha256:sha(buildBytes),manifest:JSON.parse(manifestBytes),manifestSha256:sha(manifestBytes),
+ const actualNoticeMembers={}
+ for(const key of noticeMembers){
+   const path=join(root,'receipts','notice-members',key.slice('release-info/'.length));const stat=await physicalFile(path);assert(stat.size>0&&stat.size<=32*1024*1024);actualNoticeMembers[key]=await readFile(path);assert.equal(actualNoticeMembers[key].length,stat.size)
+ }
+ const r={noticeMembers:actualNoticeMembers,identity:JSON.parse(identityBytes),identitySha256:sha(identityBytes),build:JSON.parse(buildBytes),buildSha256:sha(buildBytes),manifest:JSON.parse(manifestBytes),manifestSha256:sha(manifestBytes),
   zip:await digestFile(file),inner:await digestFile(join(root,'native.zip')),actualDescriptor,actualCarrierFiles,
   admission:await readReceipt('runtime-admission'),delivery:await readReceipt('delivery-receipt'),fresh:await readReceipt('native-lifecycle'),
   observer:await readReceipt('native-observer-fixture'),python:await readReceipt('w0-authenticode'),relocated:await readReceipt('relocated-python-authenticode'),node:JSON.parse(await read(join(root,'official-node-proof.json')))}
@@ -96,7 +185,7 @@ async function local(root){
 export async function sanitizedDiagnostics(root){
  const result={}
  for(const name of ['native-lifecycle']){
-  try{const x=JSON.parse(await read(join(root,'receipts',name+'.json')));result[name]={sourceRevision:revision(x.sourceRevision)?x.sourceRevision:null,failedPhase:x.failedPhase===null?null:allowedPhases.has(x.failedPhase)?x.failedPhase:'unclassified',checks:(Array.isArray(x.checks)?x.checks:[]).filter(k=>freshChecks.includes(k)).slice(0,32),startupFailure:summarizeStartupDiagnostic(x.observations?.startupFailure),kbFailure:['global-kb-and-original','cold-reopen'].includes(x.failedPhase)?summarizeKbFailure(x.observations?.kbFailure):null}}catch{result[name]={receipt:'not available'}}
+  try{const x=JSON.parse(await read(join(root,'receipts',name+'.json')));result[name]={sourceRevision:revision(x.sourceRevision)?x.sourceRevision:null,failedPhase:x.failedPhase===null?null:allowedPhases.has(x.failedPhase)?x.failedPhase:'unclassified',checks:(Array.isArray(x.checks)?x.checks:[]).filter(k=>freshChecks.includes(k)).slice(0,32),startupFailure:summarizeStartupDiagnostic(x.observations?.startupFailure),kbFailure:['global-kb-and-original','cold-reopen'].includes(x.failedPhase)?summarizeKbFailure(x.observations?.kbFailure):null,communityIsolation:Object.fromEntries(isolationKeys.map(k=>[k,x.observations?.communityIsolation?.[k]===true]))}}catch{result[name]={receipt:'not available'}}
  }
  return result
 }
@@ -106,6 +195,6 @@ async function main(){
  if(process.argv[2]==='--diagnostics'){await writeSummary('Native RC3 diagnostic checks: '+JSON.stringify(await sanitizedDiagnostics(root)));return}
  assert.deepEqual(process.argv.slice(2),['--verify-fresh'])
  const {proof}=await local(root)
- await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
+ await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,communityIsolation:proof.communityIsolation,noticeInventory:proof.noticeInventory,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error('Community native evidence unavailable or inconsistent');process.exitCode=1})

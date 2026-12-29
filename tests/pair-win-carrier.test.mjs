@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync, writeFileSync, mkdtempSync, readdirSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, mkdirSync, rmSync, realpathSync, linkSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -349,6 +349,8 @@ test('install, refresh and removal of a desktop shortcut share the same exact ow
  const block=js.slice(js.indexOf('const shortcutNotOwned'),js.indexOf('function openBrowser'))
  for(const field of ['TargetPath','Arguments','WorkingDirectory'])assert(block.match(new RegExp('shortcutNotOwned=[^\n]+\\$link\\.'+field)))
  assert.equal(block.split('+shortcutNotOwned+').length-1,2)
+ assert.equal(block.split("Join-Path $desktop 'PAIR Community.lnk'").length-1,2)
+ assert.doesNotMatch(block,/PAIR_SHORTCUT_NAME|Join-Path \$desktop 'PAIR\.lnk'/)
 })
 
 test('Web plan validates selected runtime without creating personal data directory, setup rechecks before owner creation and within lock',()=>{
@@ -374,4 +376,33 @@ test('RC3 establishes only the same ordinary Windows root with native stored cas
   if(changed!==String.raw`D:\PAIR Data\Another\Profile`)assert.equal(sameOrdinaryStandardRoot(changed,changed),false)
  }
  if(process.platform!=='win32')assert.throws(()=>canonicalStandardStartupRoot(original),/Windows standard startup path unavailable/)
+})
+
+
+test('Community owner namespace cannot select a private PAIR base, alias, marker or runtime root',async t=>{
+ const {communityIdentity,communityBaseSelection,communityRuntimeRootSelection,communityRuntimeMarkerRecord,assertCommunityMarker}=await import('../distribution/windows/pair-carrier.mjs')
+ const local='C:\\Users\\QA\\AppData\\Local',base=local+'\\PAIR-C'
+ assert.equal(communityIdentity.baseName,'PAIR-C');assert.equal(communityIdentity.shortcutName,'PAIR Community.lnk')
+ assert.equal(communityBaseSelection(local),base);assert.equal(communityBaseSelection(local,base.toUpperCase()),base)
+ for(const foreign of [local+'\\PAIR',local+'\\PAIR-C\\..\\PAIR',local+'\\PAIR-C.',base+'\\data','D:\\PAIR-C'])assert.throws(()=>communityBaseSelection(local,foreign),/own local data base/)
+ for(const foreign of [local,local+'\\PAIR',local+'\\PAIR\\r','D:\\PAIR','D:\\PAIR\\child','D:\\other\\PAIR\\child','D:\\OtherFolder','D:\\OtherFolder\\PAIR-C',base+'\\other'])assert.throws(()=>communityRuntimeRootSelection(base,foreign),/dedicated|overlap/)
+ for(const good of [base+'\\r','D:\\PAIR-C'])assert.equal(communityRuntimeRootSelection(base,good),good)
+ assert.notDeepEqual(communityRuntimeMarkerRecord(base,base+'\\r'),communityRuntimeMarkerRecord(local+'\\PAIR',base+'\\r'))
+ assert.notDeepEqual(communityRuntimeMarkerRecord(base,base+'\\r'),communityRuntimeMarkerRecord(base,'D:\\PAIR-C'))
+ const dir=realpathSync(mkdtempSync(join(tmpdir(),'pair-community-marker-test-'))),file=join(dir,'marker.json');t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ writeFileSync(file,JSON.stringify({kind:'PAIR-local-carrier',schema:1}));assert.throws(()=>assertCommunityMarker(file,communityIdentity.ownerKind),/owned Community/)
+ writeFileSync(file,JSON.stringify({kind:communityIdentity.ownerKind,schema:1}));assertCommunityMarker(file,communityIdentity.ownerKind)
+ const own=join(dir,'owned'),other=join(dir,'other')
+ mkdirSync(own);mkdirSync(other)
+ const marker=join(own,communityIdentity.runtimeMarker),copy=join(other,communityIdentity.runtimeMarker)
+ const record=JSON.stringify(communityRuntimeMarkerRecord(base,own))
+ writeFileSync(marker,record);writeFileSync(copy,record)
+ assertCommunityMarker(marker,communityIdentity.runtimeKind,base,own)
+ assert.throws(()=>assertCommunityMarker(copy,communityIdentity.runtimeKind,base,other),/owned Community/)
+ const hard=join(own,'hard.json');linkSync(marker,hard)
+ assert.throws(()=>assertCommunityMarker(marker,communityIdentity.runtimeKind,base,own),/physical/)
+ rmSync(hard)
+ if(process.platform!=='win32'){
+   const sym=join(own,'sym.json');symlinkSync(marker,sym);assert.throws(()=>assertCommunityMarker(sym,communityIdentity.runtimeKind,base,own),/physical/)
+ }
 })
