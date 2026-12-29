@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {freshChecks,verify,verifyFinalByteAudit,target,originalNoticeSources,noticeMembers as noticeMemberNames} from './community-fresh-receipt.mjs'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
+import {communityNoticeCensus} from './community-notice-census.mjs'
 import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -26,8 +27,8 @@ const make=()=>{
  packages[0].sha256=providerEvidence.canonicalProviderArchiveSha256
  seedHashes[packages[0].archive]=packages[0].sha256;files[packages[0].archive].sha256=packages[0].sha256
  const officeNames=['@deepseek-ai/libreoffice-kit','@deepseek-ai/libreoffice-kit-win32-x64']
- const runtimePackages=officeNames.map((name,i)=>({name,version:['0.2.5','0.2.4'][i],unresolved:[]}))
- const embeddedStandardArchives=packages.map(p=>({archive:p.archive,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256,verifiedMembers:p.memberCount,verifiedExpandedBytes:100,components:[{manifest:'package.json',name:p.name,version:p.version,unresolved:[]}],auxiliaryModuleDescriptors:[]}))
+ const runtimePackages=officeNames.map((name,i)=>({name,version:['0.2.5','0.2.4'][i],manifestSha256:pin,noticeFiles:[{sha256:pin}],unresolved:[]}))
+ const embeddedStandardArchives=packages.map(p=>({archive:p.archive,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256,verifiedMembers:p.memberCount,verifiedExpandedBytes:100,components:[{manifest:'package.json',name:p.name,version:p.version,manifestSha256:pin,noticeFiles:[{sha256:pin}],unresolved:[]}],auxiliaryModuleDescriptors:[]}))
  noticeMembers['release-info/community-binary-notice-audit.json']=encode({schema:'pair-community-candidate-notice-audit/v1',sourceRevision:src,releaseQualified:false,redistributionAuthorized:false,office:{packages:officeNames,completeUpstreamFileIdentityMatched:true,sourceRosterSha256:sha(noticeMembers['release-info/community-office-upstream-roster.json'])},pending:['Review remains mandatory'],runtimePackages,embeddedStandardArchives,declaredComponentCount:7,auxiliaryModuleDescriptorCount:0,unresolvedPackageCount:0})
  noticeMembers['release-info/COMMUNITY-NOTICES.md']=Buffer.from(readFileSync(new URL('./community-binary-notices.md',import.meta.url),'utf8').replace('@PAIR_SOURCE_REVISION@',src))
  const sbomOffice=runtimePackages.map((p,i)=>{const path='upstream/test-office'+i+'/NOTICE';files[path]={sha256:pin,size:100};return {...p,licenses:[{license:{name:'MPL-2.0'}}],properties:[{name:'pair:license.notice.paths',value:JSON.stringify([path])}]}})
@@ -86,6 +87,29 @@ test('supplemental publisher notice bytes and exact locked package mappings are 
  }
  const wrong=structuredClone(provider);wrong.packages.find(p=>p.name==='proxy-agent-negotiate').publisherConfirmedPreviouslyMIT=false
  assert.throws(()=>verifySupplementalNotices(wrong,read));assert.equal(provider.redistributionAuthorized,false)
+})
+test('notice census groups exact digests without hiding per-layer instances, flags or private identifiers',()=>{
+ const bytes=Buffer.from('publisher notice'),path='private-path-must-not-appear',name='private-name-must-not-appear',component=(manifestSha256,unresolved)=>({name,version:'0.1',manifest:path,declaredLicense:'private-license-string',manifestSha256,unresolved,noticeFiles:[{path,sha256:pin}]})
+ const a=component(digest,['no-package-local-notice-located']),b=component(pin,['missing-or-unclassified-license-declaration','no-package-local-notice-located']),c=component(pin,[]),known={...a,name:'@aws-sdk/credential-provider-http',version:'3.972.89',manifestSha256:'4b1ab7a79c45f0c6ed8efc92dad3e31ebcf7ea022210f39cfaa84bb4db2fc01b'}
+ const fixture={releaseQualified:false,redistributionAuthorized:false,runtimePackages:[a,b,c],embeddedStandardArchives:Array.from({length:5},(_,i)=>({archiveSha256:pin,components:i===0?[known,known]:[],auxiliaryModuleDescriptors:i===0?[{}]:[]})),declaredComponentCount:5,auxiliaryModuleDescriptorCount:1,unresolvedPackageCount:4}
+ const provider={canonicalProviderArchiveSha256:pin,redistributionAuthorized:false,packages:[{name:known.name,version:known.version,canonicalProviderMemberByteIdentityMatched:true,supplementalLicenseFile:path,supplementalLicenseSha256:sha(bytes)}]}
+ const result=communityNoticeCensus(fixture,provider,{[path]:bytes}),s=result.summary,groups=result.pages.flatMap(p=>p.groups)
+ assert.equal(s.components,5);assert.equal(s.unresolvedRows,4);assert.equal(s.unflaggedRows,1);assert.equal(s.uniqueManifestDigests,3);assert.equal(s.uniqueUnresolvedManifestDigests,3)
+ assert.equal(s.reasonCounts['no-package-local-notice-located'],4);assert.equal(s.primaryBuckets['license-declaration-unclassified'],1);assert.equal(s.primaryBuckets['local-notice-missing'],3);assert.equal(s.providerSupplementLinkedRows,2)
+ assert.equal(s.perLayer['provider-seed'].unresolvedRows,2);assert.equal(s.perLayer['provider-seed'].auxiliaryDescriptors,1);assert.equal(groups.length,3);assert.equal(groups.reduce((n,g)=>n+g.instances,0),4)
+ assert.equal(groups.find(g=>g.supplementalNoticeSha256===sha(bytes)).instances,2)
+ for(const x of [name,path,'private-license-string'])assert(!JSON.stringify(result).includes(x))
+ assert.equal(s.redistributionAuthorized,false);assert.equal(s.releaseQualified,false);assert.equal(s.sourceAndTermsReviewOutstanding,true)
+ const changed=structuredClone(fixture);changed.embeddedStandardArchives[0].components[0].manifestSha256='1'.repeat(64);assert.equal(communityNoticeCensus(changed,provider,{[path]:bytes}).summary.providerSupplementLinkedRows,0)
+ const invalid=structuredClone(fixture);invalid.runtimePackages[0].unresolved=['unknown private text'];assert.throws(()=>communityNoticeCensus(invalid,provider,{[path]:bytes}))
+})
+test('notice census caps digest-only pages and explicitly reports omitted groups/instances and cursor',()=>{
+ const count=515,components=Array.from({length:count},(_,i)=>({name:'public-fixture',version:'x',manifest:'not-emitted',manifestSha256:sha(Buffer.from(String(i))),unresolved:['no-package-local-notice-located'],noticeFiles:[]}))
+ const audit={releaseQualified:false,redistributionAuthorized:false,runtimePackages:components,embeddedStandardArchives:Array.from({length:5},()=>({archiveSha256:pin,components:[],auxiliaryModuleDescriptors:[]})),declaredComponentCount:count,auxiliaryModuleDescriptorCount:0,unresolvedPackageCount:count}
+ const result=communityNoticeCensus(audit,{canonicalProviderArchiveSha256:pin,redistributionAuthorized:false,packages:[]},{})
+ assert.equal(result.summary.groupCount,count);assert.equal(result.summary.emittedGroups,512);assert.equal(result.summary.omittedGroups,3);assert.equal(result.summary.omittedInstances,3);assert.equal(result.summary.moreGroupsAfterCursor,true)
+ assert.equal(result.pages.length,8);assert(result.pages.every(p=>p.groups.length<=64));assert.equal(result.pages.at(-1).nextCursor,result.summary.lastEmittedCursor)
+ assert.equal(result.pages.flatMap(p=>p.groups).length,512);assert(!JSON.stringify(result).includes('not-emitted'))
 })
 test('final byte evidence is same-run exact archive evidence only; raw findings never leave verification',()=>{
  const proof=verify(env,make()),audit={schema:'pair-community-exact-final-byte-audit/v1',sourceRevision:proof.source,outerSha256:proof.delivery.sha256,outerBytes:proof.delivery.bytes,innerSha256:proof.archiveSha256,manifestSha256:proof.manifestSha256,outerMembers:3,innerMembers:20,recursiveScannedMembers:25,recursiveExpandedBytes:400,magicCounts:{zip:1},findingCounts:{'unclassified-binary-or-document':1},findings:[{id:pin,sha256:digest,bytes:10,type:'font',reason:'unclassified-binary-or-document',provenance:'sealed-candidate-member',privatePath:'never emit this'}],packageUnresolved:[],sourceAssetInventory:{'dsh-montserrat':{matchingAssets:3,matchingNotices:1,expectedNotices:1,sourceNoticePresentWhenUsed:true},'official-pinned-skill-shadcn':{matchingAssets:1,matchingNotices:1,expectedNotices:2,sourceNoticePresentWhenUsed:false}},sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}

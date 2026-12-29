@@ -10,6 +10,7 @@ import {execFileSync} from 'node:child_process'
 import {summarizeKbFailure} from './kb-gate-observer.mjs'
 import {summarizeStartupDiagnostic} from './startup-observer.mjs'
 import {summarizeUninstallFailure} from './uninstall-observer.mjs'
+import {communityNoticeCensus} from './community-notice-census.mjs'
 export const target=Object.freeze({repo:'LiuChang0225/PAIR-Community',ref:'refs/heads/main',tag:'community-source-0.4.0-rc.3',name:'PAIR-Community-source-candidate-windows-x64.zip'})
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)
@@ -103,9 +104,10 @@ function verifyNoticeEvidence(actual,manifest,cohort,source){
    const paths=JSON.parse(row.properties?.find(x=>x.name==='pair:license.notice.paths')?.value)
    assert(Array.isArray(paths)&&paths.length>0&&paths.every(path=>Object.hasOwn(manifest.files,path)))
  }
+ const census=communityNoticeCensus(audit,provider,actual)
  return {exactRelocatedMembers:true,officeIdentityMatched:true,embeddedArchives:cohort.packages.length,
    declaredComponents:audit.declaredComponentCount,auxiliaryDescriptors:auxiliary,unresolvedPackages:audit.unresolvedPackageCount,
-   releaseQualified:false,redistributionAuthorized:false}
+   noticeCensus:census.summary,noticePages:census.pages,releaseQualified:false,redistributionAuthorized:false}
 }
 
 function lifecycle(v,source,manifest,archive){
@@ -235,6 +237,9 @@ async function main(){
    assert(stat.size>0&&stat.size<=32*1024*1024);const bytes=await readFile(path);assert.equal(bytes.length,stat.size)
    await writeSummary(JSON.stringify({...verifyFinalByteAudit(JSON.parse(bytes),proof,process.env),auditSha256:sha(bytes)}));return
  }
- await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,communityIsolation:proof.communityIsolation,uninstallSelectionRefusal:proof.uninstallSelectionRefusal,noticeInventory:proof.noticeInventory,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
+ const {noticePages,...noticeInventory}=proof.noticeInventory
+ await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,communityIsolation:proof.communityIsolation,uninstallSelectionRefusal:proof.uninstallSelectionRefusal,noticeInventory,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
+ // Digest-only, paged and capped. Never emit raw component or notice rows.
+ for(const page of noticePages)await writeSummary(JSON.stringify({source:proof.source,run:proof.run,attempt:proof.attempt,...page}))
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error('Community native evidence unavailable or inconsistent');process.exitCode=1})

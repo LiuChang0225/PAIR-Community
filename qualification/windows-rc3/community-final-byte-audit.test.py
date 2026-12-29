@@ -2,6 +2,9 @@ import importlib.util
 import io
 import json
 import os
+import stat
+import time
+from types import SimpleNamespace
 import subprocess
 import sys
 import tarfile
@@ -128,4 +131,50 @@ class Tests(unittest.TestCase):
    result=json.loads(out.read_text());self.assertFalse(result['publicTransportAuthorized']);self.assertTrue(result['nonFileArchiveMetadataReviewOutstanding'])
    proc=subprocess.run([sys.executable,'-B',str(p),*map(str,paths),str(out)],capture_output=True,text=True)
    self.assertNotEqual(proc.returncode,0);self.assertNotIn(str(root),proc.stderr);self.assertNotIn('BEGIN PRIVATE KEY',proc.stderr)
+ def test_stable_windows_path_and_handle_ctime_views_are_distinct(self):
+  # CPython 3.12.10 path stat copies birthtime to ctime, while handle
+  # fstat reports the actual metadata ChangeTime.
+  common=dict(st_dev=1,st_ino=2,st_size=7,st_mtime_ns=300,st_nlink=1,st_mode=stat.S_IFREG|0o600,st_birthtime_ns=100,st_file_attributes=0)
+  def view(ctime,**changes):return SimpleNamespace(**{**common,'st_ctime_ns':ctime,**changes})
+  path=view(100);handle=view(250)
+  self.assertTrue(a.stable_file_views(path,handle,view(100),view(250),True))
+  self.assertFalse(a.stable_file_views(path,handle,view(100),view(250),False),'POSIX must retain cross-view ctime')
+  self.assertFalse(a.stable_file_views(path,handle,view(101),view(250),True))
+  self.assertFalse(a.stable_file_views(path,handle,view(100),view(251),True))
+  for change in ({'st_dev':3},{'st_ino':4},{'st_size':8},{'st_mtime_ns':301},{'st_nlink':2},{'st_birthtime_ns':99},{'st_file_attributes':0x400},{'st_mode':stat.S_IFDIR}):
+   self.assertFalse(a.stable_file_views(path,handle,view(100),view(250,**change),True))
+   self.assertFalse(a.stable_file_views(path,view(250,**change),view(100),view(250,**change),True))
+ @unittest.skipUnless(sys.platform=='win32','Native Windows metadata view')
+ def test_native_windows_existing_file_metadata_change_before_stable_read(self):
+  with tempfile.TemporaryDirectory() as d:
+   f=Path(d).resolve()/'ordinary-synthetic.txt';f.write_bytes(b'initial')
+   original=f.lstat()
+   # Change only this test-owned ordinary file before auditing it.
+   time.sleep(0.05)
+   with f.open('r+b') as h:h.write(b'updated');h.flush();os.fsync(h.fileno())
+   os.utime(f,ns=(original.st_atime_ns,original.st_mtime_ns-1_000_000_000))
+   path=f.lstat()
+   with f.open('rb') as h:handle=os.fstat(h.fileno())
+   self.assertEqual(path.st_birthtime_ns,original.st_birthtime_ns)
+   self.assertTrue(a.stable_file_views(path,handle,path,handle,True))
+   if sys.version_info[:3]==(3,12,10):
+    self.assertEqual(path.st_ctime_ns,path.st_birthtime_ns)
+    self.assertNotEqual(path.st_ctime_ns,handle.st_ctime_ns)
+   self.assertEqual(a.bounded_bytes(f),b'updated')
+ def test_failure_diagnostics_are_fixed_and_bounded(self):
+  diagnostic=a.AuditDiagnostic()
+  for fixture,phase,code in (('extra','inner-directory','INNER_CLOSURE'),('changed','inner-members','SEALED_MEMBER_MISMATCH')):
+   with tempfile.TemporaryDirectory() as d:
+    with self.assertRaises(a.Refused) as error:a.audits(*self.candidate(Path(d).resolve(),fixture),diagnostic)
+    proof=diagnostic.failure(error.exception)
+    self.assertEqual(proof['phase'],phase);self.assertEqual(proof['code'],code)
+    self.assertFalse(proof['publicTransportAuthorized']);self.assertFalse(proof['releaseQualified'])
+  diagnostic.mark('private path or secret',999999999999)
+  report=diagnostic.failure(a.Refused('private token or secret'))
+  self.assertEqual(report,{'phase':'unclassified','code':'UNCLASSIFIED_REFUSAL','releaseQualified':False,'publicTransportAuthorized':False,'redistributionAuthorized':False})
+  self.assertNotIn('private',json.dumps(diagnostic.failure(OSError('private content'))))
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d).resolve();paths=self.candidate(root);paths[2].write_text('invalid json')
+   with self.assertRaises(json.JSONDecodeError) as error:a.audits(*paths,diagnostic)
+   report=diagnostic.failure(error.exception);self.assertEqual(report['phase'],'delivery-receipt');self.assertEqual(report['code'],'INVALID_JSON')
 if __name__=='__main__':unittest.main()
