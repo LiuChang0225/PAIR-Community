@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
-import {freshChecks,verify,target,originalNoticeSources,noticeMembers as noticeMemberNames} from './community-fresh-receipt.mjs'
+import {freshChecks,verify,verifyFinalByteAudit,target,originalNoticeSources,noticeMembers as noticeMemberNames} from './community-fresh-receipt.mjs'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
 import {createServer} from 'node:http'
 import {tmpdir} from 'node:os'
@@ -11,7 +11,8 @@ import {join} from 'node:path'
 import {createNativePersonalAuthority} from '../../plugins/kb-lite/host/native-personal-authority.mjs'
 import {createLiteRoute} from '../../plugins/kb-lite/host/lite-route.mjs'
 import {createLiteService} from '../../plugins/kb-lite/host/lite-service.mjs'
-import {readGlobalManagerState,pollStandardKbStatus,standardReasons,summarizeKbFailure,observeStandardKbStatus} from './kb-gate-observer.mjs'
+import {readGlobalManagerState,pollStandardKbStatus,standardReasons,summarizeKbFailure,observeStandardKbStatus,waitForNextKbPoll} from './kb-gate-observer.mjs'
+import {summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-observer.mjs'
 const src='a'.repeat(40),dep='b'.repeat(40),tree='c'.repeat(40),manifestHash='d'.repeat(64),digest='e'.repeat(64),pin='f'.repeat(64),nodeSha='86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6'
 const env={GITHUB_REPOSITORY:target.repo,GITHUB_REF:target.ref,GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_ACTIONS:'true',GITHUB_SHA:src,PAIR_SOURCE_SHA:src,GITHUB_RUN_ID:'1234',GITHUB_RUN_ATTEMPT:'1'}
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),encode=x=>Buffer.from(JSON.stringify(x))
@@ -36,7 +37,7 @@ const make=()=>{
  for(const [key,raw] of Object.entries(noticeMembers))files[key]={size:raw.length,sha256:sha(raw)}
  const zip={bytes:450000000,sha256:digest},inner={bytes:440000000,sha256:pin}
  const receipt={kind:'PAIR-native-windows-delivery-candidate',sourceRevision:src,release:{pair:src,profileMode:'standard-profile-v1',platform:'win32',arch:'x64',node:'24.22.3',manifestSha256:manifestHash,archiveSha256:inner.sha256,archiveBytes:inner.bytes},delivery:{name:target.name,...zip},files:{'node.exe':{sha256:nodeSha,bytes:93944648},'payload.zip':inner}}
- const lifecycle=upgrade=>({kind:'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:src,manifestSha256:manifestHash,archiveSha256:inner.sha256,releaseQualified:false,enterpriseQualified:false,failedPhase:null,checks:[...freshChecks],observations:{differentVersionUpdate:false,cloudModelCalls:0,explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,sharePointEnterprise:false,communityIsolation:{defaultOwnerBase:true,foreignBaseRefused:true,foreignRuntimeRefused:true,foreignMarkerRefused:true,communityOwnerAndShortcut:true,privateFixtureUnchanged:true}}})
+ const lifecycle=upgrade=>({kind:'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:src,manifestSha256:manifestHash,archiveSha256:inner.sha256,releaseQualified:false,enterpriseQualified:false,failedPhase:null,checks:[...freshChecks],observations:{differentVersionUpdate:false,cloudModelCalls:0,uninstallSelectionRefusal:true,explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,sharePointEnterprise:false,communityIsolation:{defaultOwnerBase:true,foreignBaseRefused:true,foreignRuntimeRefused:true,foreignMarkerRefused:true,communityOwnerAndShortcut:true,privateFixtureUnchanged:true}}})
  const signatures=['python.exe','pythonw.exe','python314.dll'].map(file=>({file,sha256:pin,status:'Valid',thumbprint:'1'.repeat(40),subject:'CN=Python Software Foundation, O=Python Software Foundation'}))
  return {noticeMembers,identity:{schema:'pair-rc3-source-candidate/v1',scope:'public-community-fresh-candidate',releaseTag:target.tag,packageVersion:'0.4.0-rc.3',pairCommit:src,tree,releaseQualified:false,upstream:{commit:dep,tree},provider:{revision:dep,canonicalVersion:packages[0].version}},build:{schema:'pair-rc3-native-build-receipt/v1',scope:'win32-x64-rc3-standard-profile-candidate',pair:src,platform:'win32-x64',node:'24.22.3',normalPrepare:true,upstreamBuildGates:10,releaseQualified:false,dsh:dep,provider:dep,seedFiles,seedHashes},identitySha256:pin,buildSha256:pin,manifest:{pair:src,dsh:dep,provider:dep,provenance:{dshTree:tree},platform:'win32',arch:'x64',node:'24.22.3',releaseQualified:false,platformScope:'win32-x64-rc3-standard-profile-candidate',profileStandardBundles:cohort,files},manifestSha256:manifestHash,zip,inner,admission:{kind:'PAIR-rc3-native-unmodified-candidate-admission',pair:src,releaseQualified:false,archive:inner,manifestSha256:manifestHash,originalManifestSha256:manifestHash},delivery:receipt,actualDescriptor:{kind:'PAIR-Community-Windows-one-click-carrier',schema:1,release:receipt.release,carrierSourceRevision:src,files:receipt.files},actualCarrierFiles:structuredClone(receipt.files),fresh:lifecycle(false),observer:{programMembersVerified:3,publicProgramHardlinkAllowed:true,privateArchiveHardlinkRejected:true,modifiedProgramRejected:true,managedRootJunctionRejected:true,outOfScopePathRejected:true,ordinaryStoredCasingCanonicalized:true,carrierJunctionRejected:true},python:{schema:'pair-full-native-w0-authenticode-observation/v1',pair:src,releaseQualified:false,productActivated:false,signatures},relocated:structuredClone(signatures),node:{nodeSha256:nodeSha,authenticode:{status:'Valid',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'}}}
 }
@@ -45,7 +46,7 @@ test('complete fresh-install receipt accepted; upgrade and release remain unqual
 })
 test('identity mismatch, skipped/incomplete native checks, wrong signatures, cohort, old source/admission, and changed actual ZIP all refuse staging',()=>{
  for(const mutate of [
-  x=>x.identity.pairCommit=dep,x=>x.build.upstreamBuildGates=9,x=>x.fresh.failedPhase='start',x=>x.fresh.checks.pop(),x=>x.fresh.checks.reverse(),x=>x.upgrade={},x=>x.fresh.observations.differentVersionUpdate=true,x=>delete x.fresh.observations.communityIsolation,x=>x.fresh.observations.communityIsolation.privateFixtureUnchanged=false,x=>x.fresh.observations.communityIsolation.foreignBaseRefused=false,x=>x.actualDescriptor.kind='PAIR-Windows-one-click-carrier',x=>x.fresh.observations.historicalDistributionUnchanged=true,x=>x.fresh.observations.cloudModelCalls=1,x=>x.fresh.observations.normalCleanupUnconfirmed=true,x=>x.observer.outOfScopePathRejected=false,x=>x.observer.ordinaryStoredCasingCanonicalized=false,x=>x.observer.carrierJunctionRejected=false,x=>x.relocated[0].sha256=digest,x=>x.node.authenticode.status='UnknownError',x=>x.manifest.profileStandardBundles.packages[0].version='0.1.0',x=>x.build.seedHashes['catalog.json']=digest,x=>x.admission.manifestSha256=pin,x=>x.actualCarrierFiles['payload.zip'].sha256=digest,x=>x.zip.sha256=pin
+  x=>x.identity.pairCommit=dep,x=>x.build.upstreamBuildGates=9,x=>x.fresh.failedPhase='start',x=>x.fresh.checks.pop(),x=>x.fresh.checks.reverse(),x=>x.upgrade={},x=>x.fresh.observations.differentVersionUpdate=true,x=>delete x.fresh.observations.communityIsolation,x=>x.fresh.observations.communityIsolation.privateFixtureUnchanged=false,x=>x.fresh.observations.communityIsolation.foreignBaseRefused=false,x=>x.actualDescriptor.kind='PAIR-Windows-one-click-carrier',x=>x.fresh.observations.historicalDistributionUnchanged=true,x=>x.fresh.observations.cloudModelCalls=1,x=>x.fresh.observations.uninstallSelectionRefusal=false,x=>x.fresh.observations.normalCleanupUnconfirmed=true,x=>x.observer.outOfScopePathRejected=false,x=>x.observer.ordinaryStoredCasingCanonicalized=false,x=>x.observer.carrierJunctionRejected=false,x=>x.relocated[0].sha256=digest,x=>x.node.authenticode.status='UnknownError',x=>x.manifest.profileStandardBundles.packages[0].version='0.1.0',x=>x.build.seedHashes['catalog.json']=digest,x=>x.admission.manifestSha256=pin,x=>x.actualCarrierFiles['payload.zip'].sha256=digest,x=>x.zip.sha256=pin
  ]){const x=structuredClone(make());mutate(x);assert.throws(()=>verify(env,x))}
  for(const k of ['GITHUB_REPOSITORY','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_SHA','PAIR_SOURCE_SHA'])assert.throws(()=>verify({...env,[k]:'foreign'},make()))
 })
@@ -86,10 +87,25 @@ test('supplemental publisher notice bytes and exact locked package mappings are 
  const wrong=structuredClone(provider);wrong.packages.find(p=>p.name==='proxy-agent-negotiate').publisherConfirmedPreviouslyMIT=false
  assert.throws(()=>verifySupplementalNotices(wrong,read));assert.equal(provider.redistributionAuthorized,false)
 })
+test('final byte evidence is same-run exact archive evidence only; raw findings never leave verification',()=>{
+ const proof=verify(env,make()),audit={schema:'pair-community-exact-final-byte-audit/v1',sourceRevision:proof.source,outerSha256:proof.delivery.sha256,outerBytes:proof.delivery.bytes,innerSha256:proof.archiveSha256,manifestSha256:proof.manifestSha256,outerMembers:3,innerMembers:20,recursiveScannedMembers:25,recursiveExpandedBytes:400,magicCounts:{zip:1},findingCounts:{'unclassified-binary-or-document':1},findings:[{id:pin,sha256:digest,bytes:10,type:'font',reason:'unclassified-binary-or-document',provenance:'sealed-candidate-member',privatePath:'never emit this'}],packageUnresolved:[],sourceAssetInventory:{'dsh-montserrat':{matchingAssets:3,matchingNotices:1,expectedNotices:1,sourceNoticePresentWhenUsed:true},'official-pinned-skill-shadcn':{matchingAssets:1,matchingNotices:1,expectedNotices:2,sourceNoticePresentWhenUsed:false}},sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
+ const result=verifyFinalByteAudit(audit,proof,env);assert.equal(result.run,env.GITHUB_RUN_ID);assert.equal(result.attempt,env.GITHUB_RUN_ATTEMPT);assert.equal(result.releaseQualified,false);assert(!JSON.stringify(result).includes('never emit this'));assert(!Object.hasOwn(result,'findings'));assert(!Object.hasOwn(result,'packageUnresolved'))
+ for(const alter of [x=>x.outerSha256=pin,x=>x.outerBytes++,x=>x.innerSha256=digest,x=>x.manifestSha256=pin,x=>x.sourceRevision=dep,x=>x.releaseQualified=true,x=>x.publicTransportAuthorized=true,x=>x.redistributionAuthorized=true,x=>x.nonFileArchiveMetadataReviewOutstanding=false,x=>x.findingCounts.unknown=1,x=>x.findingCounts['unclassified-binary-or-document']=2,x=>x.findings[0].id='sensitive',x=>x.findings[0].provenance='private-path',x=>x.sourceAssetInventory['dsh-montserrat'].sourceNoticePresentWhenUsed=false]){const bad=structuredClone(audit);alter(bad);assert.throws(()=>verifyFinalByteAudit(bad,proof,env))}
+ assert.throws(()=>verifyFinalByteAudit(audit,proof,{...env,GITHUB_RUN_ID:'456'}));assert.throws(()=>verifyFinalByteAudit(audit,proof,{...env,GITHUB_RUN_ATTEMPT:'2'}))
+})
+test('uninstall diagnostic distinguishes actual worker refusal and unfinished module without leaking output',()=>{
+ assert.deepEqual(observeUninstallCliRefusal({code:1,signal:null},'PAIR_DIAGNOSTIC=selection-changed\nprivate output'),{exit:'refused',reason:'selection-changed',resultPresent:false})
+ assert.deepEqual(observeUninstallCliRefusal({code:13,signal:null},'private module error'),{exit:'unsettled-module',reason:'unclassified',resultPresent:false})
+ assert.deepEqual(observeUninstallCliRefusal({code:0,signal:null},'PAIR_UNINSTALL_RESULT=private'),{exit:'unexpected-success',reason:'unclassified',resultPresent:true})
+ assert.equal(observeUninstallCliRefusal({code:1},'PAIR_DIAGNOSTIC=selection-changed\nPAIR_DIAGNOSTIC=selection-changed').reason,'unclassified')
+ assert.deepEqual(summarizeUninstallFailure({step:'terminal-receipt',reason:'private error',status:'failed',phase:'verify',path:'private path'}),{step:'terminal-receipt',reason:'unclassified',status:'failed',phase:'verify'})
+ assert.equal(summarizeUninstallFailure({step:'private value'}),null)
+})
+
 test('Community native lane has no publishing permissions, private baselines, PR execution or external upload',async()=>{
  const workflow=await readFile(new URL('../../.github/workflows/community-windows-fresh.yml',import.meta.url),'utf8')
  assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/permissions:\n  contents: read/)
- assert.match(workflow,/persist-credentials: false/);assert.match(workflow,/--verify-fresh/);assert.match(workflow,/python -B qualification\/windows-rc3\/community-binary-notice-audit\.test\.py/);assert.match(workflow,/receipts\/notice-members/)
+ assert.match(workflow,/persist-credentials: false/);assert.match(workflow,/--verify-fresh/);assert.match(workflow,/python -B qualification\/windows-rc3\/community-binary-notice-audit\.test\.py/);assert.match(workflow,/receipts\/notice-members/);assert.match(workflow,/community-final-byte-audit\.test\.py/);assert.match(workflow,/--verify-fresh[\s\S]*community-final-byte-audit\.py[\s\S]*--verify-final-byte-audit/);assert.match(workflow,/community-final-byte-audit\.py[^\n]*\| Out-Null/)
  assert.doesNotMatch(workflow,/contents: write|secrets\.|github\.token|pull_request|upload-artifact|stage-tested-draft|api\.github\.com\/repos|continue-on-error/i)
  assert.deepEqual([...workflow.matchAll(/uses: (\S+)/g)].map(x=>/^actions\/[a-z-]+@[a-f0-9]{40}$/.test(x[1])),[true,true,true])
 })
@@ -188,6 +204,17 @@ test('shell or browser errors are terminal and diagnostics contain no exception 
  assert.equal(calls,0)
  assert.deepEqual(await observeStandardKbStatus(()=>{},()=>{calls++;foreign()}),{step:'standard-status',code:'browser-evaluate'})
  assert.equal(calls,1)
+})
+
+test('fractional early timer wake cannot turn a too-short remaining budget into an extra poll',async()=>{
+ let elapsed=0;const sleeps=[]
+ const wait=async ms=>{sleeps.push(ms);elapsed+=sleeps.length===1?9:ms}
+ assert.equal(await waitForNextKbPoll(()=>9.3-elapsed,250,wait),false)
+ assert.deepEqual(sleeps,[10,1]);assert(elapsed>=9.3)
+ const allowed=[];let time=0
+ assert.equal(await waitForNextKbPoll(()=>100-time,20,async ms=>{allowed.push(ms);time+=ms}),true)
+ assert.deepEqual(allowed,[20])
+ assert.equal(await waitForNextKbPoll(()=>0,20,()=>{throw Error('Expired must not wait')}),false)
 })
 
 test('one deadline includes shell and a hung browser read; no read is retried after timeout',async()=>{

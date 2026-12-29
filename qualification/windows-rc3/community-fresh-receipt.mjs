@@ -9,6 +9,7 @@ import {pathToFileURL} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import {summarizeKbFailure} from './kb-gate-observer.mjs'
 import {summarizeStartupDiagnostic} from './startup-observer.mjs'
+import {summarizeUninstallFailure} from './uninstall-observer.mjs'
 export const target=Object.freeze({repo:'LiuChang0225/PAIR-Community',ref:'refs/heads/main',tag:'community-source-0.4.0-rc.3',name:'PAIR-Community-source-candidate-windows-x64.zip'})
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)
@@ -112,7 +113,7 @@ function lifecycle(v,source,manifest,archive){
  assert.equal(v.sourceRevision,source);assert.equal(v.manifestSha256,manifest);assert.equal(v.archiveSha256,archive)
  assert.equal(v.failedPhase,null);assert.equal(v.releaseQualified,false);assert.equal(v.enterpriseQualified,false)
  assert.deepEqual(v.checks,freshChecks)
- const o=v.observations;assert.equal(o.differentVersionUpdate,false);assert.equal(o.cloudModelCalls,0)
+ const o=v.observations;assert.equal(o.differentVersionUpdate,false);assert.equal(o.cloudModelCalls,0);assert.equal(o.uninstallSelectionRefusal,true);assert.equal(o.uninstallFailure,undefined)
  for(const k of ['explorerSetupDoubleClick','explorerShortcutDoubleClick','sharePointEnterprise'])assert.equal(o[k],false)
  assert(o.normalCleanupUnconfirmed===undefined||o.normalCleanupUnconfirmed===false)
  assert(!Object.hasOwn(o,'historicalDistributionUnchanged'))
@@ -154,7 +155,41 @@ export function verify(env,r){
  assert.equal(delivery.files['node.exe'].sha256,node.nodeSha256)
  return {source,manifestSha256,archiveSha256:inner.sha256,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,delivery:{name:target.name,...zip},
    seedPackages:cohort.packages.map(p=>({name:p.name,version:p.version,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256})),
-   nativeChecks:[...freshChecks],communityIsolation:true,noticeInventory,upgradeQualified:false,releaseQualified:false,candidateOnly:true}
+   nativeChecks:[...freshChecks],communityIsolation:true,uninstallSelectionRefusal:true,noticeInventory,upgradeQualified:false,releaseQualified:false,candidateOnly:true}
+}
+// Never emit local audit rows; independently bind its bounded counts to the
+// just-verified same-run native proof. Review decisions are not part of this gate.
+export function verifyFinalByteAudit(a,proof,env){
+ assert.equal(a.schema,'pair-community-exact-final-byte-audit/v1')
+ assert.equal(proof.source,env.GITHUB_SHA);assert.equal(proof.run,env.GITHUB_RUN_ID);assert.equal(proof.attempt,env.GITHUB_RUN_ATTEMPT)
+ assert.equal(a.sourceRevision,proof.source);assert.equal(a.outerSha256,proof.delivery.sha256);assert.equal(a.outerBytes,proof.delivery.bytes)
+ assert.equal(a.innerSha256,proof.archiveSha256);assert.equal(a.manifestSha256,proof.manifestSha256)
+ for(const flag of ['publicTransportAuthorized','redistributionAuthorized','releaseQualified'])assert.equal(a[flag],false)
+ assert.equal(proof.releaseQualified,false);assert.equal(proof.upgradeQualified,false);assert.equal(proof.candidateOnly,true)
+ for(const flag of ['sourceAndTermsReviewOutstanding','nonFileArchiveMetadataReviewOutstanding'])assert.equal(a[flag],true)
+ assert.deepEqual(proof.nativeChecks,freshChecks);assert.equal(proof.communityIsolation,true);assert.equal(proof.uninstallSelectionRefusal,true)
+ const count=(n,max=200000)=>Number.isSafeInteger(n)&&n>=0&&n<=max
+ for(const key of ['outerMembers','innerMembers','recursiveScannedMembers'])assert(count(a[key])&&a[key]>0)
+ assert(count(a.recursiveExpandedBytes,4*1024**3)&&a.recursiveExpandedBytes>0)
+ const kinds=['pe-or-mz','elf','mach-o-or-class','wasm','font','zip','gzip','tar','opaque-container','pdf-document']
+ const reasons=['potential-private-file','private-key-marker','github-token-format','api-token-format','aws-key-format','public-documentation-pattern:private-key-marker','public-documentation-pattern:aws-key-format','known-byte-source-review','unclassified-binary-or-document','potential-disallowed-binary-identity','opaque-container-review','known-container-recursed','nested-container-review','container-metadata-review']
+ const provenance=['dsh-montserrat','official-pinned-skill-shadcn','verified-office-upstream-byte','verified-official-node-byte','verified-w0-original-byte','sealed-w0-path-scope','office-path-scope','node-path-scope','sealed-seed-archive','sealed-seed-member-scope','sealed-candidate-member']
+ const packageReasons=['unclassified-package-identity','missing-or-unclassified-license-declaration','license-expression-or-special-terms-review','no-package-local-notice-located','unclassified-nested-package-manifest']
+ const safeCounts=(obj,allowed)=>{assert(obj&&typeof obj==='object'&&!Array.isArray(obj));for(const [k,v] of Object.entries(obj)){assert(allowed.includes(k)&&count(v))}return Object.fromEntries(Object.entries(obj).sort(([a],[b])=>a.localeCompare(b)))}
+ const magicCounts=safeCounts(a.magicCounts,kinds),findingCounts=safeCounts(a.findingCounts,reasons)
+ assert(Array.isArray(a.findings)&&a.findings.length<=20000)
+ const actualCounts={}
+ for(const r of a.findings){assert(hash(r.id)&&hash(r.sha256)&&count(r.bytes,1024**3)&&[...kinds,'path','content'].includes(r.type)&&reasons.includes(r.reason)&&provenance.includes(r.provenance));actualCounts[r.reason]=(actualCounts[r.reason]??0)+1}
+ assert.deepEqual(findingCounts,safeCounts(actualCounts,reasons))
+ assert(Array.isArray(a.packageUnresolved)&&a.packageUnresolved.length<=20000&&a.packageUnresolved.length===proof.noticeInventory.unresolvedPackages)
+ for(const row of a.packageUnresolved){assert(hash(row.id)&&hash(row.manifestSha256)&&Array.isArray(row.reasonCodes)&&row.reasonCodes.length>0&&row.reasonCodes.every(reason=>packageReasons.includes(reason)));assert(Array.isArray(row.noticeSha256)&&row.noticeSha256.every(hash))}
+ assert.deepEqual(Object.keys(a.sourceAssetInventory).sort(),['dsh-montserrat','official-pinned-skill-shadcn'])
+ const sourceAssetInventory={}
+ for(const [key,expected] of [['dsh-montserrat',1],['official-pinned-skill-shadcn',2]]){
+   const x=a.sourceAssetInventory[key];assert(count(x.matchingAssets)&&count(x.matchingNotices,expected)&&x.expectedNotices===expected);assert.equal(x.sourceNoticePresentWhenUsed,x.matchingAssets===0||x.matchingNotices===expected)
+   sourceAssetInventory[key]={matchingAssets:x.matchingAssets,matchingNotices:x.matchingNotices,expectedNotices:expected,sourceNoticePresentWhenUsed:x.sourceNoticePresentWhenUsed}
+ }
+ return {result:'exact-final-byte-evidence-only',source:proof.source,run:proof.run,attempt:proof.attempt,outerSha256:a.outerSha256,outerBytes:a.outerBytes,innerSha256:a.innerSha256,manifestSha256:a.manifestSha256,recursiveScannedMembers:a.recursiveScannedMembers,recursiveExpandedBytes:a.recursiveExpandedBytes,magicCounts,findingCounts,unresolvedPackages:a.packageUnresolved.length,uninstallSelectionRefusal:true,sourceAssetInventory,sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
 }
 async function physicalFile(path){const s=await lstat(path);assert(s.isFile()&&!s.isSymbolicLink()&&await realpath(path)===path);return s}
 async function digestFile(path){const s=await physicalFile(path),h=createHash('sha256');for await(const chunk of createReadStream(path))h.update(chunk);return {bytes:s.size,sha256:h.digest('hex')}}
@@ -185,7 +220,7 @@ async function local(root){
 export async function sanitizedDiagnostics(root){
  const result={}
  for(const name of ['native-lifecycle']){
-  try{const x=JSON.parse(await read(join(root,'receipts',name+'.json')));result[name]={sourceRevision:revision(x.sourceRevision)?x.sourceRevision:null,failedPhase:x.failedPhase===null?null:allowedPhases.has(x.failedPhase)?x.failedPhase:'unclassified',checks:(Array.isArray(x.checks)?x.checks:[]).filter(k=>freshChecks.includes(k)).slice(0,32),startupFailure:summarizeStartupDiagnostic(x.observations?.startupFailure),kbFailure:['global-kb-and-original','cold-reopen'].includes(x.failedPhase)?summarizeKbFailure(x.observations?.kbFailure):null,communityIsolation:Object.fromEntries(isolationKeys.map(k=>[k,x.observations?.communityIsolation?.[k]===true]))}}catch{result[name]={receipt:'not available'}}
+  try{const x=JSON.parse(await read(join(root,'receipts',name+'.json')));result[name]={sourceRevision:revision(x.sourceRevision)?x.sourceRevision:null,failedPhase:x.failedPhase===null?null:allowedPhases.has(x.failedPhase)?x.failedPhase:'unclassified',checks:(Array.isArray(x.checks)?x.checks:[]).filter(k=>freshChecks.includes(k)).slice(0,32),startupFailure:summarizeStartupDiagnostic(x.observations?.startupFailure),kbFailure:['global-kb-and-original','cold-reopen'].includes(x.failedPhase)?summarizeKbFailure(x.observations?.kbFailure):null,uninstallFailure:x.failedPhase==='uninstall'?summarizeUninstallFailure(x.observations?.uninstallFailure):null,uninstallSelectionRefusal:x.observations?.uninstallSelectionRefusal===true,communityIsolation:Object.fromEntries(isolationKeys.map(k=>[k,x.observations?.communityIsolation?.[k]===true]))}}catch{result[name]={receipt:'not available'}}
  }
  return result
 }
@@ -193,8 +228,13 @@ async function writeSummary(text){console.log(text);if(process.env.GITHUB_STEP_S
 async function main(){
  const root=resolve(process.env.PAIR_CI_ROOT??'');assert(process.env.GITHUB_ACTIONS==='true');assert.equal(process.platform,'win32');assert.equal(process.arch,'x64');assert.equal(process.versions.node,'24.22.3')
  if(process.argv[2]==='--diagnostics'){await writeSummary('Native RC3 diagnostic checks: '+JSON.stringify(await sanitizedDiagnostics(root)));return}
- assert.deepEqual(process.argv.slice(2),['--verify-fresh'])
+ assert(['--verify-fresh','--verify-final-byte-audit'].includes(process.argv[2])&&process.argv.length===3)
  const {proof}=await local(root)
- await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,communityIsolation:proof.communityIsolation,noticeInventory:proof.noticeInventory,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
+ if(process.argv[2]==='--verify-final-byte-audit'){
+   const path=join(root,'receipts','final-byte-audit.json'),stat=await physicalFile(path)
+   assert(stat.size>0&&stat.size<=32*1024*1024);const bytes=await readFile(path);assert.equal(bytes.length,stat.size)
+   await writeSummary(JSON.stringify({...verifyFinalByteAudit(JSON.parse(bytes),proof,process.env),auditSha256:sha(bytes)}));return
+ }
+ await writeSummary(JSON.stringify({result:'fresh-install-only',source:proof.source,checks:proof.nativeChecks.length,communityIsolation:proof.communityIsolation,uninstallSelectionRefusal:proof.uninstallSelectionRefusal,noticeInventory:proof.noticeInventory,delivery:proof.delivery,upgradeQualified:false,releaseQualified:false}))
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error('Community native evidence unavailable or inconsistent');process.exitCode=1})

@@ -39,6 +39,12 @@ export function assertCommunityMarker(file,kind,base,root){
  assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=1024&&same(realpathSync(file),file),'Invalid physical Community ownership marker')
  assert.deepEqual(read(file),base===undefined?{kind,schema:1}:communityRuntimeMarkerRecord(base,root),'Not an owned Community directory')
 }
+// Internal worker contract only. Pass these exact validators after the
+// existing sealed-launcher checks; the worker must not import this TLA CLI
+// and the main carrier must not execute an unchecked dependency on startup.
+export const communityOwnership=Object.freeze({
+ identity:communityIdentity,runtimeRootSelection:communityRuntimeRootSelection,assertMarker:assertCommunityMarker
+})
 function inspectCommunityRuntimeRoot(base,root,owned=false){
  const marker=join(root,communityIdentity.runtimeMarker)
  if(exists(marker))assertCommunityMarker(marker,communityIdentity.runtimeKind,base,root)
@@ -1087,7 +1093,7 @@ if(import.meta.main){
        }
        const expectedStableFiles=Object.fromEntries(Object.entries(launchers).map(([name,b])=>[name,{bytes:b.length,sha256:sha(b)}]))
        const {uninstallLocal}=await import('./pair-uninstall.mjs')
-       const result=await uninstallLocal({base,confirm:true,localCarrier:same(here,base),release,carrierVersion,expectedStableFiles,
+       const result=await uninstallLocal({base,confirm:true,localCarrier:same(here,base),release,carrierVersion,expectedStableFiles,ownership:communityOwnership,
          retainStableFiles:same(here,base)?['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','pair-carrier.mjs','pair-uninstall.mjs','pair-install-web.mjs','pair-install-ui.html','Uninstall.bat','pair.ico','carrier.json']:[],
          expectedSelection:values['expected-selection'],
          stop,lock,physicalPath:p=>physicalPath(requireLocalData(p)),removeShortcut:()=>removeOwnedShortcut(base,values),onProgress:event=>{

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { uninstallLocal } from '../distribution/windows/pair-uninstall.mjs'
-import {communityIdentity,communityRuntimeMarkerRecord} from '../distribution/windows/pair-carrier.mjs'
+import {communityIdentity,communityRuntimeMarkerRecord,communityOwnership} from '../distribution/windows/pair-carrier.mjs'
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 const stableNames=['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','pair-carrier.mjs','Start.bat','Stop.bat','pair.ico','pair-install-web.mjs','pair-install-ui.html','Uninstall.bat','pair-uninstall.mjs','carrier.json']
@@ -36,7 +36,7 @@ function fixture(t){
  const expectedStableFiles={}
  for(const name of stableNames){const body='fixture stable '+name;put(join(base,name),body);expectedStableFiles[name]={bytes:Buffer.byteLength(body),sha256:sha(body)}}
  const trace=[]
- const common={base,confirm:true,release,carrierVersion:'fixture-carrier',expectedStableFiles,
+ const common={base,confirm:true,release,carrierVersion:'fixture-carrier',expectedStableFiles,ownership:communityOwnership,
    physicalPath:p=>realpathSync(p),stop:async()=>{trace.push('stop')},lock:async()=>{trace.push('lock');return async()=>trace.push('unlock')},
    removeShortcut:async()=>{trace.push('shortcut');return true}}
  return {root,base,runtimeRoot,runtime,profile,old,outside,m,writeManifest,pointer,marker,trace,common}
@@ -44,6 +44,11 @@ function fixture(t){
 function originalIntact(f){
  for(const p of [f.profile,f.old,f.outside])assert.equal(readFileSync(p,'utf8'),'USER ORIGINAL')
 }
+test('worker does not infer missing Community ownership authority',async t=>{
+ const f=fixture(t)
+ await assert.rejects(uninstallLocal({...f.common,ownership:undefined}),/ownership validators/)
+ assert.deepEqual(f.trace,[]);assert(existsSync(f.pointer));originalIntact(f)
+})
 test('source uninstall removes only selected pinned inventory and matching stable files; retains profile, marker, old versions and outside workspace',async t=>{
  const f=fixture(t)
  const receipt=await uninstallLocal(f.common)

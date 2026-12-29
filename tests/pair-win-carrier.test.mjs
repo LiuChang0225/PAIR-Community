@@ -5,8 +5,31 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
+import { spawnSync } from 'node:child_process'
 import { artwork } from '../plugins/brand/scripts/render-signature.mjs'
 import { manifestBudget, safeReadyUrl, release, validateVolume, validatePathProbeResponse, makeExitReceipt, stopOutcome, snapshotPayload, projectedRuntimeBudget, bundledNode, carrierVersion, validateNodeProof, privateNodeEnvironment } from '../distribution/windows/pair-carrier.mjs'
+
+test('awaited CLI worker import resolves without reverse top-level await or uninstall authority',t=>{
+ const dir=realpathSync(mkdtempSync(join(tmpdir(),'pair-uninstall-import-QA-')))
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ // Actual source worker bytes, isolated harmless ESM entry only. This
+ // fixture cannot mutate or read an install: confirm=false must reject
+ // before any ownership, path or stop operation is attempted.
+ const worker=readFileSync(new URL('../distribution/windows/pair-uninstall.mjs',import.meta.url))
+ writeFileSync(join(dir,'pair-uninstall.mjs'),worker,{flag:'wx'})
+ const entry=`export const communityIdentity={}
+ export function communityRuntimeRootSelection(){throw Error('must not run')}
+ export function assertCommunityMarker(){throw Error('must not run')}
+ if(import.meta.main){
+   const {uninstallLocal}=await import('./pair-uninstall.mjs')
+   try{await uninstallLocal({confirm:false});process.exitCode=2}
+   catch(error){if(error.message==='Explicit uninstall confirmation required')console.log('confirmation-refused');else process.exitCode=3}
+ }`
+ writeFileSync(join(dir,'pair-carrier.mjs'),entry,{flag:'wx'})
+ const child=spawnSync(process.execPath,[join(dir,'pair-carrier.mjs')],{encoding:'utf8',timeout:5000,maxBuffer:65536,windowsHide:true})
+ assert.equal(child.status,0,'Actual worker import did not return the intended refusal')
+ assert.equal(child.stdout.trim(),'confirmation-refused');assert.equal(child.stderr,'')
+})
 
 test('readiness only accepts exact authenticated IPv4 loopback URLs',()=>{
  assert.deepEqual(safeReadyUrl('http://127.0.0.1:49273/?token=abc_DEF-123'),{port:49273,url:'http://127.0.0.1:49273/?token=abc_DEF-123'})

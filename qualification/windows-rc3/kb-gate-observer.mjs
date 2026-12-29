@@ -38,6 +38,20 @@ export async function pollStandardKbStatus(knownReasons){
  return knownReasons.includes(x?.reason)?x.reason:'unclassified'
 }
 
+// If a complete next polling interval cannot fit, wait out the single
+// deadline and stop. A fractional timer can wake early; it must not create
+// a final extra read at a truncated remaining interval.
+export async function waitForNextKbPoll(remaining,pollMs,wait=delay){
+ const ms=remaining()
+ if(ms<=0)return false
+ if(pollMs>=ms){
+  for(let left=ms;left>0;left=remaining())await wait(Math.ceil(left))
+  return false
+ }
+ await wait(pollMs)
+ return remaining()>0
+}
+
 // Observe the actual shell before probing its protected, read-only route.
 // There is one deadline for both phases; a rejected browser read is terminal,
 // not another pending status. No retained Playwright handle can outlive a
@@ -65,8 +79,6 @@ export async function observeStandardKbStatus(observeShell,readStatus,{timeoutMs
   if(value!==false)return result('standard-status',value==='ready'||statusCodes.has(value)?value:'unclassified')
   // The *only* retry is the existing explicitly pending response. The next
   // iteration cannot issue a new read after the shared deadline elapses.
-  const ms=remaining()
-  if(ms<=0)return result('standard-status','poll-timeout')
-  await delay(Math.min(ms,pollMs))
+  if(!await waitForNextKbPoll(remaining,pollMs))return result('standard-status','poll-timeout')
  }
 }

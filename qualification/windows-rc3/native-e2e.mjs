@@ -13,6 +13,7 @@ import {connect} from 'node:net'
 import {readGlobalManagerState,kbSteps,summarizeKbFailure,pollStandardKbStatus,standardReasons,observeStandardKbStatus} from './kb-gate-observer.mjs'
 import {verifyWindowsStandardHost} from '../../plugins/kb-lite/scripts/verify-windows-standard-host.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
+import {uninstallSteps,summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-observer.mjs'
 
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
@@ -89,9 +90,9 @@ const shortcut=join(shortcutDir,'PAIR Community.lnk'),privateShortcut=join(short
 const data=join(installedBase,'data'),profile=join(data,'profile'),docName='PAIR-synthetic-Office.docx'
 const isolation={defaultOwnerBase:false,foreignBaseRefused:false,foreignRuntimeRefused:false,foreignMarkerRefused:false,communityOwnerAndShortcut:false,privateFixtureUnchanged:false}
 let privateFixture=null
-async function shortcutFingerprint(){
- const st=await lstat(privateShortcut,{bigint:true});assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1n&&same(await realpath(privateShortcut),privateShortcut))
- const bytes=await readFile(privateShortcut),after=await lstat(privateShortcut,{bigint:true})
+async function shortcutFingerprint(file=privateShortcut){
+ const st=await lstat(file,{bigint:true});assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1n&&same(await realpath(file),file))
+ const bytes=await readFile(file),after=await lstat(file,{bigint:true})
  const identity=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.birthtimeNs].map(String)
  assert.deepEqual(identity(st),identity(after));return {sha256:sha(bytes),identity:identity(st)}
 }
@@ -177,11 +178,12 @@ async function observeCommunityNamespace(){
  isolation.foreignMarkerRefused=true
 }
 const doc=await readFile(fixtureArg);assert.equal(doc.subarray(0,2).toString(),'PK');const docSha=sha(doc)
-const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0,communityIsolation:isolation}
+const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0,uninstallSelectionRefusal:false,communityIsolation:isolation}
 let browser,stage='open',activeHost=null
-let kbProgress=null
+let kbProgress=null,uninstallProgress=null
 const kbStep=step=>{assert(kbSteps.includes(step));kbProgress={step}}
-const mark=name=>{kbProgress=null;stage=name;console.log('PAIR actual native product gate '+name)}
+const uninstallStep=(step,details={})=>{assert(uninstallSteps.includes(step));uninstallProgress={step,...details}}
+const mark=name=>{kbProgress=null;uninstallProgress=null;stage=name;console.log('PAIR actual native product gate '+name)}
 async function contextFor(origin){
  const ctx=await browser.newContext({locale:'en-US',viewport:{width:1440,height:900},acceptDownloads:true,serviceWorkers:'block'})
  let remote=0,errors=0
@@ -190,28 +192,31 @@ async function contextFor(origin){
  return {ctx,p,check(){assert.equal(remote,0);assert.equal(errors,0)}}
 }
 async function installer({mode,expected,cancel=false,sourceCarrier=carrier,sourceLaunchers=launchers}){
+ const uninstall=mode==='uninstall',observe=(step,details)=>{if(uninstall)uninstallStep(step,details)}
+ observe('server')
  // Same sealed adapter spawns ordinary verified carrier children; test only
  // renders actual Web UI using the server's private one-use bootstrap URL.
  const ui=sourceCarrier===carrier?{createLocalSetupServer,createCarrierAdapter}:await import(pathToFileURL(join(sourceCarrier,'pair-install-web.mjs')))
  const server=await ui.createLocalSetupServer({mode,html:sourceLaunchers['pair-install-ui.html'].toString('utf8'),adapter:ui.createCarrierAdapter({carrier:join(sourceCarrier,'pair-carrier.mjs'),base:installedBase,shortcutDir,launchers:sourceLaunchers}),initialRoot:mode==='setup'?runtimeRoot:null})
  let view,terminal=null
  try{
-  view=await contextFor(server.origin);const p=view.p
+  observe('open-page');view=await contextFor(server.origin);const p=view.p
   p.on('response',r=>{if(new URL(r.url()).pathname==='/api/progress'&&r.ok())void r.json().then(x=>{if(['completed','failed'].includes(x.operation?.status))terminal=x.operation}).catch(()=>{})})
-  await p.goto(server.url,{waitUntil:'domcontentloaded'});await p.locator('#config').waitFor({state:'visible'});assert.equal(await p.locator('#heading').textContent(),expected)
+  await p.goto(server.url,{waitUntil:'domcontentloaded'});observe('plan-ready');await p.locator('#config').waitFor({state:'visible'});assert.equal(await p.locator('#heading').textContent(),expected)
   if(mode==='setup'){
    assert.equal(await p.locator('#root').inputValue(),runtimeRoot);assert(await p.locator('#shortcut').isChecked());await p.locator('#launchOffer').uncheck()
   }
   if(cancel){await p.locator('#cancel').click();await eventDeadline(server.done,15000,'Installer did not close normally');view.check();return}
-  if(mode==='uninstall')await p.locator('#uninstallConfirm').check()
-  const begin=performance.now();await p.locator('#primary').click()
-  await p.waitForFunction(()=>['安装完成','卸载完成','当前版本已卸载','卸载检查完成','操作未完成'].includes(document.querySelector('#heading')?.textContent),{},{timeout:45*60_000})
+  if(uninstall){observe('confirm');await p.locator('#uninstallConfirm').check()}
+  observe('start');const begin=performance.now();await p.locator('#primary').click()
+  observe('terminal-heading');await p.waitForFunction(()=>['安装完成','卸载完成','当前版本已卸载','卸载检查完成','操作未完成'].includes(document.querySelector('#heading')?.textContent),{},{timeout:45*60_000})
   for(let i=0;!terminal&&i<30;i++)await delay(100)
+  observe('terminal-receipt',{status:terminal?.status??'unobserved',reason:terminal?.error?.code,phase:terminal?.stage??'unobserved'})
   assert.equal(terminal?.status,'completed','Actual installer did not confirm native operation success')
   timings[stage]=Math.round(performance.now()-begin)
   if(mode==='setup'){assert.equal(terminal.result.installed,true);assert.equal(terminal.result.shortcutCreated,true)}
-  else{assert.equal(terminal.result.uninstalled,true);assert.equal(terminal.result.runtimeRemoved,true);assert.equal(terminal.result.retainedProfile,true);assert.equal(terminal.result.shortcutRemoved,true);assert.equal(terminal.result.retainedRuntimeEntries,0);assert.deepEqual(terminal.result.skippedStableFiles,[])}
-  await p.locator('#primary').click();await eventDeadline(server.done,15000,'Installer did not close normally');view.check()
+  else{observe('terminal-contract');assert.equal(terminal.result.uninstalled,true);assert.equal(terminal.result.runtimeRemoved,true);assert.equal(terminal.result.retainedProfile,true);assert.equal(terminal.result.shortcutRemoved,true);assert.equal(terminal.result.retainedRuntimeEntries,0);assert.deepEqual(terminal.result.skippedStableFiles,[])}
+  observe('close');await p.locator('#primary').click();await eventDeadline(server.done,15000,'Installer did not close normally');observe('browser-check');view.check()
  }finally{
   if(view)await view.ctx.close();if(!server.isBusy())server.close();else{
    // Wait for actual bounded operation; never interrupt or manufacture success.
@@ -225,6 +230,7 @@ async function checkInstalled(){
  assert.equal(current.kind,'PAIR-Community-selected-runtime')
  assert.deepEqual(await json(join(installedBase,'carrier-owner.json')),{kind:'PAIR-Community-local-carrier',schema:1})
  assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())})
+ sealed.assertCommunityMarker(join(installedBase,'carrier-owner.json'),sealed.communityIdentity.ownerKind);sealed.assertCommunityMarker(join(runtimeRoot,sealed.communityIdentity.runtimeMarker),sealed.communityIdentity.runtimeKind,installedBase,runtimeRoot)
  assert.equal(current.pair,descriptor.release.pair);assert.equal(current.manifestSha256,descriptor.release.manifestSha256);assert.equal(current.archiveSha256,descriptor.release.archiveSha256)
  assert(within(runtimeRoot,current.runtime)&&!same(runtimeRoot,current.runtime)&&!within(current.runtime,data));assert.equal(current.installVerification.policy,'full-install-verification');assert.equal(current.installVerification.manifestSha256,descriptor.release.manifestSha256)
  assert.equal(sha(await readFile(join(current.runtime,'pair-runtime-prototype.json'))),descriptor.release.manifestSha256)
@@ -427,6 +433,27 @@ async function meetingMetadataAndSkillCatalog(url) {
   checks.push('actual-meeting-zero-audio-metadata-create-edit-reopen-delete','actual-skill-connector-catalog-and-readonly-native-details')
  }finally{await view.ctx.close()}
 }
+// Actual sealed CLI, with its normal ownership checks. A deliberately stale
+// selection must reach the worker's exact refusal before Stop, lock or deletion.
+// All observed output is bounded and discarded except fixed outcome categories.
+async function observeUninstallSelectionRefusal(installed,personal,retained){
+ uninstallStep('selection-refusal')
+ const pointer=join(installedBase,'current.json'),before=await readFile(pointer),shortcutBefore=await shortcutFingerprint(shortcut)
+ const wrong=sha(before)==='0'.repeat(64)?'1'.repeat(64):'0'.repeat(64)
+ const c=spawn(join(carrier,'node.exe'),[join(carrier,'pair-carrier.mjs'),'uninstall','--base',installedBase,'--confirm','--expected-selection',wrong,'--diagnostics'],{stdio:['ignore','pipe','pipe'],windowsHide:true,shell:false})
+ const ended=childOutcome(c),streams=[[],[]];let count=0,overflow=false
+ for(const [i,stream] of [c.stdout,c.stderr].entries())stream.on('data',b=>{count+=b.length;if(count<=65536)streams[i].push(b);else overflow=true})
+ const outcome=await eventDeadline(ended,120000,'Selection refusal did not finish')
+ const result=observeUninstallCliRefusal(outcome,overflow?null:streams.map(chunks=>Buffer.concat(chunks).toString('utf8')).join('\n'))
+ uninstallStep('selection-refusal',result)
+ assert.deepEqual(result,{exit:'refused',reason:'selection-changed',resultPresent:false})
+ uninstallStep('selection-refusal-integrity')
+ assert.deepEqual(await readFile(pointer),before);assert.deepEqual(await shortcutFingerprint(shortcut),shortcutBefore)
+ assert(!(await readdir(installedBase)).some(name=>/^\.pair-uninstall-record-[a-f0-9-]{36}\.json$/i.test(name)))
+ assert.equal(await fixtureTree(personal),retained)
+ assert.deepEqual(await checkInstalled(),installed);await assertPrivateFixture()
+ observations.uninstallSelectionRefusal=true
+}
 const label='PAIR RC3 Native Synthetic Library'
 function confirmedVersion(x){const d=x.vault?.documents?.find(d=>d.title===docName);assert(d);const v=d.versions.find(v=>v.sha256===docSha);assert(v);return v}
 const known=(x,v)=>({id:x.selectedVaultId,snapshot:x.vault.snapshotId,generation:x.vault.generation,version:v.versionId,sha256:v.sha256})
@@ -480,11 +507,20 @@ try{
   checks.push('cold-profile-owner-and-global-original-preserved-no-reseed');await assertPrivateFixture()
  }finally{await reopened.ctx.close()}
  mark('stop-reopened');await stopHost();checks.push('normal-reopened-stop');await assertPrivateFixture()
- mark('uninstall');const personal=join(profile,'pair-kb-lite');assert(await exists(personal));const retained=await fixtureTree(personal)
- await installer({mode:'uninstall',expected:'卸载 PAIR Community'});assert(!await exists(installed.runtime));assert(!await exists(shortcut));assert(!await exists(join(installedBase,'current.json')))
- assert.equal(await fixtureTree(personal),retained);assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())});await assertPrivateFixture();checks.push('actual-web-uninstall-retained-profile-and-removed-shortcut')
+ mark('uninstall');uninstallStep('profile-snapshot');const personal=join(profile,'pair-kb-lite');assert(await exists(personal));const retained=await fixtureTree(personal)
+ // Use the selected repaired receipt, not a prior install's descriptor.
+ const selected=await checkInstalled()
+ await observeUninstallSelectionRefusal(selected,personal,retained)
+ await installer({mode:'uninstall',expected:'卸载 PAIR Community'})
+ uninstallStep('runtime-removed');assert(!await exists(installed.runtime));assert(!await exists(selected.runtime))
+ uninstallStep('shortcut-removed');assert(!await exists(shortcut))
+ uninstallStep('pointer-removed');assert(!await exists(join(installedBase,'current.json')))
+ uninstallStep('profile-preserved');assert.equal(await fixtureTree(personal),retained)
+ uninstallStep('runtime-marker');assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())})
+ sealed.assertCommunityMarker(join(runtimeRoot,sealed.communityIdentity.runtimeMarker),sealed.communityIdentity.runtimeKind,installedBase,runtimeRoot)
+ uninstallStep('private-fixture');await assertPrivateFixture();checks.push('actual-web-uninstall-retained-profile-and-removed-shortcut')
  mark('source-unchanged');await verifySource();assert.equal(sha(await readFile(fixtureArg)),docSha);await assertPrivateFixture();isolation.privateFixtureUnchanged=true;checks.push('exact-distribution-source-and-fixture-unchanged')
-}catch(e){failure=stage;if(kbProgress)observations.kbFailure=summarizeKbFailure(kbProgress);process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
+}catch(e){failure=stage;if(kbProgress)observations.kbFailure=summarizeKbFailure(kbProgress);if(uninstallProgress)observations.uninstallFailure=summarizeUninstallFailure(uninstallProgress);process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
 finally{
  if(activeHost)try{await stopHost()}catch{observations.normalCleanupUnconfirmed=true;process.exitCode=1;failure??='normal-cleanup'}
  if(browser)await browser.close().catch(()=>{})

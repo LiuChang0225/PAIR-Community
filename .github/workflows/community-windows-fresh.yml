@@ -46,6 +46,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B qualification/windows-rc3/community-binary-notice-audit.test.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B qualification/windows-rc3/community-final-byte-audit.test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Stage exact W0 official shared Python and parser component
         id: w0_component
         shell: pwsh
@@ -210,6 +212,16 @@ jobs:
       - name: Verify every fresh-install observation, archive and signature against the source
         shell: pwsh
         run: node qualification/windows-rc3/community-fresh-receipt.mjs --verify-fresh
+      - name: Inspect exact qualified ZIP bytes for local review evidence only
+        shell: pwsh
+        run: |
+          $root=$env:PAIR_CI_ROOT
+          # Candidate output stays in receipts, outside any payload or distribution.
+          # No upload, print, retention or automatic decision on unmatched content.
+          python -B qualification/windows-rc3/community-final-byte-audit.py (Join-Path $root 'PAIR-Community-source-candidate-windows-x64.zip') (Join-Path $root 'receipts/runtime-manifest.json') (Join-Path $root 'receipts/delivery-receipt.json') $env:GITHUB_SHA (Join-Path $root 'receipts/final-byte-audit.json') | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node qualification/windows-rc3/community-fresh-receipt.mjs --verify-final-byte-audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Report bounded diagnostics without paths, sessions or credentials
         if: always()
         shell: pwsh
