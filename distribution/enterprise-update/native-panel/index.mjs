@@ -28,7 +28,14 @@ export function apply(ctx,config){
  const handoff=enabled?createPlannedClientHandoff(scope,controller):undefined
  // All owner-visible stage readouts (including one-click Prepare) carry
  // the same actual handoff capability as Status. This is not a stop grant.
- const panelReadout=state=>({...state,...(handoff&&(!windows||windowsNativeUpdateRootMatches(scope,winOwner.scope))?{plannedHandoffQualification:true}:{})})
+ const panelReadout=state=>{
+  if(!handoff||(windows&&!windowsNativeUpdateRootMatches(scope,winOwner.scope)))return state
+  if(windows&&state.phase==='staged'&&state.stageVerified===true){
+   const readiness=handoff.observeProductReadiness()
+   return {...state,plannedHandoffQualification:true,nativeOwnerRosterReady:readiness.ready,nativeKbOwnerMissing:readiness.missingKb}
+  }
+  return {...state,plannedHandoffQualification:true}
+ }
  let currentController
  const getController=()=>{
   if(controller)return controller

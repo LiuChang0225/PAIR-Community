@@ -49,6 +49,10 @@ export function createPlannedClientHandoff(ctx,controller){
  const ownerMatches=(row,peer)=>row&&row.peer===orig(peer)&&!row.peer.signal.aborted&&sameProfile()
  const stageMatches=grant=>{const stage=controller.status();return stage.phase==='staged'&&stage.stageVerified===true&&stage.generation===grant.stageGeneration&&stage.releaseIdentity===grant.releaseIdentity&&stage.installAuthorized===false&&stage.restartEligible===false}
  const publicState=row=>({phase:row.phase==='carrier-prepared'?'terminal':row.phase==='carrier-authorized'?'starting':row.phase,...(row.phase==='carrier-prepared'?{awaitingCarrierOwner:true}:{}),grant:row.grant,...(row.ended===undefined?{}:{ended:row.ended}),...(row.phase==='terminal'&&typeof row.sealFinalReadControl==='function'&&!row.finalReadControlSealed?{finalReadEligible:true}:{}),restartEligible:false,installAuthorized:false})
+ function observeProductReadiness(){
+  if(process.platform!=='win32'||!carrierFirst||!sameProfile())return {ready:false,missingKb:false}
+  try{return captureNativeProductUpdateOwners(nativeCtx,originalSymbol).readiness()}catch{return {ready:false,missingKb:false}}
+ }
  function arm(peer,{clientId,stageGeneration,releaseIdentity}){
   let phase='owner-input'
   try{
@@ -63,6 +67,7 @@ export function createPlannedClientHandoff(ctx,controller){
   if(!stageMatches(grant))return armRefusal(phase)
   phase='product-owners'
   const productOwners=carrierFirst?captureNativeProductUpdateOwners(nativeCtx,originalSymbol):undefined
+  if(process.platform==='win32'&&carrierFirst&&!productOwners.readiness().ready)return armRefusal(phase)
   phase='business-owners'
   const jointBusiness=process.env.PAIR_M19_JOINT_QUALIFICATION==='1'?capturePlannedNativeBusinessQualification(nativeCtx,originalSymbol,productOwners,binding.omittedObservers):undefined
   const armedAt=performance.now()
@@ -270,5 +275,5 @@ export function createPlannedClientHandoff(ctx,controller){
   const pending=row.finalAuth;row.finalAuth=undefined
   try{return await pending.finish()}catch(error){return {phase:'unknown',reason:String(error?.message??'final-auth-unconfirmed'),restartEligible:false,stopAuthorized:false,installAuthorized:false}}
  }
- return {arm,start,status,cancelArmed,observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant,confirmCarrierLiveRefusal}
+ return {arm,start,status,cancelArmed,observeProductReadiness,observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant,confirmCarrierLiveRefusal}
 }

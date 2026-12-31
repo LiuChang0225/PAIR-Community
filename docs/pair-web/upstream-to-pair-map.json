@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "3f930d69e2ae75e9410a2dc2c846f92129117e5da720233a92c669026de14b02"
+      "sha256": "760192ed9419dcbecb93f2c161ea254d77be47380d693dad2bdcfe4a3b121f68"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1509,19 +1509,19 @@
     },
     {
       "path": "distribution/enterprise-update/planned-client-handoff.mjs",
-      "sha256": "da5021f0d503a8ea48f227c18b3864ec0e308f0c606ca4494ad4a3e191163e87"
+      "sha256": "4f4229d31b7d80f34f71cf247cac4458c2db1812f4fa355fc83bf5d2ff3e690f"
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
-      "sha256": "c88a8c057907a44f84c20fe748d468289da5723ef0d6cbab2324ed91108e0d18"
+      "sha256": "7ab0389516d2c9fafdebe55ee670a56d38f5831acc70104eb7a0bfdb4c5f0e45"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/index.ts",
-      "sha256": "418a4f0463cede1ffcc6b88f1ef0627d31ed8afec4c4554b917d682ebea5f103"
+      "sha256": "c470f1f1a21d88ccf13fd8baa7ed508f0bc9dda6164dfcbe14d98826c550a7b9"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/update-source.ts",
-      "sha256": "6c6a9dd824159c22538278ec17ee768f43971993df53c8c83652f97fcc05516a"
+      "sha256": "b7db50360b93349811bde099c3c2eacee45732d249d8dfa0579e2cfc8c9916c2"
     },
     {
       "path": "distribution/enterprise-update/release-contract.mjs",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "83a57daef61b9abdba68ccfa87231afe80498b7ab9f541bb7daee77969c34caf"
+      "sha256": "589e627e451002223e0c96fad1ff62f5b6a932d8ac3eff5210965d15ebc2c002"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

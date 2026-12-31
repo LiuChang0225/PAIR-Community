@@ -1,6 +1,7 @@
 // Real native UI observation. Only synthetic local meeting/session data,
 // original browser controls for Prepare/Restart, no model/send or test relay.
 import assert from 'node:assert/strict'
+import {pollStandardKbStatus,standardReasons} from './kb-gate-observer.mjs'
 import {createHash,randomUUID} from 'node:crypto'
 import {lstatSync,readFileSync,readdirSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
@@ -98,6 +99,7 @@ export function observedPanelValue(path,value){
  return {action:path.slice(path.lastIndexOf('/')+1),phase:value.phase,releaseIdentity:value.releaseIdentity,generation:value.generation,
   attemptId:value.attemptId,stageGeneration:value.stageGeneration,carrierGeneration:value.carrierGeneration,
   metadataVerified:value.metadataVerified,stageVerified:value.stageVerified,plannedHandoffQualification:value.plannedHandoffQualification,
+  ...typeof value.nativeOwnerRosterReady==='boolean'?{nativeOwnerRosterReady:value.nativeOwnerRosterReady}:{},...typeof value.nativeKbOwnerMissing==='boolean'?{nativeKbOwnerMissing:value.nativeKbOwnerMissing}:{},
   ended:value.ended,finalReadAccepted:value.finalReadAccepted,successorQualification:value.successorQualification,
   installAuthorized:value.installAuthorized,changed:value.changed?.map(({id,version,oldVersion,bytes})=>({id,version,oldVersion,bytes})),
   totalBytes:value.totalBytes,...diagnostic?{qualificationMetadataDiagnostic:diagnostic}:{},...Object.keys(metrics).length?{readMetrics:metrics}:{}}
@@ -355,7 +357,19 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   await restart.waitFor({timeout:120000})
   await dialog.getByText(fixture.prior.version+' → '+fixture.target.version,{exact:true}).waitFor()
   await until(()=>view.events.find(x=>x.action==='prepare-detected'&&x.phase==='staged'),15000,'native panel staged response')
-  await until(()=>restart.isEnabled(),60000,'original restart enabled')
+  const observeKb=async()=>{const value=await p.evaluate(pollStandardKbStatus,standardReasons);if(value!==false&&value!=='ready')console.log('PAIR native staged KB status '+JSON.stringify({category:standardReasons.includes(value)?value:'unconfirmed'}));assert(value===false||value==='ready',standardReasons.includes(value)?'Native KB terminal: '+value:'Native KB readiness unconfirmed');return value}
+  const roster=()=>view.events.filter(x=>['status','prepare-detected'].includes(x.action)&&x.phase==='staged').at(-1)?.nativeOwnerRosterReady
+  const firstOwnerReady=roster(),firstEnabled=await restart.isEnabled(),firstKb=await observeKb()
+  console.log('PAIR native staged owner readiness '+JSON.stringify({ownerReady:firstOwnerReady??false,buttonEnabled:firstEnabled,kb:firstKb===false?'pending':firstKb}))
+  assert(!firstEnabled||firstOwnerReady===true&&firstKb==='ready','Original button enabled before native owner readiness')
+  let nextKbCheck=performance.now()+5000
+  await until(async()=>{
+   if(!(await restart.isEnabled())){if(performance.now()>=nextKbCheck){await observeKb();nextKbCheck=performance.now()+5000}return false}
+   assert(roster()===true&&await observeKb()==='ready','Original button enabled before native owner readiness')
+   return true
+  },120000,'advertised native owner readiness')
+  const authority=await p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/authority/status',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{accept:'application/json'}});if(!r.ok)return false;const x=await r.json();return x?.supported===true&&x?.profileLibraries===true})
+  assert(authority===true,'Native KB protected authority unconfirmed')
   const before=view.stats();pageErrorsBeforeClick=view.pageErrors()
   const wireAtClick=view.handoffWire.snapshot(seeded.session.id)
   view.handoffWire.seal()

@@ -162,7 +162,7 @@ test('handoff request observer keeps bounded non-2xx headers, body state, networ
 
 test('original Restart remains one click without new wire readiness gate or synthetic action',()=>{
  const source=readFileSync(new URL('./canonical-update-browser.mjs',import.meta.url),'utf8'),runner=source.slice(source.indexOf('export async function runNativeUpdateBrowser'),source.indexOf('export async function verifyNativeColdBrowser'))
- const before=runner.slice(runner.indexOf('await until(()=>restart.isEnabled()'),runner.indexOf('const arm=await until'))
+ const before=runner.slice(runner.indexOf('const before=view.stats()'),runner.indexOf('const arm=await until'))
  assert.match(before,/wireAtClick=view\.handoffWire\.snapshot\(seeded\.session\.id\)/)
  assert.match(before,/readiness=\{\.\.\.wireAtClick,buttonEnabled:true,enabledBeforeReady:!wireAtClick\.ready\}/)
  assert.equal(before.split('await restart.click()').length,2)
@@ -283,4 +283,48 @@ test('native drain qualification relays only exact closed phase/reason/owner and
  assert(!observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'wire-census',elapsedMs:-1}}))
  assert(observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'stop-result',elapsedMs:300,kind:'unknown',reason:'native-dispose-unconfirmed',irreversible:true}}));observer.result()
  assert.equal(observer.snapshot().refusal,null);assert(!JSON.stringify(observer.snapshot()).includes('SECRET'))
+})
+
+
+test('staged owner readiness is passive, blocks early arm, polls status only while open and stops at terminal or ready',async()=>{
+ const {createUpdateClientSource,nativeKbReadiness}=await import('../../distribution/enterprise-update/native-panel/src/client/update-source.ts')
+ assert.equal(nativeKbReadiness(404,''),'pending')
+ assert.equal(nativeKbReadiness(200,{reason:'KC_SHARED_DOCUMENT_TOOLBOX_CHECKING'}),'pending')
+ assert.equal(nativeKbReadiness(200,{reason:'WINDOWS_STANDARD_OWNER_UNQUALIFIED'}),'unavailable')
+ assert.equal(nativeKbReadiness(403,{ready:true}),'unknown')
+ assert.equal(nativeKbReadiness(200,{ready:true}),'ready')
+ const staged={phase:'staged',stageVerified:true,plannedHandoffQualification:true,generation:randomUUID(),releaseIdentity:'a'.repeat(64),nativeOwnerRosterReady:false,nativeKbOwnerMissing:true,nativeKbReadiness:'pending'}
+ let result=staged;const requests=[]
+ const source=createUpdateClientSource(async action=>{requests.push(action);return result},60000,()=>{throw Error('must not arm')})
+ source.open();await source.action('status');await source.beginHandoff(staged)
+ assert(!requests.includes('handoff-arm'))
+ await source.poll();assert.equal(requests.at(-1),'status')
+ result={...staged,nativeKbReadiness:'unavailable'};await source.poll()
+ const terminal=requests.length;await source.poll();assert.equal(requests.length,terminal)
+ source.close();source.open();await source.action('status')
+ result={...staged,nativeOwnerRosterReady:true,nativeKbOwnerMissing:false};await source.action('status')
+ const ready=requests.length;await source.poll();assert.equal(requests.length,ready)
+ source.dispose()
+ assert(!requests.includes('notice')&&!requests.includes('prepare')&&!requests.includes('handoff-arm'))
+})
+
+test('pending readiness transitions via status and closing cancels the original outstanding passive read',async()=>{
+ const {createUpdateClientSource}=await import('../../distribution/enterprise-update/native-panel/src/client/update-source.ts')
+ const staged={phase:'staged',stageVerified:true,plannedHandoffQualification:true,generation:randomUUID(),releaseIdentity:'b'.repeat(64),nativeOwnerRosterReady:false,nativeKbOwnerMissing:true,nativeKbReadiness:'pending'}
+ let result=staged,held=false,signal;const requests=[]
+ const source=createUpdateClientSource(async(action,_binding,readSignal)=>{
+  requests.push(action)
+  if(held){signal=readSignal;return new Promise(resolve=>readSignal.addEventListener('abort',()=>resolve({...staged,nativeOwnerRosterReady:true}),{once:true}))}
+  return result
+ },60000)
+ source.open();await source.action('status')
+ result={...staged,nativeOwnerRosterReady:true};await source.poll()
+ assert.equal(source.getSnapshot().data.nativeOwnerRosterReady,true)
+ await source.poll();assert.equal(requests.length,2)
+ result=staged;await source.action('status');held=true
+ const read=source.poll();assert(signal&&!signal.aborted);source.close();await read
+ assert(signal.aborted);assert.equal(source.getSnapshot().data.nativeOwnerRosterReady,false)
+ const n=requests.length;await source.poll();assert.equal(requests.length,n)
+ source.dispose()
+ assert(requests.every(x=>x==='status'))
 })
