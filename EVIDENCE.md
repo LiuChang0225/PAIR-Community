@@ -8,3 +8,9 @@
 - Verdict: local source qualification only, native Windows inconclusive.
 
 The public mirror and source notice were restored to their already-public provenance and MIT contribution terms. The current public canonical prerequisite revalidates every member of the locked provider payload, with only public notice and manifest bytes changed; the paired current source archives have distinct generated identities. The final affected source, ownership and adapter suite passed 53 of 59 cases with six explicit environment/platform skips and no failures. This evidence remains source-only.
+
+## 2026-12-31 · Canonical Windows source and update progress
+
+- Community PR #2, run 52937340202: exact tested public tree merged; ordinary isolated Windows setup, all six component owners, first startup and cold startup/stop passed. Not a distributable or real company installation qualification.
+- Update native publication probe run 52951847524: actual Windows new and replace for both fixed metadata roles, flush and independent cold readback, ACL preservation and held/stale/physical/owner/unknown negative cases passed. Diagnostic run 52950790349 localized the earlier directory-sharing conflict in three independent cases; not a complete update or measured overall productivity improvement.
+- Current integrated source: independently reviewed carrier/panel, Meeting owner, compatible Doc/KB portable archives, fixture and workflow changes combined. Local affected source 125/127 pass with two native skips; root 183/200 pass with 17 explicit skips, Python observer source policy pass. Independent combined review and actual Windows update/rollback CI pending. Historical KB package-source fixture has the same LICENSE omission failure on baseline and candidate; actual canonical archives contain LICENSE. Do not conflate local/source evidence with native product qualification.
