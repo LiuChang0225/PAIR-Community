@@ -3,6 +3,7 @@ import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ConnectionGeneration, ConnectionWebSocket } from '@deepseek-ai/dsh-client-connection/client'
 
 import {
+  hasPlannedFinalCarrier,isPlannedFinalTransport,
   parseRemoteStreamServerMessage,
   REMOTE_STREAM_MUX_PATH,
   type RemoteStreamClientMessage,
@@ -119,12 +120,12 @@ export class RemoteStreamMuxClient {
   ) {}
 
   matchesPlannedStreams(grant:PlannedUpdateEnd):boolean {
-    return this.socket?.readyState===1&&(grant.streams.length!==12||this.streams.size===12)&&grant.streams.every(row=>this.streams.get(row.id)?.endpoint===row.endpoint)
+    return this.socket?.readyState===1&&(!hasPlannedFinalCarrier(grant)||this.streams.size===grant.streams.length)&&grant.streams.every(row=>this.streams.get(row.id)?.endpoint===row.endpoint)
   }
 
   matchesRetainedPlannedStreams(grant:PlannedUpdateEnd,claimed:ReadonlySet<string>):boolean {
     const retained=grant.streams.filter(row=>!claimed.has(row.id))
-    return grant.streams.length===12&&retained.length===3&&this.socket?.readyState===1&&this.streams.size===3&&retained.every(row=>this.streams.get(row.id)?.endpoint===row.endpoint)
+    return hasPlannedFinalCarrier(grant)&&retained.length===3&&this.socket?.readyState===1&&this.streams.size===3&&retained.every(row=>isPlannedFinalTransport(row.endpoint)&&this.streams.get(row.id)?.endpoint===row.endpoint)
   }
 
   /** Ensure a physical attempt exists, following the current attempt once if needed. */

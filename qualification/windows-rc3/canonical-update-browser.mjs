@@ -101,45 +101,60 @@ export function assertObservedHandoff({events,fixture,scenario}) {
 // in memory; report only fixed endpoint categories/counts and booleans.
 const handoffInitial=Object.freeze({'session/control':'baseline','session/follow':'snapshot','remoteAccess/follow':'baseline','pluginEvents/follow':'baseline','account/watch':'snapshot','connectorAccounts/watch':'item','sessionStatus/follow':'baseline','terminal/watch':'item','job/list':'rows','workspace/follow':'baseline','deviceHub/presence':'item','$events':'ready'})
 const handoffEndpoints=Object.keys(handoffInitial)
+const optionalWatches=['terminal/watch','job/list'],finalEndpoints=['workspace/follow','deviceHub/presence','$events']
 const streamKey=x=>(typeof x==='string'&&x.length>0&&x.length<=128)||(Number.isSafeInteger(x)&&x>=0)
 export function createNativeHandoffWireObservation(){
- const muxes=new Map();let overflow=false
+ const muxes=new Map();let overflow=false,seal
+ const grantKey=grant=>grant&&uuid(grant.attemptId)&&uuid(grant.profileId)&&uuid(grant.stageGeneration)&&uuid(grant.clientId)&&typeof grant.releaseIdentity==='string'&&/^[a-f0-9]{64}$/.test(grant.releaseIdentity)&&grant.clientId===seal?.clientId&&Array.isArray(grant.streams)&&grant.streams.length===seal.roster.size&&new Set(grant.streams.map(x=>x.id)).size===seal.roster.size&&grant.streams.every(x=>seal.roster.get(x.id)===x.endpoint)?JSON.stringify([grant.attemptId,grant.profileId,grant.stageGeneration,grant.releaseIdentity,grant.clientId]):null
  return Object.freeze({
   open(epoch){if(muxes.size>=8||muxes.has(epoch)){overflow=true;return}muxes.set(epoch,new Map())},
-  close(epoch){muxes.delete(epoch)},
+  close(epoch){if(seal?.epoch===epoch){seal.closed=true;if(seal.remaining.size)seal.invalid=true}muxes.delete(epoch)},
   frame(epoch,direction,f){
    const rows=muxes.get(epoch)
    if(!rows||!f||!streamKey(f.streamId))return
    if(direction==='out'&&f.type==='open'){
+    if(seal?.epoch===epoch)seal.invalid=true
     if(rows.size>=128||rows.has(f.streamId)){overflow=true;return}
     const endpoint=Object.hasOwn(handoffInitial,f.endpoint)?f.endpoint:'unexpected'
     const address=endpoint==='session/follow'?f.payload?.args?.request?.address?.sessionId:undefined
     rows.set(f.streamId,{endpoint,initial:false,selectedRequest:nativeSessionId(address)?address:undefined})
-   }else if((direction==='out'&&f.type==='cancel')||(direction==='in'&&['end','error'].includes(f.type)))rows.delete(f.streamId)
+   }else if((direction==='out'&&f.type==='cancel')||(direction==='in'&&['end','error'].includes(f.type))){
+    if(seal?.epoch===epoch){
+     const endpoint=seal.remaining.get(f.streamId),grant=f.plannedUpdate
+     const key=grantKey(grant)
+     if(!endpoint||direction!=='in'||f.type!=='end'||!key||(seal.grant&&seal.grant!==key)||(finalEndpoints.includes(endpoint)&&[...seal.remaining.values()].some(x=>!finalEndpoints.includes(x)))||(endpoint==='$events'&&seal.remaining.size!==1))seal.invalid=true
+     else{seal.grant=key;seal.remaining.delete(f.streamId);seal.ends.push(endpoint)}
+    }
+    rows.delete(f.streamId)
+   }
    else if(direction==='in'&&f.type==='item'){
     const row=rows.get(f.streamId)
     if(!row||row.endpoint==='unexpected'||(f.value?.type??f.type)!==handoffInitial[row.endpoint])return
     row.initial=true
     if(row.endpoint==='session/follow'){const id=f.value.header?.id;row.selectedSnapshot=nativeSessionId(id)?id:undefined}
-    if(row.endpoint==='$events')row.clientReady=uuid(f.value.clientId)
+    if(row.endpoint==='$events'){row.clientReady=uuid(f.value.clientId);row.clientId=row.clientReady?f.value.clientId:undefined}
    }
   },
   snapshot(selected){
    const active=[...muxes.values()].flatMap(rows=>[...rows.values()])
-   const missing=handoffEndpoints.filter(endpoint=>!active.some(row=>row.endpoint===endpoint))
+   const missing=handoffEndpoints.filter(endpoint=>!optionalWatches.includes(endpoint)&&!active.some(row=>row.endpoint===endpoint))
+   const missingOptional=optionalWatches.filter(endpoint=>!active.some(row=>row.endpoint===endpoint))
    const duplicate=handoffEndpoints.filter(endpoint=>active.filter(row=>row.endpoint===endpoint).length>1)
    const missingInitial=handoffEndpoints.filter(endpoint=>active.some(row=>row.endpoint===endpoint&&!row.initial))
    const follows=active.filter(row=>row.endpoint==='session/follow'),event=active.find(row=>row.endpoint==='$events')
    const selectedFollowMatch=nativeSessionId(selected)&&follows.length===1&&follows[0].selectedRequest===selected&&follows[0].selectedSnapshot===selected
    const eventClientReady=event?.clientReady===true,unexpectedStreams=active.filter(row=>row.endpoint==='unexpected').length
-   const ready=!overflow&&muxes.size===1&&active.length===12&&!missing.length&&!duplicate.length&&!missingInitial.length&&!unexpectedStreams&&selectedFollowMatch&&eventClientReady
-   return {ready,activeMuxes:muxes.size,activeStreams:active.length,missing,duplicate,missingInitial,unexpectedStreams,selectedFollowMatch,eventClientReady,overflow}
-  }
+   const ready=!overflow&&muxes.size===1&&active.length===12-missingOptional.length&&!missing.length&&!duplicate.length&&!missingInitial.length&&!unexpectedStreams&&selectedFollowMatch&&eventClientReady
+   return {ready,activeMuxes:muxes.size,activeStreams:active.length,missing,missingOptional,duplicate,missingInitial,unexpectedStreams,selectedFollowMatch,eventClientReady,overflow}
+  },
+  seal(){if(seal||muxes.size!==1)return;const [epoch,rows]=muxes.entries().next().value;const roster=new Map([...rows].map(([id,row])=>[id,row.endpoint]));seal={epoch,roster,remaining:new Map(roster),ends:[],closed:false,invalid:overflow,grant:null,arm:null,clientId:[...rows.values()].find(row=>row.endpoint==='$events')?.clientId}},
+  acceptArm(grant){if(!seal)return;const key=grantKey(grant);if(!key||seal.arm&&seal.arm!==key)seal.invalid=true;else seal.arm=key},
+  terminal(){return {confirmed:!!seal&&!seal.invalid&&!!seal.arm&&seal.arm===seal.grant&&seal.closed&&seal.remaining.size===0&&seal.ends.at(-1)==='$events'&&finalEndpoints.every(x=>seal.ends.includes(x)),plannedEnds:seal?.ends.length??0,finalEnds:seal?.ends.filter(x=>finalEndpoints.includes(x)).length??0,originalMuxClosed:seal?.closed===true}}
  })
 }
 const handoffActions=new Set(['handoff-arm','handoff-start'])
 const armDiagnosticPhases=new Set(['active-attempt','owner-input','native-client','native-client-binding','stage-binding','product-owners','business-owners'])
-const armDiagnosticCodes=new Set(['refused','PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
+const armDiagnosticCodes=new Set(['refused','PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_BLANK_OWNER_UNCONFIRMED','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
 const handoffPhase=new Set(['armed','starting','refused','unknown'])
 export function createNativeHandoffHttpObservation(){
  const rows=Object.fromEntries([...handoffActions].map(action=>[action,{requests:0,responses:[],networkFailures:0}]))
@@ -208,7 +223,7 @@ async function openContext({chromium,browserExe,userData,url}){
   // Non-2xx arm/start headers are retained even if body parsing never
   // completes. Ordinary successful observation remains the existing record.
   const index=action?handoffHttp.headers(action,r.status()):undefined
-  void r.json().then(value=>{if(action)handoffHttp.body(action,index,value);if(r.ok()){assert(events.length<2048);events.push(observedPanelValue(u.pathname,value))}},()=>{if(action)handoffHttp.body(action,index,undefined)}).catch(()=>{})
+  void r.json().then(value=>{if(action)handoffHttp.body(action,index,value);if(action==='handoff-arm'&&r.ok()&&value?.phase==='armed')handoffWire.acceptArm(value.grant);if(r.ok()){assert(events.length<2048);events.push(observedPanelValue(u.pathname,value))}},()=>{if(action)handoffHttp.body(action,index,undefined)}).catch(()=>{})
  })
  const stats=()=>({remote,sends:sendObserver.count(),physical,navigations})
  return {ctx,p,origin,events,snapshots,stats,handoffWire,handoffHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
@@ -318,6 +333,7 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   await until(()=>restart.isEnabled(),60000,'original restart enabled')
   const before=view.stats();pageErrorsBeforeClick=view.pageErrors()
   const wireAtClick=view.handoffWire.snapshot(seeded.session.id)
+  view.handoffWire.seal()
   readiness={...wireAtClick,buttonEnabled:true,enabledBeforeReady:!wireAtClick.ready}
   console.log('PAIR native browser restart readiness '+JSON.stringify(readiness))
   // Do not wait for extra source readiness or force/retry the button.
@@ -334,6 +350,7 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   assert.equal(new URL(p.url()).origin,view.origin,'Native successor must preserve origin')
   const observed=assertObservedHandoff({events:view.events,fixture,scenario})
   assert.equal(completion.phase,observed.phase)
+  const wireTerminal=view.handoffWire.terminal();assert(wireTerminal.confirmed&&wireTerminal.plannedEnds===wireAtClick.activeStreams&&wireTerminal.finalEnds===3,'Actual planned native physical end proof incomplete');console.log('PAIR native planned source terminal '+JSON.stringify(wireTerminal))
   await assertSession(view,seeded.session,before.physical+1,true)
   await verifyMeeting(view,profile,seeded.record)
   console.log('PAIR native browser: actual selected draft and retained native bytes')

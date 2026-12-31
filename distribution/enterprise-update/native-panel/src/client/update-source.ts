@@ -47,9 +47,10 @@ export function createUpdateClientSource(request:Request,intervalMs=60_000,nativ
   return pending
  }
  async function beginHandoff(data:Data){
-  if(disposed||finalReadHeld||manual||!nativePlannedClient||data.phase!=='staged'||data.stageVerified!==true||data.plannedHandoffQualification!==true||!data.generation||!data.releaseIdentity)return
-  const bridge=nativePlannedClient()
-  if(!bridge.clientId)return
+  if(disposed||finalReadHeld||manual||data.phase!=='staged'||data.stageVerified!==true||data.plannedHandoffQualification!==true||!data.generation||!data.releaseIdentity)return
+  let bridge:ReturnType<NativePlannedClient>|undefined
+  try{bridge=nativePlannedClient?.()}catch{update({planned:'refused'});return}
+  if(!bridge?.clientId){update({planned:'refused'});return}
   update({busy:'handoff',planned:'arming'})
   const pending=(async()=>{
    let grant:unknown

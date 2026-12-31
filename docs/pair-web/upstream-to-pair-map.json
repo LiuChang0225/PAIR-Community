@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "497cf0d387a34fadfad03c5f6bd7a288c04db1969769b40d83e5595b5759aea0",
+    "sha256": "850540aecfcc691f9dbc5628b257d873c341c8a8831360ca9debc07db0b81eab",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -56,7 +56,7 @@
         "target": "packages/api/gateway/src/client/index.ts",
         "source": "packages/host-integration/gateway-native/src/client/index.ts",
         "upstreamBeforeSha256": "5677d851179ab90a01c1582576a81b7877997e7d3ff4b2f39025e14de6a35e9d",
-        "currentSha256": "98f49170500b44b840967e948b2baa0ef9510f80a1ee83dfcf27693f9a6ef89c"
+        "currentSha256": "fc3efce2e29d95110f0fd4561ae711758d4c654ba0c5d87ef2c1f9257a820486"
       },
       {
         "target": "packages/api/gateway/src/client/remote-events.ts",
@@ -74,19 +74,19 @@
         "target": "packages/api/gateway/src/client/stream-client.ts",
         "source": "packages/host-integration/gateway-native/src/client/stream-client.ts",
         "upstreamBeforeSha256": "1dd3008e83874ea16e61c804ea76ef9160ce572bfaa729cfc4d8dcb0e96bd9e9",
-        "currentSha256": "3c20434a057857fefbbb0eb046d073398def06c0e751db92c8574dc026f975f0"
+        "currentSha256": "8a14463e60ac3f2a43cc87bf9e02559a713f5a461e96a98b4ca75994998ed127"
       },
       {
         "target": "packages/api/gateway/src/index.ts",
         "source": "packages/host-integration/gateway-native/src/index.ts",
         "upstreamBeforeSha256": "26f64fded6ed353e0245509887a155c968c526efcc0f3991169a32201c6f8a09",
-        "currentSha256": "38b2e10dc7e40c3e2ded3e9ae53161f1aa20aec7f6dc3781a6d7520bd5959bb0"
+        "currentSha256": "b131a8d5d507aa8974bc2028c9b6c3fc22be40af50e117ea8210f38539fce2f6"
       },
       {
         "target": "packages/api/gateway/src/stream-protocol.ts",
         "source": "packages/host-integration/gateway-native/src/stream-protocol.ts",
         "upstreamBeforeSha256": "e35ed569c6b48e3e071bd8a3512a22b456316f90bdb40dc10949f4953021781c",
-        "currentSha256": "f1055392e5b9a7beca9fd6959832d3d9fe84e502a9e66d14ebf4aef2dbc3e7cc"
+        "currentSha256": "19a035b7862fe61831d17333867158ec80df12e695d4faf24430eb9fe28f7424"
       },
       {
         "target": "packages/api/gateway/src/stream-server.ts",
@@ -242,7 +242,7 @@
         "target": "packages/api/session-controller/src/index.ts",
         "source": "packages/host-integration/session-controller-native/src/index.ts",
         "upstreamBeforeSha256": "89e8f07c33bb154c7b225d7eb3ef4bde6b62bb61a513b71db7f9a15a4451031b",
-        "currentSha256": "c6a50ff2fb18d60058214e0fc9b0e8383b6110253cfc38a0edfb1e2035e79d2a"
+        "currentSha256": "9cfdd55e4ca8ad321ab51062cb458260ced4e538a30387c52756a9d0906639c7"
       },
       {
         "target": "packages/api/session-controller/src/native-profile-use.ts",
@@ -296,7 +296,7 @@
         "target": "packages/api/session-controller/src/web/controller.ts",
         "source": "packages/host-integration/session-controller-native/src/web/controller.ts",
         "upstreamBeforeSha256": "b290b7e2965cf7fad0adc9ecafe561235942811ece1b0c17d6ecf99b5fa23738",
-        "currentSha256": "48d42495ee4cf84ea340e0c2687e692c197d9103d7703d5d79869927f7fca852"
+        "currentSha256": "e29566f565b0753c63943400aae017e334f360df24605b207da37fbe51f2354a"
       },
       {
         "target": "packages/api/session-controller/tsconfig.client.json",
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "85e1db04a57405fd6a354f98b728259f9cfe1af5f83ffb2bf31643162bb2396e"
+      "sha256": "ba48de8610a37240f9c96d0fcaae0f2150897ad573f5091c6f9935a6b77f6c63"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1509,7 +1509,7 @@
     },
     {
       "path": "distribution/enterprise-update/planned-client-handoff.mjs",
-      "sha256": "9fa8a0a8eb60c1b35d15c660d5bf04b78ebf67512e9d9e333bb4fe5acdc00b67"
+      "sha256": "33e5138d25c6df4e462ee4548b7d030aeca6fcb551f7d8ce896b5b2b494ebc8b"
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
@@ -1517,11 +1517,11 @@
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/index.ts",
-      "sha256": "c73f1e95763cde5b54f52a4752a98b44c371d1bb413129636839fa0ba64e0a8b"
+      "sha256": "418a4f0463cede1ffcc6b88f1ef0627d31ed8afec4c4554b917d682ebea5f103"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/update-source.ts",
-      "sha256": "0dd0ae5e3a03ac9a63378246cefed66d89573752952816545cd3137c7db569df"
+      "sha256": "6c6a9dd824159c22538278ec17ee768f43971993df53c8c83652f97fcc05516a"
     },
     {
       "path": "distribution/enterprise-update/release-contract.mjs",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "3affe4ec7c0278e9c7a180bc21a96db5395c220bdea484b62a132e1036e6ad14"
+      "sha256": "e8831ed7ae76a0b8858e63a33f4473be6dd136104f05849d1c4ec27ba7f858b6"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

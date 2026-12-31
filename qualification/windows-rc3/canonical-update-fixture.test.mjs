@@ -123,7 +123,7 @@ test('actual pre-click wire census is complete only for one active mux with twel
  let status=wire.snapshot(selected)
  assert.equal(status.ready,false);assert.deepEqual(status.missingInitial,['sessionStatus/follow'])
  initial('sessionStatus/follow');status=wire.snapshot(selected)
- assert.deepEqual(status,{ready:true,activeMuxes:1,activeStreams:12,missing:[],duplicate:[],missingInitial:[],unexpectedStreams:0,selectedFollowMatch:true,eventClientReady:true,overflow:false})
+ assert.deepEqual(status,{ready:true,activeMuxes:1,activeStreams:12,missing:[],missingOptional:[],duplicate:[],missingInitial:[],unexpectedStreams:0,selectedFollowMatch:true,eventClientReady:true,overflow:false})
  assert(!JSON.stringify(status).includes(selected));assert(!JSON.stringify(status).includes(client))
  wire.open(2);assert.equal(wire.snapshot(selected).ready,false);wire.close(2)
  // Retired stream baseline cannot qualify a replacement of same endpoint.
@@ -191,4 +191,43 @@ test('qualification handoff diagnostic classifies original throw, never success 
  const route=readFileSync(new URL('../../distribution/enterprise-update/native-panel/index.mjs',import.meta.url),'utf8')
  assert.match(route,/windows&&path===prefix\+'\/handoff-arm'\?qualificationHandoffArmDiagnostic\(error\):undefined/)
  assert.match(route,/reply\(res,400,\{error:'invalid-request',\.\.\.diagnostic\?\{qualificationHandoffDiagnostic:diagnostic\}/)
+})
+
+test('actual observer distinguishes blank 10/11 presentation roster and exact planned old mux terminal',()=>{
+ const types={'session/control':'baseline','session/follow':'snapshot','remoteAccess/follow':'baseline','pluginEvents/follow':'baseline','account/watch':'snapshot','connectorAccounts/watch':'item','sessionStatus/follow':'baseline','terminal/watch':'item','job/list':'rows','workspace/follow':'baseline','deviceHub/presence':'item','$events':'ready'}
+ const selected='session-'+randomUUID(),client=randomUUID(),final=['workspace/follow','deviceHub/presence','$events']
+ for(const omission of [[],['job/list'],['terminal/watch'],['terminal/watch','job/list']]){
+  for(const fault of ['none','error','cancel','foreign-grant','late-open','events-early','premature-close']){
+   const wire=createNativeHandoffWireObservation()
+   wire.open(1);const streams=Object.keys(types).filter(x=>!omission.includes(x)).map(endpoint=>({id:randomUUID(),endpoint}))
+   for(const row of streams){
+    wire.frame(1,'out',{type:'open',streamId:row.id,endpoint:row.endpoint,payload:{args:{request:{address:{sessionId:selected}}}}})
+    wire.frame(1,'in',{type:'item',streamId:row.id,value:{...types[row.endpoint]==='item'?{}:{type:types[row.endpoint]},header:{id:selected},clientId:client}})
+   }
+   const census=wire.snapshot(selected);assert.equal(census.ready,true);assert.deepEqual(census.missingOptional,omission)
+   wire.seal()
+   const grant={attemptId:randomUUID(),profileId:randomUUID(),stageGeneration:randomUUID(),releaseIdentity:'a'.repeat(64),clientId:client,streams}
+   wire.acceptArm(grant)
+   const order=[...streams.filter(row=>!final.includes(row.endpoint)),...final.map(endpoint=>streams.find(row=>row.endpoint===endpoint))]
+   if(fault==='late-open')wire.frame(1,'out',{type:'open',streamId:randomUUID(),endpoint:'job/list'})
+   if(fault==='events-early'){const [e]=order.splice(-1);order.unshift(e)}
+   if(fault==='premature-close')wire.close(1)
+   for(const [i,row] of order.entries())wire.frame(1,i===0&&fault==='cancel'?'out':'in',{type:i===0&&fault==='cancel'?'cancel':i===0&&fault==='error'?'error':'end',streamId:row.id,plannedUpdate:i===1&&fault==='foreign-grant'?{...grant,attemptId:randomUUID()}:grant})
+   wire.close(1)
+   const result=wire.terminal();assert.equal(result.confirmed,fault==='none')
+   if(fault==='none'){assert.equal(result.plannedEnds,12-omission.length);assert.equal(result.finalEnds,3);assert.equal(result.originalMuxClosed,true)}
+   assert(!JSON.stringify(result).includes(client))
+  }
+ }
+})
+
+test('native panel refuses known unavailable pre-arm without requests or guessed success; network uncertainty remains unknown',async()=>{
+ const {createUpdateClientSource}=await import('../../distribution/enterprise-update/native-panel/src/client/update-source.ts')
+ const data={phase:'staged',stageVerified:true,plannedHandoffQualification:true,generation:randomUUID(),releaseIdentity:'a'.repeat(64)}
+ for(const [bridge,response,expected,count] of [[undefined,'never','refused',0],[()=>({clientId:undefined}),'never','refused',0],[()=>({clientId:randomUUID(),arm(){throw Error('must not arm')},resume(){return false}}),'refused','refused',1],[()=>({clientId:randomUUID(),arm(){throw Error('must not arm')},resume(){return false}}),'network','unknown',1]]){
+  let requests=0
+  const source=createUpdateClientSource(async()=>{requests++;if(response==='network'||response==='never')throw Error('unconfirmed');return {phase:response}},60000,bridge)
+  await source.beginHandoff(data)
+  assert.equal(source.getSnapshot().planned,expected);assert.equal(requests,count);source.dispose()
+ }
 })

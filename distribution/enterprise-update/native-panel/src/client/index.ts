@@ -23,7 +23,14 @@ const label=(t:Translate,key:string,fallback:string)=>known(key)?t(key):fallback
 async function request(action:Action,binding?:string|Record<string,unknown>,signal?:AbortSignal):Promise<Data>{
  const body=action==='prepare'?{planId:binding}:action==='prepare-detected'?{releaseIdentity:binding}:action.startsWith('handoff-')?binding:{}
  const res=await fetch(prefix+'/'+action,action==='status'?{credentials:'same-origin',cache:'no-store',...(signal?{signal}:{})}:{method:'POST',credentials:'same-origin',cache:'no-store',...(signal?{signal}:{}),headers:{'content-type':'application/json','x-pair-update':'1'},body:JSON.stringify(body)})
- if(!res.ok)throw Error('unavailable');return res.json()
+ if(!res.ok){
+  if(action==='handoff-arm'&&(res.status===400||res.status===403)){
+   const reason=await res.json()
+   if(reason&&!reason.grant&&['invalid-request','owner-required','same-origin-required'].includes(reason.error))return {phase:'refused'}
+  }
+  throw Error('unavailable')
+ }
+ return res.json()
 }
 const stateOf=(source:UpdateClientSource)=>useSyncExternalStore(source.subscribe,source.getSnapshot,source.getSnapshot)
 type Props={source:UpdateClientSource,t:Translate}

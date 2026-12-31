@@ -1977,7 +1977,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
       // Exact source witnesses, not generic physical cancellation. Session
       // status owns a nested access follower and must prove its own finally
       // (including that descendant) before the physical access follower ends.
-      const order=['sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','terminal/watch','job/list']
+      const order=['sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','terminal/watch','job/list'].filter(endpoint=>!planned.omittedObservers?.includes(endpoint))
       demand(exact(observers.map(x=>x.endpoint),order)&&exact(observers.map(x=>x.signal),retainedSources))
       for(const endpoint of order){
        const owner=observers.find(x=>x.endpoint===endpoint)
@@ -2033,7 +2033,7 @@ export async function qualifyNativeSessionUiFollowers({ctx,expected,originalSymb
 
 /** Capture the same mounted owner/loader identities at the actual owner arm,
  * not a new registry or lock. The existing native group rechecks every row. */
-export function capturePlannedNativeBusinessQualification(ctx,originalSymbol,productOwners){
+export function capturePlannedNativeBusinessQualification(ctx,originalSymbol,productOwners,omittedObservers=[]){
  const orig=x=>x?.[originalSymbol]??x
  const names=['webServer','typertGateway','deviceHub','workspaceRegistry','workspaceController','storageDomain','pluginManager','hmr','loader','schedule','sessionProjectionCache','jobs','agents','agentLoop','sessions','sessionPersistence','approval','userQuestions','goals','llm','deepseekAccount','credentials','terminalController','subprocess','authorization','deepseekAuth','configEditor','sessionQuery','settings','commands','web','fileUploads']
  if(process.env.PAIR_M20_FINAL_QUALIFICATION==='1')names.push('actionCards','pluginRecommendations')
@@ -2047,6 +2047,11 @@ export function capturePlannedNativeBusinessQualification(ctx,originalSymbol,pro
    const managers=rows.filter(row=>row.name==='mcpManager'&&orig(row.value)===orig(ctx.get('mcpManager')));demand(companion&&main&&main!==companion&&managers.length===1&&orig(main.ctx.fiber)===orig(managers[0].ctx.fiber));expected.skillMcpProvision=companion;return main
   }
   demand(found.length===1);return found[0]}
+ // Missing client presentation is never a missing domain. Bind the actual
+ // job projection to its original native registry; terminal and job business
+ // fences below remain mandatory even without a client-side watcher.
+ if(omittedObservers.includes('job/list')){const job=one('jobController'),registry=one('jobs');demand(orig(job.value)===orig(ctx.get('jobController'))&&orig(job.ctx.get('jobs'))===expected.jobs&&orig(registry.value)===expected.jobs)}
+ if(omittedObservers.includes('terminal/watch')){const controller=one('terminalController');demand(orig(controller.value)===expected.terminalController)}
  const bind=(prefix,names)=>{expected[prefix+'Provisions']={};expected[prefix+'Fibers']={};for(const name of names){const row=one(name);expected[name]=orig(ctx.get(name));demand(expected[name]&&orig(row.value)===expected[name]);expected[prefix+'Provisions'][name]=row;expected[prefix+'Fibers'][name]=orig(row.ctx.fiber)}}
  bind('commandWeb',['fileUploads','commands','web']);bind('sessionController',['sessionController','sessionSkillCatalog']);bind('model',['auxiliaryModel','sessionTitle','settingsController','credentialsController','modelController','agentDefaultModel','permissionPresets']);bind('connector',['dynamicCordisRunner','cordisInspect','connectorAccounts','cliAccounts','mcpAccounts','mcpManager','mcpClientHost'])
  if(process.env.PAIR_M24_AUTONOMOUS_QUALIFICATION==='1')bind('autonomous',['spillStore','workspaceChanges','otel','clientModules'])
@@ -2063,7 +2068,14 @@ export function capturePlannedNativeBusinessQualification(ctx,originalSymbol,pro
  * grant object and original native socket binding come from the existing
  * owner-only updater controller. A cancellation admits NEW sources only. */
 export function beginNativePlannedSessionUiHandoff({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,planned,jointBusiness,deadlineAt,productOwners}){
- demand(planned&&planned.valid()===true&&[2,9,12].includes(planned.grant?.streams?.length)&&((planned.observers?.length??0)+(planned.finalStreams?.length??0)===planned.grant.streams.length-2)&&(!planned.finalStreams?.length||(planned.finalStreams.length===3&&jointBusiness?.retireFinalPublishers===true)))
+ const omitted=planned?.omittedObservers??[],observers=planned?.observers??[],finalStreams=planned?.finalStreams??[]
+ const optional=['terminal/watch','job/list'],required=['sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch']
+ const exactEndpoints=(rows,endpoints)=>rows.length===endpoints.length&&new Set(rows.map(x=>x.endpoint)).size===rows.length&&endpoints.every(endpoint=>rows.some(row=>row.endpoint===endpoint))
+ const carrier=planned?.carrierFinal===true
+ demand(planned&&planned.valid()===true&&Array.isArray(omitted)&&new Set(omitted).size===omitted.length&&omitted.every(x=>optional.includes(x))&&
+  (carrier?exactEndpoints(observers,[...required,...optional.filter(x=>!omitted.includes(x))])&&exactEndpoints(finalStreams,['workspace/follow','deviceHub/presence','$events'])&&jointBusiness?.retireFinalPublishers===true:
+   omitted.length===0&&finalStreams.length===0&&(observers.length===0||exactEndpoints(observers,[...required,...optional])))&&
+  exactEndpoints(planned.grant.streams,['session/control','session/follow',...observers.map(row=>row.endpoint),...finalStreams.map(row=>row.endpoint)]))
  const ui=acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,
    observeLifecycleOwners:true,observeConfigurationOwner:true,joinedSelected:true,joinedPublishers:!!jointBusiness,joinedRegistrationRetirement:!!jointBusiness,joinedSessionRetirement:!!jointBusiness,finalPublishers:jointBusiness?.retireFinalPublishers===true,observeAutonomousOwners:jointBusiness?.observeAutonomousOwners===true,observeSessionUiFollowers:true,plannedUiBinding:planned,deadlineAt,productOwners},true)
  if(ui.kind!=='held-native-ui-business-qualification')return {prepare:async()=>({receipt:ui})}
@@ -2078,12 +2090,12 @@ export function beginNativePlannedSessionUiHandoff({ctx,expected,originalSymbol,
   const held=await runNativeGroupedBusinessQualification(jointBusiness,ui,true)
   const complete=async()=>{
    const result=held.kind==='prepared-native-grouped-business-commit-qualification'?await held.commit():held
-   receipt=Object.freeze({...receipt,jointBusiness:result,...(planned.grant.streams.length===12?result.actualSelectedForwardedSourceTerminal===true?{remoteSourceStillOpen:false,nativePhysicalFinalEnds:3}:{remoteSourceStillOpen:null}: {})})
+   receipt=Object.freeze({...receipt,jointBusiness:result,...(planned.carrierFinal===true?result.actualSelectedForwardedSourceTerminal===true?{remoteSourceStillOpen:false,nativePhysicalFinalEnds:3}:{remoteSourceStillOpen:null}: {})})
    if(result.healthySourceReopenEligible!==true)return {receipt,...(result.actualEmptyMuxClosed===true&&process.env.PAIR_M23_FINAL_AUTH_QUALIFICATION==='1'?{sealFinalReadControl:ui.sealFinalReadControl}:{})}
    return reopenable()
   }
   if(deferBusiness&&held.kind==='prepared-native-grouped-business-commit-qualification'){
-   demand(planned.grant.streams.length===12&&held.valid());let consumed=false
+   demand(planned.carrierFinal===true&&held.valid());let consumed=false
    const summary=Object.freeze({kind:held.kind,businessPrepared:held.businessPrepared,coreWriterCount:held.coreWriterCount,scheduleSha256:held.scheduleSha256,workspaceSha256:held.workspaceSha256,projectionReceiptSha256:held.projectionReceiptSha256,deadline:held.deadline,stopAuthorized:false,installAuthorized:false,...(productDrain?{productDrain}: {})})
    return {receipt:Object.freeze({...receipt,jointBusiness:summary}),ownedPreparation:Object.freeze({deadline:held.deadline,valid:()=>!consumed&&held.valid(),
     prepareRootWitness(confirmAdmission){demand(!consumed&&held.valid()&&ui.productGate);return ui.prepareOwnedRootWitness(()=>held.valid()&&confirmAdmission()===true)},

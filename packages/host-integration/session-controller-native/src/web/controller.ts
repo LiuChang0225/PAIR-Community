@@ -12,8 +12,15 @@ import type { SessionFollowFrame, SessionFollowRequest } from '../types.ts'
 /** Combines opening data and consumes transformed listener output from one queue. */
 export class WebController {
   // Ownership of the existing native follow buffers, not another queue.
-  private readonly updateFollowersSet = new Set<ListenerBuffer<SessionFollowFrame>>()
-  updateFollowers() : ListenerBuffer<SessionFollowFrame>[] { return [...this.updateFollowersSet] }
+  private readonly updateFollowersSet = new Map<ListenerBuffer<SessionFollowFrame>,ReturnType<typeof addressId>>()
+  updateFollowers() : ListenerBuffer<SessionFollowFrame>[] { return [...this.updateFollowersSet.keys()] }
+  observeUpdateFollower(signal:AbortSignal) {
+    const rows=[...this.updateFollowersSet].filter(([queue])=>queue.updateSignal===signal)
+    const row=rows[0]
+    if(rows.length!==1||!row||signal.aborted)return undefined
+    const [queue,sessionId]=row
+    return {sessionId,valid:()=>this.updateFollowersSet.get(queue)===sessionId&&queue.updateSignal===signal&&!signal.aborted&&queue.updateIdle()}
+  }
 
   /**
    * @param ctx - Host context carrying Session queries and identity projections.
@@ -36,7 +43,7 @@ export class WebController {
     const sessionId = addressId(request.address)
     const spec = resolveHistoryRequest(request)
     using queue = new ListenerBuffer<SessionFollowFrame>(this.ctx, signal)
-    this.updateFollowersSet.add(queue)
+    this.updateFollowersSet.set(queue,sessionId)
     using membership = { [Symbol.dispose]: () => { this.updateFollowersSet.delete(queue) } }
     void membership
     using listener = new EventListener(this.ctx, sessionId, signal, queue)

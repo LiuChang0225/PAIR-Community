@@ -262,20 +262,36 @@ export interface PlannedUpdateEnd {
   readonly streams: readonly {readonly id:string;readonly endpoint:string}[]
 }
 const uuid = (value: unknown): value is string => typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)
+// Exact historical source-only rosters and complete carrier roster. Only
+// terminal and job presentation observers may be absent; the host binds
+// authoritative blank-session/owner proof before issuing such a grant.
+const plannedSessionEndpoints=['session/control','session/follow'] as const
+const plannedRequiredObservers=['remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','sessionStatus/follow'] as const
+export const plannedOptionalObservers=['terminal/watch','job/list'] as const
+const plannedFinalEndpoints=['workspace/follow','deviceHub/presence','$events'] as const
+const plannedObservers=[...plannedRequiredObservers,...plannedOptionalObservers] as readonly string[]
+export type PlannedUpdateRoster='session-only'|'observed'|'carrier-final'
+export function classifyPlannedUpdateRoster(endpoints:readonly string[]):PlannedUpdateRoster|undefined {
+  const set=new Set(endpoints),has=(required:readonly string[])=>required.every(e=>set.has(e))
+  if(set.size!==endpoints.length||!has(plannedSessionEndpoints))return undefined
+  if(set.size===2)return 'session-only'
+  if(set.size===9&&has(plannedObservers))return 'observed'
+  const required=[...plannedSessionEndpoints,...plannedRequiredObservers,...plannedFinalEndpoints]
+  if(has(required)&&endpoints.every(e=>(required as readonly string[]).includes(e)||(plannedOptionalObservers as readonly string[]).includes(e)))return 'carrier-final'
+  return undefined
+}
+export const hasPlannedFinalCarrier=(grant:PlannedUpdateEnd):boolean=>classifyPlannedUpdateRoster(grant.streams.map(row=>row.endpoint))==='carrier-final'
 export function isPlannedUpdateEnd(value:unknown):value is PlannedUpdateEnd {
   if(!isRecord(value)||!exactKeys(value,['attemptId','profileId','stageGeneration','releaseIdentity','clientId','streams'])
     ||!uuid(value.attemptId)||!uuid(value.profileId)||!uuid(value.stageGeneration)||!uuid(value.clientId)
     ||typeof value.releaseIdentity!=='string'||!/^[a-f0-9]{64}$/.test(value.releaseIdentity)
-    ||!Array.isArray(value.streams)||![2,9,12].includes(value.streams.length))return false
+    ||!Array.isArray(value.streams)||![2,9,10,11,12].includes(value.streams.length))return false
   const rows=value.streams
-  return rows.every(row=>isRecord(row)&&exactKeys(row,['id','endpoint'])&&uuid(row.id)&&typeof row.endpoint==='string'&&(row.endpoint==='session/control'||row.endpoint==='session/follow'||(rows.length>=9&&isPlannedRetainedObserver(row.endpoint))||(rows.length===12&&isPlannedFinalTransport(row.endpoint))))
-    &&new Set(rows.map(row=>row.id)).size===rows.length&&new Set(rows.map(row=>row.endpoint)).size===rows.length
+  return rows.every(row=>isRecord(row)&&exactKeys(row,['id','endpoint'])&&uuid(row.id)&&typeof row.endpoint==='string')
+    &&new Set(rows.map(row=>row.id)).size===rows.length&&classifyPlannedUpdateRoster(rows.map(row=>row.endpoint))!==undefined
 }
-// Exact actual stock browser auxiliary observer endpoints retained by this
-// source-only qualification. This is not publisher/whole-profile readiness.
-export const isPlannedFinalTransport=(endpoint:string):boolean=>['workspace/follow','deviceHub/presence','$events'].includes(endpoint)
-export const isPlannedRetainedObserver=(endpoint:string):boolean=>
-  ['remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','sessionStatus/follow','terminal/watch','job/list'].includes(endpoint)
+export const isPlannedFinalTransport=(endpoint:string):boolean=>(plannedFinalEndpoints as readonly string[]).includes(endpoint)
+export const isPlannedRetainedObserver=(endpoint:string):boolean=>plannedObservers.includes(endpoint)
 
 export const samePlannedUpdateEnd=(a:PlannedUpdateEnd,b:PlannedUpdateEnd):boolean =>
   a.attemptId===b.attemptId&&a.profileId===b.profileId&&a.stageGeneration===b.stageGeneration&&a.releaseIdentity===b.releaseIdentity&&a.clientId===b.clientId

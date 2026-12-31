@@ -1,4 +1,4 @@
-import {isPlannedFinalTransport,isPlannedRetainedObserver, type PlannedUpdateEnd } from './stream-protocol.ts'
+import {classifyPlannedUpdateRoster,plannedOptionalObservers,isPlannedFinalTransport,isPlannedRetainedObserver, type PlannedUpdateEnd } from './stream-protocol.ts'
 /**
  * Live Typert Remote dispatch over Cordis Services and registered providers.
  * Unary transport and response envelopes belong to Connection; live Remote
@@ -451,11 +451,28 @@ export class TypertGatewayService extends Service implements TypertGateway {
       if(!witness||!owner||typeof owner!=='object'||witness.owner!==original(owner)||witness.signal!==row.signal||witness.endpoint!==row.endpoint||!witness.quiet())throw Error('PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED')
       return {row,witness,owner:original(owner)}
     }):[]
-    if(includeObservers&&(observed.length!==7||new Set(observed.map(x=>x.row.endpoint)).size!==7))throw Error('PAIR_PLANNED_UPDATE_OBSERVER_ROSTER')
+    if(includeObservers&&new Set(observed.map(x=>x.row.endpoint)).size!==observed.length)throw Error('PAIR_PLANNED_UPDATE_OBSERVER_ROSTER')
     streams.push(...observed.map(({row})=>({id:row.streamId,endpoint:row.endpoint})))
     const finalPhysical=includeFinalTransport?other.filter(row=>isPlannedFinalTransport(row.endpoint)):[]
     if(includeFinalTransport&&(!includeObservers||finalPhysical.length!==3||new Set(finalPhysical.map(row=>row.endpoint)).size!==3))throw Error('PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER')
     streams.push(...finalPhysical.map(row=>({id:row.streamId,endpoint:row.endpoint})))
+    const roster=classifyPlannedUpdateRoster(streams.map(row=>row.endpoint))
+    if(roster!==(includeFinalTransport?'carrier-final':includeObservers?'observed':'session-only'))throw Error('PAIR_PLANNED_UPDATE_OBSERVER_ROSTER')
+    const omittedObservers=Object.freeze(roster==='carrier-final'?plannedOptionalObservers.filter(endpoint=>!observed.some(row=>row.row.endpoint===endpoint)):[])
+    // Omitted presentation watches are not missing business owners. Only an
+    // actual selected blank Session on the original native follow signal may
+    // explain their absence, and the original domain owners must still exist.
+    const sessionController=omittedObservers.length?this.ctx.get('sessionController'):undefined
+    const selectedFollow=selected.find(row=>row.endpoint==='session/follow')
+    const blankSource=omittedObservers.length&&sessionController&&typeof sessionController==='object'&&selectedFollow
+      ? (sessionController as unknown as {observeBlankUpdateFollower?(signal:AbortSignal):{signal:AbortSignal;valid():boolean}|undefined}).observeBlankUpdateFollower?.(selectedFollow.signal):undefined
+    const absentOwnerNames=omittedObservers.flatMap(endpoint=>endpoint==='job/list'?['jobController','jobs']:['terminalController'])
+    const absentOwners=absentOwnerNames.map(name=>({name,owner:this.ctx.get(name)}))
+    const omissionValid=()=>{const currentController=this.ctx.get('sessionController');return omittedObservers.length===0||!!(blankSource&&selectedFollow&&blankSource.signal===selectedFollow.signal&&blankSource.valid()&&
+      sessionController&&typeof sessionController==='object'&&currentController&&typeof currentController==='object'&&original(currentController)===original(sessionController)&&absentOwners.every(({name,owner})=>{
+        const now=this.ctx.get(name);return !!owner&&typeof owner==='object'&&!!now&&typeof now==='object'&&original(now)===original(owner)
+      }))}
+    if(!omissionValid())throw Error('PAIR_PLANNED_UPDATE_BLANK_OWNER_UNCONFIRMED')
     const finalStreams=finalPhysical.map(row=>({signal:row.signal,endpoint:row.endpoint,ended:row.ended,mark:(grant:PlannedUpdateEnd)=>{
       if(client.peer!==peer||peer.signal.aborted||client.signal.aborted||this.remoteEventClients.get(client.id)!==client)throw Error('PAIR_PLANNED_UPDATE_TRANSPORT_CHANGED')
       const now=[...this.updateMuxes].flatMap(mux=>mux.observeUpdateConnections(true,true,true))
@@ -482,9 +499,9 @@ export class TypertGatewayService extends Service implements TypertGateway {
       if(ended)done.add(item.row.signal)
       return ended
     }}))
-    return {streams,observers,finalStreams,retainedSources:retained.map(row=>row.signal),retainedEndpoints:retained.map(row=>row.endpoint),reopenedScope:()=>{const current=sameClient();return current!==undefined&&current.session.length===0&&current.activeCount===other.length-done.size&&done.size===observed.length},valid:()=>{
+    return {streams,observers,finalStreams,carrierFinal:roster==='carrier-final',omittedObservers,retainedSources:retained.map(row=>row.signal),retainedEndpoints:retained.map(row=>row.endpoint),reopenedScope:()=>{const current=sameClient();return current!==undefined&&current.session.length===0&&current.activeCount===other.length-done.size&&done.size===observed.length},valid:()=>{
       const current=sameClient()
-      return current!==undefined&&observed.every(item=>ownerCurrent(item)&&item.witness.quiet())&&current.activeCount===other.length+selected.length&&current.session.length===selected.length&&selected.every(row=>current.session.some(next=>next.signal===row.signal&&next.streamId===row.streamId&&next.endpoint===row.endpoint))
+      return current!==undefined&&omissionValid()&&observed.every(item=>ownerCurrent(item)&&item.witness.quiet())&&current.activeCount===other.length+selected.length&&current.session.length===selected.length&&selected.every(row=>current.session.some(next=>next.signal===row.signal&&next.streamId===row.streamId&&next.endpoint===row.endpoint))
     }}
   }
 

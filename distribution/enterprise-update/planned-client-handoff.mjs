@@ -12,7 +12,7 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // Closed diagnostic-only record of the original qualification arm throw.
 // No grant, owner check, HTTP status or native behavior is changed.
 const armFailures=new WeakMap()
-const armFailureCodes=new Set(['PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
+const armFailureCodes=new Set(['PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_BLANK_OWNER_UNCONFIRMED','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
 export function qualificationHandoffArmDiagnostic(error){return error&&typeof error==='object'?armFailures.get(error):undefined}
 function armRefusal(phase){const response=refuse();armFailures.set(response,Object.freeze({phase,code:'refused'}));return response}
 export function createPlannedClientHandoff(ctx,controller){
@@ -48,7 +48,7 @@ export function createPlannedClientHandoff(ctx,controller){
   phase='product-owners'
   const productOwners=carrierFirst?captureNativeProductUpdateOwners(nativeCtx,originalSymbol):undefined
   phase='business-owners'
-  const jointBusiness=process.env.PAIR_M19_JOINT_QUALIFICATION==='1'?capturePlannedNativeBusinessQualification(nativeCtx,originalSymbol,productOwners):undefined
+  const jointBusiness=process.env.PAIR_M19_JOINT_QUALIFICATION==='1'?capturePlannedNativeBusinessQualification(nativeCtx,originalSymbol,productOwners,binding.omittedObservers):undefined
   active={peer:orig(peer),grant,binding,jointBusiness,phase:'armed',deadline:performance.now()+20000,...(productOwners?{productOwners}:{})}
   return publicState(active)
   }catch(error){try{if(error&&typeof error==='object'){const code=error.code??error.message;armFailures.set(error,Object.freeze({phase,code:armFailureCodes.has(code)?code:'unclassified'}))}}catch{/* preserve original throw */}throw error}
@@ -74,7 +74,7 @@ export function createPlannedClientHandoff(ctx,controller){
      return
     }
     const expected=row.jointBusiness?.expected??Object.fromEntries(['webServer','typertGateway','pluginManager','configEditor','hmr','loader','workspaceController','workspaceRegistry','storageDomain','deviceHub','sessionController'].map(name=>[name,orig(ctx.get(name))]))
-    const result=await beginNativePlannedSessionUiHandoff({ctx:nativeCtx,expected,originalSymbol,qualificationOnly:true,timeoutMs:Math.max(1,Math.floor(row.deadline-performance.now())),jointBusiness:row.jointBusiness,planned:{grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}}).prepare({deferBusiness:deferCarrier})
+    const result=await beginNativePlannedSessionUiHandoff({ctx:nativeCtx,expected,originalSymbol,qualificationOnly:true,timeoutMs:Math.max(1,Math.floor(row.deadline-performance.now())),jointBusiness:row.jointBusiness,planned:{grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],carrierFinal:row.binding.carrierFinal===true,omittedObservers:row.binding.omittedObservers??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}}).prepare({deferBusiness:deferCarrier})
     row.receipt=result.receipt
     if(result.ownedPreparation){row.ownedPreparation=result.ownedPreparation;row.ended=true;row.phase='carrier-prepared';return}
     if(result.receipt.kind==='retired-native-session-ui-followers-qualification'){
@@ -88,7 +88,7 @@ export function createPlannedClientHandoff(ctx,controller){
  // authenticated inherited Carrier stop binding; never a public HTTP action.
  function claimNativeCarrierParticipant(carrierBinding,callerRoot,canonicalScope){
   const row=active,root=orig(nativeCtx.fiber)
-  if(!carrierFirst||orig(callerRoot?.fiber)!==root||orig(callerRoot.get('profileContext'))!==profile||orig(callerRoot.get('loader'))!==orig(nativeCtx.get('loader'))||root.uid!==0||!row||row.phase!=='carrier-authorized'||row.carrierClaimed||!ownerMatches(row,row.peer)||!row.binding.valid()||!stageMatches(row.grant)||row.grant.streams.length!==12||!row.jointBusiness||!row.productOwners||performance.now()>=row.deadline)return undefined
+  if(!carrierFirst||orig(callerRoot?.fiber)!==root||orig(callerRoot.get('profileContext'))!==profile||orig(callerRoot.get('loader'))!==orig(nativeCtx.get('loader'))||root.uid!==0||!row||row.phase!=='carrier-authorized'||row.carrierClaimed||!ownerMatches(row,row.peer)||!row.binding.valid()||!stageMatches(row.grant)||row.binding.carrierFinal!==true||!row.jointBusiness||!row.productOwners||performance.now()>=row.deadline)return undefined
   if(carrierBinding.generation!==row.grant.stageGeneration||carrierBinding.releaseSha256!==row.grant.releaseIdentity)return undefined
   // Current normal profile mounts exactly one additional in-memory native
   // picker entry through its original configured auto owner. Capture its
@@ -126,7 +126,7 @@ export function createPlannedClientHandoff(ctx,controller){
   const canonicalValid=()=>(canonicalScope?.kind==='pair-canonical-mac-root-qualification'&&process.platform==='darwin'||canonicalScope?.kind==='pair-canonical-windows-root-qualification'&&windowsNativeUpdateRootMatches(nativeCtx,canonicalScope))&&canonicalScope.profileDir===profile.dir&&typeof canonicalScope.verify==='function'&&canonicalScope.verify(nativeCtx,carrierBinding)===true&&configuredRosterMatches()
   if(canonicalScope?!canonicalValid():createHash('sha256').update(readFileSync(join(profile.dir,'package.json'))).digest('hex')!==carrierBinding.priorProfileStamp)return undefined
   row.carrierClaimed=true
-  const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}
+  const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],carrierFinal:row.binding.carrierFinal===true,omittedObservers:row.binding.omittedObservers??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}
   let entered=false,settled=false,prepared,result,rootWitness,rootTerminal,disposalEvidence
   // Private qualification evidence only: preserve original native witness
   // result before translating an unknown native closure to the public refusal.

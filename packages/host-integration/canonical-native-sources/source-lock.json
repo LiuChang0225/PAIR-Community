@@ -85,7 +85,7 @@
       "target": "packages/api/gateway/src/client/index.ts",
       "before": "5677d851179ab90a01c1582576a81b7877997e7d3ff4b2f39025e14de6a35e9d",
       "source": "packages/host-integration/gateway-native/src/client/index.ts",
-      "after": "98f49170500b44b840967e948b2baa0ef9510f80a1ee83dfcf27693f9a6ef89c",
+      "after": "fc3efce2e29d95110f0fd4561ae711758d4c654ba0c5d87ef2c1f9257a820486",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "gateway-native",
@@ -118,7 +118,7 @@
       "target": "packages/api/gateway/src/client/stream-client.ts",
       "before": "1dd3008e83874ea16e61c804ea76ef9160ce572bfaa729cfc4d8dcb0e96bd9e9",
       "source": "packages/host-integration/gateway-native/src/client/stream-client.ts",
-      "after": "3c20434a057857fefbbb0eb046d073398def06c0e751db92c8574dc026f975f0",
+      "after": "8a14463e60ac3f2a43cc87bf9e02559a713f5a461e96a98b4ca75994998ed127",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "gateway-native",
@@ -129,7 +129,7 @@
       "target": "packages/api/gateway/src/index.ts",
       "before": "26f64fded6ed353e0245509887a155c968c526efcc0f3991169a32201c6f8a09",
       "source": "packages/host-integration/gateway-native/src/index.ts",
-      "after": "38b2e10dc7e40c3e2ded3e9ae53161f1aa20aec7f6dc3781a6d7520bd5959bb0",
+      "after": "b131a8d5d507aa8974bc2028c9b6c3fc22be40af50e117ea8210f38539fce2f6",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "gateway-native",
@@ -140,7 +140,7 @@
       "target": "packages/api/gateway/src/stream-protocol.ts",
       "before": "e35ed569c6b48e3e071bd8a3512a22b456316f90bdb40dc10949f4953021781c",
       "source": "packages/host-integration/gateway-native/src/stream-protocol.ts",
-      "after": "f1055392e5b9a7beca9fd6959832d3d9fe84e502a9e66d14ebf4aef2dbc3e7cc",
+      "after": "19a035b7862fe61831d17333867158ec80df12e695d4faf24430eb9fe28f7424",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "gateway-native",
@@ -414,7 +414,7 @@
       "target": "packages/api/session-controller/src/index.ts",
       "before": "89e8f07c33bb154c7b225d7eb3ef4bde6b62bb61a513b71db7f9a15a4451031b",
       "source": "packages/host-integration/session-controller-native/src/index.ts",
-      "after": "c6a50ff2fb18d60058214e0fc9b0e8383b6110253cfc38a0edfb1e2035e79d2a",
+      "after": "9cfdd55e4ca8ad321ab51062cb458260ced4e538a30387c52756a9d0906639c7",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",
@@ -513,7 +513,7 @@
       "target": "packages/api/session-controller/src/web/controller.ts",
       "before": "b290b7e2965cf7fad0adc9ecafe561235942811ece1b0c17d6ecf99b5fa23738",
       "source": "packages/host-integration/session-controller-native/src/web/controller.ts",
-      "after": "48d42495ee4cf84ea340e0c2687e692c197d9103d7703d5d79869927f7fca852",
+      "after": "e29566f565b0753c63943400aae017e334f360df24605b207da37fbe51f2354a",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",

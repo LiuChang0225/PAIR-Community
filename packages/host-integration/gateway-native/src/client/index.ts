@@ -1,4 +1,4 @@
-import { isPlannedFinalTransport,isPlannedUpdateEnd, samePlannedUpdateEnd, type PlannedUpdateEnd } from '../stream-protocol.ts'
+import { hasPlannedFinalCarrier,isPlannedFinalTransport,isPlannedUpdateEnd, samePlannedUpdateEnd, type PlannedUpdateEnd } from '../stream-protocol.ts'
 /**
  * Client projection of generated Typert Remote descriptors. Contributions
  * install traced `remote:<namespace>` services; no JavaScript Proxy
@@ -164,7 +164,7 @@ class ClientRemoteService extends Service implements ClientRemote {
   private acceptPlannedUpdate(grant:PlannedUpdateEnd,id:string,endpoint:string):PlannedUpdateTerminal|undefined{
     const planned=this.plannedUpdate
     if(!planned||!samePlannedUpdateEnd(planned.grant,grant)||planned.generation!==this.connection.generation.getSnapshot()||this.events?.activeClientId!==grant.clientId
-      ||planned.claimed.has(id)||(endpoint==='$events'&&grant.streams.length===12&&planned.claimed.size!==11)||!grant.streams.some(row=>row.id===id&&row.endpoint===endpoint))return undefined
+      ||planned.claimed.has(id)||(endpoint==='$events'&&hasPlannedFinalCarrier(grant)&&planned.claimed.size!==grant.streams.length-1)||!grant.streams.some(row=>row.id===id&&row.endpoint===endpoint))return undefined
     planned.claimed.add(id)
     return new PlannedUpdateTerminal(async signal=>{
       signal.throwIfAborted()
@@ -195,12 +195,12 @@ class ClientRemoteService extends Service implements ClientRemote {
       resume:(grant:unknown,ended:boolean)=>{
         const planned=this.plannedUpdate
         if(!planned||!isPlannedUpdateEnd(grant)||!samePlannedUpdateEnd(planned.grant,grant)||planned.generation!==this.connection.generation.getSnapshot()||this.events?.activeClientId!==grant.clientId)return false
-        const partial=grant.streams.length===12&&ended&&planned.claimed.size===9&&grant.streams.every(row=>planned.claimed.has(row.id)!==isPlannedFinalTransport(row.endpoint))&&this.streams.matchesRetainedPlannedStreams(grant,planned.claimed)
-        // An authorized same-Host reopening may recover the nine already
+        const partial=hasPlannedFinalCarrier(grant)&&ended&&planned.claimed.size===grant.streams.length-3&&grant.streams.every(row=>planned.claimed.has(row.id)!==isPlannedFinalTransport(row.endpoint))&&this.streams.matchesRetainedPlannedStreams(grant,planned.claimed)
+        // An authorized same-Host reopening may recover the actually armed
         // retired logical sources only while the original three final
         // streams and exact physical carrier remain live. Full terminal
         // still requires a separate authorized next carrier.
-        if((grant.streams.length===12&&ended&&!partial)||(!ended&&planned.claimed.size!==0))return false
+        if((hasPlannedFinalCarrier(grant)&&ended&&!partial)||(!ended&&planned.claimed.size!==0))return false
         planned.resumed=true;planned.settled.resolve()
         if(!ended||partial)this.plannedUpdate=undefined
         return true

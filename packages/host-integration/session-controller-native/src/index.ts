@@ -133,6 +133,21 @@ export class SessionController extends TypertRemoteService {
   private readonly updateOwner = nativeProfileOwner(this.ctx, 'sessionController', this)
   private updateActive = 0
   protected fenceForUpdate() { return this.updateOwner.fence(() => this.updateActive === 0 && this.promotions.size === 0 && this.agents.updateQuiet()) }
+  /** Host-only proof of a legitimately blank selected native follow source.
+   * Its existing queue owns the selected Session identity; a browser title,
+   * draft, claimed layout or missing observer does not supply this proof. */
+  protected observeBlankUpdateFollower(signal:AbortSignal){
+    const follower=this.webController.observeUpdateFollower(signal)
+    if(!follower||!follower.valid())return undefined
+    const agent=this.ctx.agents.get(follower.sessionId),session=agent?.session
+    if(!agent||!session)return undefined
+    const valid=()=>{
+      if(!follower.valid()||this.ctx.agents.get(follower.sessionId)!==agent||this.ctx.sessions.get(follower.sessionId)!==session||this.promotions.size!==0||!this.agents.updateQuiet())return false
+      const boundary=this.ctx.agents.turnBoundaryOf(session)
+      return boundary.openTurnStartSeq===null&&boundary.lastTurn===0
+    }
+    return valid()?Object.freeze({signal,valid}):undefined
+  }
   /** Source-only native UI handoff, no host stop authorization. The global
    * profile ledger remains occupied until each original iterator returns. */
   protected fenceUiFollowersForUpdate() {
