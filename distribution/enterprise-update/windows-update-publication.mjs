@@ -55,7 +55,7 @@ function api(req){
   control:a('GetSecurityDescriptorControl','int',['void*','void*','void*'])
  }
 }
-const ACCESS_READ=0x80000000,ACCESS_WRITE=0xc0000000,DELETE=0x00010000,READ_SHARE=1,DELETE_SHARE=4
+const ACCESS_READ=0x80000000,ACCESS_WRITE=0xc0000000,DELETE=0x00010000,READ_SHARE=1,WRITE_SHARE=2,DELETE_SHARE=4
 const NO_FOLLOW=0x00200000,DIRECTORY=0x02000000,WRITE_THROUGH=0x80000000
 const FORBIDDEN=0x400|0x1000|0x40000|0x400000|0x10000|0x40
 const same=(a,b)=>a.id===b.id&&a.volume===b.volume
@@ -123,11 +123,13 @@ function makeWriter(k,profileRoot,assertOwnerHeld){
     return {identity:before,security,digest:sha(raw),bytes:raw.length}}
   try{
    updatePhysicalDirectory(profileRoot);updatePhysicalDirectory(n.parent)
-   // Hold the actual drive and every ancestor without write/delete sharing.
+   // Hold every ancestor without delete sharing. The exact destination
+   // parent must share write for native path publication (Windows probe
+   // 52950790349: share-read refused 32; share-read/write succeeded).
    let current=n.parent.slice(0,3)
    for(const segment of ['',...n.parent.slice(3).split('\\')]){
     if(segment)current=path.join(current,segment)
-    const handle=open(current,ACCESS_READ,READ_SHARE,DIRECTORY),identity=observe(k,handle,current,true)
+    const handle=open(current,ACCESS_READ,current===n.parent?READ_SHARE|WRITE_SHARE:READ_SHARE,DIRECTORY),identity=observe(k,handle,current,true)
     if(parents.length)check(identity.volume===parents[0].identity.volume)
     parents.push({path:current,handle,identity})
    }

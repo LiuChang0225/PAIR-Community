@@ -25,3 +25,15 @@ test('native backup disposition uses exactly its allocated BOOLEAN ABI size',()=
  const source=readFileSync(new URL('./windows-update-publication.mjs',import.meta.url),'utf8')
  assert.match(source,/const disposition=Buffer\.from\(\[1\]\)\s+if\(!k\.setInfo\(oldHandle,4,disposition,disposition\.length\)\)/)
 })
+
+// Actual native Windows comparison 52950790349: strict parent share-read
+// refused MoveFileExW with 32, leaf share-read/write succeeded without delete
+// share. No other ancestor or file sharing policy changes.
+test('native path publication shares write only on the exact destination parent',()=>{
+ const source=readFileSync(new URL('./windows-update-publication.mjs',import.meta.url),'utf8')
+ assert.match(source,/READ_SHARE=1,WRITE_SHARE=2,DELETE_SHARE=4/)
+ assert.match(source,/const handle=open\(current,ACCESS_READ,current===n\.parent\?READ_SHARE\|WRITE_SHARE:READ_SHARE,DIRECTORY\),identity=observe\(k,handle,current,true\)/)
+ assert.match(source,/oldHandle=open\(destination,\(ACCESS_READ\|DELETE\)>>>0,READ_SHARE\|DELETE_SHARE\)/)
+ assert.match(source,/stageHandle=open\(stage,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH\)/)
+ assert.match(source,/finalHandle=open\(destination,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH\)/)
+})
