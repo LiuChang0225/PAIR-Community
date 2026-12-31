@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
 import {modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
-import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {standardArchiveMemberRosterBytes,inspectStandardArchiveMembers,witnessInstalledStandardPackageManifest} from '../../apps/pair-web/standard-archive-roster.mjs'
 import {publishLocalPluginRelease,observeLocalPluginChannel,stageLocalPluginObjects,verifyCanonicalWindowsSelectedCandidate} from './local-source.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex'),rev='a'.repeat(40),nowMs=1800000000000
 const scope={productId:'pair-canonical-windows-qualification',channel:'canonical-native-sealed',platform:'win32',arch:'x64'}
@@ -129,6 +129,19 @@ for(const expired of [false,true])test('signed Windows '+(expired?'historical ex
  const candidate=select()
  assert.equal(candidate.kind,'pair-canonical-windows-cold-candidate');assert.equal(candidate.nativeReady,false);assert.equal(candidate.installAuthorized,false)
  assert.deepEqual(candidate.rows,selected.targetRows);assert.equal(candidate.packages.find(r=>r.name===f.targetId).version,'0.1.1')
+ // Only the actual selected signed roster may witness each of the six
+ // program manifests. These are synthetic physical manifests, not native
+ // owner claims; the original complete package owner check remains separate.
+ const witnessArgs=row=>({profileDir,name:row.name,version:row.version,archiveSha256:row.sha256,roster:row.roster})
+ const materializeManifest=row=>{
+  const archiveBytes=readFileSync(row.path??join(f.catalogRoot,row.archive))
+  const {selectedBytes}=inspectStandardArchiveMembers({archiveBytes,expectedName:row.name,expectedVersion:row.version,expectedArchiveSha256:row.sha256,selected:['package.json']})
+  const dir=join(profileDir,'node_modules',row.name);mkdirSync(dir,{recursive:true})
+  writeFileSync(join(dir,'package.json'),selectedBytes.get('package.json'))
+ }
+ assert.deepEqual(candidate.packages.map(row=>row.name),modelsSeedOrder)
+ for(const row of candidate.packages){materializeManifest(row);assert.equal(witnessInstalledStandardPackageManifest(witnessArgs(row)).sha256,row.roster.files['package.json'].sha256)}
+
  // Exact parseable terminal record is insufficient if a retained unknown
  // intent/high-water native publication exists beside it.
  for(const residue of [join(home,'.pair-update-high-water-'+generation+'.prior'),join(stateRoot,'.pair-update-intent-'+generation+'.partial')]){
@@ -143,6 +156,12 @@ for(const expired of [false,true])test('signed Windows '+(expired?'historical ex
  assert.equal(readFileSync(extra,'utf8'),'unknown');unlinkSync(extra)
  const rollback=select({...journal,phase:expired?'rolled-back':'rollback-verified',reason:'native-manager-restored-prior'})
  assert.deepEqual(rollback.rows,selected.priorRows)
+ assert.deepEqual(rollback.packages.map(row=>row.name),modelsSeedOrder)
+ const priorMeeting=rollback.packages.find(row=>row.name===f.targetId),targetMeeting=candidate.packages.find(row=>row.name===f.targetId)
+ assert.throws(()=>witnessInstalledStandardPackageManifest(witnessArgs(priorMeeting)))
+ for(const row of rollback.packages){materializeManifest(row);assert.equal(witnessInstalledStandardPackageManifest(witnessArgs(row)).sha256,row.roster.files['package.json'].sha256)}
+ assert.throws(()=>witnessInstalledStandardPackageManifest(witnessArgs(targetMeeting)))
+
  if(expired)assert.throws(()=>select({...journal,phase:'native-verified'}),{code:'PAIR_UPDATE_TIME'})
  for(const record of [{...journal,phase:'live-staged'},{...journal,attempt:{...attempt,binding:{...attempt.binding,manifestSha256:sha('foreign')}}},
   {...journal,attempt:{...attempt,targetCatalogManifestSha256:sha('wrong target')}},{...journal,attempt:{...attempt,installAuthorized:true}},
