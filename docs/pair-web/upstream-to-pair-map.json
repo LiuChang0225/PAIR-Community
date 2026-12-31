@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "e900fd6878b97cc757e3db0afe5481b88c845a959cb7428922b2410976780d4b"
+      "sha256": "7ddb285b03eb490cb77c16dad357a87f683945a7fd5a23f4e6a0d068687958f7"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

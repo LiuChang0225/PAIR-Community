@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {createHash} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
+import {mkdirSync,mkdtempSync,realpathSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
 import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
 import {inspectStandardArchiveMembers} from '../../apps/pair-web/standard-archive-roster.mjs'
 import {deriveQualificationMeetingArchive,qualificationMeetingVersion,qualificationSlot} from './canonical-update-fixture.mjs'
@@ -28,7 +31,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -77,4 +80,20 @@ test('ordinary Pi and alternate native send attempts are forbidden before any pe
  assert.equal(observer.count(),13)
  for(const endpoint of ['session/rename','session/create','session/list','session/historyProviderPreviewText','/api/pair-meetings/edit'])assert(!isNativeSendEndpoint(endpoint))
  assert(!isNativeSendEndpoint(undefined))
+})
+
+
+test('ordinary native minted session identifiers remain exact and distinct from Meeting and grant UUIDs',t=>{
+ const actualGenerator=readFileSync(new URL('../../packages/host-integration/session-controller-native/src/agent.ts',import.meta.url),'utf8')
+ assert(actualGenerator.includes('brandString<SessionId>(`session-${randomUUID()}`)'))
+ const native='session-'+randomUUID()
+ assert(nativeSessionId(native));assert(!nativeSessionId(native.slice(8)))
+ for(const invalid of [undefined,null,7,'session-abc','../'+native,native+'/child',native.toUpperCase(),'session-'+u1.slice(0,14)+'3'+u1.slice(15)])assert(!nativeSessionId(invalid))
+ const profile=realpathSync(mkdtempSync(join(tmpdir(),'pair-session-witness-')));t.after(()=>rmSync(profile,{recursive:true,force:true}))
+ const dir=join(profile,'sessions','workspace',native);mkdirSync(dir,{recursive:true})
+ const bytes=Buffer.from('synthetic existing primary body');writeFileSync(join(dir,'session.v4.jsonl.zstd'),bytes)
+ assert.deepEqual(sessionWitness(profile,native),{name:'session.v4.jsonl.zstd',sha256:sha(bytes),bytes:bytes.length})
+ assert.throws(()=>sessionWitness(profile,native.slice(8)));assert.throws(()=>meetingWitness(profile,native))
+ const events=observation('ready').map(x=>x.action==='prepare-detected'?{...x,generation:native}:x)
+ assert.throws(()=>assertObservedHandoff({events,fixture:observedFixture,scenario:'success'}))
 })

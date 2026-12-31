@@ -7,6 +7,9 @@ import {join} from 'node:path'
 
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x)
+// Ordinary native SessionController.createMinted uses session-randomUUID().
+// Do not confuse that owner identity with a Meeting or update grant UUID.
+export const nativeSessionId=x=>typeof x==='string'&&/^session-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x)
 // Native Pi uses session/prompt, and the alternate source session uses
 // session/submitText. Count admission attempts at transport irrespective of
 // success; primary byte equality alone misses a refused/replayed prompt.
@@ -41,7 +44,7 @@ export function meetingWitness(profile,id){
  return {metadataSha256:sha(physicalBytes(join(dir,id+'.json'),1024*1024)),pcmSha256:sha(pcm),pcmBytes:pcm.length}
 }
 export function sessionWitness(profile,id){
- assert(uuid(id));const root=join(profile,'sessions');physicalDirectory(root)
+ assert(nativeSessionId(id));const root=join(profile,'sessions');physicalDirectory(root)
  const projects=readdirSync(root,{withFileTypes:true});assert(projects.length<=128)
  const matches=[]
  for(const d of projects){
@@ -110,7 +113,7 @@ async function openContext({chromium,browserExe,userData,url}){
   if(u.origin!==origin.replace('http:','ws:')||u.pathname!=='/api/remote.mux'){remote++;return}
   const epoch=++physical
   s.on('framesent',e=>{try{sendObserver.frame(JSON.parse(e.payload))}catch{}})
-  s.on('framereceived',e=>{try{const f=JSON.parse(e.payload);if(f.type==='item'&&f.value?.type==='snapshot'&&uuid(f.value.header?.id))snapshots.set(f.value.header.id,epoch)}catch{}})
+  s.on('framereceived',e=>{try{const f=JSON.parse(e.payload);if(f.type==='item'&&f.value?.type==='snapshot'&&nativeSessionId(f.value.header?.id))snapshots.set(f.value.header.id,epoch)}catch{}})
  })
  p.on('response',r=>{
   const u=new URL(r.url())
@@ -174,12 +177,12 @@ async function seedNative(view,profile,cwd){
  const {p}=view
  console.log('PAIR native browser: seed actual session metadata')
  const composer=p.locator('[data-composer-session]').first();await composer.waitFor()
- const id=await composer.getAttribute('data-composer-session');assert(uuid(id))
+ const id=await composer.getAttribute('data-composer-session');assert(nativeSessionId(id))
  const draft='PAIR UNSENT WINDOWS UPDATE DRAFT - KEEP EXACT',title='PAIR synthetic local session'
  // Existing ordinary native session API; title is metadata, never a model or
  // prompt. The additional ordinary session ensures a real multi-owner drain.
  const renamed=await sessionRPC(p,'rename',{sessionId:id,title});assert.equal(renamed.title,title);assert(Number.isSafeInteger(renamed.seq))
- const other=await sessionRPC(p,'create',{cwd});assert(uuid(other.sessionId)&&other.sessionId!==id)
+ const other=await sessionRPC(p,'create',{cwd});assert(nativeSessionId(other.sessionId)&&other.sessionId!==id)
  const otherTitle=await sessionRPC(p,'rename',{sessionId:other.sessionId,title:'PAIR synthetic companion session'});assert.equal(otherTitle.title,'PAIR synthetic companion session')
  console.log('PAIR native browser: create synthetic native PCM and metadata')
  const catalog=await meetingRPC(p,'catalog')
