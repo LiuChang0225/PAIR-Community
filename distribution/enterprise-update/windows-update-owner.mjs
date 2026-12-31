@@ -12,6 +12,7 @@ import {readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaselin
 import {createWindowsUpdateRevisionPublication,inspectWindowsUpdateRevisionSnapshot,windowsUpdateRevisionDirectory,windowsUpdateAdmissionLeaf} from './windows-update-publication.mjs'
 import {inspectCanonicalWindowsLiveStage,inspectCanonicalWindowsColdCandidate} from './startup-update.mjs'
 import {bindWindowsNativeUpdateRoot,resolveNativeProfileUpdateParticipant,windowsNativeUpdateRootMatches} from './native-admission.mjs'
+export {qualificationNativeDrainDiagnostic} from './native-admission.mjs'
 import {ownedUpdateProfileHook} from './owned-profile-hook.mjs'
 import {createUpdatePanelController} from './update-panel-controller.mjs'
 import {assertCanonicalFreshSeedCompatibility,modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'

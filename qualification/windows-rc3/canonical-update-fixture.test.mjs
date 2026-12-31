@@ -245,7 +245,7 @@ test('original Carrier reversible refusal ends the pending fixture promptly and 
  assert(observer.accept({type:'pair-carrier-update-refused',reason:'unsupported-participant'}))
  assert.throws(()=>observer.result(),/Native Carrier reversible refusal: unsupported-participant/)
  assert(!observer.accept({type:'pair-carrier-update-refused',reason:'admission-drain-failed'}))
- assert.deepEqual(observer.snapshot(),{stages:[{phase:'request-observed',elapsedMs:0},{phase:'binding-ready',elapsedMs:1200}],claim:{phase:'expired',elapsedMs:20001},refusal:'unsupported-participant'})
+ assert.deepEqual(observer.snapshot(),{stages:[{phase:'request-observed',elapsedMs:0},{phase:'binding-ready',elapsedMs:1200}],claim:{phase:'expired',elapsedMs:20001},refusal:'unsupported-participant',drain:[]})
 })
 
 
@@ -265,4 +265,22 @@ test('only exact original reversible Carrier refusal may project unclaimed or ge
  for(const phase of ['unknown','starting','terminal'])assert.equal(projectCarrierLiveRefusal({...reopened,phase},binding,grant.attemptId,'admission-drain-failed'),undefined)
  assert.equal(projectCarrierLiveRefusal(reopened,binding,grant.attemptId,'native-dispose-unconfirmed'),undefined)
  assert(!canArmPlannedCarrierAttempt(reopened,true));assert(canArmPlannedCarrierAttempt(reopened,false))
+})
+
+
+test('native drain qualification relays only exact closed phase/reason/owner and never raw receipt or authority',async()=>{
+ const {qualificationNativeDrainDiagnostic}=await import('../../distribution/enterprise-update/native-admission.mjs')
+ const observer=createCarrierUpdateHandoffObservation()
+ const source={phase:'prepare-result',elapsedMs:237,kind:'blocked',reason:'native-product-owner-roster-unqualified',reopened:true,missing:['pairKbLiteOwner','SECRET'],raw:'secret',stopAuthorized:true}
+ const bounded=qualificationNativeDrainDiagnostic(source)
+ assert.deepEqual(bounded,{phase:'prepare-result',elapsedMs:237,kind:'blocked',reason:'native-product-owner-roster-unqualified',reopened:true,missing:['pairKbLiteOwner']})
+ assert(!observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:source}))
+ assert(observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:bounded}))
+ assert.deepEqual(observer.lastDrain(),bounded);observer.result()
+ const invalid=qualificationNativeDrainDiagnostic({phase:'product-drain',owner:'SECRET',elapsedMs:100,kind:'SECRET',reason:'PRIVATE PATH SECRET'})
+ assert.deepEqual(invalid,{phase:'product-drain',elapsedMs:100,kind:'unclassified',reason:'unclassified'})
+ assert(!observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'SECRET',elapsedMs:0}}))
+ assert(!observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'wire-census',elapsedMs:-1}}))
+ assert(observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'stop-result',elapsedMs:300,kind:'unknown',reason:'native-dispose-unconfirmed',irreversible:true}}));observer.result()
+ assert.equal(observer.snapshot().refusal,null);assert(!JSON.stringify(observer.snapshot()).includes('SECRET'))
 })

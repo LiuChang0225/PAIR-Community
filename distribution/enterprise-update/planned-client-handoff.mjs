@@ -5,7 +5,7 @@
 import {randomUUID,createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {beginNativePlannedSessionUiHandoff,capturePlannedNativeBusinessQualification,captureNativeProductUpdateOwners,windowsNativeUpdateRootMatches} from './native-admission.mjs'
+import {beginNativePlannedSessionUiHandoff,capturePlannedNativeBusinessQualification,captureNativeProductUpdateOwners,windowsNativeUpdateRootMatches,qualificationNativeDrainDiagnostic} from './native-admission.mjs'
 const originalSymbol=Symbol.for('cordis.original'),orig=x=>x?.[originalSymbol]??x
 const refuse=()=>({phase:'refused',restartEligible:false,installAuthorized:false})
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)
@@ -160,31 +160,42 @@ export function createPlannedClientHandoff(ctx,controller){
   const rootCloseDiagnostic={closeEntered:false,ownerCloseEntered:false,ownerCloseSettled:false,confirmationEntered:false}
   row.rootCloseDiagnostic=rootCloseDiagnostic
   const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const drainTraceStart=performance.now(),drainTraceSeen=new Set()
+  const observe=(phase,owner,receipt)=>{
+   if(process.platform!=='win32'||!row.carrierClaimed||!row.carrierRequested||drainTraceSeen.size>=128)return
+   const diagnostic=qualificationNativeDrainDiagnostic({phase,owner,elapsedMs:Math.round(performance.now()-drainTraceStart),kind:receipt?.kind,reason:receipt?.reason,reopened:receipt?.reopened,irreversible:receipt?.irreversible,missing:receipt?.actualProductOwnerMissing})
+   if(!diagnostic)return
+   const stable=JSON.stringify({...diagnostic,elapsedMs:0})
+   if(drainTraceSeen.has(stable))return;drainTraceSeen.add(stable)
+   try{process.send({type:'pair-runtime-update-handoff-drain',diagnostic},()=>{})}catch{/* actual native gate result unchanged */}
+  }
   const requireBudget=signal=>{signal.throwIfAborted();if(performance.now()>=row.deadline)throw Error('PAIR_CARRIER_UPDATE_DEADLINE')}
   const waitFinal=(promise,signal)=>{requireBudget(signal);return new Promise((resolve,reject)=>{const abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});void promise.then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort))})}
   return Object.freeze({id:'pair-native-profile',fence(deadlineAt){
    if(entered||active!==row||row.phase!=='carrier-authorized'||!Number.isFinite(deadlineAt)||deadlineAt<=performance.now()||!planned.valid()||!stageMatches(row.grant))throw Error('PAIR_CARRIER_ADMISSION_CHANGED')
-   entered=true;row.deadline=deadlineAt;row.phase='starting'
-   const begin=beginNativePlannedSessionUiHandoff({ctx:nativeCtx,expected:row.jointBusiness.expected,originalSymbol,qualificationOnly:true,timeoutMs:Math.min(30000,Math.max(1,Math.floor(deadlineAt-performance.now()))),deadlineAt,jointBusiness:row.jointBusiness,planned,productOwners:row.productOwners})
+   entered=true;row.deadline=deadlineAt;row.phase='starting';observe('fence-entry')
+   const begin=beginNativePlannedSessionUiHandoff({ctx:nativeCtx,expected:row.jointBusiness.expected,originalSymbol,qualificationOnly:true,timeoutMs:Math.min(30000,Math.max(1,Math.floor(deadlineAt-performance.now()))),deadlineAt,jointBusiness:row.jointBusiness,planned,productOwners:row.productOwners,observe})
    return Object.freeze({epoch,async drain(signal){
-    signal.throwIfAborted();try{result=await begin.prepare({deferBusiness:true,signal});row.receipt=result.receipt;prepared=result.ownedPreparation;settled=true;signal.throwIfAborted()}catch(error){settled=true;throw error}
+    signal.throwIfAborted();try{result=await begin.prepare({deferBusiness:true,signal});row.receipt=result.receipt;observe('prepare-result',undefined,result.receipt);prepared=result.ownedPreparation;settled=true;signal.throwIfAborted()}catch(error){settled=true;throw error}
     if(!prepared||!prepared.valid())throw Error('PAIR_CARRIER_BUSINESS_PREPARATION_UNCONFIRMED')
     // The launcher-only scope validates actual canonical source/profile bytes
     // and mounted roster; it cannot substitute for native held owner gates.
     if(!canonicalValid())throw Error('PAIR_COMPLETE_NATIVE_ROOT_ADMISSION_UNQUALIFIED')
-    rootWitness=prepared.prepareRootWitness(canonicalValid);requireBudget(signal)
-    if(!rootWitness.valid()||!prepared.valid())throw Error('PAIR_NATIVE_ROOT_PREPARATION_CHANGED')
+    observe('root-witness');rootWitness=prepared.prepareRootWitness(canonicalValid);requireBudget(signal)
+    if(!rootWitness.valid()||!prepared.valid())throw Error('PAIR_NATIVE_ROOT_PREPARATION_CHANGED');observe('root-witness-ready')
     return hash({binding:carrierBinding,epoch,grant:row.grant,preparation:result.receipt.jointBusiness})
    },reopen(){
+    observe('reopen')
     if(!settled)throw Error('PAIR_CARRIER_PREPARATION_STILL_PENDING')
     if(rootWitness&&!rootWitness.reopen())throw Error('PAIR_CARRIER_ROOT_PREPARATION_STALE')
     if(prepared){if(prepared.reopen()!==true)throw Error('PAIR_CARRIER_REOPEN_UNCONFIRMED');row.ended=true;row.phase='reopened'}
     else if(result?.reopen){if(result.reopen()!==true)throw Error('PAIR_CARRIER_REOPEN_UNCONFIRMED');row.ended=true;row.phase='reopened'}
     else if(result?.receipt.reopened===true){row.ended=false;row.phase='refused'}
     else throw Error('PAIR_CARRIER_REOPEN_UNCONFIRMED')
+    observe('reopened')
    },async closeThroughOriginalOwner(close,signal){
     requireBudget(signal);if(!rootWitness?.valid()||!prepared?.valid()||!canonicalValid())throw Error('PAIR_NATIVE_ROOT_PREPARATION_CHANGED')
-    rootCloseDiagnostic.closeEntered=true;rootCloseDiagnostic.beforeNativeRootClose=nativeRootFacts()
+    observe('irreversible-entry');rootCloseDiagnostic.closeEntered=true;rootCloseDiagnostic.beforeNativeRootClose=nativeRootFacts()
     const terminal=await rootWitness.closeThroughOriginalOwner(async()=>{
      // One parent witness observes all original selected/remaining effects.
      // No panel-owned physical commit or re-acquisition exists in this route.
@@ -192,10 +203,10 @@ export function createPlannedClientHandoff(ctx,controller){
      if(completed.receipt.jointBusiness?.kind!=='retired-joined-native-selection-qualification'||completed.productRetired?.length!==4||typeof completed.sealFinalReadControl!=='function')throw Error('PAIR_CARRIER_NAMED_RETIREMENT_UNCONFIRMED')
      row.receipt=completed.receipt;row.sealFinalReadControl=completed.sealFinalReadControl;row.finalAuthReady=Promise.withResolvers();row.ended=true;row.phase='terminal'
      const pending=await waitFinal(row.finalAuthReady.promise,signal);requireBudget(signal);row.finalAuth=undefined
-     const final=await pending.finish();requireBudget(signal)
+     observe('final-auth');const final=await pending.finish();requireBudget(signal)
      if(!final.actualNaturalNamedPeerRetired||!final.actualNativeHttpListenerClosed||!final.actualCompatibilityPeerClosed||!Array.isArray(final.actualNativeTransportRootsClosed)||final.actualNativeTransportRootsClosed.length!==4)throw Error('PAIR_CARRIER_FINAL_TRANSPORT_UNCONFIRMED')
      disposalEvidence={selected:completed.receipt.jointBusiness,productRetired:completed.productRetired,final};rootCloseDiagnostic.disposalEvidence=disposalEvidence;requireBudget(signal)
-     rootCloseDiagnostic.ownerCloseEntered=true
+     observe('root-dispose');rootCloseDiagnostic.ownerCloseEntered=true
      try{await close();rootCloseDiagnostic.ownerCloseSettled=true}catch(error){
       try{rootCloseDiagnostic.ownerCloseError={name:error instanceof Error?error.name:'non-error',...typeof error?.code==='string'&&/^[A-Z0-9_:-]{1,100}$/.test(error.code)?{code:error.code}:{},...typeof error?.message==='string'&&/^PAIR_[A-Z0-9_-]{1,120}$/.test(error.message)?{message:error.message}:{}}}catch{rootCloseDiagnostic.ownerCloseError={name:'unavailable'}}
       throw error
@@ -206,8 +217,8 @@ export function createPlannedClientHandoff(ctx,controller){
     if(terminal.kind!=='closed-native-named-fiber-qualification'||!terminal.actualOwnedRootTerminal||root.uid!==null||root.provisions.size!==0||[...nativeCtx.registry.values()].some(runtime=>runtime.fibers.size>0))throw Error('PAIR_NATIVE_OWNED_ROOT_TERMINAL_UNCONFIRMED')
     rootTerminal=terminal
    },async confirmDisposed(signal){
-    rootCloseDiagnostic.confirmationEntered=true;requireBudget(signal);if(!rootTerminal||!disposalEvidence||root.uid!==null||root.provisions.size!==0||[...nativeCtx.registry.values()].some(runtime=>runtime.fibers.size>0))throw Error('PAIR_NATIVE_ROOT_TERMINAL_UNCONFIRMED')
-    const digest=hash({binding:carrierBinding,epoch,rootTerminal,...disposalEvidence});requireBudget(signal);rootCloseDiagnostic.confirmationDigest=digest;return digest
+    observe('root-confirm');rootCloseDiagnostic.confirmationEntered=true;requireBudget(signal);if(!rootTerminal||!disposalEvidence||root.uid!==null||root.provisions.size!==0||[...nativeCtx.registry.values()].some(runtime=>runtime.fibers.size>0))throw Error('PAIR_NATIVE_ROOT_TERMINAL_UNCONFIRMED')
+    const digest=hash({binding:carrierBinding,epoch,rootTerminal,...disposalEvidence});requireBudget(signal);rootCloseDiagnostic.confirmationDigest=digest;observe('root-confirmed');return digest
    }})
   }})
  }

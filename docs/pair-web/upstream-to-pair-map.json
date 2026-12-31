@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "ba48de8610a37240f9c96d0fcaae0f2150897ad573f5091c6f9935a6b77f6c63"
+      "sha256": "3f930d69e2ae75e9410a2dc2c846f92129117e5da720233a92c669026de14b02"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1509,7 +1509,7 @@
     },
     {
       "path": "distribution/enterprise-update/planned-client-handoff.mjs",
-      "sha256": "914256e5ea60383bba5eee54b5f1b4cad5ebd45c823a37df6e8324ba659756b1"
+      "sha256": "da5021f0d503a8ea48f227c18b3864ec0e308f0c606ca4494ad4a3e191163e87"
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "abc4d30322de4c48af75bef1ba8c7630b50befca585389bfa23b4c3d51913dd6"
+      "sha256": "7e6c4157a37b880134388eaea6c068626ccaf19aaf5dcfaa63a4fa7ffeb9f838"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
@@ -1657,7 +1657,7 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-owner.mjs",
-      "sha256": "6462ac021bd7a5bde17feac8b8328b40f5cec07147b514a93489ace48457bdb2"
+      "sha256": "ac21b9a85d0152e969d5790aed275cd5c2b4b15a5f33b045da66fa54817b6ee0"
     },
     {
       "path": "plugins/meeting-notes/package.json",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "5d039e8e24f88724a79bced721454accaa05cdec8c37e142a9b3319d6145dbec"
+      "sha256": "83a57daef61b9abdba68ccfa87231afe80498b7ab9f541bb7daee77969c34caf"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",
@@ -1705,7 +1705,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
-      "sha256": "bd91888d0d216d43d9204d92eacd5a0a858a2690fcb5c91777705e0a7000ff04"
+      "sha256": "ba6770d9b72639d9b0a5fd5e3c8dbd489f49d63b4e83776d737ed54e5415c873"
     }
   ]
 }

@@ -9,6 +9,29 @@ const demand=v=>{if(!v)throw new Error('PAIR_UPDATE_NATIVE_ADMISSION_UNQUALIFIED
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
+// Bounded qualification diagnostics only. The actual receipt and native
+// gates remain untouched; never serialize a caught error or native roster.
+const drainPhases=new Set(['fence-entry','acquire','web','gateway','connection','product-cohort','product-roster','product-fence','product-quiet','product-owner-not-quiet','product-owner-invalid','action-cards','plugin-recommendations','plugin-manager','configuration','hmr','loader','settings','session-ui','workspace-feed','device-presence','remote-events','wire-census','wire-idle','wire-workspace','wire-presence','wire-events','wire-session','wire-retained','wire-web','wire-owner','ui-held','product-drain-before','product-drain','product-drain-after','product-post-drain','session-retire','session-mark','observer-retire','sources-retired','grouped-autonomous','grouped-model','grouped-preset','grouped-session-controller','grouped-command-web','grouped-human','grouped-goal','grouped-connector','grouped-provider','grouped-authorization','grouped-account','grouped-jobs','grouped-terminal','grouped-query','grouped-joint-core','grouped-owner','grouped-bind','grouped-prepared','prepare-result','root-witness','root-witness-ready','irreversible-entry','product-retire','grouped-commit','presence-retire','lifecycle-retire','transport-retire','final-auth','root-dispose','root-confirm','root-confirmed','reopen','reopened','stop-result','stop-proof','stopped'])
+const drainOwners=new Set(['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime','session/control','session/follow','sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','terminal/watch','job/list','fileUploads','commands','web','sessionController','sessionSkillCatalog','auxiliaryModel','sessionTitle','settingsController','credentialsController','modelController','agentDefaultModel','permissionPresets','agentPresets','approval','userQuestions','goals','dynamicCordisRunner','cordisInspect','connectorAccounts','cliAccounts','mcpAccounts','mcpManager','mcpClientHost','piAiProviders','authorization','deepseekAuth','llm','deepseekAccount','credentials','terminalController','terminals','subprocess'])
+const drainKinds=new Set(['blocked','unknown','disposed','unknown-ui-producers','held-native-ui-business-qualification','retired-native-session-ui-followers-qualification','unknown-grouped-native-business','blocked-grouped-business-after-planned-terminal','prepared-native-grouped-business-commit-qualification','retired-joined-native-selection-qualification','closed-joint-schedule-core-projection-workspace-qualification','owned-native-update-stopped-qualification'])
+const drainReasons=new Set(['deadline','native-owner-epoch-unconfirmed','native-input-reopen-unconfirmed','native-product-owner-roster-unqualified','native-product-owner-admission-unknown','native-product-owner-busy','native-product-owner-drain-unconfirmed','native-final-action-cards-busy','native-final-recommendations-busy','native-plugin-manager-busy','native-configuration-write-busy','native-hmr-busy','native-loader-busy','native-settings-publisher-busy','native-session-ui-source-busy','native-workspace-unconfirmed','native-device-unconfirmed','native-device-presence-busy','native-remotes-busy','native-ui-producer-busy','native-ui-producer-changed','native-ui-producer-or-wire-busy','native-session-ui-source-changed','native-session-ui-terminal-unconfirmed','session-ui-source-terminal','native-publisher-closure-unqualified','workspace-source-publication-unconfirmed','workspace-domain-unqualified','pending-native-workspace','uncertain-native-workspace','native-autonomous-owner-busy','native-residual-business-owner-busy','native-preset-owner-busy','native-session-controller-profile-use-busy','native-file-upload-retained-receipt','native-command-web-profile-use-busy','native-human-interaction-busy','native-goal-busy','native-connector-source-roster-unqualified','native-connector-profile-use-busy','native-canonical-provider-busy','retained-or-unresolved-native-jobs','native-grouped-business-changed','native-selected-core-fiber-roster-unqualified','native-grouped-business-preparation-reopened','native-grouped-business-scope-consumed','native-business-reopen-unconfirmed','native-ui-owner-unconfirmed','native-jobs-owner-unconfirmed','native-selected-presence-retirement-unconfirmed','native-selected-retirement','unsupported-participant','admission-drain-failed','interrupted','native-dispose-unconfirmed','already-stopping','stop-proof-unconfirmed',...['initial','autonomous','model','preset','session-controller','command-web','human','goal','connector','provider','authorization','account','jobs','terminal','query','joint-core'].map(x=>'native-grouped-business-unqualified:'+x)])
+const drainReasonPrefixes=new Set(['native-model-owner-busy','native-session-controller-owner-busy','native-command-web-owner-busy','native-command-web-registration-source-unqualified','native-connector-owner-busy','native-authorization-owner-busy','native-account-owner-busy','native-terminal-owner-busy'])
+const missingProductOwners=new Set(['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime',...['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime'].map(x=>x+':configured-owner'),'unexpected-separate-kc-owner','document-runtime-owner-conflict','skill-mcp-host-owner','overlapping-product-owner'])
+export function qualificationNativeDrainDiagnostic(value){
+ if(!value||!drainPhases.has(value.phase)||!Number.isSafeInteger(value.elapsedMs)||value.elapsedMs<0||value.elapsedMs>20*60_000)return undefined
+ const result={phase:value.phase,elapsedMs:value.elapsedMs}
+ if(drainOwners.has(value.owner))result.owner=value.owner
+ if(typeof value.kind==='string')result.kind=drainKinds.has(value.kind)?value.kind:'unclassified'
+ if(typeof value.reason==='string'){
+  const [prefix,owner,...rest]=value.reason.length<=128?value.reason.split(':'):[]
+  result.reason=drainReasons.has(value.reason)||rest.length===0&&drainReasonPrefixes.has(prefix)&&drainOwners.has(owner)?value.reason:'unclassified'
+ }
+ if(typeof value.reopened==='boolean')result.reopened=value.reopened
+ if(typeof value.irreversible==='boolean')result.irreversible=value.irreversible
+ if(Array.isArray(value.missing)){const missing=value.missing.slice(0,32).filter(x=>missingProductOwners.has(x));if(missing.length)result.missing=[...new Set(missing)].slice(0,16)}
+ return Object.freeze(result)
+}
+const observeDrain=(observe,phase,owner,receipt)=>{try{observe?.(phase,owner,receipt)}catch{/* observation only */}}
 const joinedSelectionAuthority=Symbol('private-native-joined-selection')
 // One transient claim on the exact existing native root, not a new
 // registry of plugin lifetimes or a global platform permit. Only the verified
@@ -107,20 +130,21 @@ export function captureNativeProductUpdateOwners(ctx,originalSymbol){
   if(retired.has(x.root))return ctx.get(x.name)===undefined&&!readRows().includes(x.row)&&x.root.uid===null
   return readRows().includes(x.row)&&orig(ctx.get(x.name))===x.instance&&orig(x.row.ctx.fiber)===x.fiber&&x.fiber.uid===x.uid&&x.root.uid===x.rootUid&&orig(x.root.entry)===x.entry
  })&&ctx.get('pairKcOwned')===undefined&&(!skill||(retired.has(skill.root)?skillMcpGone():skillMcpLive()))
- return Object.freeze({ownsSkillMcpProvision,fence(){
+ return Object.freeze({ownsSkillMcpProvision,fence(observe){
+  observeDrain(observe,'product-roster')
   if(missing.length||!current())return Object.freeze({blocked:true,reopened:true,reason:'native-product-owner-roster-unqualified',missing:Object.freeze([...missing])})
   const permits=[],retired=new Map(),drained=new Map();let reopened=false
-  const valid=()=>!reopened&&current(retired)&&permits.every(x=>retired.has(x.root)||x.permit.valid()===true)
-  const quiet=()=>valid()&&permits.every(x=>retired.has(x.root)||x.permit.quiet()===true)
+  const valid=()=>!reopened&&current(retired)&&permits.every(x=>{if(retired.has(x.root))return true;const ok=x.permit.valid()===true;if(!ok)observeDrain(observe,'product-owner-invalid',x.name);return ok})
+  const quiet=()=>valid()&&permits.every(x=>{if(retired.has(x.root))return true;const ok=x.permit.quiet()===true;if(!ok)observeDrain(observe,'product-owner-not-quiet',x.name);return ok})
   const reopen=()=>{demand(!retired.size&&valid());for(const x of [...permits].reverse())x.permit.reopen();reopened=true}
   const gate=()=>Object.freeze({blocked:false,valid,quiet,reopen,ownsSkillMcpProvision,scopes:Object.freeze([...permits]),allDrained:()=>quiet()&&drained.size===required.length,
-   async drain(signal){demand(quiet()&&permits.length===required.length);const evidence=[];for(const x of permits){signal.throwIfAborted();const digest=await x.permit.drain(signal);signal.throwIfAborted();demand(hex(digest)&&quiet());drained.set(x.root,digest);evidence.push([x.name,x.permit.epoch,digest])}return hash(evidence)},
+   async drain(signal){demand(quiet()&&permits.length===required.length);const evidence=[];for(const x of permits){observeDrain(observe,'product-drain-before',x.name);signal.throwIfAborted();observeDrain(observe,'product-drain',x.name);const digest=await x.permit.drain(signal);signal.throwIfAborted();observeDrain(observe,'product-drain-after',x.name);demand(hex(digest)&&quiet());drained.set(x.root,digest);evidence.push([x.name,x.permit.epoch,digest])}return hash(evidence)},
    async confirmRetired(scope,signal){demand(permits.includes(scope)&&drained.has(scope.root)&&!retired.has(scope.root)&&scope.root.uid===null&&scope.fibers.every(f=>f.uid===null)&&[scope,...scope.companions].every(x=>ctx.get(x.name)===undefined&&!readRows().includes(x.row))&&(scope.name!=='pairSkillCenter'||skillMcpGone()));signal.throwIfAborted();const digest=await scope.permit.confirmDisposed(signal);signal.throwIfAborted();demand(hex(digest));retired.set(scope.root,digest);demand(valid());return digest},
    retiredReceipts:()=>Object.freeze(permits.map(x=>[x.name,retired.get(x.root)])),allRetired:()=>valid()&&retired.size===required.length})
   try{
    // Exact native consumers first. A busy owner refuses without yielding
    // before any accepted descendant needs a later provider fence.
-   for(const actor of groups){const permit=actor.instance.fenceForUpdate();permits.push({...actor,permit});demand(uuid(permit.epoch)&&typeof permit.valid==='function'&&typeof permit.quiet==='function'&&typeof permit.drain==='function'&&typeof permit.reopen==='function'&&typeof permit.confirmDisposed==='function');if(!quiet())return gate()}
+   for(const actor of groups){observeDrain(observe,'product-fence',actor.name);const permit=actor.instance.fenceForUpdate();permits.push({...actor,permit});demand(uuid(permit.epoch)&&typeof permit.valid==='function'&&typeof permit.quiet==='function'&&typeof permit.drain==='function'&&typeof permit.reopen==='function'&&typeof permit.confirmDisposed==='function');observeDrain(observe,'product-quiet',actor.name);if(!quiet())return gate()}
    demand(quiet())
   }catch{try{if(permits.length&&valid())reopen()}catch{}return Object.freeze({blocked:true,reopened:false,reason:'native-product-owner-admission-unknown'})}
   return gate()
@@ -971,8 +995,8 @@ export function prepareNativeDevicePresenceQualification({ctx,expected,originalS
  * unqualified publisher/owner scopes, so NO irreversible terminal is invoked
  * here. Existing independently held producer receipts cannot be chained. */
 export function probeNativeUiProducerQualification(options){return acquireNativeUiProducerScope(options,false)}
-function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,observeLifecycleOwners=false,observeConfigurationOwner=false,joinedSelected=false,joinedPublishers=false,joinedRegistrationRetirement=false,joinedSessionRetirement=false,observeSessionUiFollowers=false,plannedUiBinding,finalPublishers=false,observeAutonomousOwners=false,deadlineAt,productOwners},holdBusiness){
- demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
+function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,observeLifecycleOwners=false,observeConfigurationOwner=false,joinedSelected=false,joinedPublishers=false,joinedRegistrationRetirement=false,joinedSessionRetirement=false,observeSessionUiFollowers=false,plannedUiBinding,finalPublishers=false,observeAutonomousOwners=false,deadlineAt,productOwners,observe},holdBusiness){
+ observeDrain(observe,'acquire');demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  demand(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000)
  const orig=x=>x?.[originalSymbol]??x
  const names=['webServer','typertGateway','pluginManager','workspaceController','workspaceRegistry','storageDomain','deviceHub',...observeConfigurationOwner===true?['configEditor']:[],...observeLifecycleOwners===true?['hmr','loader']:[],...joinedPublishers===true?['settings']:[],...observeSessionUiFollowers===true?['sessionController']:[],...finalPublishers?['actionCards','pluginRecommendations']:[],...(process.env.PAIR_M25_NATIVE_ROOT_QUALIFICATION==='1'?['connection']:[])]
@@ -1036,25 +1060,25 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
  }
  const exact=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(x=>b.includes(x))
  try{
-  web=owners.webServer.fenceForUpdateInput();permits.push(web)
-  gateway=owners.typertGateway.fenceForUpdateInput();permits.push(gateway)
-  if(process.env.PAIR_M25_NATIVE_ROOT_QUALIFICATION==='1'){demand(typeof owners.connection?.fenceForUpdateInput==='function');connectionGate=orig(owners.connection).fenceForUpdateInput();permits.push(connectionGate)}
-  if(productOwners){productGate=productOwners.fence();if(productGate.blocked)return productGate.reopened===true?refuse(productGate.reason,{actualProductOwnerMissing:productGate.missing??[]}):note('unknown-ui-producers',productGate.reason,false);permits.push(productGate);if(!productGate.quiet())return refuse('native-product-owner-busy');check()}
+  observeDrain(observe,'web');web=owners.webServer.fenceForUpdateInput();permits.push(web)
+  observeDrain(observe,'gateway');gateway=owners.typertGateway.fenceForUpdateInput();permits.push(gateway)
+  if(process.env.PAIR_M25_NATIVE_ROOT_QUALIFICATION==='1'){demand(typeof owners.connection?.fenceForUpdateInput==='function');observeDrain(observe,'connection');connectionGate=orig(owners.connection).fenceForUpdateInput();permits.push(connectionGate)}
+  if(productOwners){observeDrain(observe,'product-cohort');productGate=productOwners.fence(observe);if(productGate.blocked)return productGate.reopened===true?refuse(productGate.reason,{actualProductOwnerMissing:productGate.missing??[]}):note('unknown-ui-producers',productGate.reason,false);permits.push(productGate);if(!productGate.quiet())return refuse('native-product-owner-busy');check()}
   if(finalPublishers){
    // Native action/recommendation owners are upstream of PluginManager;
    // never seal an accepted action's manager descendant first.
-   actionGate=owners.actionCards.fenceForUpdate();permits.push(actionGate)
+   observeDrain(observe,'action-cards');actionGate=owners.actionCards.fenceForUpdate();permits.push(actionGate)
    if(!actionGate.localQuiet())return refuse('native-final-action-cards-busy')
-   recommendationGate=owners.pluginRecommendations.fenceForUpdate();permits.push(recommendationGate)
+   observeDrain(observe,'plugin-recommendations');recommendationGate=owners.pluginRecommendations.fenceForUpdate();permits.push(recommendationGate)
    if(!recommendationGate.localQuiet())return refuse('native-final-recommendations-busy')
    check()
   }
-  manager=owners.pluginManager.fenceForUpdateInput();permits.push(manager)
+  observeDrain(observe,'plugin-manager');manager=owners.pluginManager.fenceForUpdateInput();permits.push(manager)
   priorRoster=roster();priorServices=services();priorProvisions=provisions()
   if(manager.busy)return refuse('native-plugin-manager-busy')
   if(observeConfigurationOwner===true){
    demand(typeof owners.configEditor.fenceForUpdate==='function')
-   configuration=owners.configEditor.fenceForUpdate();permits.push(configuration)
+   observeDrain(observe,'configuration');configuration=owners.configEditor.fenceForUpdate();permits.push(configuration)
    if(typeof configuration.localQuiet!=='function'||configuration.localQuiet()!==true)return refuse('native-configuration-write-busy')
    check()
   }
@@ -1062,18 +1086,18 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
   // and Loader preflight; do not gate a still-admitted write's descendants.
   if(observeLifecycleOwners===true){
    demand(typeof owners.hmr.fenceForUpdateInput==='function'&&typeof owners.loader.fenceForUpdateInput==='function')
-   hmr=owners.hmr.fenceForUpdateInput()
+   observeDrain(observe,'hmr');hmr=owners.hmr.fenceForUpdateInput()
    if(hmr.blocked){demand(hmr.reopened===true);return refuse('native-hmr-busy')}
    permits.push(hmr)
    if(hmr.busy)return refuse('native-hmr-busy')
-   loaderGate=owners.loader.fenceForUpdateInput()
+   observeDrain(observe,'loader');loaderGate=owners.loader.fenceForUpdateInput()
    if(loaderGate.blocked){demand(loaderGate.reopened===true);return refuse('native-loader-busy')}
    permits.push(loaderGate)
    if(loaderGate.busy)return refuse('native-loader-busy')
   }
   if(joinedPublishers===true){
    demand(typeof owners.settings.fencePresentationsForUpdate==='function')
-   settings=owners.settings.fencePresentationsForUpdate()
+   observeDrain(observe,'settings');settings=owners.settings.fencePresentationsForUpdate()
    if(settings.blocked){demand(settings.reopened===true);return refuse('native-settings-publisher-busy')}
    permits.push(settings)
    if(!settings.quiet())return refuse('native-settings-publisher-busy')
@@ -1081,26 +1105,30 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
   }
   if(observeSessionUiFollowers===true){
    demand(typeof owners.sessionController.fenceUiFollowersForUpdate==='function')
-   sessionUi=owners.sessionController.fenceUiFollowersForUpdate();permits.push(sessionUi)
+   observeDrain(observe,'session-ui');sessionUi=owners.sessionController.fenceUiFollowersForUpdate();permits.push(sessionUi)
    if(!sessionUi.quiet())return refuse('native-session-ui-source-busy')
    check()
   }
-  feed=owners.workspaceController.fenceForUpdateFeed(holdBusiness===true)
+  observeDrain(observe,'workspace-feed');feed=owners.workspaceController.fenceForUpdateFeed(holdBusiness===true)
   if(feed.blocked)return feed.reopened===true?refuse(feed.reason):note('unknown-ui-producers','native-workspace-unconfirmed',false)
   permits.push(feed)
-  device=owners.deviceHub.fenceForUpdatePresence()
+  observeDrain(observe,'device-presence');device=owners.deviceHub.fenceForUpdatePresence()
   if(device.blocked)return device.reopened===true?refuse(device.reason):note('unknown-ui-producers','native-device-unconfirmed',false)
   permits.push(device)
-  remotes=gateway.fenceRemotes();permits.push(remotes)
+  observeDrain(observe,'remote-events');remotes=gateway.fenceRemotes();permits.push(remotes)
   check()
   if(!remotes.quiet())return refuse('native-remotes-busy')
   if(!feed.quiet()||feed.uncertainPublication?.()===true||!device.quiet())return refuse('native-ui-producer-busy')
   let retainedSources=plannedUiBinding?.retainedSources??[]
-  const wire=gateway.observeTransport(feed.sources,device.sources,sessionUi?.sources,retainedSources)
-  demand(wire.idle===true&&exact(wire.workspace.map(x=>x.signal),feed.sources)
-   &&exact(wire.presence.map(x=>x.signal),device.sources)&&exact(wire.eventSources,remotes.sources)
-   &&wire.events===remotes.sources.length&&(!sessionUi||exact(wire.session.map(x=>x.signal),sessionUi.sources))&&(!plannedUiBinding||exact(wire.retained.map(row=>row.signal),retainedSources))&&web.observeTransport(wire.sockets)===true)
-  demand(healthy());check()
+  observeDrain(observe,'wire-census');const wire=gateway.observeTransport(feed.sources,device.sources,sessionUi?.sources,retainedSources)
+  observeDrain(observe,'wire-idle');demand(wire.idle===true)
+  observeDrain(observe,'wire-workspace');demand(exact(wire.workspace.map(x=>x.signal),feed.sources))
+  observeDrain(observe,'wire-presence');demand(exact(wire.presence.map(x=>x.signal),device.sources))
+  observeDrain(observe,'wire-events');demand(exact(wire.eventSources,remotes.sources)&&wire.events===remotes.sources.length)
+  observeDrain(observe,'wire-session');demand(!sessionUi||exact(wire.session.map(x=>x.signal),sessionUi.sources))
+  observeDrain(observe,'wire-retained');demand(!plannedUiBinding||exact(wire.retained.map(row=>row.signal),retainedSources))
+  observeDrain(observe,'wire-web');demand(web.observeTransport(wire.sockets)===true)
+  observeDrain(observe,'wire-owner');demand(healthy());check()
   if(!remotes.quiet()||!feed.quiet()||!device.quiet()||hmr?.busy||loaderGate?.busy)return refuse('native-ui-producer-changed')
   check()
   // Actual scoped quietness does not prove every Cordis publisher has
@@ -1950,7 +1978,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
     }}
    }
    const retireSessionUi=async(planned)=>{
-    demand(sessionUi&&wire.session.length>0&&quiet());check()
+    observeDrain(observe,'session-retire');demand(sessionUi&&wire.session.length>0&&quiet());check()
     try{
      sessionUi.retire(signal=>{
       const now=gateway.observeTransport(feed.sources,device.sources,sessionUi.sources,retainedSources)
@@ -1960,6 +1988,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
       if(planned){
        demand(planned.valid()===true)
        const row=wire.session.find(row=>row.signal===signal)
+       observeDrain(observe,'session-mark',row?.endpoint)
        demand(row&&planned.grant.streams.some(item=>item.id===row.streamId&&item.endpoint===row.endpoint))
        check();row.markPlanned(planned.grant)
       }else check()
@@ -1980,6 +2009,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
       const order=['sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','terminal/watch','job/list'].filter(endpoint=>!planned.omittedObservers?.includes(endpoint))
       demand(exact(observers.map(x=>x.endpoint),order)&&exact(observers.map(x=>x.signal),retainedSources))
       for(const endpoint of order){
+       observeDrain(observe,'observer-retire',endpoint)
        const owner=observers.find(x=>x.endpoint===endpoint)
        const now=gateway.observeTransport(feed.sources,device.sources,[],retainedSources)
        demand(owner&&owner.quiet()&&healthy()&&now.idle&&exact(now.sockets,wire.sockets)&&exact(now.retained.map(row=>row.signal),retainedSources)&&exact(now.eventSources,remotes.sources)&&web.observeTransport(now.sockets)===true)
@@ -1994,7 +2024,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
       }
       demand(observers.every(owner=>owner.ended())&&retainedSources.length===0&&healthy());check()
      }
-     sessionUiRetired=true
+     sessionUiRetired=true;observeDrain(observe,'sources-retired')
      return note('retired-native-session-ui-followers-qualification','session-ui-source-terminal',false,
       {nativePhysicalSessionEnds:wire.session.length,nativePhysicalObserverEnds:observers.length,remoteSourceStillOpen:true,wholeHostUnqualified:true,businessPrepared:false,...(plannedUiBinding?{retainedObserverEndpoints:observers.length?[]:plannedUiBinding.retainedEndpoints}: {})})
     }catch{
@@ -2012,7 +2042,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
     for(const permit of [...permits].reverse())if(permit===sessionUi)permit.reopenAfterRetired();else permit.reopen()
     return true
    }
-   return {kind:'held-native-ui-business-qualification',...(sessionUi?{retireSessionUi,reopenSessionUi,sessionBusinessPermit:()=>{demand(sessionUiRetired&&sessionUi.confirmRetired()===true&&typeof sessionUi.businessPermit==='function');return sessionUi.businessPermit()}}:{}),workspace:feed.namedPublisher,valid:healthy,quiet,refuse,observed,deadline,...(productGate?{drainProduct:signal=>productGate.drain(signal),productGate}:{}),
+   observeDrain(observe,'ui-held');return {kind:'held-native-ui-business-qualification',...(sessionUi?{retireSessionUi,reopenSessionUi,sessionBusinessPermit:()=>{demand(sessionUiRetired&&sessionUi.confirmRetired()===true&&typeof sessionUi.businessPermit==='function');return sessionUi.businessPermit()}}:{}),workspace:feed.namedPublisher,valid:healthy,quiet,refuse,observed,deadline,...(productGate?{drainProduct:signal=>productGate.drain(signal),productGate}:{}),
     ...(joinedSelected===true?{bindJoinedScopes,aroundOwnerClose,aroundScheduleClose,beforeWorkspaceClose,markWorkspaceClosed,retirePresence,retireHeldLifecycle,retireSelectedTransport,sealFinalReadControl,prepareOwnedRootWitness,retireProductOwners}:{})}
   }
   return refuse('native-publisher-closure-unqualified',observed)
@@ -2067,7 +2097,7 @@ export function capturePlannedNativeBusinessQualification(ctx,originalSymbol,pro
 /** Actual owner-armed planned source terminal, no restart authority. The
  * grant object and original native socket binding come from the existing
  * owner-only updater controller. A cancellation admits NEW sources only. */
-export function beginNativePlannedSessionUiHandoff({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,planned,jointBusiness,deadlineAt,productOwners}){
+export function beginNativePlannedSessionUiHandoff({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,planned,jointBusiness,deadlineAt,productOwners,observe}){
  const omitted=planned?.omittedObservers??[],observers=planned?.observers??[],finalStreams=planned?.finalStreams??[]
  const optional=['terminal/watch','job/list'],required=['sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch']
  const exactEndpoints=(rows,endpoints)=>rows.length===endpoints.length&&new Set(rows.map(x=>x.endpoint)).size===rows.length&&endpoints.every(endpoint=>rows.some(row=>row.endpoint===endpoint))
@@ -2077,19 +2107,21 @@ export function beginNativePlannedSessionUiHandoff({ctx,expected,originalSymbol,
    omitted.length===0&&finalStreams.length===0&&(observers.length===0||exactEndpoints(observers,[...required,...optional])))&&
   exactEndpoints(planned.grant.streams,['session/control','session/follow',...observers.map(row=>row.endpoint),...finalStreams.map(row=>row.endpoint)]))
  const ui=acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,
-   observeLifecycleOwners:true,observeConfigurationOwner:true,joinedSelected:true,joinedPublishers:!!jointBusiness,joinedRegistrationRetirement:!!jointBusiness,joinedSessionRetirement:!!jointBusiness,finalPublishers:jointBusiness?.retireFinalPublishers===true,observeAutonomousOwners:jointBusiness?.observeAutonomousOwners===true,observeSessionUiFollowers:true,plannedUiBinding:planned,deadlineAt,productOwners},true)
+   observeLifecycleOwners:true,observeConfigurationOwner:true,joinedSelected:true,joinedPublishers:!!jointBusiness,joinedRegistrationRetirement:!!jointBusiness,joinedSessionRetirement:!!jointBusiness,finalPublishers:jointBusiness?.retireFinalPublishers===true,observeAutonomousOwners:jointBusiness?.observeAutonomousOwners===true,observeSessionUiFollowers:true,plannedUiBinding:planned,deadlineAt,productOwners,observe},true)
  if(ui.kind!=='held-native-ui-business-qualification')return {prepare:async()=>({receipt:ui})}
  let entered=false
  return {prepare:async({deferBusiness=false,signal}={})=>{
  demand(!entered);entered=true
  let receipt,productDrain
- if(ui.drainProduct){try{signal?.throwIfAborted();productDrain=await ui.drainProduct(signal??new AbortController().signal);signal?.throwIfAborted();demand(ui.valid()&&ui.quiet())}catch{return {receipt:ui.refuse('native-product-owner-drain-unconfirmed')}}}
+ if(ui.drainProduct){try{signal?.throwIfAborted();productDrain=await ui.drainProduct(signal??new AbortController().signal);signal?.throwIfAborted();observeDrain(observe,'product-post-drain');demand(ui.valid()&&ui.quiet())}catch{return {receipt:ui.refuse('native-product-owner-drain-unconfirmed')}}}
  try{receipt=await ui.retireSessionUi(planned)}catch{return {receipt:ui.refuse('native-session-ui-source-changed')}}
  if(receipt.kind!=='retired-native-session-ui-followers-qualification')return {receipt}
  if(jointBusiness){
-  const held=await runNativeGroupedBusinessQualification(jointBusiness,ui,true)
+  const held=await runNativeGroupedBusinessQualification({...jointBusiness,observe},ui,true)
+  observeDrain(observe,'grouped-prepared',undefined,held)
   const complete=async()=>{
-   const result=held.kind==='prepared-native-grouped-business-commit-qualification'?await held.commit():held
+   observeDrain(observe,'grouped-commit');const result=held.kind==='prepared-native-grouped-business-commit-qualification'?await held.commit():held
+   observeDrain(observe,'grouped-commit',undefined,result)
    receipt=Object.freeze({...receipt,jointBusiness:result,...(planned.carrierFinal===true?result.actualSelectedForwardedSourceTerminal===true?{remoteSourceStillOpen:false,nativePhysicalFinalEnds:3}:{remoteSourceStillOpen:null}: {})})
    if(result.healthySourceReopenEligible!==true)return {receipt,...(result.actualEmptyMuxClosed===true&&process.env.PAIR_M23_FINAL_AUTH_QUALIFICATION==='1'?{sealFinalReadControl:ui.sealFinalReadControl}:{})}
    return reopenable()
@@ -2099,7 +2131,7 @@ export function beginNativePlannedSessionUiHandoff({ctx,expected,originalSymbol,
    const summary=Object.freeze({kind:held.kind,businessPrepared:held.businessPrepared,coreWriterCount:held.coreWriterCount,scheduleSha256:held.scheduleSha256,workspaceSha256:held.workspaceSha256,projectionReceiptSha256:held.projectionReceiptSha256,deadline:held.deadline,stopAuthorized:false,installAuthorized:false,...(productDrain?{productDrain}: {})})
    return {receipt:Object.freeze({...receipt,jointBusiness:summary}),ownedPreparation:Object.freeze({deadline:held.deadline,valid:()=>!consumed&&held.valid(),
     prepareRootWitness(confirmAdmission){demand(!consumed&&held.valid()&&ui.productGate);return ui.prepareOwnedRootWitness(()=>held.valid()&&confirmAdmission()===true)},
-    async commit(signal){demand(!consumed&&held.valid());consumed=true;const productRetired=await ui.retireProductOwners(signal??new AbortController().signal);const completed=await complete();return {...completed,...(productRetired.length?{productRetired}: {})}},
+    async commit(signal){demand(!consumed&&held.valid());consumed=true;observeDrain(observe,'product-retire');const productRetired=await ui.retireProductOwners(signal??new AbortController().signal);const completed=await complete();return {...completed,...(productRetired.length?{productRetired}: {})}},
     reopen(){demand(!consumed&&planned.reopenedScope()===true);consumed=true;const refused=held.reopen();demand(refused.healthySourceReopenEligible===true);return reopenable().reopen()}})}
   }
   return complete()
@@ -2124,7 +2156,7 @@ export async function prepareNativePlannedSessionUiHandoff(options){return begin
 export async function probeNativeGroupedBusinessQualification(options){return runNativeGroupedBusinessQualification(options)}
 // A held same-owner qualification scope; deliberately not a whole-profile participant.
 export async function prepareNativeGroupedBusinessCommitQualification(options){return runNativeGroupedBusinessQualification(options,undefined,true)}
-async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,originalSymbol,qualificationOnly,timeoutMs,observeHumanOwners=false,observeGoalOwner=false,observeAccountOwners=false,observeTerminalOwners=false,observeAuthorizationOwners=false,observeCanonicalProvider=false,observeConnectorOwners=false,observeConfigurationOwner=false,retireJoinedSelection=false,retireJoinedPublishers=false,observeCommandWebOwners=false,retireJoinedRegistrations=false,observeSessionController=false,retireJoinedSessionController=false,observePresetOwners=false,observeModelOwners=false,observeAccountRetirement=false,retireFinalPublishers=false,observeAutonomousOwners=false},heldUi,holdCommit=false){
+async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,originalSymbol,qualificationOnly,timeoutMs,observeHumanOwners=false,observeGoalOwner=false,observeAccountOwners=false,observeTerminalOwners=false,observeAuthorizationOwners=false,observeCanonicalProvider=false,observeConnectorOwners=false,observeConfigurationOwner=false,retireJoinedSelection=false,retireJoinedPublishers=false,observeCommandWebOwners=false,retireJoinedRegistrations=false,observeSessionController=false,retireJoinedSessionController=false,observePresetOwners=false,observeModelOwners=false,observeAccountRetirement=false,retireFinalPublishers=false,observeAutonomousOwners=false,observe},heldUi,holdCommit=false){
  const joined=retireJoinedSelection===true
  if(holdCommit)demand(joined)
  if(retireJoinedPublishers===true)demand(joined)
@@ -2140,7 +2172,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
  // One exact reversible owner list, shared by native business scopes. Each
  // permit belongs to the existing mounted actor, not a new authority.
  const admit=(name,group,args=[],resolve=()=>ctx.get(name))=>{
-  const owner=resolve()
+  observeDrain(observe,'grouped-owner',name);const owner=resolve()
   demand(owner&&orig(owner)===expected[name]&&typeof owner.fenceForUpdate==='function')
   const borrowed=heldUi&&name==='sessionController'
   const permit=borrowed?ui.sessionBusinessPermit():owner.fenceForUpdate(...args)
@@ -2169,7 +2201,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
   }catch{return unknown('native-business-reopen-unconfirmed')}
  }
  try{
-  checkpoint='autonomous';if(observeAutonomousOwners===true){
+  checkpoint='autonomous';observeDrain(observe,'grouped-autonomous');if(observeAutonomousOwners===true){
    const names=['spillStore','workspaceChanges','otel','clientModules']
    const profile=orig(ctx.get('profileContext')),use=Reflect.getOwnPropertyDescriptor(profile,Symbol.for('@pair/native-profile-credential-request-use/v1'))?.value
    const rows=Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k])
@@ -2186,7 +2218,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    autonomous={current:()=>current()&&residualCurrent(),quiet,async settle(){while(!quiet()){demand(current()&&ui.valid()&&performance.now()<ui.deadline);await new Promise(resolve=>setTimeout(resolve,5))}demand(performance.now()<ui.deadline)}}
    if(!quiet())return release(!residualQuiet()?'native-residual-business-owner-busy':'native-autonomous-owner-busy')
   }
-  checkpoint='model';if(observeModelOwners===true){
+  checkpoint='model';observeDrain(observe,'grouped-model');if(observeModelOwners===true){
    const names=['auxiliaryModel','sessionTitle','settingsController','credentialsController','modelController','agentDefaultModel','permissionPresets']
    const rows=Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k])
    for(const name of names){
@@ -2197,7 +2229,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
     if(performance.now()>=ui.deadline)return release('deadline')
    }
   }
-  checkpoint='preset';if(observePresetOwners===true){
+  checkpoint='preset';observeDrain(observe,'grouped-preset');if(observePresetOwners===true){
    const rows=Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k]).filter(row=>row.name==='agentPresets')
    demand(rows.length===1&&rows[0]===expected.presetProvision&&orig(rows[0].value)===expected.agentPresets&&orig(rows[0].ctx.fiber)===expected.presetFiber)
    const permit=admit('agentPresets','preset')
@@ -2207,7 +2239,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    demand(sources.length===rows[0].dependents.size&&sources.every(row=>[...rows[0].dependents].map(orig).includes(row.definition)))
    if(performance.now()>=ui.deadline)return release('deadline')
   }
-  checkpoint='session-controller';if(observeSessionController===true){
+  checkpoint='session-controller';observeDrain(observe,'grouped-session-controller');if(observeSessionController===true){
    const rows=Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k])
    for(const name of ['sessionController','sessionSkillCatalog']){
     const found=rows.filter(row=>row.name===name)
@@ -2218,7 +2250,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    }
    if(!observeCommandWebOwners&&!quietGroup('session-controller'))return release('native-session-controller-profile-use-busy')
   }
-  checkpoint='command-web';if(observeCommandWebOwners===true){
+  checkpoint='command-web';observeDrain(observe,'grouped-command-web');if(observeCommandWebOwners===true){
    const rows=Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k])
    const roots=['fileUploads','commands','web']
    commandWebScope={}
@@ -2240,12 +2272,12 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    }
    if(!quietGroup('command-web'))return release('native-command-web-profile-use-busy')
   }
-  checkpoint='human';if(observeHumanOwners===true){
+  checkpoint='human';observeDrain(observe,'grouped-human');if(observeHumanOwners===true){
    for(const name of ['approval','userQuestions'])admit(name,'human')
    if(!quietGroup('human'))return release('native-human-interaction-busy')
    if(performance.now()>=ui.deadline)return release('deadline')
   }
-  checkpoint='goal';if(observeGoalOwner===true){
+  checkpoint='goal';observeDrain(observe,'grouped-goal');if(observeGoalOwner===true){
    const owner=ctx.get('goals'),driver=Array.from(ctx.get('loader').entries()).filter(x=>x.options?.id==='goal-round-driver'&&x.options?.name==='@deepseek-ai/dsh-goal-round-driver'&&x.fiber)
    demand(observeHumanOwners===true&&owner&&orig(owner)===expected.goals&&driver.length===1&&orig(driver[0].fiber.ctx.fiber)===expected.goalDriverFiber)
    demand(typeof owner.fenceForUpdate==='function')
@@ -2253,7 +2285,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    if(!quietGroup('goal'))return release('native-goal-busy')
    if(performance.now()>=ui.deadline)return release('deadline')
   }
-  checkpoint='connector';if(observeConnectorOwners===true){
+  checkpoint='connector';observeDrain(observe,'grouped-connector');if(observeConnectorOwners===true){
    demand(observeCanonicalProvider===true&&observeAuthorizationOwners===true&&observeAccountOwners===true)
    const names=['dynamicCordisRunner','cordisInspect','connectorAccounts','cliAccounts','mcpAccounts','mcpManager','mcpClientHost']
    const provision=name=>Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k]).filter(x=>x.name===name)
@@ -2276,7 +2308,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    if(surface.length!==owned.length||new Set(surface).size!==surface.length||new Set(owned).size!==owned.length||!surface.every(x=>owned.includes(x)))return release('native-connector-source-roster-unqualified')
    if(!quietGroup('connector'))return release('native-connector-profile-use-busy')
   }
-  checkpoint='provider';if(observeCanonicalProvider===true){
+  checkpoint='provider';observeDrain(observe,'grouped-provider');if(observeCanonicalProvider===true){
    demand(observeAuthorizationOwners===true&&observeAccountOwners===true)
    const rows=Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k]).filter(x=>x.name==='piAiProviders')
    const entries=[...ctx.get('loader').entries()].filter(x=>x.options?.id==='llm-pi-ai'&&x.options?.name==='@pair/llm-provider-canonical/native-dsh'&&x.fiber)
@@ -2287,7 +2319,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    if(!permit.quiet())return release('native-canonical-provider-busy')
    if(performance.now()>=ui.deadline)return release('deadline')
   }
-  checkpoint='authorization';if(observeAuthorizationOwners===true){
+  checkpoint='authorization';observeDrain(observe,'grouped-authorization');if(observeAuthorizationOwners===true){
    demand(observeAccountOwners===true)
    // An accepted native authorization flow may still commit credentials
    // after the UI has cancelled. Seal these original upstream owners first.
@@ -2297,7 +2329,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
     if(performance.now()>=ui.deadline)return release('deadline')
    }
   }
-  checkpoint='account';if(observeAccountOwners===true){
+  checkpoint='account';observeDrain(observe,'grouped-account');if(observeAccountOwners===true){
    demand(observeGoalOwner===true)
    // Downstream credentials are not sealed while an already accepted
    // LLM/account operation may still use them to settle normally.
@@ -2307,10 +2339,10 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
     if(performance.now()>=ui.deadline)return release('deadline')
    }
   }
-  checkpoint='jobs';jobs=fenceJobsAdmissionQualification({ctx,expected:expected.jobs,originalSymbol,qualificationOnly})
+  checkpoint='jobs';observeDrain(observe,'grouped-jobs');jobs=fenceJobsAdmissionQualification({ctx,expected:expected.jobs,originalSymbol,qualificationOnly})
   if(jobs.kind==='blocked')return release(jobs.reason)
   demand(jobs.kind==='fenced-jobs-qualification')
-  checkpoint='terminal';if(observeTerminalOwners===true){
+  checkpoint='terminal';observeDrain(observe,'grouped-terminal');if(observeTerminalOwners===true){
    demand(observeAccountOwners===true)
    // The preset is isolated: resolve its actual native provision, never
    // infer its absence from the root context or a map cleared by disposal.
@@ -2336,7 +2368,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
     if(performance.now()>=ui.deadline)return release('deadline')
    }
   }
-  checkpoint='query';if(joined){
+  checkpoint='query';observeDrain(observe,'grouped-query');if(joined){
    query=ctx.get('sessionQuery')
    demand(query&&orig(query)===expected.sessionQuery&&query.config?.openAt==='never'&&query._ready===undefined&&query._db===undefined&&query._closed===false&&query._closePromise===undefined&&typeof query.close==='function')
   }
@@ -2344,7 +2376,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
   const joinedHooks=joined?{authority:joinedSelectionAuthority,
    beforeSchedule:async(begin,check)=>{demand(queryCurrent()&&ui.valid());check();begin();await query.close();queryClosed=true;demand(queryCurrent()&&ui.valid());check()},
    aroundOwnerClose:async(id,close)=>{const goal=admitted.find(x=>x.name==='goals')?.permit,agent=ctx.get('agents').get(id);demand(agent&&goal?.canRetire(agent)===true);const expectedGoal=goal.armNamedRetirement(agent);await ui.aroundOwnerClose(id,close);if(autonomous)await autonomous.settle();demand(expectedGoal.finish()===true)},aroundScheduleClose:ui.aroundScheduleClose,beforeWorkspaceClose:ui.beforeWorkspaceClose,workspaceClosed:ui.markWorkspaceClosed}: {}
-  checkpoint='joint-core';business=await prepareJointScheduleCoreProjectionQualification({ctx,expected,coreExpected,originalSymbol,qualificationOnly,timeoutMs,closeWorkspaceDomain:true},
+  checkpoint='joint-core';observeDrain(observe,'grouped-joint-core');business=await prepareJointScheduleCoreProjectionQualification({ctx,expected,coreExpected,originalSymbol,qualificationOnly,timeoutMs,closeWorkspaceDomain:true},
    {workspace:ui.workspace,deadline:ui.deadline,valid:()=>ui.valid()&&queryCurrent()&&allQuiet()&&jobs.kind==='fenced-jobs-qualification',...joinedHooks,...(joined&&ui.productGate?{productGate:ui.productGate}:{})})
   if(business.kind!=='prepared-joint-business-qualification')return release(business.reason)
   if(!business.valid()||!ui.quiet()||!allQuiet()||performance.now()>=ui.deadline)return release(performance.now()>=ui.deadline?'deadline':'native-grouped-business-changed')
@@ -2353,7 +2385,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
    stillUnqualified:['native-hmr-loader-terminal','isolated-pty','human-interaction-goal','account-provider','other-native-publishers'],...(observeHumanOwners===true?{humanAdmissionPrepared:['approval','userQuestions']}: {}),...(observeGoalOwner===true?{goalAdmissionPrepared:true}: {}),...(observeAccountOwners===true?{accountAdmissionPrepared:['llm','deepseekAccount','credentials']}: {}),...(observeTerminalOwners===true?{terminalIdlePrepared:['terminalController','terminals','subprocess'],activeOrPriorPtyQualified:false}: {}),...(observeAuthorizationOwners===true?{authorizationAdmissionPrepared:['authorization','deepseekAuth'],issuedCredentialCarrierQualified:false}: {}),...(observeCanonicalProvider===true?{canonicalProviderAdmissionPrepared:true,canonicalExternalAccountQualified:false}: {}),...(observeConnectorOwners===true?{connectorAdmissionPrepared:true,externalConnectorAndDynamicRetentionQualified:false}: {})}
   if(performance.now()>=ui.deadline)return release('deadline')
   if(joined){
-   try{ui.bindJoinedScopes(business.ids,retireJoinedRegistrations===true?Object.fromEntries(admitted.filter(x=>['command-web','session-controller','preset','model'].includes(x.group)||(observeModelOwners&&['llm','authorization','piAiProviders'].includes(x.name))||(observeAccountRetirement&&['connector','authorization','account'].includes(x.group))||(retireFinalPublishers&&['human','goal'].includes(x.group))).map(x=>[x.name,x.permit])):undefined,typeof business.lifecycleWitnesses==='function'?business.lifecycleWitnesses():undefined);const goal=admitted.find(x=>x.name==='goals')?.permit;demand(business.ids.every(id=>goal?.canRetire(ctx.get('agents').get(id))===true)&&business.valid()&&ui.quiet()&&allQuiet())}catch(error){return release(typeof error?.message==='string'&&/^native-(?:model|selected)-bind:[a-z-]+$/.test(error.message)?error.message:'native-selected-core-fiber-roster-unqualified')}
+   try{observeDrain(observe,'grouped-bind');ui.bindJoinedScopes(business.ids,retireJoinedRegistrations===true?Object.fromEntries(admitted.filter(x=>['command-web','session-controller','preset','model'].includes(x.group)||(observeModelOwners&&['llm','authorization','piAiProviders'].includes(x.name))||(observeAccountRetirement&&['connector','authorization','account'].includes(x.group))||(retireFinalPublishers&&['human','goal'].includes(x.group))).map(x=>[x.name,x.permit])):undefined,typeof business.lifecycleWitnesses==='function'?business.lifecycleWitnesses():undefined);const goal=admitted.find(x=>x.name==='goals')?.permit;demand(business.ids.every(id=>goal?.canRetire(ctx.get('agents').get(id))===true)&&business.valid()&&ui.quiet()&&allQuiet())}catch(error){return release(typeof error?.message==='string'&&/^native-(?:model|selected)-bind:[a-z-]+$/.test(error.message)?error.message:'native-selected-core-fiber-roster-unqualified')}
    let consumed=false
    const commit=async()=>{
     if(consumed)return unknown('native-grouped-business-scope-consumed')
@@ -2363,9 +2395,9 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
     if(result.kind==='blocked'&&result.reopened===true){business=undefined;return release(result.reason)}
     if(result.kind!=='closed-joint-schedule-core-projection-workspace-qualification')return unknown(result.reason??'native-selected-retirement')
     try{
-     const terminal=await ui.retirePresence()
-     const lifecycle=retireJoinedPublishers===true?await ui.retireHeldLifecycle():{}
-     const transport=heldUi&&process.env.PAIR_M21_TRANSPORT_QUALIFICATION==='1'?await ui.retireSelectedTransport(lifecycle):{}
+     observeDrain(observe,'presence-retire');const terminal=await ui.retirePresence()
+     observeDrain(observe,'lifecycle-retire');const lifecycle=retireJoinedPublishers===true?await ui.retireHeldLifecycle():{}
+     observeDrain(observe,'transport-retire');const transport=heldUi&&process.env.PAIR_M21_TRANSPORT_QUALIFICATION==='1'?await ui.retireSelectedTransport(lifecycle):{}
      return Object.freeze({kind:'retired-joined-native-selection-qualification',selected:result,...terminal,...lifecycle,...transport,
       sessionQueryDisabledClosed:queryClosed,...(observeCommandWebOwners===true?{commandWebAdmissionPrepared:true,commandWebScope}:{}),stopAuthorized:false,installAuthorized:false,wholeHostUnqualified:true})
     }catch(error){return unknown(typeof error?.message==='string'&&/^native-(?:preset|model)-retirement:[a-z-]+$/.test(error.message)?error.message:'native-selected-presence-retirement-unconfirmed')}

@@ -5,6 +5,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {lstatSync,readFileSync,readdirSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
 import {qualificationMetadataDiagnostic} from '../../distribution/enterprise-update/update-panel-controller.mjs'
+import {qualificationNativeDrainDiagnostic} from '../../distribution/enterprise-update/native-admission.mjs'
 
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x)
@@ -39,18 +40,22 @@ export async function until(f,ms,label){
 const carrierHandoffStages=['request-observed','live-stage-verified','adapters-prepared','binding-ready','handoff-stop-requested','live-refused']
 const carrierRefusalReasons=['unsupported-participant','admission-drain-failed']
 export function createCarrierUpdateHandoffObservation(){
- const stages=[];let refusal,claim
+ const stages=[],drain=[];let refusal,claim
  return Object.freeze({
   accept(message){
    if(message?.type==='pair-carrier-update-handoff-stage'&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&carrierHandoffStages.includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000&&stages.length<carrierHandoffStages.length&&!stages.some(x=>x.phase===message.phase)&&(!stages.length||message.elapsedMs>=stages.at(-1).elapsedMs)){
     stages.push({phase:message.phase,elapsedMs:message.elapsedMs});return true
    }
    if(message?.type==='pair-carrier-update-handoff-claim'&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&['owner-refused','expired','canonical-scope-refused','accepted'].includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000&&claim===undefined){claim={phase:message.phase,elapsedMs:message.elapsedMs};return true}
+   if(message?.type==='pair-carrier-update-handoff-drain'&&Object.keys(message).sort().join('|')==='diagnostic|type'&&drain.length<132){
+    const diagnostic=qualificationNativeDrainDiagnostic(message.diagnostic)
+    if(diagnostic&&JSON.stringify(diagnostic)===JSON.stringify(message.diagnostic)){drain.push(diagnostic);return true}
+   }
    if(message?.type==='pair-carrier-update-refused'&&Object.keys(message).sort().join('|')==='reason|type'&&carrierRefusalReasons.includes(message.reason)&&refusal===undefined){refusal=message.reason;return true}
    return false
   },
   result(){if(refusal)throw Error('Native Carrier reversible refusal: '+refusal)},
-  snapshot(){return {stages:stages.slice(),claim:claim??null,refusal:refusal??null}}
+  lastDrain(){return drain.at(-1)},snapshot(){return {stages:stages.slice(),claim:claim??null,refusal:refusal??null,drain:drain.slice()}}
  })
 }
 export const sameOriginDraftScope=(original,current)=>original===current?'same-origin-required':'unverified-different-origin'

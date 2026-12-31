@@ -918,7 +918,7 @@ export function consumeOwnedCanonicalStoppedQualification({receipt,lease,profile
  * request, and one real replacement child. Current isolated source
  * qualification only. No user profile, alternate manager or normal Stop
  * shortcut. The existing Windows Start path remains gated separately. */
-export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,origin,input,prepareBinding,prepareCurrentChild,startCold,inspectInstalled,withNativeProfileLock,mutateNative,checkpoint=()=>{},requestDeadlineMs=90000,deadlineMs=30000,observedRequest}){
+export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,origin,input,prepareBinding,prepareCurrentChild,startCold,inspectInstalled,withNativeProfileLock,mutateNative,checkpoint=()=>{},requestDeadlineMs=90000,deadlineMs=30000,observedRequest,observeStop}){
  const authority=qualificationOwnerLeases.get(lease),windows=windowsQualificationOwner(authority)
  assert(input.qualificationOnly===true&&(windows&&authority.updateRequest===observedRequest||macQualificationOwner(authority)&&process.env.PAIR_M29_CANONICAL_RESTART_QUALIFICATION==='1'&&observedRequest===undefined))
  const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
@@ -944,14 +944,14 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
  owner();observer.request();if(windows)try{checkpoint('handoff-stop-requested')}catch{/* observation only */}
  const expires=performance.now()+deadlineMs
  while(true){const state=observer.state()
-  if(state.refusal?.kind==='blocked'&&state.refusal.irreversible===false&&state.hostObservedLive&&!state.invalid)return Object.freeze({kind:'canonical-source-update-refused-live',child,ended,receipt:observer.finishLiveRefusal(),installAuthorized:false})
-  if(state.proofPendingClose||state.refusal||state.invalid||!state.hostObservedLive)break
+  if(state.refusal?.kind==='blocked'&&state.refusal.irreversible===false&&state.hostObservedLive&&!state.invalid){const receipt=observer.finishLiveRefusal();try{observeStop?.('stop-result',receipt)}catch{}return Object.freeze({kind:'canonical-source-update-refused-live',child,ended,receipt,installAuthorized:false})}
+  if(state.proofPendingClose||state.refusal||state.invalid||!state.hostObservedLive){try{if(state.refusal&&!state.invalid)observeStop?.('stop-result',state.refusal);else if(state.proofPendingClose&&!state.invalid)observeStop?.('stop-proof')}catch{}break}
   if(performance.now()>=expires)throw Error('PAIR_CANONICAL_RESTART_STOP_UNCONFIRMED')
   await delay(10)
  }
  // Unknown irreversible result retains original owner: do not release, kill,
  // or start a replacement. Parent must preserve the unconfirmed child.
- const stop=await observer.finish();owner()
+ const stop=await observer.finish();owner();try{observeStop?.(stop.kind==='owned-native-update-stopped-qualification'?'stopped':'stop-result',stop)}catch{}
  if(stop.kind!=='owned-native-update-stopped-qualification'||!stop.childCloseConfirmed)return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,installAuthorized:false})
  let next,selected
  const ownedProgram=name=>windows?pathToFileURL(join(authority.runtime,'distribution','enterprise-update',name)).href:'../enterprise-update/'+name
@@ -989,7 +989,7 @@ async function start(base,options){
  const unlock=await lock(base)
  const firstLaunch=firstLaunchProgress()
  let browserTask,browserAbort
- let updateOwner,updateAuthority,updateRequestResolve,updateRequest,actualReadyOrigin,updateUnconfirmed=false
+ let updateOwner,updateAuthority,updateRequestResolve,updateRequest,actualReadyOrigin,updateUnconfirmed=false,normalizeUpdateDrain,drainMessages=0
  let child,interval,nonce,ended,outcome,stopSent=false,stopRequested=false,cancelledBeforeLaunch=false,ready=false,openingFailed=false,startTimedOut=false,protocolFailed=false,userInterrupt=false,hostStopAt=null,stopForwarded=false,verification,verificationCancelled=false,startupFailure=null,unconfirmedTimer
  const p=join(base,status)
  const askStop=()=>{
@@ -1030,7 +1030,8 @@ async function start(base,options){
      const program=join(runtime,'distribution','enterprise-update','windows-update-owner.mjs'),m=verifyManifest(runtime,c.manifestSha256)
      const pin=m.files['distribution/enterprise-update/windows-update-owner.mjs']
      assert(pin&&realpathSync(program)===program&&lstatSync(program).nlink===1&&statSync(program).size===pin.size&&sha(readFileSync(program))===pin.sha256)
-     const {prepareWindowsCarrierUpdate}=await import(pathToFileURL(program).href)
+     const {prepareWindowsCarrierUpdate,qualificationNativeDrainDiagnostic}=await import(pathToFileURL(program).href)
+     normalizeUpdateDrain=qualificationNativeDrainDiagnostic
      const assertUpdateOwner=()=>{unlock.assertHeld();assert(!stopSent&&!stopRequested&&!exists(req),'PAIR_CANONICAL_UPDATE_OWNER_INTERRUPTED')}
      updateOwner=prepareWindowsCarrierUpdate({base,runtime,manifestSha256:c.manifestSha256,assertOwnerHeld:assertUpdateOwner})
      updateAuthority={kind:'windows-canonical',base:updateOwner.profileRoot,carrierBase:base,runtime,manifestSha256:c.manifestSha256,nonce,assertHeld:assertUpdateOwner}
@@ -1115,6 +1116,9 @@ async function start(base,options){
        return
      }
      if(ready){
+       if(updateAuthority?.updateRequest&&message?.type==='pair-runtime-update-handoff-drain'&&!stopSent&&process.connected&&drainMessages<128&&Object.keys(message).sort().join('|')==='diagnostic|type'){
+         try{const diagnostic=normalizeUpdateDrain(message.diagnostic);if(diagnostic&&JSON.stringify(diagnostic)===JSON.stringify(message.diagnostic)){drainMessages++;process.send({type:'pair-carrier-update-handoff-drain',diagnostic},()=>{})}}catch{/* observation only */}
+       }
        if(updateAuthority?.updateRequest&&message?.type==='pair-runtime-update-handoff-claim'&&!stopSent&&process.connected&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&
          ['owner-refused','expired','canonical-scope-refused','accepted'].includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000){
          try{process.send({type:'pair-carrier-update-handoff-claim',phase:message.phase,elapsedMs:message.elapsedMs},()=>{})}catch{/* observation only */}
@@ -1203,6 +1207,7 @@ async function start(base,options){
           stageInput:updateOwner.stageInput(),priorCatalogManifestSha256:live.priorCatalogManifestSha256,targetCatalogManifestSha256:live.targetCatalogManifestSha256,
           windowsPublication:updateOwner.writer,carrierBase:base,catalogRoot:runtime,catalogManifestSha256:c.manifestSha256},
          prepareBinding:()=>binding,prepareCurrentChild,startCold,...adapters,observedRequest:observed,
+         observeStop:(phase,receipt)=>{if(process.connected)try{const diagnostic=normalizeUpdateDrain({phase,elapsedMs:Math.round(performance.now()-handoffAt),kind:receipt?.kind,reason:receipt?.reason,reopened:receipt?.reopened,irreversible:receipt?.irreversible});if(diagnostic)process.send({type:'pair-carrier-update-handoff-drain',diagnostic},()=>{})}catch{}},
          checkpoint:phase=>{machineLog('PAIR_UPDATE_STAGE='+phase);if(phase==='handoff-stop-requested')handoffPhase(phase)},requestDeadlineMs:300000,deadlineMs:120000})
        if(result.kind==='canonical-source-update-refused-live'){
          updateUnconfirmed=false

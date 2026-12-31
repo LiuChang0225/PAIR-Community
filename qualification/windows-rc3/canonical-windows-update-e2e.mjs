@@ -81,7 +81,7 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
  const died=ended.then(async()=>{await deadline(closed,2000,'child stdio closure').catch(()=>{});throw Error('Native Carrier exited unexpectedly')})
  // Attach observation before any await. No direct invocation of Carrier's
  // update event; only the native panel on the actual authenticated page can.
- child.on('message',m=>{if(handoff.accept(m))console.log('PAIR native Carrier handoff '+JSON.stringify(handoff.snapshot()));if(m?.type==='pair-carrier-update-complete')completions.push({phase:m.phase,source:m.source,intentDigest:m.intentDigest,installAuthorized:m.installAuthorized})})
+ child.on('message',m=>{if(handoff.accept(m)){if(m?.type==='pair-carrier-update-handoff-drain')console.log('PAIR native Carrier drain '+JSON.stringify(handoff.lastDrain()));else{const {stages,claim,refusal}=handoff.snapshot();console.log('PAIR native Carrier handoff '+JSON.stringify({stages,claim,refusal}))}};if(m?.type==='pair-carrier-update-complete')completions.push({phase:m.phase,source:m.source,intentDigest:m.intentDigest,installAuthorized:m.installAuthorized})})
  const firstReady=new Promise(ok=>child.on('message',m=>{if(m?.type==='pair-carrier-ready')ok(m.url)}))
  try{
   ready=await deadline(Promise.race([firstReady,died]),23*60_000,'Native Carrier readiness deadline')
