@@ -130,7 +130,15 @@ export function captureNativeProductUpdateOwners(ctx,originalSymbol){
   if(retired.has(x.root))return ctx.get(x.name)===undefined&&!readRows().includes(x.row)&&x.root.uid===null
   return readRows().includes(x.row)&&orig(ctx.get(x.name))===x.instance&&orig(x.row.ctx.fiber)===x.fiber&&x.fiber.uid===x.uid&&x.root.uid===x.rootUid&&orig(x.root.entry)===x.entry
  })&&ctx.get('pairKcOwned')===undefined&&(!skill||(retired.has(skill.root)?skillMcpGone():skillMcpLive()))
- return Object.freeze({ownsSkillMcpProvision,readiness(){return Object.freeze({ready:missing.length===0&&current(),missingKb:missing.some(name=>name==='pairKbLiteOwner'||name==='pairKbLiteOwner:configured-owner')})},fence(observe){
+ // Cordis FiberState.ACTIVE is 2 (const enum in the pinned native fiber source).
+ // Strict ctx.get(name) already proves provider ACTIVE; its distinct
+ // configured ancestor may retain its UID while loading/unloading/failed.
+ // Record both actual raw fiber states before advertising readiness.
+ const activeOwner=x=>x.fiber.state===2&&x.root.state===2
+ return Object.freeze({ownsSkillMcpProvision,readiness(){return Object.freeze({
+  ready:missing.length===0&&current()&&bound.every(activeOwner),
+  missingKb:missing.some(name=>name==='pairKbLiteOwner'||name==='pairKbLiteOwner:configured-owner')||bound.some(x=>x.name==='pairKbLiteOwner'&&!activeOwner(x)),
+ })},fence(observe){
   observeDrain(observe,'product-roster')
   if(missing.length||!current())return Object.freeze({blocked:true,reopened:true,reason:'native-product-owner-roster-unqualified',missing:Object.freeze([...missing])})
   const permits=[],retired=new Map(),drained=new Map();let reopened=false
