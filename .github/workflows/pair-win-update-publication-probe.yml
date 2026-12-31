@@ -1,4 +1,4 @@
-name: PAIR native Windows move sharing diagnostic (disposable)
+name: PAIR native Windows update metadata publication probe (disposable)
 # Temporary branch only. No main PR, release, dependency build or artifact.
 on:
   push:
@@ -66,5 +66,5 @@ jobs:
           # No package install, lifecycle scripts, workspace or W0 build.
           Invoke-WebRequest -Uri 'https://registry.npmjs.org/koffi/-/koffi-3.1.1.tgz' -OutFile (Join-Path $probe 'koffi.tgz')
           Invoke-WebRequest -Uri 'https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.1.1.tgz' -OutFile (Join-Path $probe 'koffi-win32-x64.tgz')
-          & $exe qualification/windows-rc3/canonical-update-publication-probe.mjs --diagnose-move-sharing
-          if ($LASTEXITCODE -ne 0) { throw 'Native move-sharing diagnostic incomplete; see bounded phase receipt. No fallback.' }
+          & $exe qualification/windows-rc3/canonical-update-publication-probe.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native update publication unconfirmed; see bounded phase receipt. No fallback.' }

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
-import {lstatSync,realpathSync,mkdirSync,readdirSync,readFileSync,writeFileSync,linkSync,unlinkSync,openSync,fsyncSync,closeSync} from 'node:fs'
+import {lstatSync,realpathSync,mkdirSync,readdirSync,readFileSync,writeFileSync,linkSync,unlinkSync} from 'node:fs'
 import {win32 as path} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
@@ -78,98 +78,6 @@ function independentRead(expected){
  assert(!child.error&&child.status===0&&child.signal===null)
  assert.deepEqual(JSON.parse(child.stdout),expected)
 }
-// Diagnostic only. Each comparison has a NEW independent leaf and never
-// retries a failed move. The product primitive and its sharing policy are
-// untouched. In particular the unheld reference is not an admissible writer.
-function diagnoseMoveSharing(owner){
- const req=createRequire(path.join(work,'node_modules','koffi','package.json')),koffi=req('koffi')
- const kernel=koffi.load('kernel32.dll'),adv=koffi.load('advapi32.dll')
- const k=(name,type,args)=>kernel.func('__stdcall',name,type,args)
- const a=(name,type,args)=>adv.func('__stdcall',name,type,args)
- const open=k('CreateFileW','intptr',['str16','uint32','uint32','void*','uint32','uint32','intptr'])
- const close=k('CloseHandle','int',['intptr']),info=k('GetFileInformationByHandleEx','int',['intptr','int','void*','uint32'])
- const final=k('GetFinalPathNameByHandleW','uint32',['intptr','void*','uint32','uint32'])
- const move=k('MoveFileExW','int',['str16','str16','uint32']),error=k('GetLastError','uint32',[])
- const flush=k('FlushFileBuffers','int',['intptr']),free=k('LocalFree','intptr',['intptr'])
- const security=a('GetSecurityInfo','uint32',['intptr','int','uint32','void*','void*','void*','void*','void*'])
- const sidLength=a('GetLengthSid','uint32',['void*']),control=a('GetSecurityDescriptorControl','int',['void*','void*','void*'])
- const extended=p=>'\\\\?\\'+p
- const validHandle=h=>![0,0n,-1,-1n,0xffffffffffffffffn].includes(h)
- const sameIdentity=(x,y)=>['dev','ino','birth'].every(k=>x[k]===y[k])
- const assertOwner=()=>assert(sameIdentity(owner,physical(work,true)))
- const acl=h=>{
-  const o=Buffer.alloc(8),d=Buffer.alloc(8),s=Buffer.alloc(8)
-  assert.equal(security(h,1,5,o,null,d,null,s),0)
-  const descriptor=koffi.decode(s,'void *');assert(descriptor)
-  try{
-   const sid=koffi.decode(o,'void *'),dacl=koffi.decode(d,'void *');assert(sid&&dacl)
-   const sidLen=sidLength(sid),aclLen=Buffer.from(koffi.decode(dacl,'uint8_t',8)).readUInt16LE(2)
-   const ctrl=Buffer.alloc(2),rev=Buffer.alloc(4)
-   assert(sidLen>=8&&sidLen<=68&&aclLen>=8&&aclLen<=65535&&control(descriptor,ctrl,rev)&&(ctrl.readUInt16LE(0)&4))
-   return sha(Buffer.concat([Buffer.from(koffi.decode(sid,'uint8_t',sidLen)),Buffer.from(koffi.decode(dacl,'uint8_t',aclLen)),ctrl]))
-  }finally{assert(!free(descriptor))}
- }
- const observe=(h,p,dir)=>{
-  const get=(kind,size)=>{const b=Buffer.alloc(size);assert(info(h,kind,b,size));return b}
-  const id=get(18,24),std=get(1,24),tag=get(9,8),attrs=tag.readUInt32LE(0)
-  assert(id.readBigUInt64LE(0)!==0n&&id.subarray(8).some(x=>x!==0)&&std[20]===0&&std[21]===(dir?1:0)&&
-   Boolean(attrs&0x10)===dir&&!(attrs&(0x400|0x1000|0x40000|0x400000|0x10000|0x40))&&tag.readUInt32LE(4)===0&&
-   std.readUInt32LE(16)>0&&(dir||std.readUInt32LE(16)===1))
-  const name=Buffer.alloc(32768*2),n=final(h,name,32768,0)
-  assert(n>0&&n<32768&&name.subarray(0,n*2).toString('utf16le')===extended(p))
-  return {id:id.toString('hex'),acl:acl(h)}
- }
- const results=[]
- for(const mode of ['strict-parent-share','leaf-parent-write-share','unheld-reference']){
-  phase='move-sharing-'+mode;assertOwner()
-  const leaf=path.join(work,'diagnostic-'+mode)
-  assert(intentAbsent(leaf));mkdirSync(leaf);const leafIdentity=physical(leaf,true)
-  const stage=path.join(leaf,'stage.json'),dest=path.join(leaf,'target.json')
-  const data=Buffer.from('{"kind":"move-sharing-diagnostic"}')
-  const handles=[],parents=[]
-  const take=(p,desired,share,extra=0)=>{
-   const h=open(extended(p),desired>>>0,share,null,3,(0x00200000|extra)>>>0,0)
-   assert(validHandle(h));handles.push(h);return h
-  }
-  const drop=h=>{const i=handles.lastIndexOf(h);assert(i>=0);handles.splice(i,1);assert(close(h))}
-  const checkParents=()=>{assertOwner();assert(sameIdentity(leafIdentity,physical(leaf,true)))
-   for(const p of parents)assert.deepEqual(observe(p.handle,p.path,true),p.before)}
-  try{
-   let current=leaf.slice(0,3)
-   for(const part of ['',...leaf.slice(3).split('\\')]){
-    if(part)current=path.join(current,part)
-    // No DELETE sharing in either held case. Only the destination leaf
-    // is different in the second case; all other handles are identical.
-    const share=current===leaf&&mode==='leaf-parent-write-share'?3:1
-    const h=take(current,0x80000000,share,0x02000000)
-    parents.push({path:current,handle:h,before:observe(h,current,true)})
-   }
-   checkParents()
-   const fd=openSync(stage,'wx',0o600)
-   try{writeFileSync(fd,data);fsyncSync(fd)}finally{closeSync(fd)}
-   const stageIdentity=physical(stage,false),h=take(stage,0xc0000000,1,0x80000000),prepared=observe(h,stage,false)
-   assert.deepEqual(readUpdatePhysical(leaf,'stage.json',1024),data)
-   assert(flush(h));drop(h);checkParents();assert(intentAbsent(dest))
-   if(mode==='unheld-reference')for(const p of [...parents].reverse())drop(p.handle)
-   assertOwner()
-   const moved=Boolean(move(extended(stage),extended(dest),8))
-   const win32Error=moved?0:error() // capture immediately
-   console.log(JSON.stringify({mode,phase:'native-move-return',moved,win32Error}))
-   const retained=moved?dest:stage
-   assert(intentAbsent(moved?stage:dest))
-   assert(sameIdentity(stageIdentity,physical(retained,false)))
-   const read=take(retained,0x80000000,1),after=observe(read,retained,false)
-   assert.deepEqual(after,prepared)
-   assert.deepEqual(readUpdatePhysical(leaf,path.basename(retained),1024),data);drop(read)
-   if(mode==='unheld-reference')for(const p of parents)p.handle=take(p.path,0x80000000,1,0x02000000)
-   checkParents()
-   const row={mode,moved,win32Error,exactBytes:true,exactFileIdentity:true,exactAcl:true,exactParents:true,noDeleteShareInHeldCases:true}
-   results.push(row);console.log(JSON.stringify(row))
-  }finally{while(handles.length)assert(close(handles.pop()))}
- }
- console.log(JSON.stringify({scope:'native-windows-move-sharing-diagnostic-only',phase:'complete',source:process.env.GITHUB_SHA,
-  results,productPrimitiveInvoked:false,releaseQualified:false,installAuthorized:false,powerLossQualified:false}))
-}
 const fixedCode=x=>typeof x==='string'&&(/^(?:PAIR_UPDATE_[A-Z_]+|ERR_ASSERTION|EACCES|EPERM|EINVAL|ENOENT|EEXIST|EBUSY|EIO)$/.test(x))?x:'other'
 let phase='scope'
 try{
@@ -177,13 +85,10 @@ try{
  if(process.argv.length===3&&process.argv[2]==='--read'){
   phase='independent-read';physical(home,true);physical(state,true);console.log(JSON.stringify(readBoth()))
  }else{
-  assert(process.argv.length===2||(process.argv.length===3&&process.argv[2]==='--diagnose-move-sharing'))
+  assert.equal(process.argv.length,2)
   const exe=path.join(root,'official-node','node-v24.22.3-win-x64','node.exe')
   assert.equal(sha(readFileSync(exe)),'86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6')
   phase='exact-locked-native-dependency';installExactMembers()
-  if(process.argv[2]==='--diagnose-move-sharing'){
-   phase='move-sharing-diagnostic';diagnoseMoveSharing(owner)
-  }else{
   phase='create-disposable-profile';assert(intentAbsent(home));mkdirSync(home);mkdirSync(state)
   const profile=physical(home,true),stateIdentity=physical(state,true),sameIdentity=(a,b)=>['dev','ino','birth'].every(k=>a[k]===b[k])
   let active=true
@@ -234,10 +139,9 @@ try{
   console.log(JSON.stringify({scope:'native-windows-update-publication-capability-only',source:process.env.GITHUB_SHA,phase:'complete',exactDependencyCount:2,exactMembers:7,
    nativeNewBoth:true,nativeReplaceBoth:true,nativeFileFlushAndReadback:true,nativeAclPreserved:true,heldDestinationRefused:true,staleCasRefused:true,hardlinkRefused:true,ownerRefused:true,
    retainedUnknownRefused:true,independentColdReadback:true,priorSha256:sha(prior),targetSha256:sha(target),releaseQualified:false,installAuthorized:false,powerLossQualified:false}))
-  }
  }
 }catch(error){
- console.error(JSON.stringify({scope:process.argv[2]==='--diagnose-move-sharing'?'native-windows-move-sharing-diagnostic-only':'native-windows-update-publication-capability-only',source:/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA)?process.env.GITHUB_SHA:null,
+ console.error(JSON.stringify({scope:'native-windows-update-publication-capability-only',source:/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA)?process.env.GITHUB_SHA:null,
   phase,code:fixedCode(error?.code),nativePhase:typeof error?.phase==='string'&&/^[a-z-]{1,40}$/.test(error.phase)?error.phase:null,
   causeCode:fixedCode(error?.causeCode),win32Error:Number.isInteger(error?.win32Error)&&error.win32Error>=0&&error.win32Error<=0xffffffff?error.win32Error:null,
   releaseQualified:false,installAuthorized:false,powerLossQualified:false}))
