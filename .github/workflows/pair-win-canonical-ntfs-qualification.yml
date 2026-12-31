@@ -249,3 +249,20 @@ jobs:
           & $env:PAIR_OFFICIAL_NODE_EXE qualification/windows-rc3/canonical-sealed-start.mjs $root $env:PAIR_OFFICIAL_NODE $proofPath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ((git rev-parse HEAD) -cne $env:EXPECTED_COMMIT -or (git status --porcelain --untracked-files=all)) { throw 'Source tree changed' }
+      - name: Actual native canonical update, browser continuity and rollback (disposable only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = $env:PAIR_OFFICIAL_NODE + [IO.Path]::PathSeparator + $env:PATH
+          $root = $env:PAIR_CI_ROOT
+          # Only after ordinary sealed Setup/Start/Stop. Reuse its exact
+          # same-job runtime, archive, carrier and PAIR-C profile; the fixture
+          # owns the fresh PAIR-C-R rollback slot and its ordinary Setup.
+          & $env:PAIR_OFFICIAL_NODE_EXE qualification/windows-rc3/canonical-windows-update-e2e.mjs $root
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((git rev-parse HEAD) -cne $env:EXPECTED_COMMIT -or (git status --porcelain --untracked-files=all)) { throw 'Source tree changed' }
+          # Distinct scoped receipt, no package or runner artifact upload.
+          $updatePath = Join-Path $root 'canonical-windows-update-result.json'
+          $update = Get-Content -LiteralPath $updatePath -Raw | ConvertFrom-Json
+          if ($update.scope -cne 'native-disposable-canonical-windows-update' -or $update.source -cne $env:EXPECTED_COMMIT -or $update.ordinaryExistingBaseline -ne $true -or $update.sameJobArchive -ne $true -or $update.update.scenario -cne 'success' -or $update.rollback.scenario -cne 'rollback' -or $update.releaseQualified -ne $false -or $update.productionActivation -ne $false -or $update.installAuthorized -ne $false) { throw 'Not the actual same-job disposable update and rollback receipt' }
+          @{scope=$update.scope;source=$update.source;receiptSha256=(Get-FileHash -LiteralPath $updatePath -Algorithm SHA256).Hash.ToLowerInvariant();releaseQualified=$false;productionActivation=$false;installAuthorized=$false} | ConvertTo-Json -Compress

@@ -93,8 +93,8 @@ test('current Windows hosted qualification is exact same-repository PR head or m
  assert.match(workflow,/npmPackage\.version -cne '11\.19\.1'/)
  assert.match(workflow,/\$nativeNpmVersion = & \$expectedExe \$expectedNpmCli --version/)
  assert.doesNotMatch(workflow,/npm-prefix\.js|\$cmdNpmVersion/)
- assert.equal((workflow.match(/^          & \$env:PAIR_OFFICIAL_NODE_EXE /gm)||[]).length,7)
- assert.equal((workflow.match(/^          \$env:PATH = \$env:PAIR_OFFICIAL_NODE \+ \[IO\.Path\]::PathSeparator \+ \$env:PATH/gm)||[]).length,4)
+ assert.equal((workflow.match(/^          & \$env:PAIR_OFFICIAL_NODE_EXE /gm)||[]).length,8)
+ assert.equal((workflow.match(/^          \$env:PATH = \$env:PAIR_OFFICIAL_NODE \+ \[IO\.Path\]::PathSeparator \+ \$env:PATH/gm)||[]).length,5)
  assert.doesNotMatch(workflow,/^          node (?:apps|scripts|packages|--input-type)/m)
  assert.match(workflow,/actions\/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065/)
  assert.doesNotMatch(workflow,/contents:\s*write|actions\/upload-artifact|actions\/cache|continue-on-error:|gh release|git push|--execution-policy|Unblock-File/i)
@@ -118,6 +118,9 @@ test('current Windows hosted qualification is exact same-repository PR head or m
  assert.match(workflow,/releaseQualified=\$false;nativeSourceIntegrationComplete=\$false/)
  assert.match(workflow,/qualification\/windows-rc3\/canonical-sealed-start.mjs/)
  assert(workflow.indexOf('canonical-sealed-start.mjs')>workflow.indexOf('run-windows-native-qualification.mjs'))
+ const nativeUpdate='qualification/windows-rc3/canonical-windows-update-e2e.mjs'
+ assert(workflow.indexOf(nativeUpdate)>workflow.indexOf('canonical-sealed-start.mjs'))
+ assert.match(workflow,/^          & \$env:PAIR_OFFICIAL_NODE_EXE qualification\/windows-rc3\/canonical-windows-update-e2e\.mjs \$root\n          if \(\$LASTEXITCODE -ne 0\) \{ exit \$LASTEXITCODE \}/m)
 })
 
 // Structural source fixture only: no fabricated native qualification receipt.
