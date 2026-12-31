@@ -10,6 +10,8 @@ import type { Config, MeetingAction, MeetingActionAcknowledgment, MeetingActionI
 import { MeetingError, meetingId, readRecord, recordSchema } from './validation.ts'
 import { MeetingHandoffError, meetingSourceVersion, requireMeetingEvidence } from './handoff.ts'
 import { meetingHandoff, meetingView } from './projections.ts'
+import { observeWindowsMeeting, windowsMeetingPin } from './windows-update.ts'
+import type { WindowsMeetingBinding, WindowsMeetingPin, WindowsMeetingDirectory, WindowsMeetingFile } from './windows-update.ts'
 
 function widestJson(values: readonly string[]): string {
   return values.reduce((largest, value) => Buffer.byteLength(JSON.stringify(value)) > Buffer.byteLength(JSON.stringify(largest))
@@ -46,6 +48,20 @@ export class MeetingStore {
   private readonly updateDirty = new Map<string, string>()
   private readonly updateDirs = new Set<string>()
   private updateFault = false
+  private readonly windowsPins = new Map<string, WindowsMeetingPin>()
+  private windowsDrain: { binding: WindowsMeetingBinding; writer: WindowsMeetingPin; directories: readonly WindowsMeetingDirectory[] } | undefined
+  private readonly windows = process.platform === 'win32' && process.arch === 'x64'
+  // Observe actual original committed entries. Lack of physical identity must
+  // not alter ordinary committed metadata or grant update eligibility.
+  private async rememberWindows(path: string, directory: boolean, replace = false): Promise<void> {
+    if (!this.windows) return
+    try {
+      const pin = await windowsMeetingPin(path, directory)
+      const previous = this.windowsPins.get(path)
+      if (!replace && previous !== undefined && !isDeepStrictEqual(pin, previous)) throw new MeetingError('storage')
+      this.windowsPins.set(path, pin)
+    } catch { this.updateFault = true }
+  }
   constructor(private readonly config: Config) {
     if (!isAbsolute(config.dataDir)) throw new MeetingError('invalid')
   }
@@ -55,6 +71,7 @@ export class MeetingStore {
    */
   async initialize(): Promise<void> {
     await mkdir(this.config.dataDir, { recursive: true, mode: 0o700 })
+    await this.rememberWindows(this.config.dataDir, true)
     for (const name of await readdir(this.config.dataDir)) {
       if (!name.endsWith('.json')) continue
       const id = meetingId.parse(name.slice(0, -5))
@@ -64,6 +81,7 @@ export class MeetingStore {
         if ((await stat(this.audioPath(id, chunk.sequence))).size !== chunk.bytes) throw new MeetingError('storage')
       }
       this.records.set(id, record)
+      await this.rememberWindows(join(this.config.dataDir, id), true)
       if (record.phase === 'recording' || record.phase === 'paused' || record.summaryState === 'running' || record.transcription === 'running') {
         await this.change(id, (next) => {
           if (next.phase === 'recording' || next.phase === 'paused') {
@@ -83,7 +101,10 @@ export class MeetingStore {
    * @returns after operation settles and the lock releases.
    */
   exclusive(operation: () => Promise<void>): Promise<void> {
-    return withFileLock(join(this.config.dataDir, 'writer'), operation, { waitMs: this.config.requestTimeoutMs })
+    return withFileLock(join(this.config.dataDir, 'writer'), async () => {
+      await this.rememberWindows(join(this.config.dataDir, 'writer.lock'), false)
+      await operation()
+    }, { waitMs: this.config.requestTimeoutMs })
   }
 
   /** Read complete saved records.
@@ -152,6 +173,7 @@ export class MeetingStore {
         marks: [], notes: '', notesRevision: null, summaryState: 'idle', summarySessionId: null,
         notesSessionId: null, notesModel: null, handoff: { schemaVersion: 1, minutesVersion: 0, actions: [] } }
       await mkdir(join(this.config.dataDir, id), { mode: 0o700 })
+      await this.rememberWindows(join(this.config.dataDir, id), true)
       this.updateDirs.add(join(this.config.dataDir, id)); this.updateDirs.add(this.config.dataDir)
       await this.commit(record)
       return structuredClone(record)
@@ -181,6 +203,7 @@ export class MeetingStore {
   private async commit(record: MeetingRecord): Promise<void> {
     const bytes = JSON.stringify(record) + '\n'
     await writeFileAtomic(this.path(record.id), bytes, { mode: 0o600, dirMode: 0o700 })
+    await this.rememberWindows(this.path(record.id), false, true)
     this.updateDirty.set(this.path(record.id), createHash('sha256').update(bytes).digest('hex'))
     this.updateDirs.add(this.config.dataDir)
     this.records.set(record.id, record)
@@ -334,6 +357,8 @@ export class MeetingStore {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw new MeetingError('storage', error)
         if (createHash('sha256').update(await readFile(file)).digest('hex') !== hash) throw new MeetingError('conflict')
       }
+      await this.rememberWindows(dirname(file), true)
+      await this.rememberWindows(file, false)
       this.updateDirty.set(file, hash); this.updateDirs.add(dirname(file))
       record.chunks.push({ sequence, bytes: bytes.byteLength, sha256: hash })
       record.samples += bytes.byteLength / 2; record.revision++
@@ -353,7 +378,12 @@ export class MeetingStore {
       await rm(this.path(id)); this.records.delete(id)
       await rm(join(this.config.dataDir, id), { recursive: true })
       this.updateDirty.delete(this.path(id))
-      for (const chunk of record.chunks) this.updateDirty.delete(this.audioPath(id, chunk.sequence))
+      this.windowsPins.delete(this.path(id))
+      for (const chunk of record.chunks) {
+        const file = this.audioPath(id, chunk.sequence)
+        this.updateDirty.delete(file); this.windowsPins.delete(file)
+      }
+      this.windowsPins.delete(join(this.config.dataDir, id))
       this.updateDirs.delete(join(this.config.dataDir, id)); this.updateDirs.add(this.config.dataDir)
     })
   }
@@ -362,13 +392,29 @@ export class MeetingStore {
    */
   flush(): Promise<void> { return this.queue }
 
-  /** Only for a fenced, physically owned Mac source qualification. Ordinary
-   * writeFileAtomic/flush alone does not promise fsync crash durability. */
-  async flushForUpdate(signal: AbortSignal): Promise<string> {
-    if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new MeetingError('storage')
+  /** Only for a fenced, physically owned update. Windows file flush and
+   * identity observation are deliberately not directory fsync equivalence. */
+  async flushForUpdate(signal: AbortSignal, windows?: WindowsMeetingBinding): Promise<string> {
+    if (!((process.platform === 'darwin' && process.arch === 'arm64') || (this.windows && windows))) throw new MeetingError('storage')
     await this.flush(); signal.throwIfAborted()
     if (this.updateFault) throw new MeetingError('storage')
     const root = this.config.dataDir
+    if (windows) {
+      if (!this.windows || windows.dataRoot !== root || !windows.valid()) throw new MeetingError('storage')
+      const pin = (path: string): WindowsMeetingPin => {
+        const value = this.windowsPins.get(path)
+        if (value === undefined) throw new MeetingError('storage')
+        return value
+      }
+      const directories: WindowsMeetingDirectory[] = [...new Set([...this.updateDirs, root])].sort().map(path => [path, pin(path)])
+      const files: WindowsMeetingFile[] = [...this.updateDirty].sort(([a],[b]) => a.localeCompare(b))
+        .map(([path,digest]) => [path, pin(path), digest])
+      const writer = pin(join(root,'writer.lock'))
+      const receipt = await observeWindowsMeeting(windows,{mode:'drain',pid:process.pid,writer,directories,files},signal)
+      signal.throwIfAborted()
+      this.windowsDrain = {binding:windows,writer,directories}
+      return receipt
+    }
     const physical = async (path: string, directory: boolean) => {
       signal.throwIfAborted()
       const r = relative(root, path), s = await lstat(path)
@@ -400,5 +446,23 @@ export class MeetingStore {
       receipt.update(JSON.stringify([relative(root, path), 'directory-synced']))
     }
     return receipt.digest('hex')
+  }
+  /** Reopen before the original irreversible owner disposal only. */
+  resetWindowsDrain(): void { this.windowsDrain=undefined }
+
+  /** Observe the original still-held writer before the actual native
+   * disposer releases it. No new writes or deletion authority. */
+  async verifyWindowsBeforeRelease(signal: AbortSignal): Promise<void> {
+    const saved=this.windowsDrain
+    if (!this.windows || !saved) throw new MeetingError('storage')
+    await observeWindowsMeeting(saved.binding,{mode:'before-release',pid:process.pid,writer:saved.writer,directories:saved.directories,files:[]},signal)
+  }
+
+  /** Original release has already joined; verify the same physical store and
+   * absent writer, not pathname absence in a substituted directory. */
+  async confirmWindowsReleased(signal: AbortSignal): Promise<string> {
+    const saved=this.windowsDrain
+    if (!this.windows || !saved) throw new MeetingError('storage')
+    return observeWindowsMeeting(saved.binding,{mode:'released',pid:process.pid,writer:null,directories:saved.directories,files:[]},signal)
   }
 }

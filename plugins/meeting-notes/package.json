@@ -51,6 +51,7 @@
     "lib/index.js",
     "lib/client.js",
     "assets/capture-worklet.js",
+    "assets/windows-meeting-update.py",
     "lib/types/**/*.d.ts"
   ],
   "dependencies": {

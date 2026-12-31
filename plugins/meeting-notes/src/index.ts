@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import { MeetingStore } from './store.ts'
+import { bindWindowsMeetingOwner } from './windows-update.ts'
 import { MeetingError } from './validation.ts'
 import { openBailian } from './bailian.ts'
 import { openLocal } from './local.ts'
@@ -127,6 +128,12 @@ export class MeetingNotes extends Service {
       } finally {
         clearTimeout(deadline)
         this.lifetime.abort(new MeetingError('disposed'))
+        if (this.updateDrained !== undefined && process.platform === 'win32') {
+          // During the actual original disposal, failed/unknown physical
+          // release cannot become a positive receipt. Leave the real writer
+          // untouched if exact pre-release observation fails.
+          await storeOf(this).verifyWindowsBeforeRelease(AbortSignal.timeout(this.config.requestTimeoutMs))
+        }
         this.releaseLock.resolve()
         await this.lockDone
       }
@@ -166,17 +173,19 @@ export class MeetingNotes extends Service {
    * stop, plugin install, or update. Active capture/model/retry is deliberately
    * not interrupted. The host coordinator decides completeness. */
   fenceForUpdate(): { readonly epoch: string; valid(): boolean; quiet(): boolean; drain(signal: AbortSignal): Promise<string>; reopen(): void; confirmDisposed(signal: AbortSignal): Promise<string> } {
-    if (this.stopping || this.updateEpoch !== undefined || process.platform !== 'darwin' || process.arch !== 'arm64') throw new MeetingError('conflict')
+    const win = process.platform === 'win32' && process.arch === 'x64'
+    if (this.stopping || this.updateEpoch !== undefined || (!win && !(process.platform === 'darwin' && process.arch === 'arm64'))) throw new MeetingError('conflict')
     const owner = this.ctx, fiber = owner.fiber, uid = fiber.uid
     const original = <T extends object>(value: T | undefined): T | undefined => value && ((Reflect.get(value, symbols.original) ?? value) as T)
     const service = original(this)
     if (uid === null || fiber.state !== FiberState.ACTIVE || original(owner.get('meetingNotes')) !== service) throw new MeetingError('conflict')
+    const windows = win ? bindWindowsMeetingOwner(owner, this.config.dataDir) : undefined
     const epoch = this.updateEpoch = randomUUID()
     const admitted = [...this.updateRoots]
     const blockedAtFence = this.active.size || this.summaries.size || this.reprocessing.size
     const valid = (): boolean => {
       if (this.updateEpoch !== epoch || this.stopping || fiber.uid !== uid || fiber.state !== FiberState.ACTIVE) return false
-      try { return original(owner.get('meetingNotes')) === service } catch { return false }
+      try { return original(owner.get('meetingNotes')) === service && (!windows || windows.valid()) } catch { return false }
     }
     const quiet = (): boolean => valid() && !blockedAtFence && this.active.size === 0 &&
       this.summaries.size === 0 && this.reprocessing.size === 0 && this.updateRoots.size === 0 && this.operations.size === 0
@@ -192,22 +201,23 @@ export class MeetingNotes extends Service {
         const writer = join(this.config.dataDir, 'writer.lock')
         const before=await lstat(writer)
         if (!before.isFile() || before.isSymbolicLink() || before.nlink!==1 || await realpath(writer)!==writer || (await readFile(writer, 'utf8')) !== process.pid+'\n') throw new MeetingError('storage')
-        const durable = await storeOf(this).flushForUpdate(signal)
+        const durable = await storeOf(this).flushForUpdate(signal,windows)
         signal.throwIfAborted(); assertEpoch()
         const after=await lstat(writer)
         if (after.dev!==before.dev||after.ino!==before.ino||after.nlink!==1||(await readFile(writer,'utf8'))!==process.pid+'\n') throw new MeetingError('storage')
         this.updateDrained=digest(epoch+'|'+durable)
         return this.updateDrained
       },
-      reopen: () => { assertEpoch(); this.updateEpoch=undefined; this.updateDrained=undefined },
+      reopen: () => { assertEpoch(); this.updateEpoch=undefined; this.updateDrained=undefined; storeOf(this).resetWindowsDrain() },
       confirmDisposed: async (signal: AbortSignal) => {
         signal.throwIfAborted()
         if (this.updateEpoch!==epoch || this.updateDrained===undefined || !this.updateDisposed || !this.stopping) throw new MeetingError('storage')
         await this.lockDone
         try { await lstat(join(this.config.dataDir, 'writer.lock')); throw new MeetingError('storage') }
         catch (error) { if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error }
+        const observed = windows ? await storeOf(this).confirmWindowsReleased(signal) : undefined
         signal.throwIfAborted()
-        return digest(epoch+'|'+this.updateDrained+'|native-writer-released')
+        return digest(epoch+'|'+this.updateDrained+'|native-writer-released'+(observed?'|'+observed:''))
       },
     })
   }
