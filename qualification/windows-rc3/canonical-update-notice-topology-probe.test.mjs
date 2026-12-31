@@ -84,7 +84,7 @@ test('R3 uses exact x64 FILE_RENAME_INFO layout for only fixed metadata leaves',
 })
 test('R3 remains diagnostic only: original writer stays separate, exact ACL/identity and independent prior-byte backup required',()=>{
  const source=readFileSync(new URL('../../distribution/enterprise-update/windows-update-publication.mjs',import.meta.url),'utf8')
- const r3=source.slice(source.indexOf('// R3 qualification only.'))
+ const r3=source.slice(source.indexOf('// R3 qualification only.'),source.indexOf('// R4 qualification only:'))
  assert.match(r3,/PAIR-QA-Rename-Topology-Probe/);assert.match(r3,/rename-control/)
  assert.match(r3,/k\.setInfo\(prepared\.h,22,info,info\.length\)/)
  assert.match(r3,/witness\.security===prior\.security/)
@@ -97,7 +97,7 @@ test('R3 remains diagnostic only: original writer stays separate, exact ACL/iden
  assert.match(r3,/poisoned=true/)
  assert.doesNotMatch(r3,/productWriters\.set|k\.replace\(|SetSecurityInfo|SetNamedSecurityInfo|linkSync/)
  const y=readFileSync(new URL('../../.github/workflows/pair-win-update-notice-topology-probe.yml',import.meta.url),'utf8')
- assert.match(y,/canonical-update-notice-topology-probe\.mjs --rename/)
+ assert.match(y,/canonical-update-notice-topology-probe\.mjs --revision/)
  const driver=readFileSync(new URL('./canonical-update-notice-topology-probe.mjs',import.meta.url),'utf8')
  assert.match(driver,/for\(const control of \[true,false\]\)/)
  assert.match(driver,/independentRenameRead\(control,'intent',sha\(after\),sha\(before\)\)/)

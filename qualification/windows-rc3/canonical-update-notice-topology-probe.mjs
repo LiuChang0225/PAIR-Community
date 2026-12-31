@@ -9,10 +9,11 @@ import {lstatSync,realpathSync,mkdirSync,readdirSync,readFileSync,writeFileSync}
 import {win32 as path} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {spawnSync} from 'node:child_process'
-import {createWindowsUpdateMetadataProbe,createWindowsUpdateRenameProbe,rejectWindowsUpdateMetadataResidue} from '../../distribution/enterprise-update/windows-update-publication.mjs'
+import {createWindowsUpdateMetadataProbe,createWindowsUpdateRenameProbe,createWindowsUpdateRevisionProbe,rejectWindowsUpdateMetadataResidue} from '../../distribution/enterprise-update/windows-update-publication.mjs'
 import {readUpdatePhysical,updatePhysicalDirectory} from '../../distribution/enterprise-update/local-source.mjs'
 import {intentAbsent} from '../../distribution/enterprise-update/intent-journal.mjs'
 import {observeUpdateChannel,planReleaseUpdate} from '../../distribution/enterprise-update/release-contract.mjs'
+import {revisionStore} from './immutable-update-revisions.mjs'
 import {modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
 
 const root='C:\\PAIR-QA',work=path.join(root,'update-publication'),sourceRoot=path.join(root,'notice-source')
@@ -74,7 +75,7 @@ function installExactMembers(){
 
 // Exact canonical signed envelope shape, synthetic descriptors only.
 // Publisher private key is ephemeral and never persisted or logged.
-export function makeNoticeFeed(nowMs){
+export function makeNoticeFeed(nowMs,{signedPrior=false}={}){
  assert(Number.isSafeInteger(nowMs)&&nowMs>1000)
  const sourceRevision='a'.repeat(40),hostVersion='0.4.0-rc.3',hostAbi='pair-native-windows-canonical-v2'
  const host={id:'pair-host',version:hostVersion,abi:hostAbi,dataSchema:'canonical-profile-v2',sourceRevision,
@@ -91,6 +92,12 @@ export function makeNoticeFeed(nowMs){
  const release={schema:'pair-update-release/v1',...feedScope,sequence:2,releaseVersion:hostVersion,allowedFrom:[{sequence:1,releaseSha256}],host,
   components:components.map(x=>x.id===meeting?row(meeting,'0.4.0-rc.1-pair.13'):x),notes:'Synthetic metadata-only notice topology, no artifact or install.'}
  const releaseEnvelope=envelope(release),channelEnvelope=envelope({schema:'pair-update-channel/v1',...feedScope,sequence:2,issuedAt:nowMs-1000,expiresAt:nowMs+3600000,release:{sha256:sha(releaseEnvelope),bytes:releaseEnvelope.length}})
+ if(signedPrior){
+  const priorChannel=envelope({schema:'pair-update-channel/v1',...feedScope,sequence:1,issuedAt:nowMs-2000,expiresAt:nowMs+3600000,release:{sha256:installed.releaseSha256,bytes:1}})
+  highWater.channelSha256=sha(priorChannel)
+  const jumpChannel=envelope({schema:'pair-update-channel/v1',...feedScope,sequence:5,issuedAt:nowMs-1000,expiresAt:nowMs+3600000,release:{sha256:sha('synthetic missing successor release'),bytes:1}})
+  return {installed,highWater,trust,releaseEnvelope,channelEnvelope,priorChannel,jumpChannel}
+ }
  return {installed,highWater,trust,releaseEnvelope,channelEnvelope}
 }
 
@@ -303,6 +310,95 @@ function runRename(){
   console.log(JSON.stringify({scope:'native-windows-handle-rename-diagnostic',phase:'complete',bothTopologies:true,bothRoles:true,installAuthorized:false,releaseQualified:false,productOwnerQualified:false,originalNativeCreateReused:true,standardReplacePathInvoked:false,fullSaclQualified:false,powerLossQualified:false}))
  }catch(e){console.error(JSON.stringify({scope:'native-windows-handle-rename-diagnostic',topology,phase,code:fixedCode(e?.code),nativePhase:new Set(['admit-parent','compare-prior','create-exact-backup','create-exact-stage','pre-rename-cas','handle-rename','final-file-flush','independent-readback','controlled-interruption','retire-exact-backup','finish']).has(e?.phase)?e.phase:null,causeCode:fixedCode(e?.causeCode),win32Error:Number.isInteger(e?.win32Error)&&e.win32Error>=0&&e.win32Error<=0xffffffff?e.win32Error:null,installAuthorized:false,releaseQualified:false,productOwnerQualified:false,standardReplacePathInvoked:false,fullSaclQualified:false,powerLossQualified:false}));process.exitCode=1}
 }
+// R4: original signed channel policy and independently reopened immutable local
+// generations. No package manager, artifact payload or real profile.
+function revisionLayout(control){
+ const local=realpathSync(process.env.LOCALAPPDATA);physical(local,true)
+ const base=control?path.join(work,'revision-control'):path.join(local,'PAIR-QA-Revision-Topology-Probe')
+ const data=control?base:path.join(base,'data'),home=path.join(data,'profile')
+ return {base,data,home}
+}
+function runRevision(){
+ let topology='none',phase='scope'
+ try{
+  const owner=scope()
+  if(process.argv[2]==='--revision-read'){
+   assert(process.argv.length===5&&['control','local'].includes(process.argv[3])&&/^[a-f0-9]{64}$/.test(process.argv[4]))
+   const control=process.argv[3]==='control',home=revisionLayout(control).home,identity=physical(home,true)
+   const io=createWindowsUpdateRevisionProbe({control,assertOwnerHeld(){assert(identityEqual(owner,physical(work,true))&&identityEqual(identity,physical(home,true)))}})
+   try{const selected=revisionStore(io,process.argv[4]).inspect()
+    console.log(JSON.stringify({highWater:sha(selected['high-water'].bytes),intent:sha(selected.intent.bytes)}))}
+   catch(e){console.log(JSON.stringify({refused:fixedCode(e?.code)}))}
+   return
+  }
+  assert(process.argv.length===3&&process.argv[2]==='--revision')
+  const exe=path.join(root,'official-node','node-v24.22.3-win-x64','node.exe')
+  assert.equal(sha(readFileSync(exe)),'86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6')
+  installExactMembers()
+  const feed=makeNoticeFeed(Date.now(),{signedPrior:true}),admission=sha(Buffer.from(JSON.stringify(feed.trust))),encode=x=>Buffer.from(JSON.stringify(x))
+  const prior=observeUpdateChannel({...feed,channelEnvelope:feed.priorChannel,nowMs:Date.now()}).proposedHighWater
+  assert.deepEqual(prior,feed.highWater)
+  for(const control of [true,false]){
+   topology=control?'c-control':'localappdata';phase='fresh-admission'
+   const p=revisionLayout(control);assert(intentAbsent(p.base))
+   const roots=[{path:work,identity:owner}]
+   for(const d of new Set([p.base,p.data,p.home])){mkdirSync(d);roots.push({path:d,identity:physical(d,true)})}
+   let active=true
+   const io=createWindowsUpdateRevisionProbe({control,assertOwnerHeld(){assert(active&&roots.every(r=>identityEqual(r.identity,physical(r.path,true))))}})
+   const store=revisionStore(io,admission,{freshAdmission:true})
+   const independent=expected=>{
+    const child=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--revision-read',control?'control':'local',admission],{encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:4096})
+    assert(!child.error&&child.status===0&&child.signal===null);assert.deepEqual(JSON.parse(child.stdout),expected)
+   }
+   assert.throws(()=>store.inspect(),{code:'PAIR_UPDATE_REVISION_ORIGIN'})
+   store.admitFresh();assert.throws(()=>store.admitFresh(),{code:'PAIR_UPDATE_REVISION_ORIGIN'})
+   const h1=store.append('high-water',encode(prior),null),i1=store.append('intent',encode({state:'ready',sequence:1,installAuthorized:false}),null)
+   const retained=()=>Object.fromEntries(io.list().map(n=>[n,io.witness(n)]))
+   const initial=retained()
+   phase='signed-sequence-two'
+   const obs=observeUpdateChannel({...feed,highWater:JSON.parse(h1.bytes),nowMs:Date.now()})
+   const h2=store.append('high-water',encode(obs.proposedHighWater),h1.digest)
+   const beforeMissing=retained()
+   // Signed head persisted before reading absent release or artifact.
+   assert.equal(obs.sequence,2)
+   assert.throws(()=>planReleaseUpdate({...feed,releaseEnvelope:undefined,highWater:JSON.parse(h2.bytes),nowMs:Date.now()}),{code:'PAIR_UPDATE_INCOMPLETE'})
+   assert.deepEqual(retained(),beforeMissing)
+   independent({highWater:sha(h2.bytes),intent:sha(i1.bytes)})
+   const current=store.inspect()['high-water']
+   assert.throws(()=>observeUpdateChannel({...feed,channelEnvelope:feed.priorChannel,highWater:JSON.parse(current.bytes),nowMs:Date.now()}),{code:'PAIR_UPDATE_ROLLBACK'})
+   const same=observeUpdateChannel({...feed,highWater:JSON.parse(current.bytes),nowMs:Date.now()})
+   assert.equal(store.append('high-water',encode(same.proposedHighWater),current.digest).digest,current.digest)
+   assert.deepEqual(retained(),beforeMissing)
+   assert.throws(()=>store.append('high-water',encode(prior),h1.digest),{code:'PAIR_UPDATE_STARTUP_CONFLICT'})
+   assert.throws(()=>store.append('high-water',encode(prior),h2.digest),{code:'PAIR_UPDATE_ROLLBACK'})
+   active=false;try{assert.throws(()=>store.append('intent',encode({state:'other'}),i1.digest))}finally{active=true}
+   assert.deepEqual(retained(),beforeMissing)
+   phase='signed-sequence-jump-and-rollback'
+   const jump=observeUpdateChannel({...feed,channelEnvelope:feed.jumpChannel,highWater:JSON.parse(h2.bytes),nowMs:Date.now()})
+   assert.equal(jump.sequence,5)
+   const h3=store.append('high-water',encode(jump.proposedHighWater),h2.digest)
+   const i2=store.append('intent',encode({state:'rollback-verified',sequence:1,installAuthorized:false}),i1.digest)
+   assert.equal(JSON.parse(store.inspect()['high-water'].bytes).sequence,5)
+   independent({highWater:sha(h3.bytes),intent:sha(i2.bytes)})
+   for(const [n,witness] of Object.entries(initial))assert.deepEqual(io.witness(n),witness)
+   phase='controlled-pending-interruption'
+   const beforePending=retained()
+   assert.throws(()=>store.append('intent',encode({state:'installing',sequence:5,installAuthorized:false}),i2.digest,{interrupt:true}),{code:'PAIR_UPDATE_REVISION_PENDING'})
+   assert.throws(()=>store.inspect(),{code:'PAIR_UPDATE_REVISION_PENDING'})
+   independent({refused:'PAIR_UPDATE_REVISION_PENDING'})
+   assert.throws(()=>store.append('intent',encode({state:'ready'}),i2.digest),{code:'PAIR_UPDATE_REVISION_PENDING'})
+   for(const [n,witness] of Object.entries(beforePending))assert.deepEqual(io.witness(n),witness)
+   phase='invalid-latest-never-fallback'
+   // Test-only corrupt completion, exclusively create (no prior mutation).
+   io.create('intent-0003-commit.json',encode({invalid:true}))
+   assert.throws(()=>store.inspect(),{code:'PAIR_UPDATE_REVISION_INVALID'})
+   independent({refused:'PAIR_UPDATE_REVISION_INVALID'})
+   for(const [n,witness] of Object.entries(beforePending))assert.deepEqual(io.witness(n),witness)
+   console.log(JSON.stringify({scope:'native-windows-immutable-revisions-diagnostic',topology,signedSequences:[1,2,5],olderRejected:true,sameSequenceIdempotent:true,missingReleaseHighWaterRetained:true,staleCasRefused:true,ownerRefused:true,priorBytesRetained:true,priorIdentityAndAclRetained:true,invalidLatestColdRefused:true,rollbackHighWaterUnchanged:true,independentReadback:true,pendingColdRefused:true,productOwnerQualified:false,installAuthorized:false,releaseQualified:false,powerLossQualified:false}))
+  }
+  console.log(JSON.stringify({scope:'native-windows-immutable-revisions-diagnostic',phase:'complete',bothTopologies:true,productOwnerQualified:false,installAuthorized:false,releaseQualified:false,powerLossQualified:false}))
+ }catch(e){console.error(JSON.stringify({scope:'native-windows-immutable-revisions-diagnostic',topology,phase,code:fixedCode(e?.code),causeCode:fixedCode(e?.causeCode),win32Error:Number.isInteger(e?.win32Error)?e.win32Error:null,installAuthorized:false,releaseQualified:false,powerLossQualified:false}));process.exitCode=1}
+}
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- if(['--rename','--rename-read'].includes(process.argv[2]))runRename();else run()
+ if(['--revision','--revision-read'].includes(process.argv[2]))runRevision();else if(['--rename','--rename-read'].includes(process.argv[2]))runRename();else run()
 }

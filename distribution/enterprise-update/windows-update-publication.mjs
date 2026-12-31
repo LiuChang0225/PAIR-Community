@@ -551,3 +551,79 @@ export function createWindowsUpdateRenameProbe({assertOwnerHeld,control=false}){
   }
  })
 }
+
+// R4 qualification only: fixed immutable generation files. No replace,
+// delete, ACL change, product registration or migration. Reuses the exact
+// ordinary native no-replace move and file/parent/DACL observations above.
+export function createWindowsUpdateRevisionProbe({control,assertOwnerHeld}){
+ nativePlatform()
+ check(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&process.env.GITHUB_REPOSITORY==='LiuChang0225/PAIR-Community'&&
+  process.env.GITHUB_REF==='refs/heads/qualification/windows-update-notice-topology-probe'&&process.env.GITHUB_EVENT_NAME==='push'&&
+  /^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA??'')&&typeof assertOwnerHeld==='function'&&typeof control==='boolean','PAIR_UPDATE_WIN_PROBE_SCOPE')
+ const root='C:\\PAIR-QA\\update-publication',local=realpathSync(process.env.LOCALAPPDATA),nm=path.join(root,'node_modules')
+ check(ordinary(local)&&local.slice(0,3).toUpperCase()==='C:\\','PAIR_UPDATE_WIN_PROBE_SCOPE')
+ const parent=control?path.join(root,'revision-control','profile'):path.join(local,'PAIR-QA-Revision-Topology-Probe','data','profile')
+ updatePhysicalDirectory(parent);assertOwnerHeld()
+ const req=createRequire(path.join(nm,'koffi','package.json')),js=path.join(nm,'koffi','index.cjs'),binaryRoot=path.join(nm,'@koromix','koffi-win32-x64')
+ const entry=path.join(binaryRoot,'index.js'),native=path.join(binaryRoot,'win32_x64','koffi.node')
+ check(req.resolve('koffi')===js&&req.resolve('@koromix/koffi-win32-x64')===entry,'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
+ for(const member of [js,entry,native])check(realpathSync(member)===member&&lstatSync(member).isFile()&&!lstatSync(member).isSymbolicLink()&&lstatSync(member).nlink===1,'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
+ const k=api(req),kernel=k.koffi.load('kernel32.dll'),write=kernel.func('__stdcall','WriteFile','int',['intptr','void*','uint32','void*','void*'])
+ let poisoned=false
+ const valid=leaf=>leaf==='origin.json'||/^(?:high-water|intent)-00(?:0[1-9]|[12][0-9]|3[0-2])-(?:pending|commit)\.json$/.test(leaf)
+ const owned=()=>{check(!poisoned,'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN');assertOwnerHeld()}
+ function withParents(operation){
+  owned();const handles=[],parents=[]
+  const open=(p,desired,share,extra=0)=>{const h=k.open(extended(p),desired>>>0,share,null,3,(NO_FOLLOW|extra)>>>0,0)
+   if(invalid(h))fail('PAIR_UPDATE_WIN_NATIVE_OPEN',k.error());handles.push(h);return h}
+  const close=h=>{const i=handles.lastIndexOf(h);check(i>=0);handles.splice(i,1);if(!k.close(h))fail('PAIR_UPDATE_WIN_CLOSE_UNKNOWN',k.error())}
+  const verify=()=>{owned();for(const p of parents)check(same(observe(k,p.handle,p.path,true),p.identity)&&acl(k,p.handle)===p.security,'PAIR_UPDATE_WIN_IDENTITY_CHANGED')}
+  try{
+   let current=parent.slice(0,3)
+   for(const segment of ['',...parent.slice(3).split('\\')]){
+    if(segment)current=path.join(current,segment)
+    const handle=open(current,ACCESS_READ,current===parent?READ_SHARE|WRITE_SHARE:READ_SHARE,DIRECTORY),identity=observe(k,handle,current,true)
+    if(parents.length)check(identity.volume===parents[0].identity.volume)
+    parents.push({path:current,handle,identity,security:acl(k,handle)})
+   }
+   const volumeName=Buffer.alloc(128)
+   check(k.drive(parent.slice(0,3))===3&&k.volume(parents[0].handle,null,0,null,null,null,volumeName,64)&&volumeName.toString('utf16le').split('\0')[0]==='NTFS','PAIR_UPDATE_WIN_VOLUME')
+   const file=(leaf,h)=>{const p=path.join(parent,leaf),before=observe(k,h,p,false),security=acl(k,h),raw=readUpdatePhysical(parent,leaf,1024*1024),after=observe(k,h,p,false)
+    check(same(before,after)&&before.size===after.size&&BigInt(raw.length)===BigInt(after.size)&&acl(k,h)===security&&after.volume===parents[0].identity.volume,'PAIR_UPDATE_WIN_IDENTITY_CHANGED')
+    return {identity:after,security,raw}}
+   verify();const result=operation({open,close,verify,file,volume:parents[0].identity.volume});verify();return result
+  }finally{let failed=false;for(const h of [...handles].reverse())try{close(h)}catch{failed=true}if(failed){poisoned=true;fail('PAIR_UPDATE_WIN_CLOSE_UNKNOWN')}}
+ }
+ const witness=leaf=>{check(valid(leaf));return withParents(({open,file})=>{const original=file('origin.json',open(path.join(parent,'origin.json'),ACCESS_READ,READ_SHARE)),selected=leaf==='origin.json'?original:file(leaf,open(path.join(parent,leaf),ACCESS_READ,READ_SHARE))
+   check(selected.security===original.security,'PAIR_UPDATE_WIN_ACL_CHANGED');return selected})}
+ return Object.freeze({
+  list(){return withParents(()=>readdirSync(parent))},
+  read(leaf){return witness(leaf).raw},
+  witness(leaf){const {identity,security,raw}=witness(leaf);return {identity,security,digest:sha(raw)}},
+  create(leaf,bytes){
+   check(valid(leaf)&&Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=1024*1024);let entered=false
+   try{return withParents(({open,close,verify,file,volume})=>{
+    const destination=path.join(parent,leaf),stageLeaf='.pair-revision-'+randomUUID()+'.partial',stage=path.join(parent,stageLeaf)
+    check(absent(destination)&&absent(stage),'PAIR_UPDATE_STARTUP_CONFLICT')
+    const original=leaf==='origin.json'?null:file('origin.json',open(path.join(parent,'origin.json'),ACCESS_READ,READ_SHARE))
+    if(!original)check(readdirSync(parent).length===0,'PAIR_UPDATE_STARTUP_CONFLICT')
+    entered=true;const fd=openSync(stage,'wx',0o600);let initial
+    try{initial=fstatSync(fd,{bigint:true});check(initial.isFile()&&initial.nlink===1n&&initial.ino>0n&&initial.size===0n&&sameNode(initial,lstatSync(stage,{bigint:true})))}finally{closeSync(fd)}
+    const h=open(stage,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH)
+    check(sameNode(initial,lstatSync(stage,{bigint:true})))
+    const empty=observe(k,h,stage,false),security=acl(k,h)
+    check(empty.size==='0'&&empty.volume===volume&&(!original||security===original.security),'PAIR_UPDATE_WIN_ACL_CHANGED')
+    const count=Buffer.alloc(4);check(write(h,bytes,bytes.length,count,null)&&count.readUInt32LE(0)===bytes.length,'PAIR_UPDATE_WIN_NATIVE_PUBLICATION')
+    if(!k.flush(h))fail('PAIR_UPDATE_WIN_FILE_FLUSH',k.error())
+    const prepared=file(stageLeaf,h);check(same(prepared.identity,empty)&&prepared.security===security&&prepared.raw.equals(bytes),'PAIR_UPDATE_WIN_STAGE_CHANGED');close(h)
+    verify();check(absent(destination),'PAIR_UPDATE_STARTUP_CONFLICT')
+    if(!k.move(extended(stage),extended(destination),8))fail('PAIR_UPDATE_WIN_NATIVE_PUBLICATION',k.error())
+    const finalHandle=open(destination,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH),final=file(leaf,finalHandle)
+    check(same(final.identity,prepared.identity)&&final.security===security&&final.raw.equals(bytes)&&absent(stage),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
+    if(!k.flush(finalHandle))fail('PAIR_UPDATE_WIN_FILE_FLUSH',k.error())
+    close(finalHandle);const fresh=file(leaf,open(destination,ACCESS_READ,READ_SHARE))
+    check(same(fresh.identity,final.identity)&&fresh.security===security&&fresh.raw.equals(bytes),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
+   })}catch(error){if(entered){poisoned=true;throw Object.assign(Error('PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'),{code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',causeCode:error?.code??'unknown',...Number.isInteger(error?.win32Error)?{win32Error:error.win32Error}:{}})}throw error}
+  }
+ })
+}
