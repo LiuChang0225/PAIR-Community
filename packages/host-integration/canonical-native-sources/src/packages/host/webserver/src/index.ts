@@ -447,15 +447,15 @@ export class WebServer extends Service {
 
   private inputFence: object | undefined
   private inputActive = 0
-  private updateReadControl: {route:WebRoute;ready:()=>boolean;trackPriorOwnerStatus:boolean}|undefined
+  private updateReadControl: {route:WebRoute;ready:()=>boolean;stewardStartingStatus:boolean;pauseBeforeFence:()=>boolean;retainPausedCarrier:(socket:Duplex)=>boolean}|undefined
   private sealedReadControlEpoch: object | undefined
-  private readControlFlight: {req:IncomingMessage;res:ServerResponse;final:boolean;epoch:object|undefined;ordinaryOwnerStatus:boolean;done:Promise<boolean>;finish:(confirmed:boolean)=>void;check?:()=>void}|undefined
+  private readControlFlight: {req:IncomingMessage;res:ServerResponse;final:boolean;epoch:object;check?:()=>void}|undefined
 
   /** Isolated signed-update status only: the longstanding same Web admission
    * counter still owns the full handler/response lifetime. */
-  registerUpdateReadControl(route:WebRoute,ready:()=>boolean,trackPriorOwnerStatus:boolean=false):()=>void{
+  registerUpdateReadControl(route:WebRoute,ready:()=>boolean,stewardStartingStatus:boolean=false,pauseBeforeFence:()=>boolean=()=>false,retainPausedCarrier:(socket:Duplex)=>boolean=()=>false):()=>void{
     if(process.env.PAIR_M19_JOINT_QUALIFICATION!=='1'||this.inputFence!==undefined||this.updateReadControl||route.kind!=='exact'||route.path!=='/api/pair-enterprise-update-qualification/handoff-status'||route.auth!=='required')throw Error('PAIR_UPDATE_READ_CONTROL_UNAVAILABLE')
-    const dispose=this.register(route),control={route,ready,trackPriorOwnerStatus};this.updateReadControl=control
+    const dispose=this.register(route),control={route,ready,stewardStartingStatus,pauseBeforeFence,retainPausedCarrier};this.updateReadControl=control
     return ()=>{if(this.updateReadControl!==control)throw Error('PAIR_UPDATE_READ_CONTROL_CHANGED');this.updateReadControl=undefined;dispose()}
   }
 
@@ -465,15 +465,6 @@ export class WebServer extends Service {
     try{return control.ready()===true}catch{return false}
   }
 
-
-  /** The existing authenticated native panel calls this only for its exact
-   * original nonterminal owner status. Never count it as settled here. */
-  markOrdinaryUpdateOwnerStatus(req:IncomingMessage,res:ServerResponse):boolean {
-    const control=this.updateReadControl,f=this.readControlFlight
-    if(this.inputFence!==undefined||this.inputActive!==1||!control?.trackPriorOwnerStatus||this.exact.get(control.route.path)!==control.route||
-       req.method!=='POST'||req.url!==control.route.path||f?.req!==req||f.res!==res||f.epoch!==undefined||f.final||res.headersSent)return false
-    f.ordinaryOwnerStatus=true;return true
-  }
 
   /** Actual same Web admission epoch; not an independently minted lease. */
   updateTransportEpoch(): object | undefined { return this.inputFence }
@@ -485,17 +476,10 @@ export class WebServer extends Service {
   }
 
   /** Host qualification only. No disposal or positive stop authority. */
-  protected fenceForUpdateInput(): { busy: boolean; reopen(): void; valid(): boolean; observeTransport(sockets: readonly Duplex[]): boolean; transportFailure(sockets:readonly Duplex[]):string; waitPriorOwnerStatus(deadline:number,signal?:AbortSignal):Promise<boolean>; priorStatusDisposition():string; observeFinalReadControl(req:IncomingMessage,res:ServerResponse):boolean; closeExactIdleCarriers(sockets:readonly Duplex[],check:()=>void):boolean; sealReadControl(req:IncomingMessage,res:ServerResponse,check:()=>void):{terminal():boolean}|undefined } {
+  protected fenceForUpdateInput(): { busy: boolean; reopen(): void; valid(): boolean; observeTransport(sockets: readonly Duplex[]): boolean; transportFailure(sockets:readonly Duplex[]):string; priorStatusDisposition():string; hasRetainedOwnerHttpCarrier(owns:(socket:Duplex)=>boolean):boolean; observeFinalReadControl(req:IncomingMessage,res:ServerResponse):boolean; closeExactIdleCarriers(sockets:readonly Duplex[],check:()=>void):boolean; sealReadControl(req:IncomingMessage,res:ServerResponse,check:()=>void):{terminal():boolean}|undefined } {
     if (this.inputFence !== undefined) throw new Error('PAIR_UPDATE_INPUT_FENCED')
     const epoch = {}
-    const candidate=this.readControlFlight
-    const prior=this.inputActive===1&&candidate?.epoch===undefined&&candidate?.ordinaryOwnerStatus===true&&!candidate.final?candidate:undefined
-    const originalSockets=[...this.upgradedSockets]
     this.inputFence = epoch
-    if(prior)prior.epoch=epoch
-    const sameSockets=()=>this.tlsConnections.size===0&&originalSockets.length===this.upgradedSockets.size&&originalSockets.every(socket=>this.upgradedSockets.has(socket))
-    let priorDisposition='web-prior-status-unconfirmed'
-
     const currentBusy = () => this.inputBusy()
     return {
       get busy() { return currentBusy() },
@@ -512,26 +496,12 @@ export class WebServer extends Service {
         if(new Set(sockets).size!==sockets.length||!sockets.every(socket=>this.upgradedSockets.has(socket)))return 'wire-web-socket-membership'
         return 'wire-web-unclassified'
       },
-      // Same fence, one exact pre-fence authenticated owner status only.
-      // Neither release the input counter nor close a socket on its behalf.
-      priorStatusDisposition:()=>priorDisposition,
-      waitPriorOwnerStatus:async(deadline,signal)=>{
-        const invalid=()=>this.inputFence!==epoch?'wire-web-epoch':this.tlsConnections.size!==0?'wire-web-tls':!sameSockets()?'wire-web-socket-membership':signal?.aborted?'web-prior-status-cancelled':performance.now()>=deadline?'web-prior-status-deadline':undefined
-        const idle=()=>this.inputActive===0
-        const refuse=(reason:string)=>{priorDisposition=reason;return false}
-        const initial=invalid();if(initial)return refuse(initial)
-        if(idle()){priorDisposition='web-prior-status-idle';return true}
-        if(!prior||this.inputActive!==1||this.readControlFlight!==prior||prior.epoch!==epoch)return refuse('web-prior-status-unqualified-input')
-        let timer:ReturnType<typeof setTimeout>|undefined,abort:(()=>void)|undefined
-        try{
-          const settled=await Promise.race([prior.done,new Promise<boolean>(resolve=>{
-            timer=setTimeout(()=>resolve(false),Math.max(1,Math.ceil(deadline-performance.now())))
-            abort=()=>resolve(false);signal?.addEventListener('abort',abort,{once:true})
-          })])
-          const stale=invalid();if(stale)return refuse(stale)
-          if(!settled||!idle()||this.readControlFlight===prior)return refuse('web-prior-status-unconfirmed')
-          priorDisposition='web-prior-status-settled';return true
-        }finally{if(timer!==undefined)clearTimeout(timer);if(abort)signal?.removeEventListener('abort',abort)}
+      // Starting status is already declined before admission by the
+      // original Carrier row. Never wait on other or ambiguous input.
+      priorStatusDisposition:()=>this.inputFence!==epoch?'wire-web-epoch':this.tlsConnections.size!==0?'wire-web-tls':this.inputActive===0?'web-prior-status-idle':this.inputActive>1?'web-prior-status-multiple-inputs':'web-prior-status-unqualified-input',
+      hasRetainedOwnerHttpCarrier:owns=>{
+        if(this.inputFence!==epoch||this.inputActive!==0||this.tlsConnections.size!==0)return false
+        try{return [...this.updateRawSockets].some(socket=>!this.upgradedSockets.has(socket)&&!socket.destroyed&&owns(socket)===true)}catch{return false}
       },
       // Exact actual accepted authenticated read. A standard HTTP
       // Connection: close response releases its own carrier normally;
@@ -833,25 +803,28 @@ export class WebServer extends Service {
     // client dropping mid-body). Per-request failures log and answer 400 —
     // never a process exit.
     const listener = (req: IncomingMessage, res: ServerResponse): void => {
+      const control=this.updateReadControl
+      const exactOwnerStatus=control?.stewardStartingStatus===true&&req.method==='POST'&&req.url===control.route.path&&this.exact.get(control.route.path)===control.route
+      let pausedStatus=false
+      if(this.inputFence===undefined&&exactOwnerStatus){try{pausedStatus=control.pauseBeforeFence()===true}catch{pausedStatus=true}}
       const readControl=this.inputFence!==undefined&&this.allowUpdateReadControl(req)
-      if (this.inputFence !== undefined&&!readControl) {
+      if (pausedStatus||this.inputFence !== undefined&&!readControl) {
         // A late rejected (not admitted) probe after the exact final read
         // must not retain another old-host HTTP keepalive.
-        const finalClosing=process.env.PAIR_M29_LIVE_BROWSER_QUALIFICATION==='1'&&
+        const finalClosing=this.inputFence!==undefined&&process.env.PAIR_M29_LIVE_BROWSER_QUALIFICATION==='1'&&
           (this.readControlFlight?.final===true||this.sealedReadControlEpoch===this.inputFence)
-        const control=this.updateReadControl
-        const declinedOwnerStatus=control?.trackPriorOwnerStatus===true&&req.method==='POST'&&req.url===control.route.path&&this.exact.get(control.route.path)===control.route
-        res.writeHead(503, { 'Cache-Control': 'no-store', ...(finalClosing||declinedOwnerStatus?{'Connection':'close'}:{}) }); res.end('update admission paused'); return
+        // Reject-only keepalive: the existing Token owner must prove this
+        // exact already-authenticated HTTP carrier, never authenticate or
+        // mint a login here. Unknown raw sockets close normally.
+        let retain=false
+        if(!finalClosing&&exactOwnerStatus&&this.updateRawSockets.has(req.socket)&&!this.upgradedSockets.has(req.socket)){
+          try{retain=control.retainPausedCarrier(req.socket)===true}catch{}
+        }
+        res.writeHead(503, { 'Cache-Control': 'no-store', ...(finalClosing||exactOwnerStatus&&!retain?{'Connection':'close'}:{}) }); res.end('update admission paused'); return
       }
-      const control=this.updateReadControl
-      const ordinaryControl=this.inputFence===undefined&&control?.trackPriorOwnerStatus===true&&req.method==='POST'&&req.url===control.route.path&&this.exact.get(control.route.path)===control.route
       const release = this.admitInput(readControl)
-      let flight:NonNullable<typeof this.readControlFlight>|undefined
-      if((readControl||ordinaryControl)&&this.inputActive===1){
-        let finish!:(confirmed:boolean)=>void;const done=new Promise<boolean>(resolve=>{finish=resolve})
-        flight={req,res,final:false,epoch:this.inputFence,ordinaryOwnerStatus:false,done,finish}
-      }
-      if((readControl||ordinaryControl)&&!this.readControlFlight?.final)this.readControlFlight=flight
+      const flight=readControl&&this.inputActive===1?{req,res,final:false,epoch:this.inputFence!} as NonNullable<typeof this.readControlFlight>:undefined
+      if(readControl&&!this.readControlFlight?.final)this.readControlFlight=flight
       let responseSettled = false, handlerSettled = false, handlerSucceeded=false, actualFinish=false, settled=false
       const settle=()=>{
         if(settled||!handlerSettled||!responseSettled)return
@@ -865,7 +838,6 @@ export class WebServer extends Service {
             // never reopen or advertise a positive terminal.
           }else this.readControlFlight=undefined
         }
-        flight?.finish(actualFinish&&handlerSucceeded&&res.statusCode===200)
       }
       res.once('finish',()=>{actualFinish=true;responseSettled=true;settle()});res.once('close',()=>{responseSettled=true;settle()})
       const next = (): void => {

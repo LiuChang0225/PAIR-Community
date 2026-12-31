@@ -205,6 +205,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const fiber=Reflect.get(ctx.fiber,symbols.original)??ctx.fiber
     const key=Symbol.for('@pair/native-token-final-owner/v1')
     const witness=Object.freeze({
+      ownsLiveUpdateHttpCarrier:(peer:PeerScope,socket:Parameters<TokenLoginPeers['ownsLiveUpdateHttpCarrier']>[1])=>
+        apiPeers.size===0&&apiSocketsQuiet()&&peers.ownsLiveUpdateHttpCarrier(peer,socket,(fingerprint,expiresAt)=>ledger.retainableUpdateLogin(fingerprint,expiresAt)),
       prepareNaturalRetirement:(peer:PeerScope,finalSocket:Parameters<TokenLoginPeers['prepareNaturalUpdateRetirement']>[1],permit:Parameters<TokenLoginPeers['prepareNaturalUpdateRetirement']>[2])=>{
         if(apiPeers.size!==0||!apiSocketsQuiet()||!ledger.updateQuiet())return undefined
         return peers.prepareNaturalUpdateRetirement(peer,finalSocket,permit)

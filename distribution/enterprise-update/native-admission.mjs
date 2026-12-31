@@ -11,7 +11,7 @@ const uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 // Bounded qualification diagnostics only. The actual receipt and native
 // gates remain untouched; never serialize a caught error or native roster.
-const drainPhases=new Set(['fence-entry','acquire','web','gateway','connection','product-cohort','product-roster','product-fence','product-quiet','product-owner-not-quiet','product-owner-invalid','action-cards','plugin-recommendations','plugin-manager','configuration','hmr','loader','settings','session-ui','workspace-feed','device-presence','remote-events','wire-census','wire-idle','wire-workspace','wire-presence','wire-events','wire-session','wire-retained','wire-web','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified','web-prior-status-drain','web-prior-status-refused','web-prior-status-idle','web-prior-status-settled','web-prior-status-cancelled','web-prior-status-deadline','web-prior-status-unqualified-input','web-prior-status-unconfirmed','wire-owner','ui-held','product-drain-before','product-drain','product-drain-after','product-post-drain','session-retire','session-mark','observer-retire','sources-retired','grouped-autonomous','grouped-model','grouped-preset','grouped-session-controller','grouped-command-web','grouped-human','grouped-goal','grouped-connector','grouped-provider','grouped-authorization','grouped-account','grouped-jobs','grouped-terminal','grouped-query','grouped-joint-core','grouped-owner','grouped-bind','grouped-prepared','prepare-result','root-witness','root-witness-ready','irreversible-entry','product-retire','grouped-commit','presence-retire','lifecycle-retire','transport-retire','final-auth','root-dispose','root-confirm','root-confirmed','reopen','reopened','stop-result','stop-proof','stopped'])
+const drainPhases=new Set(['fence-entry','acquire','web','gateway','connection','product-cohort','product-roster','product-fence','product-quiet','product-owner-not-quiet','product-owner-invalid','action-cards','plugin-recommendations','plugin-manager','configuration','hmr','loader','settings','session-ui','workspace-feed','device-presence','remote-events','wire-census','wire-idle','wire-workspace','wire-presence','wire-events','wire-session','wire-retained','wire-web','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-owner','ui-held','product-drain-before','product-drain','product-drain-after','product-post-drain','session-retire','session-mark','observer-retire','sources-retired','grouped-autonomous','grouped-model','grouped-preset','grouped-session-controller','grouped-command-web','grouped-human','grouped-goal','grouped-connector','grouped-provider','grouped-authorization','grouped-account','grouped-jobs','grouped-terminal','grouped-query','grouped-joint-core','grouped-owner','grouped-bind','grouped-prepared','prepare-result','root-witness','root-witness-ready','irreversible-entry','product-retire','grouped-commit','presence-retire','lifecycle-retire','transport-retire','final-auth','root-dispose','root-confirm','root-confirmed','reopen','reopened','stop-result','stop-proof','stopped'])
 const drainOwners=new Set(['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime','session/control','session/follow','sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','terminal/watch','job/list','fileUploads','commands','web','sessionController','sessionSkillCatalog','auxiliaryModel','sessionTitle','settingsController','credentialsController','modelController','agentDefaultModel','permissionPresets','agentPresets','approval','userQuestions','goals','dynamicCordisRunner','cordisInspect','connectorAccounts','cliAccounts','mcpAccounts','mcpManager','mcpClientHost','piAiProviders','authorization','deepseekAuth','llm','deepseekAccount','credentials','terminalController','terminals','subprocess'])
 const drainKinds=new Set(['blocked','unknown','disposed','unknown-ui-producers','held-native-ui-business-qualification','retired-native-session-ui-followers-qualification','unknown-grouped-native-business','blocked-grouped-business-after-planned-terminal','prepared-native-grouped-business-commit-qualification','retired-joined-native-selection-qualification','closed-joint-schedule-core-projection-workspace-qualification','owned-native-update-stopped-qualification'])
 const drainReasons=new Set(['deadline','native-owner-epoch-unconfirmed','native-input-reopen-unconfirmed','native-product-owner-roster-unqualified','native-product-owner-admission-unknown','native-product-owner-busy','native-product-owner-drain-unconfirmed','native-final-action-cards-busy','native-final-recommendations-busy','native-plugin-manager-busy','native-configuration-write-busy','native-hmr-busy','native-loader-busy','native-settings-publisher-busy','native-session-ui-source-busy','native-workspace-unconfirmed','native-device-unconfirmed','native-device-presence-busy','native-remotes-busy','native-ui-producer-busy','native-ui-producer-changed','native-ui-producer-or-wire-busy','native-session-ui-source-changed','native-session-ui-terminal-unconfirmed','session-ui-source-terminal','native-publisher-closure-unqualified','workspace-source-publication-unconfirmed','workspace-domain-unqualified','pending-native-workspace','uncertain-native-workspace','native-autonomous-owner-busy','native-residual-business-owner-busy','native-preset-owner-busy','native-session-controller-profile-use-busy','native-file-upload-retained-receipt','native-command-web-profile-use-busy','native-human-interaction-busy','native-goal-busy','native-connector-source-roster-unqualified','native-connector-profile-use-busy','native-canonical-provider-busy','retained-or-unresolved-native-jobs','native-grouped-business-changed','native-selected-core-fiber-roster-unqualified','native-grouped-business-preparation-reopened','native-grouped-business-scope-consumed','native-business-reopen-unconfirmed','native-ui-owner-unconfirmed','native-jobs-owner-unconfirmed','native-selected-presence-retirement-unconfirmed','native-selected-retirement','unsupported-participant','admission-drain-failed','interrupted','native-dispose-unconfirmed','already-stopping','stop-proof-unconfirmed',...['initial','autonomous','model','preset','session-controller','command-web','human','goal','connector','provider','authorization','account','jobs','terminal','query','joint-core'].map(x=>'native-grouped-business-unqualified:'+x)])
@@ -1003,7 +1003,7 @@ export function prepareNativeDevicePresenceQualification({ctx,expected,originalS
  * unqualified publisher/owner scopes, so NO irreversible terminal is invoked
  * here. Existing independently held producer receipts cannot be chained. */
 export function probeNativeUiProducerQualification(options){return acquireNativeUiProducerScope(options,false)}
-function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,observeLifecycleOwners=false,observeConfigurationOwner=false,joinedSelected=false,joinedPublishers=false,joinedRegistrationRetirement=false,joinedSessionRetirement=false,observeSessionUiFollowers=false,plannedUiBinding,finalPublishers=false,observeAutonomousOwners=false,deadlineAt,productOwners,observe,waitPriorOwnerStatus=false,signal},holdBusiness){
+function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,observeLifecycleOwners=false,observeConfigurationOwner=false,joinedSelected=false,joinedPublishers=false,joinedRegistrationRetirement=false,joinedSessionRetirement=false,observeSessionUiFollowers=false,plannedUiBinding,finalPublishers=false,observeAutonomousOwners=false,deadlineAt,productOwners,observe,observeInitialOwnerInput=false},holdBusiness){
  observeDrain(observe,'acquire');demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  demand(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000)
  const orig=x=>x?.[originalSymbol]??x
@@ -1069,19 +1069,12 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
  const exact=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(x=>b.includes(x))
  try{
   observeDrain(observe,'web');web=owners.webServer.fenceForUpdateInput();permits.push(web)
-  if(waitPriorOwnerStatus){
-   observeDrain(observe,'web-prior-status-drain')
-   demand(typeof web.waitPriorOwnerStatus==='function')
-   return web.waitPriorOwnerStatus(deadline,signal).then(ok=>{
-    if(typeof web.priorStatusDisposition==='function')observeDrain(observe,web.priorStatusDisposition())
-    if(!ok){observeDrain(observe,'web-prior-status-refused');return refuse(performance.now()>=deadline?'deadline':'native-ui-producer-or-wire-busy')}
-    if(signal?.aborted||!healthy()||plannedUiBinding?.valid()!==true)return refuse('native-ui-producer-or-wire-busy')
-    check();return acquireRemaining()
-   }).catch(()=>refuse(performance.now()>=deadline?'deadline':'native-ui-producer-or-wire-busy'))
+  if(observeInitialOwnerInput){
+   demand(typeof web.priorStatusDisposition==='function')
+   const initial=web.priorStatusDisposition();observeDrain(observe,initial)
+   if(initial!=='web-prior-status-idle')return refuse('native-ui-producer-or-wire-busy')
+   check()
   }
-  return acquireRemaining()
- }catch{return refuse(performance.now()>=deadline?'deadline':'native-ui-producer-or-wire-busy')}
- function acquireRemaining(){try{
   observeDrain(observe,'gateway');gateway=owners.typertGateway.fenceForUpdateInput();permits.push(gateway)
   if(process.env.PAIR_M25_NATIVE_ROOT_QUALIFICATION==='1'){demand(typeof owners.connection?.fenceForUpdateInput==='function');observeDrain(observe,'connection');connectionGate=orig(owners.connection).fenceForUpdateInput();permits.push(connectionGate)}
   if(productOwners){observeDrain(observe,'product-cohort');productGate=productOwners.fence(observe);if(productGate.blocked)return productGate.reopened===true?refuse(productGate.reason,{actualProductOwnerMissing:productGate.missing??[]}):note('unknown-ui-producers',productGate.reason,false);permits.push(productGate);if(!productGate.quiet())return refuse('native-product-owner-busy');check()}
@@ -1149,6 +1142,8 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
   observeDrain(observe,'wire-session');demand(!sessionUi||exact(wire.session.map(x=>x.signal),sessionUi.sources))
   observeDrain(observe,'wire-retained');demand(!plannedUiBinding||exact(wire.retained.map(row=>row.signal),retainedSources))
   observeDrain(observe,'wire-web');if(web.observeTransport(wire.sockets)!==true){if(typeof web.transportFailure==='function')observeDrain(observe,web.transportFailure(wire.sockets));demand(false)}
+  const retainedOwnerCarrier=()=>!observeInitialOwnerInput||typeof web.hasRetainedOwnerHttpCarrier==='function'&&typeof plannedUiBinding?.ownsRetainedStatusCarrier==='function'&&web.hasRetainedOwnerHttpCarrier(plannedUiBinding.ownsRetainedStatusCarrier)===true
+  if(observeInitialOwnerInput){observeDrain(observe,'wire-web-retained-owner-carrier');demand(retainedOwnerCarrier())}
   observeDrain(observe,'wire-owner');demand(healthy());check()
   if(!remotes.quiet()||!feed.quiet()||!device.quiet()||hmr?.busy||loaderGate?.busy)return refuse('native-ui-producer-changed')
   check()
@@ -1825,6 +1820,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
     await waitForWire(()=>remotes.confirmSelectedTransportRetired()===true&&row.ended()&&gateway.observeTransport().idle===true)
     demand(healthy()&&finalStreams.every(item=>item.ended())&&remotes.confirmSelectedTransportRetired()===true)
     const now=gateway.observeTransport();demand(now.idle&&now.events===0&&exact(now.sockets,wire.sockets)&&web.observeTransport(now.sockets)===true);check()
+    if(observeInitialOwnerInput){observeDrain(observe,'wire-web-retained-owner-carrier-before-mux');demand(retainedOwnerCarrier());check()}
     await gateway.retireEmptyTransport(Math.max(1,Math.floor(deadline-performance.now())))
     demand(healthy()&&web.observeTransport([])===true&&gateway.observeTransport().idle===true&&gateway.observeTransport().sockets.length===0);check()
     return {actualSelectedForwardedSourceTerminal:true,actualFinalPhysicalEnds:3,actualEmptyMuxClosed:true,remoteSourceStillOpen:false,nativeForwardedSourceDeliberatelyOpen:false,wholeHostUnqualified:true,stopAuthorized:false,installAuthorized:false}
@@ -1999,7 +1995,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
     }}
    }
    const retireSessionUi=async(planned)=>{
-    observeDrain(observe,'session-retire');demand(sessionUi&&wire.session.length>0&&quiet());check()
+    observeDrain(observe,'session-retire');demand(sessionUi&&wire.session.length>0&&quiet()&&retainedOwnerCarrier());check()
     try{
      sessionUi.retire(signal=>{
       const now=gateway.observeTransport(feed.sources,device.sources,sessionUi.sources,retainedSources)
@@ -2069,7 +2065,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
   return refuse('native-publisher-closure-unqualified',observed)
  }catch{
   return refuse(performance.now()>=deadline?'deadline':'native-ui-producer-or-wire-busy')
- }}
+ }
 }
 
 
@@ -2127,16 +2123,13 @@ export function beginNativePlannedSessionUiHandoff({ctx,expected,originalSymbol,
   (carrier?exactEndpoints(observers,[...required,...optional.filter(x=>!omitted.includes(x))])&&exactEndpoints(finalStreams,['workspace/follow','deviceHub/presence','$events'])&&jointBusiness?.retireFinalPublishers===true:
    omitted.length===0&&finalStreams.length===0&&(observers.length===0||exactEndpoints(observers,[...required,...optional])))&&
   exactEndpoints(planned.grant.streams,['session/control','session/follow',...observers.map(row=>row.endpoint),...finalStreams.map(row=>row.endpoint)]))
- const waitPriorOwnerStatus=process.platform==='win32'&&carrier&&!!productOwners&&windowsNativeUpdateRootMatches(ctx)
- const acquire=signal=>acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,
-   observeLifecycleOwners:true,observeConfigurationOwner:true,joinedSelected:true,joinedPublishers:!!jointBusiness,joinedRegistrationRetirement:!!jointBusiness,joinedSessionRetirement:!!jointBusiness,finalPublishers:jointBusiness?.retireFinalPublishers===true,observeAutonomousOwners:jointBusiness?.observeAutonomousOwners===true,observeSessionUiFollowers:true,plannedUiBinding:planned,deadlineAt,productOwners,observe,waitPriorOwnerStatus,signal},true)
- const initialUi=waitPriorOwnerStatus?undefined:acquire()
- if(initialUi&&initialUi.kind!=='held-native-ui-business-qualification')return {prepare:async()=>({receipt:initialUi})}
+ const observeInitialOwnerInput=process.platform==='win32'&&carrier&&!!productOwners&&windowsNativeUpdateRootMatches(ctx)
+ const ui=acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,
+   observeLifecycleOwners:true,observeConfigurationOwner:true,joinedSelected:true,joinedPublishers:!!jointBusiness,joinedRegistrationRetirement:!!jointBusiness,joinedSessionRetirement:!!jointBusiness,finalPublishers:jointBusiness?.retireFinalPublishers===true,observeAutonomousOwners:jointBusiness?.observeAutonomousOwners===true,observeSessionUiFollowers:true,plannedUiBinding:planned,deadlineAt,productOwners,observe,observeInitialOwnerInput},true)
+ if(ui.kind!=='held-native-ui-business-qualification')return {prepare:async()=>({receipt:ui})}
  let entered=false
  return {prepare:async({deferBusiness=false,signal}={})=>{
  demand(!entered);entered=true
- const ui=initialUi??await acquire(signal)
- if(ui.kind!=='held-native-ui-business-qualification')return {receipt:ui}
  let receipt,productDrain
  if(ui.drainProduct){try{signal?.throwIfAborted();productDrain=await ui.drainProduct(signal??new AbortController().signal);signal?.throwIfAborted();observeDrain(observe,'product-post-drain');demand(ui.valid()&&ui.quiet())}catch{return {receipt:ui.refuse('native-product-owner-drain-unconfirmed')}}}
  try{receipt=await ui.retireSessionUi(planned)}catch{return {receipt:ui.refuse('native-session-ui-source-changed')}}

@@ -72,6 +72,15 @@ export class TokenLoginPeers {
     }, 'authentication-token: browser Peers')
   }
 
+  /** The exact existing original authenticated HTTP carrier, not an upgrade. */
+  ownsLiveUpdateHttpCarrier(peer:PeerScope,socket:Duplex,eligible:(fingerprint:string,expiresAt:number)=>boolean):boolean {
+    const login=this.owned.get(peer)
+    return this.ctx.fiber.uid!==null&&this.ctx.fiber.state===FiberState.ACTIVE&&!!login&&login.peer===peer&&
+      this.logins.size===1&&this.logins.get(login.fingerprint)===login&&!login.closing&&!login.naturalUpdate&&
+      !peer.signal.aborted&&login.expiresAt>Date.now()&&socket instanceof Socket&&!socket.destroyed&&!socket.closed&&
+      socket.readable&&socket.writable&&login.carriers.has(socket)&&!login.upgrades.has(socket)&&eligible(login.fingerprint,login.expiresAt)
+  }
+
   // The actual previous authenticated browser login, never a replacement.
   // Arm the existing native Fiber witness but enter ONLY when the original
   // last carrier releases normally. No forced disconnect or timeout fallback.

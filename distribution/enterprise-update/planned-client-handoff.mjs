@@ -31,6 +31,19 @@ export function projectCarrierLiveRefusal(row,binding,attemptId,reason){
  if(row.phase==='refused'&&row.ended===false||row.phase==='reopened'&&row.ended===true)return {phase:row.phase,ended:row.ended,carrierLiveRefusal:reason}
  return undefined
 }
+// Existing zero-input start-response transition. The mounted original
+// Carrier owner supplies both live checks and its inherited send callback.
+// No await between the positive confirmation, status pause and ready IPC.
+export async function authorizeCarrierAfterStartResponse({web,row,stillStarting,confirm,notify}){
+ while(web.inputActive!==0){if(!stillStarting()){row.phase='refused';return false}await new Promise(resolve=>setTimeout(resolve,5))}
+ if(!confirm()){row.phase='refused';return false}
+ row.phase='carrier-authorized';row.carrierRequested=true
+ notify({type:'pair-runtime-update-ready',generation:row.grant.stageGeneration,releaseSha256:row.grant.releaseIdentity,attemptId:row.grant.attemptId})
+ return true
+}
+export function carrierStatusReadPaused(row){
+ return row?.carrierRequested===true&&['carrier-authorized','starting'].includes(row.phase)
+}
 export function createPlannedClientHandoff(ctx,controller){
  const profile=orig(ctx.get('profileContext')),gateway=orig(ctx.get('typertGateway')),web=orig(ctx.get('webServer'))
  if(!profile||!gateway||!web||typeof gateway.observePlannedUpdateClient!=='function')throw Error('PAIR_PLANNED_UPDATE_NATIVE_OWNER_UNAVAILABLE')
@@ -49,6 +62,17 @@ export function createPlannedClientHandoff(ctx,controller){
  const ownerMatches=(row,peer)=>row&&row.peer===orig(peer)&&!row.peer.signal.aborted&&sameProfile()
  const stageMatches=grant=>{const stage=controller.status();return stage.phase==='staged'&&stage.stageVerified===true&&stage.generation===grant.stageGeneration&&stage.releaseIdentity===grant.releaseIdentity&&stage.installAuthorized===false&&stage.restartEligible===false}
  const publicState=row=>({phase:row.phase==='carrier-prepared'?'terminal':row.phase==='carrier-authorized'?'starting':row.phase,...(row.phase==='carrier-prepared'?{awaitingCarrierOwner:true}:{}),grant:row.grant,...(row.ended===undefined?{}:{ended:row.ended}),...(row.phase==='terminal'&&typeof row.sealFinalReadControl==='function'&&!row.finalReadControlSealed?{finalReadEligible:true}:{}),restartEligible:false,installAuthorized:false})
+ function ownsRetainedStatusCarrier(row,socket){
+  try{
+   if(process.platform!=='win32'||!carrierFirst||active!==row||!carrierStatusReadPaused(row)||!ownerMatches(row,row.peer)||performance.now()>=row.deadline)return false
+   const peerFiber=orig(row.peer.ctx.fiber),tokenRoot=orig(peerFiber.parent.fiber),entry=orig(tokenRoot.entry)
+   const registry=[...nativeCtx.registry.values()].flatMap(runtime=>[...runtime.fibers]).map(orig)
+   if(peerFiber.uid===null||peerFiber.state!==2||tokenRoot.uid===null||tokenRoot.state!==2||!registry.includes(peerFiber)||!registry.includes(tokenRoot)||
+      entry?.id!=='include:authentication-token'||entry.options?.name!=='@deepseek-ai/dsh-host-authentication-token'||orig(entry.fiber?.ctx.fiber)!==tokenRoot)return false
+   const token=Reflect.get(tokenRoot,Symbol.for('@pair/native-token-final-owner/v1'))
+   return typeof token?.ownsLiveUpdateHttpCarrier==='function'&&token.ownsLiveUpdateHttpCarrier(row.peer,socket)===true
+  }catch{return false}
+ }
  function observeProductReadiness(){
   if(process.platform!=='win32'||!carrierFirst||!sameProfile())return {ready:false,missingKb:false}
   try{return captureNativeProductUpdateOwners(nativeCtx,originalSymbol).readiness()}catch{return {ready:false,missingKb:false}}
@@ -85,16 +109,15 @@ export function createPlannedClientHandoff(ctx,controller){
    // The accepted authenticated start HTTP request is still a native input
    // obligation until its response handler actually finishes.
    void (async()=>{
-    while(web.inputActive!==0){if(active!==row||row.phase!=='starting'||!sameProfile()||performance.now()>=row.deadline){row.phase='refused';return}await new Promise(resolve=>setTimeout(resolve,5))}
-    if(active!==row||row.phase!=='starting'||!ownerMatches(row,row.peer)||!row.binding.valid()||!stageMatches(row.grant)||performance.now()>=row.deadline){row.phase='refused';return}
+    const stillStarting=()=>active===row&&row.phase==='starting'&&sameProfile()&&performance.now()<row.deadline
+    const confirm=()=>active===row&&row.phase==='starting'&&ownerMatches(row,row.peer)&&row.binding.valid()&&stageMatches(row.grant)&&performance.now()<row.deadline
     if(carrierFirst){
-     // The original signed owner request is now ready, but no native gate,
-     // source END, or physical close starts in the panel. Only the inherited
-     // Carrier fence can begin the attempt under its original deadline.
-     row.phase='carrier-authorized';row.carrierRequested=true
-     process.send({type:'pair-runtime-update-ready',generation:row.grant.stageGeneration,releaseSha256:row.grant.releaseIdentity,attemptId:row.grant.attemptId})
+     // Only the inherited original Carrier can begin the native gate.
+     await authorizeCarrierAfterStartResponse({web,row,stillStarting,confirm,notify:message=>process.send(message)})
      return
     }
+    while(web.inputActive!==0){if(!stillStarting()){row.phase='refused';return}await new Promise(resolve=>setTimeout(resolve,5))}
+    if(!confirm()){row.phase='refused';return}
     const expected=row.jointBusiness?.expected??Object.fromEntries(['webServer','typertGateway','pluginManager','configEditor','hmr','loader','workspaceController','workspaceRegistry','storageDomain','deviceHub','sessionController'].map(name=>[name,orig(ctx.get(name))]))
     const result=await beginNativePlannedSessionUiHandoff({ctx:nativeCtx,expected,originalSymbol,qualificationOnly:true,timeoutMs:Math.max(1,Math.floor(row.deadline-performance.now())),jointBusiness:row.jointBusiness,planned:{grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],carrierFinal:row.binding.carrierFinal===true,omittedObservers:row.binding.omittedObservers??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}}).prepare({deferBusiness:deferCarrier})
     row.receipt=result.receipt
@@ -156,7 +179,7 @@ export function createPlannedClientHandoff(ctx,controller){
   const canonicalValid=()=>(canonicalScope?.kind==='pair-canonical-mac-root-qualification'&&process.platform==='darwin'||canonicalScope?.kind==='pair-canonical-windows-root-qualification'&&windowsNativeUpdateRootMatches(nativeCtx,canonicalScope))&&canonicalScope.profileDir===profile.dir&&typeof canonicalScope.verify==='function'&&canonicalScope.verify(nativeCtx,carrierBinding)===true&&configuredRosterMatches()
   if(canonicalScope?!canonicalValid():createHash('sha256').update(readFileSync(join(profile.dir,'package.json'))).digest('hex')!==carrierBinding.priorProfileStamp){claimObservation('canonical-scope-refused');return undefined}
   row.carrierClaimed=true;claimObservation('accepted')
-  const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],carrierFinal:row.binding.carrierFinal===true,omittedObservers:row.binding.omittedObservers??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}
+  const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,ownsRetainedStatusCarrier:socket=>ownsRetainedStatusCarrier(row,socket),retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],carrierFinal:row.binding.carrierFinal===true,omittedObservers:row.binding.omittedObservers??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}
   let entered=false,settled=false,prepared,result,rootWitness,rootTerminal,disposalEvidence
   // Private qualification evidence only: preserve original native witness
   // result before translating an unknown native closure to the public refusal.
@@ -275,5 +298,5 @@ export function createPlannedClientHandoff(ctx,controller){
   const pending=row.finalAuth;row.finalAuth=undefined
   try{return await pending.finish()}catch(error){return {phase:'unknown',reason:String(error?.message??'final-auth-unconfirmed'),restartEligible:false,stopAuthorized:false,installAuthorized:false}}
  }
- return {arm,start,status,cancelArmed,observeProductReadiness,observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant,confirmCarrierLiveRefusal}
+ return {arm,start,status,cancelArmed,observeProductReadiness,pauseOrdinaryStatus:()=>carrierFirst&&carrierStatusReadPaused(active),retainOrdinaryStatusCarrier:socket=>ownsRetainedStatusCarrier(active,socket),observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant,confirmCarrierLiveRefusal}
 }

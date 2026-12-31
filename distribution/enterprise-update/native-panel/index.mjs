@@ -17,6 +17,29 @@ export const inject=['webServer']
 const reply=(res,status,value)=>{const encoded=JSON.stringify(value);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Length':Buffer.byteLength(encoded)});res.end(encoded)}
 const isLocal=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)&&/^127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(req.headers.host??'')
 async function input(req,max=256){let n=0;const chunks=[];for await(const chunk of req){n+=chunk.length;if(n>max)throw Error('invalid');chunks.push(chunk)}return Buffer.concat(chunks).toString('utf8')}
+// The same native-panel exact authenticated status route. The Windows
+// original Carrier row alone suppresses its own ordinary polls after the
+// zero-input/start-response transition and before the existing full fence.
+// No ordinary business request, owner scope or terminal read is changed.
+export function registerNativeHandoffStatus(scope,handoff,windows,successorMatches){
+ if(handoff&&process.env.PAIR_M19_JOINT_QUALIFICATION==='1'){
+  const route={kind:'exact',path:prefix+'/handoff-status',auth:'required',handler:async(req,res,peer)=>{
+   if(peer?.principal.kind!=='owner'||!isLocal(req))return reply(res,403,{error:'owner-required'})
+   if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['x-pair-update']!=='1'||req.headers['content-type']!=='application/json')return reply(res,403,{error:'same-origin-required'})
+   try{const args=JSON.parse(await input(req,512));if(!args||typeof args!=='object'||Array.isArray(args)||typeof args.attemptId!=='string')throw Error('invalid')
+    if(Object.keys(args).length===2&&args.finalReadControl===true&&process.env.PAIR_M23_FINAL_AUTH_QUALIFICATION==='1'){
+     const state=handoff.status(peer,args)
+     if(state.phase!=='terminal'||handoff.sealTerminalReadControlQualification(peer,args.attemptId,req,res)!==true)return reply(res,409,{phase:'refused',restartEligible:false,installAuthorized:false})
+     const successorQualification=successorMatches(state.grant)===true
+     return reply(res,200,{...state,finalReadEligible:false,finalReadAccepted:true,...successorQualification?{successorQualification:true}:{}})
+    }
+    if(Object.keys(args).length!==1)throw Error('invalid')
+    return reply(res,200,handoff.status(peer,args))
+   }catch{return reply(res,400,{error:'invalid-request'})}
+  }}
+  scope.effect(()=>scope.webServer.registerUpdateReadControl(route,()=>{const state=handoff.observeQualification();return ['terminal','carrier-prepared'].includes(state?.phase)||(!windows&&state?.carrierOwned===true&&state.phase==='starting')},windows,()=>windows&&handoff.pauseOrdinaryStatus()===true,socket=>windows&&handoff.retainOrdinaryStatusCarrier(socket)===true),'pair-enterprise-update-qualification: exact read-only status')
+ }
+}
 export function apply(ctx,config){
  const windows=process.platform==='win32'&&process.arch==='x64'&&config?.qualificationOnly===true&&config.windowsQualification===true
  const winOwner=windows?windowsChildUpdatePanel():undefined
@@ -87,25 +110,7 @@ export function apply(ctx,config){
     successorReady=Object.freeze({...m})
    }catch{}
  }
- if(handoff&&process.env.PAIR_M19_JOINT_QUALIFICATION==='1'){
-  const route={kind:'exact',path:prefix+'/handoff-status',auth:'required',handler:async(req,res,peer)=>{
-   if(peer?.principal.kind!=='owner'||!isLocal(req))return reply(res,403,{error:'owner-required'})
-   if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['x-pair-update']!=='1'||req.headers['content-type']!=='application/json')return reply(res,403,{error:'same-origin-required'})
-   try{const args=JSON.parse(await input(req,512));if(!args||typeof args!=='object'||Array.isArray(args)||typeof args.attemptId!=='string')throw Error('invalid')
-    if(Object.keys(args).length===2&&args.finalReadControl===true&&process.env.PAIR_M23_FINAL_AUTH_QUALIFICATION==='1'){
-     const state=handoff.status(peer,args)
-     if(state.phase!=='terminal'||handoff.sealTerminalReadControlQualification(peer,args.attemptId,req,res)!==true)return reply(res,409,{phase:'refused',restartEligible:false,installAuthorized:false})
-     const g=state.grant,successorQualification=!!successorArm&&g?.attemptId===successorArm.attemptId&&g?.stageGeneration===successorArm.generation&&g?.releaseIdentity===successorArm.releaseSha256
-     return reply(res,200,{...state,finalReadEligible:false,finalReadAccepted:true,...successorQualification?{successorQualification:true}:{}})
-    }
-    if(Object.keys(args).length!==1)throw Error('invalid')
-    const state=handoff.status(peer,args)
-    if(windows&&state.phase==='starting'&&state.grant)scope.webServer.markOrdinaryUpdateOwnerStatus(req,res)
-    return reply(res,200,state)
-   }catch{return reply(res,400,{error:'invalid-request'})}
-  }}
-  scope.effect(()=>scope.webServer.registerUpdateReadControl(route,()=>{const state=handoff.observeQualification();return ['terminal','carrier-prepared'].includes(state?.phase)||(!windows&&state?.carrierOwned===true&&state.phase==='starting')},windows),'pair-enterprise-update-qualification: exact read-only status')
- }
+ registerNativeHandoffStatus(scope,handoff,windows,g=>!!successorArm&&g?.attemptId===successorArm.attemptId&&g?.stageGeneration===successorArm.generation&&g?.releaseIdentity===successorArm.releaseSha256)
  scope.effect(()=>{
  const dispose=scope.webServer.register({kind:'prefix',path:prefix,auth:'required',handler:async(req,res,peer)=>{
   if(peer?.principal.kind!=='owner'||!isLocal(req))return reply(res,403,{error:'owner-required'})

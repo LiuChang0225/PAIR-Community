@@ -360,11 +360,30 @@ test('enabled owner observation settles only already observed response, with exa
 
 test('native prior owner-status observation is fixed and cannot project raw transport identity',async()=>{
  const {qualificationNativeDrainDiagnostic}=await import('../../distribution/enterprise-update/native-admission.mjs')
- for(const phase of ['web-prior-status-drain','web-prior-status-idle','web-prior-status-settled','web-prior-status-refused','web-prior-status-cancelled','web-prior-status-deadline','web-prior-status-unqualified-input','web-prior-status-unconfirmed','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified']){
+ for(const phase of ['web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified']){
   assert.deepEqual(qualificationNativeDrainDiagnostic({phase,elapsedMs:22,socket:'SECRET',peer:'SECRET',raw:'SECRET'}),{phase,elapsedMs:22})
  }
  assert.equal(qualificationNativeDrainDiagnostic({phase:'web-prior-status-SECRET',elapsedMs:22}),undefined)
  const source=readFileSync(new URL('../../distribution/enterprise-update/native-panel/index.mjs',import.meta.url),'utf8')
- assert.match(source,/if\(windows&&state\.phase==='starting'&&state\.grant\)scope\.webServer\.markOrdinaryUpdateOwnerStatus\(req,res\)/)
+ assert.match(source,/windows&&handoff\.pauseOrdinaryStatus\(\)===true/)
+ assert.match(source,/socket=>windows&&handoff\.retainOrdinaryStatusCarrier\(socket\)===true/)
+ assert.doesNotMatch(source,/markOrdinaryUpdateOwnerStatus/)
  assert.match(source,/\(!windows&&state\?\.carrierOwned===true&&state\.phase==='starting'\)/)
+})
+
+
+test('original Carrier starting transition pauses only same active request after actual input settles',async()=>{
+ const {authorizeCarrierAfterStartResponse,carrierStatusReadPaused}=await import('../../distribution/enterprise-update/planned-client-handoff.mjs')
+ const web={inputActive:1},grant={attemptId:randomUUID(),stageGeneration:randomUUID(),releaseIdentity:'a'.repeat(64)},row={phase:'starting',grant}
+ let notified=0
+ const pending=authorizeCarrierAfterStartResponse({web,row,stillStarting:()=>row.phase==='starting',confirm:()=>row.phase==='starting',notify(message){
+  assert.equal(web.inputActive,0);assert(carrierStatusReadPaused(row));assert.deepEqual(message,{type:'pair-runtime-update-ready',generation:grant.stageGeneration,releaseSha256:grant.releaseIdentity,attemptId:grant.attemptId});notified++
+ }})
+ assert(!carrierStatusReadPaused(row));assert.equal(notified,0)
+ web.inputActive=0;assert(await pending);assert.equal(notified,1)
+ for(const phase of ['carrier-authorized','starting'])assert(carrierStatusReadPaused({...row,phase}))
+ for(const phase of ['armed','refused','reopened','terminal','carrier-prepared','unknown'])assert(!carrierStatusReadPaused({...row,phase}))
+ const denied={phase:'starting',grant}
+ assert.equal(await authorizeCarrierAfterStartResponse({web,row:denied,stillStarting:()=>true,confirm:()=>false,notify:()=>assert.fail()}),false)
+ assert.equal(denied.phase,'refused');assert(!carrierStatusReadPaused(denied))
 })

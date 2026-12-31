@@ -135,6 +135,14 @@ export class TokenLogins implements BrowserLoginLedger {
     }
   }
 
+  /** Existing authenticated login only; never initiate an admission or recovery. */
+  retainableUpdateLogin(fingerprint:string,expiresAt:number):boolean {
+    if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()||!this.updateQuiet())return false
+    const observed=this.observed.get(fingerprint),saved=this.store.get(fingerprint)
+    return !!observed&&!!saved&&!saved.revoked&&observed.deviceId===saved.deviceId&&
+      observed.expiresAt>=expiresAt&&saved.expiresAt>=expiresAt&&!this.revoking.has(observed.deviceId)
+  }
+
   /** Read-only exact readiness; never initiate a recovery or rewrite. */
   updateQuiet():boolean {
     if(this.closed||this.store.updateQuiet?.()!==true||this.writes.size||this.saving.size||this.revoking.size)return false
