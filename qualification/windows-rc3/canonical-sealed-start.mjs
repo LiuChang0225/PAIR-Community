@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url'
 import {windowsNode} from '../../scripts/pair-runtime-delivery.mjs'
 import {canonicalSealedQualificationIdentity} from './delivery-identity.mjs'
 import {verifyCanonicalSourceBuild} from './source-build-receipt.mjs'
+import {createStartupObserver,currentExitReceipt,observeStartupExitReceipt} from './startup-observer.mjs'
 import {windowsPhysicalPath} from '../../packages/host-integration/session-authority/windows-native.mjs'
 
 const root=realpathSync(fileURLToPath(new URL('../../',import.meta.url)))
@@ -40,17 +41,28 @@ writeFileSync(identityFile,encode(identity),{flag:'wx'});writeFileSync(lockFile,
 run(process.execPath,[join(root,'scripts/pair-win-carrier-pack.mjs'),'--inner',inner,'--identity',identityFile,'--runtime-lock',lockFile,'--node-dir',nodeDir,'--node-proof',nodeProof,'--out',carrier,'--qualification-build',build,'--qualification-receipt',receipt],1200000)
 const descriptor=json(join(carrier,'carrier.json'));assert.equal(descriptor.release.profileMode,'standard-profile-v2')
 run(join(carrier,'node.exe'),[join(carrier,'pair-carrier.mjs'),'setup','--base',base,'--runtime-root',installRoot,'--install-only','--no-shortcut'],1200000)
+console.log('PAIR canonical ordinary setup returned')
 const node=join(base,'node.exe'),entry=join(base,'pair-carrier.mjs')
 const profile=join(base,'data','profile'),journal=join(profile,'profiles','web','pair-standard-seeds-v2.json')
 const deadline=(promise,ms)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('native start/stop deadline')),ms)})]).finally(()=>clearTimeout(timer))}
-async function startStop(){
+async function startStop(cycle){
+ assert(cycle==='warm'||cycle==='cold')
+ console.log('PAIR canonical ordinary start '+cycle)
+ const begin=performance.now(),exitPath=join(base,'last-exit.json'),prior=observeStartupExitReceipt(exitPath)
+ const observer=createStartupObserver(marker=>console.log('PAIR native startup marker '+JSON.stringify(marker)))
+ let phase='carrier-fork',outcome=null,primaryFailure=false
  const child=fork(entry,['start','--base',base,'--no-open','--diagnostics'],{execPath:node,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
- child.stdout.resume();child.stderr.resume() // no token or profile paths in public job logs
- const ended=new Promise(ok=>child.once('exit',(code,signal)=>ok({code,signal})))
+ child.stdout.on('data',chunk=>observer.push('stdout',chunk));child.stderr.on('data',chunk=>observer.push('stderr',chunk))
+ const closed=new Promise(ok=>child.once('close',ok))
+ const ended=new Promise(ok=>{child.once('exit',(code,signal)=>{outcome={code,signal};ok(outcome)});child.once('error',()=>{outcome={code:null,signal:null,processError:true};ok(outcome)})})
+
  let ready
  try{
-  ready=await deadline(Promise.race([new Promise(ok=>child.on('message',row=>{if(row?.type==='pair-carrier-ready')ok(row.url)})),ended.then(()=>{throw Error('native carrier exited before readiness')})]),23*60_000)
+  phase='readiness-frame'
+  ready=await deadline(Promise.race([new Promise(ok=>child.on('message',row=>{if(row?.type==='pair-carrier-ready')ok(row.url)})),ended.then(async()=>{await deadline(closed,2000).catch(()=>{});throw Error('native carrier exited before readiness')})]),23*60_000)
+  phase='readiness-url'
   const parsed=new URL(ready);assert.equal(parsed.origin.startsWith('http://127.0.0.1:'),true)
+  phase='readiness-status'
   const status=json(join(base,'status.json')),owner=json(join(profile,'pair-standard-profile-owner-receipt.json'))
   assert.equal(status.state,'ready');assert.equal(owner.pid,status.hostPid);assert.equal(owner.schema,2)
   assert.equal(owner.manifestSha256,manifestSha256);assert.equal(owner.catalogSha256,m.profileStandardBundles.catalogSha256);assert.equal(owner.noInstallationFallback,true)
@@ -60,8 +72,15 @@ async function startStop(){
   }
   assert.equal(owner.packages.length,6)
   const seed=json(journal);assert.equal(seed.schema,2);assert.equal(seed.kind,'canonical-fresh-schema2');assert.equal(seed.state,'done');assert.equal(seed.fullOwners.length,6)
+  phase='ready'
   const newReceipt=sha(readFileSync(journal));return newReceipt
+ }catch{
+  primaryFailure=true
+  const exit=currentExitReceipt(prior,observeStartupExitReceipt(exitPath))
+  console.error('PAIR native startup failure evidence '+JSON.stringify(observer.snapshot({phase,elapsedMs:Math.round(performance.now()-begin),childExit:outcome,...exit})))
+  throw Error('native canonical startup failed; see bounded startup evidence')
  }finally{
+  try{
   if(ready)assert(child.exitCode===null&&child.signalCode===null,'native fixture supervisor ended before requested stop')
   if(child.exitCode===null&&child.signalCode===null){
    // Only the exact child we forked in the fresh fixture-owned base may
@@ -77,8 +96,12 @@ async function startStop(){
      }
    }else if(ready)assert.fail('exact native fixture supervisor ownership lost')
   }
+  }catch{
+   console.error('PAIR native fixture ordinary cleanup unconfirmed')
+   if(!primaryFailure)throw Error('native canonical ordinary stop unconfirmed')
+  }
  }
 }
-const warm=await startStop(),cold=await startStop();assert.equal(cold,warm)
+const warm=await startStop('warm'),cold=await startStop('cold');assert.equal(cold,warm)
 assert(!existsSync(join(profile,'profiles','web','pair-standard-seeds-v1.json')))
 console.log(JSON.stringify({scope:'native-disposable-canonical-sealed-start',source:m.pair,manifestSha256,catalogSha256:m.profileStandardBundles.catalogSha256,seedJournalSha256:warm,ordinarySetup:true,ordinaryStartStop:2,realProfileOwners:6,releaseQualified:false,productionActivation:false,installAuthorized:false}))
