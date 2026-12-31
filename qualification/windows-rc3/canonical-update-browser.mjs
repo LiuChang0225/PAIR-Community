@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {lstatSync,readFileSync,readdirSync,realpathSync} from 'node:fs'
 import {join} from 'node:path'
+import {qualificationMetadataDiagnostic} from '../../distribution/enterprise-update/update-panel-controller.mjs'
 
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x)
@@ -63,12 +64,18 @@ export function sessionWitness(profile,id){
 }
 export function observedPanelValue(path,value){
  // Never persist cookie, grant, raw request/response, browser URL or token.
+ const incoming=value.qualificationMetadataDiagnostic
+ const diagnostic=incoming&&qualificationMetadataDiagnostic(incoming.step,{code:incoming.code,phase:incoming.nativePhase,causeCode:incoming.nativeCauseCode,win32Error:incoming.win32Error})
+ const metrics=Object.fromEntries(['metadataAttempts','metadataReads','metadataBytes','archiveAttempts','archiveReads','archiveBytes','elapsedMs'].flatMap(key=>{
+  const n=value.readMetrics?.[key]
+  return typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER&&(key==='elapsedMs'||Number.isSafeInteger(n))?[[key,n]]:[]
+ }))
  return {action:path.slice(path.lastIndexOf('/')+1),phase:value.phase,releaseIdentity:value.releaseIdentity,generation:value.generation,
   attemptId:value.attemptId,stageGeneration:value.stageGeneration,carrierGeneration:value.carrierGeneration,
   metadataVerified:value.metadataVerified,stageVerified:value.stageVerified,plannedHandoffQualification:value.plannedHandoffQualification,
   ended:value.ended,finalReadAccepted:value.finalReadAccepted,successorQualification:value.successorQualification,
   installAuthorized:value.installAuthorized,changed:value.changed?.map(({id,version,oldVersion,bytes})=>({id,version,oldVersion,bytes})),
-  totalBytes:value.totalBytes}
+  totalBytes:value.totalBytes,...diagnostic?{qualificationMetadataDiagnostic:diagnostic}:{},...Object.keys(metrics).length?{readMetrics:metrics}:{}}
 }
 export function assertObservedHandoff({events,fixture,scenario}) {
  const registered=events.find(x=>x.action==='notice'&&x.phase==='detected'&&x.releaseIdentity===fixture.releaseIdentity)

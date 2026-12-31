@@ -1537,7 +1537,7 @@
     },
     {
       "path": "distribution/enterprise-update/update-panel-controller.mjs",
-      "sha256": "d7e0c12fb4b137b85f6afc90538f129fdab4b88e7e81f646daed1f0011ffa77a"
+      "sha256": "e6d74c8e2bbc6da0eddc6edf713aeb8b9e7b5aac7f2cebc3d30c5a890e0ac0d9"
     },
     {
       "path": "distribution/enterprise-update/local-source.mjs",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "7ddb285b03eb490cb77c16dad357a87f683945a7fd5a23f4e6a0d068687958f7"
+      "sha256": "629994273855805285b590e35caee157750cff43f4f7bd0165f12cc8ffca93f5"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

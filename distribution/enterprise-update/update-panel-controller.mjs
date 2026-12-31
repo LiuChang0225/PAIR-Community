@@ -10,17 +10,41 @@ import {stageLivePluginCandidate,inspectLivePluginCandidate,archiveCanonicalCurr
 import {requireWindowsUpdatePublication,rejectWindowsUpdateMetadataResidue} from './windows-update-publication.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const readHigh=(p,meter)=>JSON.parse(readUpdatePhysical(dirname(p),'high-water.json',1024*1024,undefined,meter))
-const writeHigh=(p,value,expected,meter,windowsPublication)=>{const root=updatePhysicalDirectory(dirname(p));if(windowsPublication!==undefined){
+const writeHigh=(p,value,expected,meter,windowsPublication,mark=()=>{})=>{const root=updatePhysicalDirectory(dirname(p));if(windowsPublication!==undefined){
  const writer=requireWindowsUpdatePublication(windowsPublication,root)
  rejectWindowsUpdateMetadataResidue(root)
  const raw=readUpdatePhysical(root,'high-water.json',1024*1024,undefined,meter)
  if(!same(JSON.parse(raw),expected)||p!==join(root,'high-water.json'))throw Error('PAIR_UPDATE_STATE')
  const bytes=Buffer.from(JSON.stringify(value)),published=writer.publish('high-water',bytes,sha(raw))
+ mark('high-water-readback')
  rejectWindowsUpdateMetadataResidue(root)
  if(published.digest!==sha(bytes)||!same(readHigh(p,meter),value))throw Error('PAIR_UPDATE_STATE')
  return
  }if(!same(readHigh(p,meter),expected))throw Error('PAIR_UPDATE_STATE');const tmp=join(root,'.high-water-'+randomUUID()+'.partial'),fd=openSync(tmp,'wx',0o600);try{writeFileSync(fd,JSON.stringify(value));fsyncSync(fd)}finally{closeSync(fd)}if(!same(readHigh(p,meter),expected))throw Error('PAIR_UPDATE_STATE');renameSync(tmp,p);syncIntentDirectory(root)}
 const failure=e=>{const code=e?.code??e?.message;return ['PAIR_UPDATE_LOCAL_INCOMPLETE','PAIR_UPDATE_INCOMPLETE'].includes(code)?'sync-incomplete':['PAIR_UPDATE_SIGNATURE','PAIR_UPDATE_TRUST','PAIR_UPDATE_RELEASE_PIN','PAIR_UPDATE_LOCAL_PIN','PAIR_UPDATE_LOCAL_ROSTER','PAIR_UPDATE_SCHEMA','PAIR_UPDATE_PARSE','PAIR_UPDATE_SCOPE'].includes(code)?'verification-failed':['PAIR_UPDATE_ROLLBACK','PAIR_UPDATE_EQUIVOCATION','PAIR_UPDATE_TIME'].includes(code)?'stale-feed':'unavailable'}
+// Closed qualification diagnostics. Nothing in this projection grants a
+// stage, native owner, restart or install. Unknown errors never expose text.
+const metadataDiagnosticSteps=new Set(['source-dir','prior-high-water-read','channel-read','channel-auth','high-water-publish','high-water-readback','release-read','release-plan','channel-recheck'])
+const metadataDiagnosticCodes=new Set([
+ 'PAIR_UPDATE_CATALOG','PAIR_UPDATE_COMPATIBILITY','PAIR_UPDATE_COMPONENT_SET','PAIR_UPDATE_EQUIVOCATION','PAIR_UPDATE_HIGHWATER_REQUIRED','PAIR_UPDATE_HOST_ADMISSION_REQUIRED',
+ 'PAIR_UPDATE_INCOMPLETE','PAIR_UPDATE_LOCAL_INCOMPLETE','PAIR_UPDATE_LOCAL_IO','PAIR_UPDATE_LOCAL_PATH','PAIR_UPDATE_LOCAL_PIN','PAIR_UPDATE_LOCAL_ROSTER','PAIR_UPDATE_PARSE',
+ 'PAIR_UPDATE_RELEASE_PIN','PAIR_UPDATE_ROLLBACK','PAIR_UPDATE_SCHEMA','PAIR_UPDATE_SCOPE','PAIR_UPDATE_SIGNATURE','PAIR_UPDATE_SOURCE','PAIR_UPDATE_STARTUP_CONFLICT','PAIR_UPDATE_STATE','PAIR_UPDATE_TIME','PAIR_UPDATE_TRUST','PAIR_UPDATE_VERSION',
+ 'PAIR_UPDATE_WIN_ACL','PAIR_UPDATE_WIN_ACL_CHANGED','PAIR_UPDATE_WIN_ACL_CLOSE','PAIR_UPDATE_WIN_BACKUP_CHANGED','PAIR_UPDATE_WIN_BACKUP_RETIRE','PAIR_UPDATE_WIN_CLOSE_UNKNOWN','PAIR_UPDATE_WIN_FILE_FLUSH',
+ 'PAIR_UPDATE_WIN_FINAL_PATH','PAIR_UPDATE_WIN_HANDLE_INFO','PAIR_UPDATE_WIN_IDENTITY_CHANGED','PAIR_UPDATE_WIN_METADATA','PAIR_UPDATE_WIN_NATIVE_DEPENDENCY','PAIR_UPDATE_WIN_NATIVE_OPEN','PAIR_UPDATE_WIN_NATIVE_PUBLICATION',
+ 'PAIR_UPDATE_WIN_OWNER_REQUIRED','PAIR_UPDATE_WIN_PATH_UNQUALIFIED','PAIR_UPDATE_WIN_PLATFORM_UNQUALIFIED','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_PUBLISHED_CHANGED','PAIR_UPDATE_WIN_STAGE_CHANGED','PAIR_UPDATE_WIN_VOLUME'])
+const metadataNativePhases=new Set(['admit-parent','compare-prior','stage-file','replace-file','move-new','final-file-flush','verify-old-backup','read-published','retire-exact-backup','finish'])
+export function qualificationMetadataDiagnostic(step,error){
+ if(!metadataDiagnosticSteps.has(step))return undefined
+ const code=error?.code??error?.message,native=metadataDiagnosticCodes.has(code)&&code.startsWith('PAIR_UPDATE_WIN_')
+ return {step,code:metadataDiagnosticCodes.has(code)?code:'unclassified',
+  ...(native&&metadataNativePhases.has(error?.phase)?{nativePhase:error.phase}:{}),
+  ...(native&&metadataDiagnosticCodes.has(error?.causeCode)?{nativeCauseCode:error.causeCode}:{}),
+  ...(native&&Number.isInteger(error?.win32Error)&&error.win32Error>=0&&error.win32Error<=0xffffffff?{win32Error:error.win32Error}:{})}
+}
+export function metadataNoticeFailure(step,error,windows){
+ const diagnostic=windows?qualificationMetadataDiagnostic(step,error):undefined
+ return {phase:failure(error),sourceReady:false,...diagnostic?{qualificationMetadataDiagnostic:diagnostic}:{}}
+}
 /** Counts actual completed bounded descriptor reads and attempts (including
  * absent targets), not network traffic, bytes written, or progress percent. */
 function measured(operation){
@@ -47,16 +71,24 @@ export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,
  // local blocked state, never feed failures or an available plan. No repair.
  function blocked(reason){plan=null;return snapshot={...(reason==='installed-closure-changed'?{qualificationOnly:true,installAuthorized:false,restartEligible:false}:base),phase:'blocked',reason,sourceReady:false}}
  const readMeta=(root,rel,wanted,meter)=>readUpdatePhysical(root,rel,1024*1024,wanted,meter)
- function metadata(root,meter,advance){
-  const old=readHigh(highWaterPath,meter),channelEnvelope=readMeta(root,'channel.json',undefined,meter)
+ function metadata(root,meter,advance,mark=()=>{}){
+  mark('prior-high-water-read')
+  const old=readHigh(highWaterPath,meter)
+  mark('channel-read')
+  const channelEnvelope=readMeta(root,'channel.json',undefined,meter)
+  mark('channel-auth')
   const obs=observeUpdateChannel({channelEnvelope,trust,installed,highWater:old,nowMs:Date.now()})
   // As before, authenticate/advance the monotonic observation before reading
   // release or artifacts. An incomplete newer feed must not admit a rollback.
-  if(advance&&!same(old,obs.proposedHighWater)){if(terminalReady)archiveCanonicalCurrentReady(terminalReady,meter);writeHigh(highWaterPath,obs.proposedHighWater,old,meter,windowsPublication)}
+  if(advance&&!same(old,obs.proposedHighWater)){mark('high-water-publish');if(terminalReady)archiveCanonicalCurrentReady(terminalReady,meter);writeHigh(highWaterPath,obs.proposedHighWater,old,meter,windowsPublication,mark)}
+  mark('high-water-readback')
   const highWater=readHigh(highWaterPath,meter)
   if(!same(highWater,obs.proposedHighWater))throw Error('PAIR_UPDATE_STATE')
+  mark('release-read')
   const releaseEnvelope=readMeta(root,obs.releaseObjectPath,{bytes:obs.releaseBytes,sha256:obs.releaseSha256},meter)
+  mark('release-plan')
   const p=planReleaseUpdate({channelEnvelope,releaseEnvelope,installed,trust,highWater,nowMs:Date.now()})
+  mark('channel-recheck')
   if(sha(readMeta(root,'channel.json',undefined,meter))!==sha(channelEnvelope))throw Error('PAIR_UPDATE_LOCAL_PIN')
   return {p,input:{sourceRoot:root,trust,installed,highWater}}
  }
@@ -83,10 +115,12 @@ export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,
   }catch{return blocked('stage-invalid')}
  }
  function status(){return observeState()??snapshot}
- function selectedMetadata(meter){
+ function selectedMetadata(meter,mark=()=>{}){
+  mark('source-dir')
   updatePhysicalDirectory(sourceRoot)
+  mark('channel-read')
   if(intentAbsent(join(sourceRoot,'channel.json')))return null
-  return metadata(sourceRoot,meter,true)
+  return metadata(sourceRoot,meter,true,mark)
  }
  function noFeed(){plan=null;return snapshot={...base,phase:'no-feed',sourceReady:false}}
  function metadataResult(p){plan=null;return snapshot={...base,phase:p.kind==='current'?'current':'unsupported',sourceReady:false,notes:p.notes,metadataVerified:true}}
@@ -94,15 +128,16 @@ export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,
  // metadata). Never invoke archive verification, publication or stage on poll.
  function notice(){return measured(meter=>{
   const prior=observeState(true,meter);if(prior)return prior
+  let step
   try{
-   const meta=selectedMetadata(meter);if(!meta)return noFeed()
+   const meta=selectedMetadata(meter,value=>{step=value});step=undefined;if(!meta)return noFeed()
    const {p,input}=meta
    if(p.kind!=='plugin-update')return metadataResult(p)
    const local=observeState(true,meter);if(local)return local
    if(plan&&snapshot.phase==='available'&&plan.v.releaseSha256===p.releaseSha256&&same(plan.input.highWater,input.highWater))return {...snapshot,sourceReady:false,metadataOnly:true}
    plan=null
    return snapshot={...base,...releaseFields(p),phase:'detected',sourceReady:false,stageVerified:false}
-  }catch(e){plan=null;return snapshot={...base,phase:failure(e),sourceReady:false}}
+  }catch(e){plan=null;return snapshot={...base,...metadataNoticeFailure(step,e,windows)}}
  })}
  function check(meter,expectedIdentity){
   const prior=observeState(false,meter);if(prior)return prior

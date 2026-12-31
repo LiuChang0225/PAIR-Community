@@ -97,3 +97,17 @@ test('ordinary native minted session identifiers remain exact and distinct from 
  const events=observation('ready').map(x=>x.action==='prepare-detected'?{...x,generation:native}:x)
  assert.throws(()=>assertObservedHandoff({events,fixture:observedFixture,scenario:'success'}))
 })
+
+test('browser fixture retains only closed native notice diagnostics and actual bounded read metrics',()=>{
+ const input={phase:'unavailable',plannedHandoffQualification:true,installAuthorized:false,
+  qualificationMetadataDiagnostic:{step:'high-water-publish',code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',nativePhase:'replace-file',nativeCauseCode:'PAIR_UPDATE_WIN_NATIVE_PUBLICATION',win32Error:32,raw:'SECRET'},
+  readMetrics:{metadataAttempts:3,metadataReads:3,metadataBytes:1200,archiveAttempts:0,archiveReads:0,archiveBytes:0,elapsedMs:12.5,raw:'SECRET'}}
+ const value=observedPanelValue('/api/pair-enterprise-update-qualification/notice',input)
+ assert.equal(value.phase,'unavailable');assert.equal(value.installAuthorized,false)
+ assert.deepEqual(value.qualificationMetadataDiagnostic,{step:'high-water-publish',code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',nativePhase:'replace-file',nativeCauseCode:'PAIR_UPDATE_WIN_NATIVE_PUBLICATION',win32Error:32})
+ assert.deepEqual(value.readMetrics,{metadataAttempts:3,metadataReads:3,metadataBytes:1200,archiveAttempts:0,archiveReads:0,archiveBytes:0,elapsedMs:12.5})
+ const wrong=observedPanelValue('/api/pair-enterprise-update-qualification/notice',{...input,qualificationMetadataDiagnostic:{...input.qualificationMetadataDiagnostic,code:'PAIR_UPDATE_SECRET',nativePhase:'SECRET',nativeCauseCode:'SECRET',win32Error:1e20},readMetrics:{metadataReads:'SECRET',archiveReads:-1}})
+ assert.deepEqual(wrong.qualificationMetadataDiagnostic,{step:'high-water-publish',code:'unclassified'});assert.equal(wrong.readMetrics,undefined)
+ assert(!JSON.stringify([value,wrong]).includes('SECRET'))
+ assert.equal(observedPanelValue('/api/pair-enterprise-update-qualification/notice',{...input,qualificationMetadataDiagnostic:{step:'SECRET'}}).qualificationMetadataDiagnostic,undefined)
+})

@@ -209,3 +209,31 @@ test('native qualification overlay inserts exactly one sealed panel; absent, dup
  // A syntactically correct overlay is not an owner permit.
  await assert.rejects(prepareWindowsChildUpdate({runtime,work:runtime,manifestSha256:'a'.repeat(64),authorization:{}}))
 })
+
+test('closed notice metadata phases preserve existing failure status and cannot confer authority',async()=>{
+ const {metadataNoticeFailure}=await import('./update-panel-controller.mjs')
+ const phases=[
+  ['source-dir','PAIR_UPDATE_LOCAL_PATH','unavailable'],
+  ['prior-high-water-read','PAIR_UPDATE_LOCAL_INCOMPLETE','sync-incomplete'],
+  ['channel-read','PAIR_UPDATE_LOCAL_IO','unavailable'],
+  ['channel-auth','PAIR_UPDATE_SIGNATURE','verification-failed'],
+  ['high-water-publish','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','unavailable'],
+  ['high-water-readback','PAIR_UPDATE_STATE','unavailable'],
+  ['release-read','PAIR_UPDATE_LOCAL_INCOMPLETE','sync-incomplete'],
+  ['release-plan','PAIR_UPDATE_ROLLBACK','stale-feed'],
+  ['channel-recheck','PAIR_UPDATE_LOCAL_PIN','verification-failed']]
+ const source=readFileSync(new URL('./update-panel-controller.mjs',import.meta.url),'utf8')
+ for(const [step,code,phase] of phases){
+  assert(source.includes("mark('"+step+"')"))
+  const error=Object.assign(Error('PRIVATE PATH SECRET'),{code})
+  const ordinary=metadataNoticeFailure(step,error,false),qualified=metadataNoticeFailure(step,error,true)
+  assert.deepEqual(ordinary,{phase,sourceReady:false})
+  assert.deepEqual(qualified,{...ordinary,qualificationMetadataDiagnostic:{step,code}})
+  assert(!JSON.stringify(qualified).includes('PRIVATE'));assert(!Object.hasOwn(qualified,'installAuthorized'));assert(!Object.hasOwn(qualified,'restartEligible'))
+ }
+ const native={code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',phase:'replace-file',causeCode:'PAIR_UPDATE_WIN_NATIVE_PUBLICATION',win32Error:32,raw:'SECRET'}
+ assert.deepEqual(metadataNoticeFailure('high-water-publish',native,true),{phase:'unavailable',sourceReady:false,qualificationMetadataDiagnostic:{step:'high-water-publish',code:native.code,nativePhase:native.phase,nativeCauseCode:native.causeCode,win32Error:32}})
+ assert.deepEqual(metadataNoticeFailure('high-water-publish',{...native,phase:'PRIVATE PHASE',causeCode:'PAIR_UPDATE_SECRET',win32Error:-1},true).qualificationMetadataDiagnostic,{step:'high-water-publish',code:native.code})
+ assert.deepEqual(metadataNoticeFailure('source-dir',Error('PRIVATE raw path'),true).qualificationMetadataDiagnostic,{step:'source-dir',code:'unclassified'})
+ assert.deepEqual(metadataNoticeFailure('PRIVATE raw path',native,true),{phase:'unavailable',sourceReady:false})
+})

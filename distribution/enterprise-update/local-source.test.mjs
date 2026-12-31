@@ -114,3 +114,19 @@ test('canonical scope rejects old catalog, missing Models pair and signed incorr
  fail(()=>f.publish({release:{...f.release,components:f.components.map(p=>p.id==='@pair/kb-lite'?{...p,dependencies:[{id:'@pair/document-processing',version:'0.1.0',manifestSha256:h('old')}]}:p)}}),'PAIR_UPDATE_COMPATIBILITY')
  assert.equal(existsSync(f.channelPath),false)
 })
+
+test('actual previous Mac source notice retains failure policy and monotonic high-water without Windows diagnostics',{skip:process.platform!=='darwin'||process.arch!=='arm64'},async t=>{
+ const f=fixture(t,{canonical:true}),{createUpdatePanelController}=await import('./update-panel-controller.mjs')
+ const stateRoot=join(f.root,'intent'),highWaterPath=join(f.root,'state','high-water.json'),trust={productId:f.installed.productId,channel:f.installed.channel,platform:f.installed.platform,arch:f.installed.arch,publisherSpki:spki.toString('base64')}
+ const controller=createUpdatePanelController({sourceRoot:f.publisherRoot,stateRoot,highWaterPath,trust,installed:f.installed})
+ assert.equal(controller.notice().phase,'no-feed')
+ const now=Date.now(),published=f.publish({nowMs:now,issuedAt:now-1000,expiresAt:now+60000})
+ const real=readFileSync(f.channelPath),bad=JSON.parse(real);bad.signature=Buffer.alloc(64).toString('base64')
+ writeFileSync(f.channelPath,JSON.stringify(bad))
+ const rejected=controller.notice();assert.equal(rejected.phase,'verification-failed');assert.equal(rejected.installAuthorized,false);assert.equal(rejected.qualificationMetadataDiagnostic,undefined);assert.equal(f.readState().sequence,f.highWater.sequence)
+ writeFileSync(f.channelPath,real)
+ const releasePath=f.obj(published.releaseSha256,'json'),hidden=releasePath+'.missing';renameSync(releasePath,hidden)
+ const incomplete=controller.notice();assert.equal(incomplete.phase,'sync-incomplete');assert.equal(incomplete.installAuthorized,false);assert.equal(incomplete.qualificationMetadataDiagnostic,undefined);assert.equal(f.readState().sequence,f.release.sequence)
+ renameSync(hidden,releasePath)
+ const ready=controller.notice();assert.equal(ready.phase,'detected');assert.equal(ready.installAuthorized,false);assert.equal(ready.qualificationMetadataDiagnostic,undefined);assert.equal(ready.readMetrics.archiveReads,0)
+})
