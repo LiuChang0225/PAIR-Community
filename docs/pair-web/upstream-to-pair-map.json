@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "d1bdab3043e23d1b75c1b1f2baaeaf47677d1f049390ee94a92c6391e1d1a7b8"
+      "sha256": "083841d132fa734b3b149c89401cb546a982eb74bd00555eddc5ab5939b101ae"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
@@ -1633,7 +1633,7 @@
     },
     {
       "path": "apps/pair-web/standard-archive-roster.mjs",
-      "sha256": "c83479993ad102134242c00d525fdf6628fe2c261891f8abdc46060e00a9a18b"
+      "sha256": "ec06b9b1f75c06bd65d1b3839625e1a2d3ca1dfe28570f02f80d4391acb93cae"
     },
     {
       "path": "apps/pair-web/standard-package-win-observer.py",
@@ -1657,7 +1657,7 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-owner.mjs",
-      "sha256": "ae0d452de130e19a942ad367c2ffe4dc069420777263c6bafc13fcba14075f19"
+      "sha256": "58eb55afc224aba0650c006c536bf4f1061acd34d09c6b79a7acfc37bdd5ea8c"
     },
     {
       "path": "plugins/meeting-notes/package.json",

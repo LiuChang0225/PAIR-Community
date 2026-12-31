@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
 import {lstatSync,realpathSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
-import {join,dirname,relative,isAbsolute} from 'node:path'
+import {join,dirname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {isCanonicalWindowsQualification} from './release-contract.mjs'
@@ -16,7 +16,7 @@ import {ownedUpdateProfileHook} from './owned-profile-hook.mjs'
 import {createUpdatePanelController} from './update-panel-controller.mjs'
 import {assertCanonicalFreshSeedCompatibility,modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {createStandardNativeResolver,qualifyStandardNativeOwner,standardSeedManagerEnvironment} from '../../apps/pair-web/standard-profile-boot.mjs'
-import {createWindowsStandardObserver,verifyInstalledStandardPackage,standardArchiveMemberRosterBytes,readStandardArchiveMemberRoster} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {createWindowsStandardObserver,verifyInstalledStandardPackage,standardArchiveMemberRosterBytes,readStandardArchiveMemberRoster,witnessInstalledStandardPackageManifest} from '../../apps/pair-web/standard-archive-roster.mjs'
 const root='C:\\PAIR-QA'
 const sha=b=>createHash('sha256').update(b).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x)
@@ -258,19 +258,22 @@ export async function prepareWindowsChildUpdate({runtime,work,manifestSha256,aut
  for(const name of phases)process.env[name]='1' // exact compatibility mode only inside actual admitted child; not the stop authority.
  // Existing native selected package roots/metadata stay exact during live
  // feed observation; ordinary welcome preference does not alter installation.
- phase='WITNESS'
- const installedMetadata=canonicalWindowsMetadataStamp(b.profileRoot),seedPin=sha(readUpdatePhysical(b.profileDir,'pair-standard-seeds-v2.json',1024*1024))
- const packageWitness=()=>{
-  const nm=join(b.profileDir,'node_modules')
-  return expectedReceipt.packages.map(row=>{
-   const dir=realpathSync(join(nm,row.name)),rel=relative(nm,dir)
-   assert(rel!==''&&!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..\\'))
-   const observed=fileWitness(dir,'package.json'),pkg=JSON.parse(readUpdatePhysical(dir,'package.json',1024*1024))
-   assert(pkg.name===row.name&&pkg.version===row.version)
-   return [row.name,dir,directoryWitness(dir),observed]
+ phase='WITNESS_METADATA'
+ const installedMetadata=canonicalWindowsMetadataStamp(b.profileRoot)
+ phase='WITNESS_SEED'
+ const seedPin=sha(readUpdatePhysical(b.profileDir,'pair-standard-seeds-v2.json',1024*1024))
+ const selectedPackages=installedSelection?installedSelection.packages:b.baseline.packages
+ const roles=['PROVIDER','DOCUMENT','KB','MEETING','SKILL','MODELS']
+ const packageWitness=(mark=()=>{})=>{
+  assert(selectedPackages.length===modelsSeedOrder.length)
+  return expectedReceipt.packages.map((row,i)=>{
+   mark('WITNESS_PROGRAM_'+roles[i])
+   const selected=selectedPackages[i]
+   assert(selected.name===modelsSeedOrder[i]&&selected.name===row.name&&selected.version===row.version&&selected.sha256===row.archiveSha256&&selected.memberRosterSha256===row.memberRosterSha256)
+   return [row.name,witnessInstalledStandardPackageManifest({profileDir:b.profileDir,name:selected.name,version:selected.version,archiveSha256:selected.sha256,roster:selected.roster})]
   })
  }
- const installedPackages=packageWitness()
+ const installedPackages=packageWitness(next=>{phase=next})
  let adopted,stopBinding,controller
  const contextMatches=ctx=>{const actual=orig(ctx.get('profileContext'));return actual&&['name','dir','patchPath','installAnchor','home','telemetryDisabledEnv','telemetryModeEnv'].every(k=>actual[k]===expectedContext[k])&&equal(actual.startedBundles,startedBundles)&&equal(actual.overlayPaths,allOverlays)}
  const active=ctx=>{try{b.check();return adopted&&orig(ctx)===adopted.ctx&&orig(ctx.fiber)===adopted.root&&adopted.root.uid===0&&orig(ctx.get('loader'))===adopted.loader&&orig(ctx.get('profileContext'))===adopted.profile&&contextMatches(ctx)&&

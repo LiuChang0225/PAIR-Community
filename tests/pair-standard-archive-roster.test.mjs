@@ -1,11 +1,11 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,realpathSync,rmSync,symlinkSync,linkSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,realpathSync,rmSync,symlinkSync,linkSync,unlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {fixtureArchive,syntheticTar} from './fixtures/standard-roster-tar.mjs'
-import {standardArchiveMemberRosterBytes,readStandardArchiveMemberRoster,verifyInstalledStandardPackage,createWindowsStandardObserver} from '../apps/pair-web/standard-archive-roster.mjs'
+import {standardArchiveMemberRosterBytes,readStandardArchiveMemberRoster,verifyInstalledStandardPackage,createWindowsStandardObserver,witnessInstalledStandardPackageManifest} from '../apps/pair-web/standard-archive-roster.mjs'
 const hash=b=>createHash('sha256').update(b).digest('hex'),version='0.1.0'
 const generate=(archiveBytes,name='@pair/kb-lite')=>standardArchiveMemberRosterBytes({archiveBytes,expectedName:name,expectedVersion:version,expectedArchiveSha256:hash(archiveBytes)})
 function fixture(t,{name='@pair/kb-lite',members=[]}={}){
@@ -75,4 +75,30 @@ test('native Windows shim normalization replaces exact verified profile spelling
  assert.notDeepEqual(normalizedManagedWindowsShim(Buffer.from(sample(a).toString().replace('bin.js','other.js')),a),normalizedManagedWindowsShim(sample(b),b))
  assert.throws(()=>normalizedManagedWindowsShim(Buffer.from('bad'),'D:\\weird%root\\profiles\\web'),/unsupported/)
  assert.throws(()=>normalizedManagedWindowsShim(Buffer.from('node\0bad'),a),/invalid/)
+})
+
+
+test('selected immutable manifest witnesses exact program hardlinks without admitting private metadata or stale bytes',async t=>{
+ const f=fixture(t,{name:'@pair/document-processing'}),{profileDir,packageDir,roster}=f
+ const args={profileDir,name:roster.name,version:roster.version,archiveSha256:roster.archiveSha256,roster}
+ const manifest=join(packageDir,'package.json'),bytes=readFileSync(manifest),alias=join(f.root,'program-store-member')
+ const {readUpdatePhysical}=await import('../distribution/enterprise-update/local-source.mjs')
+ const one=witnessInstalledStandardPackageManifest(args);assert.equal(one.nlink,'1')
+ linkSync(manifest,alias)
+ assert.throws(()=>readUpdatePhysical(packageDir,'package.json',1024*1024),{code:'PAIR_UPDATE_LOCAL_PATH'})
+ const two=witnessInstalledStandardPackageManifest(args)
+ assert.equal(two.nlink,'2');assert.equal(two.sha256,hash(bytes));assert.equal(two.ino,one.ino);assert.notDeepEqual(two,one)
+ for(const changes of [{name:'@pair/kb-lite'},{version:'0.1.1'},{archiveSha256:'a'.repeat(64)},{roster:{...roster}}])assert.throws(()=>witnessInstalledStandardPackageManifest({...args,...changes}))
+ writeFileSync(alias,Buffer.from(bytes.toString().replace('0.1.0','0.1.9')))
+ assert.throws(()=>witnessInstalledStandardPackageManifest(args),/SHA-256/)
+ writeFileSync(alias,bytes);assert.equal(witnessInstalledStandardPackageManifest(args).sha256,hash(bytes))
+ unlinkSync(alias)
+ const privateFile=join(f.root,'intent.json');writeFileSync(privateFile,'{}')
+ assert(readUpdatePhysical(f.root,'intent.json',1024).length>0)
+ linkSync(privateFile,join(f.root,'intent-alias.json'))
+ assert.throws(()=>readUpdatePhysical(f.root,'intent.json',1024),{code:'PAIR_UPDATE_LOCAL_PATH'})
+ if(process.platform!=='win32'){
+  unlinkSync(manifest);writeFileSync(alias,bytes);symlinkSync(alias,manifest)
+  assert.throws(()=>witnessInstalledStandardPackageManifest(args),/type\/size/)
+ }
 })

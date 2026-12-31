@@ -89,7 +89,7 @@ test('closed role, step and reason survives authorized IPC admission failure; no
 
 test('pre-host Windows child failure is a closed phase code and never readiness',()=>{
  const pin='a'.repeat(64)
- for(const suffix of ['AUTHORIZATION','BOUNDARY','OWNER_RECEIPT','ROSTER','WITNESS','PRIVATE_SECRET']){
+ for(const suffix of ['AUTHORIZATION','BOUNDARY','OWNER_RECEIPT','ROSTER','WITNESS','WITNESS_METADATA','WITNESS_SEED','WITNESS_PROGRAM_PROVIDER','WITNESS_PROGRAM_DOCUMENT','WITNESS_PROGRAM_KB','WITNESS_PROGRAM_MEETING','WITNESS_PROGRAM_SKILL','WITNESS_PROGRAM_MODELS','PRIVATE_SECRET']){
   const value='PAIR_RC3_UPDATE_CHILD_'+suffix,known=suffix!=='PRIVATE_SECRET',failures=[]
   const o=startupVerification({total:1,manifestSha256:pin,standardProfile:true,progress:()=>{},verified:()=>{},timeout:()=>{},seedFailure:c=>failures.push(c)})
   const observed=createStartupObserver()

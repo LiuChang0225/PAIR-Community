@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { lstat, open, readdir, realpath,readlink,mkdir,mkdtemp,rm } from 'node:fs/promises'
-import { constants } from 'node:fs'
+import { constants,lstatSync,realpathSync,openSync,fstatSync,readSync,closeSync } from 'node:fs'
 import { isAbsolute, join, relative, sep, basename } from 'node:path'
 import { spawn } from 'node:child_process'
 class RosterFailure extends Error {
@@ -199,9 +199,10 @@ async function physicalDir(path,role='package directory') {
  if(!st.isDirectory()||st.isSymbolicLink())fail('nonphysical '+role+' (directory type differs)')
  return st
 }
+const verifiedProgramFileShape=(before,row)=>before.isFile()&&!before.isSymbolicLink()&&before.size===BigInt(row.size)
 async function verifiedFile(path,row) {
  const before=await lstat(path,{bigint:true})
- if(!before.isFile()||before.isSymbolicLink()||before.size!==BigInt(row.size)||await realpath(path)!==path)fail('installed member type/size differs')
+ if(!verifiedProgramFileShape(before,row)||await realpath(path)!==path)fail('installed member type/size differs')
  // A pnpm store may use hardlinks for immutable public PROGRAM bytes. Their
  // exact contents are verified; this allowance is never a user-storage grant.
  const fd=await open(path,constants.O_RDONLY|(constants.O_NOFOLLOW||0))
@@ -210,6 +211,43 @@ async function verifiedFile(path,row) {
   const bytes=await fd.readFile()
   if(bytes.length!==row.size||sha(bytes)!==row.sha256||!stable(before,await fd.stat({bigint:true}))||!stable(before,await lstat(path,{bigint:true}))||await realpath(path)!==path)fail('installed member SHA-256/identity differs')
  }finally{await fd.close()}
+}
+/** A synchronous live witness for the selected immutable program's fixed
+ * package.json only, after the original complete native owner verification.
+ * The input roster is the already sealed selected archive roster. No file
+ * path or link-policy flag is accepted from an updater caller. This is not a
+ * native ACL/installation permit; private profile/feed files use their
+ * original single-link reader. */
+export function witnessInstalledStandardPackageManifest({profileDir,name,version,archiveSha256,roster}){
+ if(!validName(name)||!validVersion(version)||!hash(archiveSha256)||!Object.isFrozen(roster)||
+    !Object.isFrozen(roster.files)||roster.name!==name||roster.version!==version||roster.archiveSha256!==archiveSha256)fail('invalid selected manifest roster')
+ const row=roster.files['package.json']
+ if(!Object.isFrozen(row)||!exact(row,['size','sha256'])||!Number.isSafeInteger(row.size)||row.size<1||row.size>512*1024||!hash(row.sha256))fail('invalid selected manifest record')
+ const physicalRoot=path=>{
+  const st=lstatSync(path,{bigint:true})
+  if(!isAbsolute(path)||realpathSync(path)!==path||!st.isDirectory()||st.isSymbolicLink()||st.ino<=0n)fail('nonphysical selected package directory')
+  return st
+ }
+ physicalRoot(profileDir)
+ const store=join(profileDir,'node_modules');physicalRoot(store)
+ const selected=join(store,name),packageDir=realpathSync(selected)
+ if(!physicalInside(store,packageDir))fail('package not selected inside profile store')
+ const root=physicalRoot(packageDir),path=join(packageDir,'package.json'),before=lstatSync(path,{bigint:true})
+ if(!verifiedProgramFileShape(before,row)||realpathSync(path)!==path)fail('installed member type/size differs')
+ if(before.nlink<1n||before.ino<=0n)fail('invalid selected program identity')
+ const same=st=>stable(before,st)&&before.birthtimeNs===st.birthtimeNs
+ const fd=openSync(path,constants.O_RDONLY|(constants.O_NOFOLLOW||0))
+ try{
+  if(!same(fstatSync(fd,{bigint:true})))fail('member changed while opening')
+  const bytes=Buffer.alloc(row.size)
+  for(let offset=0;offset<bytes.length;){const n=readSync(fd,bytes,offset,bytes.length-offset,null);if(n<=0)fail('installed member SHA-256/identity differs');offset+=n}
+  if(sha(bytes)!==row.sha256||!same(fstatSync(fd,{bigint:true}))||!same(lstatSync(path,{bigint:true}))||realpathSync(path)!==path)fail('installed member SHA-256/identity differs')
+  const pkg=JSON.parse(decode(bytes)),afterRoot=physicalRoot(packageDir)
+  if(pkg.name!==name||pkg.version!==version||realpathSync(selected)!==packageDir||!stable(root,afterRoot)||root.birthtimeNs!==afterRoot.birthtimeNs||
+     !same(fstatSync(fd,{bigint:true}))||!same(lstatSync(path,{bigint:true}))||realpathSync(path)!==path)fail('selected package manifest identity differs')
+  return Object.freeze({packageDir,root:Object.freeze([String(root.dev),String(root.ino),String(root.birthtimeNs)]),sha256:row.sha256,
+   dev:String(before.dev),ino:String(before.ino),birth:String(before.birthtimeNs),size:String(before.size),mtime:String(before.mtimeNs),ctime:String(before.ctimeNs),mode:String(before.mode),nlink:String(before.nlink)})
+ }finally{closeSync(fd)}
 }
 // Only npm-declared bins already reviewed for the exact canonical/skill
 // package roles. These are package-manager-generated names, not archive
