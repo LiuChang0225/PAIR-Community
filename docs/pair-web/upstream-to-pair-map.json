@@ -1569,7 +1569,7 @@
     },
     {
       "path": "packages/host-integration/session-authority/windows-native.mjs",
-      "sha256": "4e571f7d85d84fbf6b37e0c11cd27b4c279955f55d0708cb046eabe2745292dc"
+      "sha256": "a81a51e3943ba5f63d188f17e398cb1a2de4b1fddf78016cd2dddfc3b3f41106"
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",

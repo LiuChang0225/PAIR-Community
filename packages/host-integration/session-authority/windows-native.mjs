@@ -115,7 +115,11 @@ export function encodeWindowsRenameInfo(parentHandle,leaf){
  if(typeof parentHandle!=='bigint'&&(!Number.isSafeInteger(parentHandle)||parentHandle<=0))fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
  const handle=BigInt(parentHandle)
  if(handle<=0n||handle>=0xffffffffffffffffn)fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
- const name=Buffer.from(leaf,'utf16le'),info=Buffer.alloc(Math.max(24,20+name.length+2))
+ // x64 sizeof(FILE_RENAME_INFO)=24; the variable FileName starts at
+ // offset 20. Capacity includes the complete struct plus the name bytes
+ // (the native FILE_RENAME_INFORMATION contract), not just offset+NUL.
+ // https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information
+ const name=Buffer.from(leaf,'utf16le'),info=Buffer.alloc(24+name.length)
  // union ReplaceIfExists/Flags = 0; HANDLE aligned to offset 8.
  info.writeBigUInt64LE(handle,8);info.writeUInt32LE(name.length,16);name.copy(info,20)
  return info

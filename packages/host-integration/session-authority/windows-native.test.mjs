@@ -63,12 +63,18 @@ test('portable WinSDK x64 FileRenameInfo encodes no-replace and exact held paren
  for(const raw of [undefined,null,-1,0x100000000,87.5,'87',{}])
   assert.equal(new WindowsAuthorityError('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',raw).win32Error,undefined)
 
- const name='日志.jsonl',handle=0x123456789abcdefn,expected=Buffer.from(name,'utf16le'),buf=encodeWindowsRenameInfo(handle,name)
- assert.equal(buf.readUInt32LE(0),0);assert.equal(buf.readUInt32LE(4),0)
- assert.equal(buf.readBigUInt64LE(8),handle);assert.equal(buf.readUInt32LE(16),expected.length)
- assert.deepEqual(buf.subarray(20,20+expected.length),expected)
- assert.equal(buf.readUInt16LE(20+expected.length),0)
- assert(encodeWindowsRenameInfo(1,'x').length>=24)
+ const handle=0x123456789abcdefn
+ // WinSDK x64 layout: header struct sizeof=24, FileName offset=20.
+ // Buffer size includes the complete struct plus the UTF-16 byte count;
+ // FileNameLength itself excludes the NUL. Keep all trailing bytes zero.
+ for(const name of ['x','日志.jsonl','资料📄.jsonl','.pair-session-metadata-v5.intent.json']){
+  const expected=Buffer.from(name,'utf16le'),buf=encodeWindowsRenameInfo(handle,name)
+  assert.equal(buf.length,24+expected.length,'complete x64 rename buffer capacity')
+  assert.equal(buf.readUInt32LE(0),0);assert.equal(buf.readUInt32LE(4),0)
+  assert.equal(buf.readBigUInt64LE(8),handle);assert.equal(buf.readUInt32LE(16),expected.length)
+  assert.deepEqual(buf.subarray(20,20+expected.length),expected)
+  assert.deepEqual(buf.subarray(20+expected.length),Buffer.alloc(4))
+ }
  for(const name of ['..','a\\b','a/b','C:\\a','a:b','NUL',''])assert.throws(()=>encodeWindowsRenameInfo(handle,name))
  for(const h of [0,0n,-1,-1n,0xffffffffffffffffn,Number.MAX_VALUE,1.5])assert.throws(()=>encodeWindowsRenameInfo(h,'a'))
 })
