@@ -138,15 +138,21 @@ const rc3RetiredNames=['@pair/llm-provider',...rc3SeedNames]
 const rc3Helpers=Object.freeze(["standard-profile-seeds.mjs", "standard-profile-authority.mjs", "standard-archive-roster.mjs", "standard-profile-boot.mjs", "windows-verifier/standard-package-win-observer.py", "windows-verifier/win_private_storage.py", "windows-verifier/win_selected_notes.py"].map(x=>'pair-standard-profile/'+x))
 const rc3SeedCatalog='pair-standard-seeds/catalog.json'
 const rc3Scope='win32-x64-rc3-standard-profile-candidate'
+const canonicalScope='win32-x64-canonical-standard-profile-candidate'
+const isStandardScope=scope=>scope===rc3Scope||scope===canonicalScope
+const canonicalSeedNames=[...rc3SeedNames,'@pair/llm-provider-models-ui']
+const retiredNames=canonical=>canonical?[...rc3RetiredNames,'@pair/llm-provider-models-ui','@deepseek-ai/dsh-client-ui-settings-models']:rc3RetiredNames
+const nativeCandidateReceipt='release-info/canonical-windows-source-candidate.json'
+const nativeCandidateTranscript='release-info/canonical-windows-native-ntfs.tap'
 const rc3ProfileLayers=['product.patch.yml','30-settings.patch.yml','35-office-shared-environment.patch.yml']
 const rc3OldLayers=['10-engineering.patch.yml','20-meeting.patch.yml','35-document-processing.patch.yml','40-kb-lite.patch.yml']
 const sha256Pattern=/^[a-f0-9]{64}$/
 export function standardProfileStartupInventory(m) {
- const descriptor=m.profileStandardBundles
- assert(descriptor&&descriptor.schema===1&&descriptor.catalog===rc3SeedCatalog&&sha256Pattern.test(descriptor.catalogSha256),'Invalid RC3 seed descriptor')
- assert.equal(m.platformScope,rc3Scope,'RC3 profile bundle declaration has wrong scope')
+ const descriptor=m.profileStandardBundles,canonical=m.platformScope===canonicalScope
+ assert(descriptor&&descriptor.schema===(canonical?2:1)&&descriptor.catalog===rc3SeedCatalog&&sha256Pattern.test(descriptor.catalogSha256),'Invalid RC3 seed descriptor')
+ assert(isStandardScope(m.platformScope),'RC3 profile bundle declaration has wrong scope')
  assert.equal(m.releaseQualified,false,'Unqualified candidate may not claim release acceptance')
- assert.deepEqual(descriptor.packages.map(x=>x.name),rc3SeedNames,'Wrong RC3 seed order/roster')
+ assert.deepEqual(descriptor.packages.map(x=>x.name),canonical?canonicalSeedNames:rc3SeedNames,'Wrong RC3 seed order/roster')
  const files=[rc3SeedCatalog,...rc3ProfileLayers.map(x=>'pair-standard-seeds/profile-layers/'+x)]
  assert.equal(m.files[rc3SeedCatalog]?.sha256,descriptor.catalogSha256,'Seed catalog hash differs from physical inventory')
  const base='pair-standard-seeds/'
@@ -163,24 +169,31 @@ export function standardProfileStartupInventory(m) {
    assert.equal(m.files[row.memberRoster]?.sha256,row.memberRosterSha256,'Seed roster hash differs from physical inventory')
    files.push(row.archive,row.memberRoster)
  }
- assert.equal(new Set(files).size,14)
+ if(canonical){
+   const b=descriptor.packages[0],u=descriptor.packages.at(-1),p=descriptor.modelsPair
+   assert(p&&p.backend===b.name&&p.ui===u.name&&p.version===b.version&&p.version===u.version&&p.backendSha256===b.sha256&&p.uiSha256===u.sha256&&p.uiMemberRosterSha256===u.memberRosterSha256&&p.uiMemberCount===u.memberCount)
+   assert.deepEqual(Object.keys(p.wireSha256).sort(),['azureSetup','providerAccount'])
+   assert(Object.values(p.wireSha256).every(x=>sha256Pattern.test(x)))
+   assert(m.provenance?.baselineReceiptSha256===m.files[nativeCandidateReceipt]?.sha256&&sha256Pattern.test(m.files[nativeCandidateTranscript]?.sha256))
+ }
+ assert.equal(new Set(files).size,canonical?16:14)
  assertStartupFilePins(m,files)
  assert.deepEqual(Object.keys(m.files).filter(p=>p.startsWith(base)).sort(),[...files].sort(),'Unregistered seed file')
  assert(!Object.entries(m.links).some(([p,t])=>p.startsWith(base)||t.startsWith(base)),'Seed archive cannot participate in runtime alias')
- assert(!m.packages.some(x=>rc3RetiredNames.includes(x.name)),'Superseded installation owner in RC3 package closure')
- assert(![...Object.keys(m.files),...Object.keys(m.links),...Object.values(m.links)].some(p=>rc3OldLayers.some(n=>p.endsWith('/'+n))||rc3RetiredNames.some(n=>p.endsWith('/node_modules/'+n)||p.includes('/node_modules/'+n+'/')||p.includes('/.pair-plugins/'+n.slice(6)+'/'))),'Superseded installation owner or legacy fixed layer in RC3 physical inventory')
+ assert(!m.packages.some(x=>retiredNames(canonical).includes(x.name)),'Superseded installation owner in RC3 package closure')
+ assert(![...Object.keys(m.files),...Object.keys(m.links),...Object.values(m.links)].some(p=>rc3OldLayers.some(n=>p.endsWith('/'+n))||retiredNames(canonical).some(n=>p.endsWith('/node_modules/'+n)||p.includes('/node_modules/'+n+'/')||p.includes('/.pair-plugins/'+n.slice(6)+'/'))),'Superseded installation owner or legacy fixed layer in RC3 physical inventory')
  return {files,aliases:[]}
 }
 export function startupInventory(m){
  const alias='upstream/node_modules/pnpm',target=m.links?.[alias]
  windowsPath(target)
  assert(m.linkTypes?.[alias]==='junction'&&!target.startsWith(alias+'/')&&target!==alias,'Missing physical pnpm installation alias')
- if(m.platformScope===rc3Scope){
+ if(isStandardScope(m.platformScope)){
    assert(verifyWindowsDocumentOuterManifest(m))
    const seed=standardProfileStartupInventory(m)
    assert.deepEqual(Object.keys(m.files).filter(x=>x.startsWith('pair-standard-profile/')).sort(),[...rc3Helpers].sort(),'Unexpected sealed standard-profile helper')
    assert(!Object.entries(m.links).some(([a,b])=>[a,b].some(x=>x==='pair-standard-profile'||x.startsWith('pair-standard-profile/'))),'Standard profile helper must be physical')
-   const files=['pair-runtime-prototype.mjs',cliPath,target+'/bin/pnpm.cjs',...seed.files,...rc3Helpers,winDocManifest,winDocRoot+'runtime.json','release-info/windows-rc3-signed-components.json']
+   const files=['pair-runtime-prototype.mjs',cliPath,target+'/bin/pnpm.cjs',...seed.files,...rc3Helpers,winDocManifest,winDocRoot+'runtime.json','release-info/windows-rc3-signed-components.json',...(m.platformScope===canonicalScope?[nativeCandidateReceipt,nativeCandidateTranscript]:[])]
    assertStartupFilePins(m,files);assert.equal(new Set(files).size,files.length)
    return {files,alias:{name:alias,target},total:files.length+1}
  }
@@ -221,7 +234,7 @@ export function assertWindowsAssemblyNotLaunchable(m){
 }
 function verifiedWindowsBootComponents(m){
  assertWindowsAssemblyNotLaunchable(m)
- assert(m.platformScope!==rc3Scope,'RC3 profile owner boot integration required before startup')
+ assert(!isStandardScope(m.platformScope),'RC3 profile owner boot integration required before startup')
  // Only the distinct complete native product graph can mount the fixed
  // components. A passive proof is still not product composition. The actual
  // start path separately requires the ordinary verified carrier authorization.
@@ -304,12 +317,22 @@ export function makeWindowsAssemblyMetadata(input){return makeWindowsFullMetadat
 // Builder metadata only; this is not an activation or installer permission.
 export function makeWindowsProductMetadata(input){return makeWindowsFullMetadata(input,winProductScope)}
 function verifyWindowsAssemblyPhysicalMetadata(root,m){
- if(m.platformScope===rc3Scope){
+ if(isStandardScope(m.platformScope)){
    standardProfileStartupInventory(m)
    const d=m.profileStandardBundles, blob=readFileSync(join(root,d.catalog))
-   const proof=JSON.parse(readFileSync(join(root,'release-info/windows-rc3-signed-components.json')));assert.equal(proof.schema,1);assert.equal(proof.scope,rc3Scope);assert.equal(proof.pair,m.pair);assert.equal(proof.releaseQualified,false);checkWindowsAssemblySignatures(proof.signatures)
+   const proof=JSON.parse(readFileSync(join(root,'release-info/windows-rc3-signed-components.json')));assert.equal(proof.schema,1);assert.equal(proof.scope,m.platformScope);assert.equal(proof.pair,m.pair);assert.equal(proof.releaseQualified,false);checkWindowsAssemblySignatures(proof.signatures)
    assert.equal(sha(blob),d.catalogSha256)
-   const c=JSON.parse(blob);assert.equal(c.schema,1);assert.equal(c.cohort,'pair-v0.4.0-rc.3')
+   const c=JSON.parse(blob),canonical=m.platformScope===canonicalScope
+   assert.equal(c.schema,canonical?2:1);assert.equal(c.cohort,canonical?'pair-canonical-sealed-alpha20':'pair-v0.4.0-rc.3')
+   if(canonical){
+     assert.deepEqual(c.modelsPair,d.modelsPair)
+     const evidence=JSON.parse(readFileSync(join(root,nativeCandidateReceipt)))
+     assert.equal(evidence.schema,'pair-canonical-win-source-ntfs/v2');assert.equal(evidence.source,m.pair)
+     assert.equal(evidence.dsh,m.dsh);assert.equal(evidence.sourceBuildSha256,m.provenance.markerSha256)
+     assert.equal(evidence.nativeFactorySha256,m.provenance.factorySha256);assert.deepEqual(evidence.profile.descriptor,d)
+     assert.equal(evidence.ntfs.transcriptSha256,m.files[nativeCandidateTranscript].sha256)
+     assert.equal(evidence.nativePrimitivesQualified,true);assert.equal(evidence.installAuthorized,false);assert.equal(evidence.releaseQualified,false);assert.equal(evidence.productionActivation,false)
+   }
    assert.deepEqual(c.packages,d.packages,'RC3 catalog differs from sealed descriptor')
    for(const row of d.packages){
      const b=readFileSync(join(root,row.memberRoster));assert.equal(sha(b),row.memberRosterSha256)
@@ -355,19 +378,19 @@ const winDocRecord=Object.freeze({
 })
 const winProductDocRecord=Object.freeze({...winDocRecord,kind:'PAIR-native-document-processing-Windows-local-qualification',activation:winProductActivation})
 export function verifyWindowsDocumentOuterManifest(m){
- if(m.platformScope!==rc3Scope)assert(!m.profileStandardBundles,'RC3 standard profile metadata cannot be added to another scope')
+ if(!isStandardScope(m.platformScope))assert(!m.profileStandardBundles,'RC3 standard profile metadata cannot be added to another scope')
  const isDoc=p=>p.toLowerCase()===winDocRoot.slice(0,-1)||p.toLowerCase().startsWith(winDocRoot)
  const isLite=p=>p.toLowerCase()==='native/kb-lite'||p.toLowerCase().startsWith('native/kb-lite/')
  const rows=Object.entries(m.files).filter(([p])=>isDoc(p))
  assert(!Object.entries(m.links).some(([p,target])=>[p,target].some(x=>isDoc(x)||isLite(x))),'Unexpected Windows native document alias')
  assert(!Object.keys(m.files).some(isLite),'Unexpected Windows KB Lite runtime payload')
  if(m.nativeComponents===undefined){
-   assert(rows.length===0&&m.platformScope!==winDocScope&&m.platformScope!==winAssemblyScope&&m.platformScope!==winProductScope&&m.platformScope!==rc3Scope&&!m.profileStandardBundles,'Unregistered Windows document payload')
+   assert(rows.length===0&&m.platformScope!==winDocScope&&m.platformScope!==winAssemblyScope&&m.platformScope!==winProductScope&&!isStandardScope(m.platformScope)&&!m.profileStandardBundles,'Unregistered Windows document payload')
    assert(!m.packages?.some(p=>['@pair/kb-lite','@pair/document-processing'].includes(p.name)),'Unregistered Windows native plugin inventory')
    return false
  }
- assert(m.platform==='win32'&&m.arch==='x64'&&[winDocScope,winAssemblyScope,winProductScope,rc3Scope].includes(m.platformScope)&&m.releaseQualified===false,'Wrong Windows document qualification scope')
- if(m.platformScope===rc3Scope){
+ assert(m.platform==='win32'&&m.arch==='x64'&&[winDocScope,winAssemblyScope,winProductScope,rc3Scope,canonicalScope].includes(m.platformScope)&&m.releaseQualified===false,'Wrong Windows document qualification scope')
+ if(isStandardScope(m.platformScope)){
    assert.deepEqual(m.nativeComponents,{documentProcessing:winDocRecord},'RC3 shared document physical payload must not declare an installation-owned plugin')
    standardProfileStartupInventory(m)
  }else if(m.platformScope===winDocScope){
@@ -536,17 +559,18 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
  assert(same(realpathSync(dirname(out)),dirname(out)),'Output parent must exist and have no symlink components')
  assert(!under(build,out)&&!under(out,build)&&!under(source,out),'Destination overlaps source or prepared tree')
  const upstream=realpathSync(join(build,'upstream')), marker=jread(join(build,'pair-source-build.json'))
- assert.equal(marker.status,'ready');assert.equal(marker.commit,gitHead(source))
+ const canonical=marker.product==='PAIR-Web-canonical/native-source-only'
+ assert.equal(marker.status,canonical?'canonical-source-components-only':'ready');assert.equal(marker.commit,gitHead(source))
  assert.equal(marker.dshCommit,gitHead(upstream));assert.equal(marker.node,process.versions.node)
  const {upstreamLock}=await import(pathToFileURL(join(source,'apps/pair-web/upstream.mjs')).href)
  const {factoryDigest,verifyReady}=await import(pathToFileURL(join(source,'apps/pair-web/composition.mjs')).href)
  const {verifyNativeProviderStage}=await import(pathToFileURL(join(source,'packages/host-integration/build-provider.mjs')).href)
- const rc3=marker.product==='PAIR-Web-0.4.0-rc.3/native-source'
+ const rc3=canonical||marker.product==='PAIR-Web-0.4.0-rc.3/native-source'
  let sourceId
  if(rc3){
    assert(windows,'RC3 Windows candidate materialization only')
-   const {verifyRc3SourceBuild}=await import(pathToFileURL(join(source,'qualification/windows-rc3/source-build-receipt.mjs')).href)
-   sourceId=await verifyRc3SourceBuild({source,build,receipt})
+   const {verifyRc3SourceBuild,verifyCanonicalSourceBuild}=await import(pathToFileURL(join(source,'qualification/windows-rc3/source-build-receipt.mjs')).href)
+   sourceId=await (canonical?verifyCanonicalSourceBuild:verifyRc3SourceBuild)({source,build,receipt})
  }else{
    const {localSourceIdentity}=await import(pathToFileURL(join(source,'scripts/pair-release-manifest.mjs')).href)
    sourceId=localSourceIdentity('pair-v0.4.0-rc.2',{candidate:true})
@@ -568,12 +592,17 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
  assert.equal(providerLock.piRuntime.version,'1.12.0')
  if(!rc3){await verifyReady({upstream});await verifyNativeProviderStage(join(upstream,'node_modules/@pair/llm-provider'))}
  const evidence=jread(receipt), markerSha=sha(readFileSync(join(build,'pair-source-build.json')))
+ if(canonical){
+   assert.equal(evidence.source,marker.commit);assert.equal(evidence.dsh,marker.dshCommit)
+   assert.equal(evidence.sourceBuildSha256,markerSha)
+ }else{
  assert.equal(evidence.pair,marker.commit);if(!rc3)assert.equal(evidence.provider,providerLock.providerRevision)
  assert.equal(evidence.platform,marker.platform+'-'+marker.arch)
  assert.equal(evidence.normalPrepare,true);if(!rc3)assert.equal(evidence.buildGates,10)
  assert.equal(evidence.upstreamBuildGates,10)
  assert.equal(evidence.dsh,marker.dshCommit)
  assert.equal(evidence.receiptHashes['build/pair-source-build.json'],markerSha)
+ }
  const sourceDev=join(source,'packages/host-integration')
  const providerHashes={}
  if(rc3)Object.assign(providerHashes,sourceId.providerHashes)
@@ -585,9 +614,9 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
    const found=sha(readFileSync(join(upstream,'packages/client/ui-settings-models/src/client',f)));assert.equal(found,h,'Models UI source drift '+f);modelUiHashes[f]=found
  }
  const factorySha=sha(readFileSync(join(upstream,'.pair-factory/index.mjs')))
- assert.equal(factorySha,factoryDigest(process.platform))
+ assert.equal(factorySha,canonical?sourceId.factorySha256:factoryDigest(process.platform))
  const dshLockSha=sha(readFileSync(join(upstream,'pnpm-lock.yaml')))
- assert.equal(dshLockSha,upstreamLock.pnpmLockSha256)
+ assert.equal(dshLockSha,canonical?sourceId.dshLockSha256:upstreamLock.pnpmLockSha256)
  const provenance={productVersion:sourceId.packageVersion,scope:'private-native-candidate',dshTree:dshOrigin.tree,markerSha256:markerSha,baselineReceiptSha256:sha(readFileSync(receipt)),factorySha256:factorySha,dshLockSha256:dshLockSha,providerSourceLockSha256:sha(readFileSync(join(sourceDev,rc3?'provider/canonical.lock.json':'provider/source.lock.json'))),providerHashes,modelUiHashes,
    note:'Derived from exact independently tested compiled source; manifest is prototype inventory, release requires separate trusted artifact digest.'}
 
@@ -648,7 +677,7 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
    const {observeWindowsAssemblySignatures}=await import(pathToFileURL(join(source,'apps/pair-web/windows-product-assembly.mjs')).href)
    assert.deepEqual(observeWindowsAssemblySignatures(componentRoot),nativeDocument.signatures)
    checkWindowsAssemblySignatures(nativeDocument.signatures)
-   windowsAssembly={scope:rc3Scope,document:nativeDocument}
+   windowsAssembly={scope:canonical?canonicalScope:rc3Scope,document:nativeDocument}
    queue.push(join(upstream,'packages/util/text-secrets'))
  }else if(nativeDocument){
    assert(!windows&&process.arch==='arm64'&&marker.kbLite?.prepared===true,'Mac-native document/KB source build required')
@@ -714,7 +743,7 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
  for(const name of optionalBundles)assert(names.has(name),'Missing retained optional bundle '+name)
  for(const name of deniedDefault)assert(!names.has(name),'Unexpected default build/on-demand package '+name)
  for(const name of ['@pair/agent-factory','@pair/brand',...(rc3?[]:['@pair/llm-provider','@pair/skill-center','@pair/meeting-notes']),'@pair/workflow-history','@deepseek-ai/dsh-web-app','@deepseek-ai/dsh-web-frontend','@deepseek-ai/dsh-base','@deepseek-ai/dsh-sdk-minimal','@deepseek-ai/dsh-office-kit','node-pty'])assert(names.has(name),'Missing root '+name)
- if(rc3){for(const n of rc3RetiredNames)assert(!names.has(n),'Superseded installation owner '+n);assert(names.has('@deepseek-ai/dsh-util-text-secrets'))}
+ if(rc3){for(const n of retiredNames(canonical))assert(!names.has(n),'Superseded installation owner '+n);assert(names.has('@deepseek-ai/dsh-util-text-secrets'))}
  else if(donor||windowsAssembly)for(const name of ['@pair/document-processing','@pair/kb-lite','@deepseek-ai/dsh-util-text-secrets'])assert(names.has(name),'Missing native document component '+name)
  // Validate bare plugin mentions in the actual preset/overlay surface.
  const patchFiles=[
@@ -727,7 +756,7 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
   const b=readFileSync(path,'utf8')
   for(const match of b.matchAll(/^\s*(?:-\s*)?name:\s*['"]?(@[\w.-]+\/[\w.-]+)(?:\/[^\s'"]+)?['"]?\s*$/gm)) pluginMentions.add(match[1])
  }
- for(const n of pluginMentions)assert(names.has(n)||(rc3&&n==='@pair/llm-provider-canonical'),'Bare plugin missing from production graph: '+n)
+ for(const n of pluginMentions)assert(names.has(n)||(rc3&&n==='@pair/llm-provider-canonical')||(canonical&&n==='@pair/llm-provider-models-ui'),'Bare plugin missing from production graph: '+n)
  // Preserve only actual existing links to selected packages (including
  // dynamic Cordis lookups that resolve outside an explicitly declared edge).
  const moduleDirs=new Set([...nodes.keys()].flatMap(p=>ancestors(p).map(x=>join(x,'node_modules'))))
@@ -888,11 +917,17 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
    assert.deepEqual(signatures,windowsAssembly.document.signatures,'Relocated Python publisher evidence changed')
    for(const x of docOverlays)copyRegular(join(source,'apps/pair-web/profiles',x),join(out,integration,'source-dev',x))
    if(rc3){
-     const name='release-info/windows-rc3-signed-components.json',bytes=Buffer.from(JSON.stringify({schema:1,scope:rc3Scope,pair:marker.commit,releaseQualified:false,signatures},null,2)+'\n')
+     const name='release-info/windows-rc3-signed-components.json',bytes=Buffer.from(JSON.stringify({schema:1,scope:windowsAssembly.scope,pair:marker.commit,releaseQualified:false,signatures},null,2)+'\n')
      mkdirSync(join(out,'release-info'),{recursive:true})
      writeFileSync(join(out,name),bytes,{flag:'wx'})
      records.set(name,{size:bytes.length,sha256:sha(bytes),mode:statSync(join(out,name)).mode&0o777})
      nativeComponents={documentProcessing:winDocRecord}
+     if(canonical){
+       copyRegular(receipt,join(out,nativeCandidateReceipt))
+       copyRegular(join(dirname(receipt),'native-ntfs.tap'),join(out,nativeCandidateTranscript))
+       assert.equal(records.get(nativeCandidateReceipt).sha256,provenance.baselineReceiptSha256)
+       assert.equal(records.get(nativeCandidateTranscript).sha256,evidence.ntfs.transcriptSha256)
+     }
    }else{
    const assembled=(windowsAssembly.scope===winProductScope?makeWindowsProductMetadata:makeWindowsAssemblyMetadata)({pair:marker.commit,documentPlugin:windowsAssembly.documentPlugin,litePlugin:windowsAssembly.litePlugin,
      sourceProvenance:windowsAssembly.sourceProvenance,signatures})
@@ -1206,7 +1241,7 @@ async function start({runtime,work,port='0','manifest-sha256':manifestSha256,'fu
    }
    assertWindowsAssemblyNotLaunchable(checked.result)
    requireWindowsProductCarrier(checked.result,manifestSha256,process)
-   if(checked.result.platformScope==='win32-x64-rc3-standard-profile-candidate'){
+   if(isStandardScope(checked.result.platformScope)){
      // This distinct native scope has passed the carrier's full manifest
      // admission. Never fall back to the old baked profile layers/packages.
      assert(process.connected&&typeof manifestSha256==='string'&&/^[a-f0-9]{64}$/.test(manifestSha256))
@@ -1295,7 +1330,7 @@ export function requireBootOwner(target,manifestSha256){
 // supported startup. This is an input guard, not an authorization substitute:
 // start() reaches it only after verifyBeforeBoot + awaitVerifiedAuthorization.
 export function requireWindowsProductCarrier(m,manifestSha256,target){
- if(![winProductScope,rc3Scope].includes(m.platformScope))return
+ if(![winProductScope,rc3Scope,canonicalScope].includes(m.platformScope))return
  assert(typeof manifestSha256==='string'&&/^[a-f0-9]{64}$/.test(manifestSha256)&&target?.connected,'Windows full product requires the approved verified installation carrier')
  requireBootOwner(target,manifestSha256)
 }

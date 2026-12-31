@@ -8,7 +8,8 @@ import {createHash} from 'node:crypto'
 import {readFileSync,lstatSync,realpathSync,existsSync,mkdirSync,openSync,writeFileSync,fsyncSync,closeSync} from 'node:fs'
 import {join,basename,dirname,isAbsolute} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {standardSeedOrder,modelsSeedOrder,standardSeedJournal,modelsSeedJournal,standardSeedProfileControl as io,checkedStandardSeedFullOwners,verifyStandardSeedArchives,verifyStandardSeedCatalog,stagePersistentSeedArchives} from './standard-profile-seeds.mjs'
+import {standardSeedOrder,modelsSeedOrder,standardSeedJournal,modelsSeedJournal,standardSeedProfileControl as io,checkedStandardSeedFullOwners,verifyStandardSeedArchives,verifyStandardSeedCatalog,stagePersistentSeedArchives,assertCompatibleModelsUserPatches,assertNativeModelsRows} from './standard-profile-seeds.mjs'
+export {assertCompatibleModelsUserPatches,assertNativeModelsRows}
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const backend=standardSeedOrder[0],ui=modelsSeedOrder.at(-1),original='@deepseek-ai/dsh-client-ui-settings-models'
 const lockBytes=readFileSync(fileURLToPath(new URL('./models-profile-cohort.lock.json',import.meta.url)))
@@ -74,48 +75,6 @@ function validate(verified,full=false){
 // Call with native parsed *user* patches at both profile/global levels.
 // ID-only volatile Config is preserved. A named/inserted/disabled owner row
 // is review-required, including one ignored by native name-target matching.
-export function assertCompatibleModelsUserPatches(patches){
- assert(Array.isArray(patches))
- const seen=new Set()
- function visit(value,topLevel=false,depth=0){
-  if(!value||typeof value!=='object')return
-  if(depth>64||seen.has(value))fail('unsupported Models patch shape; explicit review required')
-  seen.add(value)
-  if(Array.isArray(value)){for(const x of value)visit(x,topLevel,depth+1);return}
-  if(value.id==='ui-settings-models'){
-    if(!topLevel||Object.keys(value).some(k=>!['id','config'].includes(k))||
-      (Object.hasOwn(value,'config')&&(!object(value.config)||Object.entries(value.config).some(([k,v])=>!['credentialOnboarding','welcomeNotice'].includes(k)||typeof v!=='boolean'))))
-      fail('explicit Models owner override requires review')
-  }
-  if(typeof value.name==='string'&&[original,ui].some(n=>value.name===n||value.name.startsWith(n+'/')))fail('explicit Models module name requires review')
-  for(const child of Object.values(value))visit(child,false,depth+1)
- }
- visit(patches,true)
-}
-export function assertNativeModelsRows(entries,mode){
- assert(Array.isArray(entries)&&['original-compatible','new-profile-ui'].includes(mode))
- const hits={models:[],backend:[]},seen=new Set()
- function visit(list,depth=0){
-  if(depth>64||seen.has(list))fail('unsupported native Loader tree')
-  seen.add(list)
-  for(const row of list){
-   if(!object(row))continue
-   if(row.id==='ui-settings-models'||row.name===original||row.name===ui)hits.models.push(row)
-   if(row.id==='llm-pi-ai'||row.name===backend+'/native-dsh')hits.backend.push(row)
-   if(Array.isArray(row.config)&&(row.group||row.name==='cordis:group'||row.name==='@deepseek-ai/cordis-plugin-group'))visit(row.config,depth+1)
-   if(Array.isArray(row.config?.plugins))visit(row.config.plugins,depth+1)
-  }
- }
- visit(entries)
- const name=mode==='original-compatible'?original:ui
- assert.equal(hits.models.length,1,'native Models owner duplicated or missing')
- assert.equal(hits.backend.length,1,'native canonical owner duplicated or missing')
- assert.equal(hits.models[0].id,'ui-settings-models');assert.equal(hits.models[0].name,name)
- assert(hits.models[0].disabled===undefined||hits.models[0].disabled===false,'Models native row disabled')
- assert.equal(hits.backend[0].id,'llm-pi-ai');assert.equal(hits.backend[0].name,backend+'/native-dsh')
- assert(hits.backend[0].disabled===undefined||hits.backend[0].disabled===false,'canonical native row disabled')
- return Object.freeze({modelsOwner:name,backendOwner:backend+'/native-dsh',singleModelsRow:true})
-}
 function fullFact(row){return {name:row.name,version:row.version,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256}}
 function checkNoUi(manifest){
  const facts=io.manifestFacts(manifest)

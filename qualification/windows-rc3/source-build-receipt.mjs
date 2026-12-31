@@ -85,6 +85,43 @@ export async function verifyRc3SourceBuild({source,build,receipt}){
  assert.deepEqual(actual,evidence,'Source or archive evidence changed since build')
  return {pairCommit:actual.pair,packageVersion:'0.4.0-rc.3',provider:{revision:actual.provider},providerHashes:canonicalLock.output,modelUiHashes:rc3ModelUIHashes,seedHashes:actual.seedHashes,seedFiles:actual.seedFiles}
 }
+/** Derive the new qualification-only sealed input from the native source
+ * runner's retained physical evidence, not from an asserted marker alone. */
+export async function verifyCanonicalSourceBuild({source,build,receipt}){
+ source=realpathSync(source);build=realpathSync(build)
+ assert.equal(source,root);assert.equal(git(source,['status','--porcelain','--untracked-files=all']),'')
+ assert.equal(process.platform+'-'+process.arch+'-'+process.versions.node,'win32-x64-24.22.3')
+ const upstream=join(build,'upstream'),markerFile=join(build,'pair-source-build.json'),markerBytes=physical(markerFile),marker=JSON.parse(markerBytes)
+ const dsh=json(join(source,'vendor/dsh-origin.json')),pair=git(source,['rev-parse','HEAD'])
+ assert.equal(marker.commit,pair);assert.equal(marker.dshCommit,dsh.commit)
+ assert.equal(git(upstream,['rev-parse','HEAD^{tree}']),dsh.tree);assert.equal(git(source,['rev-parse','HEAD:vendor/dsh']),dsh.tree)
+ const {verifyCanonicalNativePackageBuild}=await import('../../apps/pair-web/canonical-product-host.mjs')
+ const {canonicalNativeSourcePlan,verifyCanonicalWorkspaceLock}=await import('../../packages/host-integration/canonical-native-sources/compose.mjs')
+ const {verifyCanonicalWindowsSourceProfile}=await import('../../apps/pair-web/canonical-product-cohort.mjs')
+ const plan=await canonicalNativeSourcePlan(),profile=verifyCanonicalWindowsSourceProfile(build,marker)
+ const compiler=await verifyCanonicalNativePackageBuild({upstream})
+ assert.deepEqual(compiler,marker.canonicalNativePackageBuild)
+ assert.equal(plan.length,marker.canonicalNativeSources.sourceFiles)
+ for(const row of plan)assert.equal(sha(physical(join(upstream,row.target))),row.after)
+ assert.deepEqual(await verifyCanonicalWorkspaceLock({upstream}),marker.canonicalWorkspaceLock)
+ const factorySha256=sha(physical(join(upstream,'.pair-factory/index.mjs')))
+ assert.equal(factorySha256,marker.canonicalHost.factorySha256)
+ const nativeReceipt=physical(receipt),ev=JSON.parse(nativeReceipt),transcript=physical(join(dirname(receipt),'native-ntfs.tap'))
+ const {release}=await import('node:os'),osBuild=Number(release().split('.')[2])
+ assert(osBuild>=26100)
+ const expected={tests:10,pass:8,fail:0,skipped:2,cancelled:0,todo:0}
+ for(const [key,value] of Object.entries(expected))assert.equal(Number(transcript.toString().match(new RegExp('^# '+key+' (\\d+)\\r?$','m'))?.[1]),value)
+ const testPins=Object.fromEntries(['windows-native.test.mjs','windows-native-platform.test.mjs'].map(name=>[name,sha(physical(join(source,'packages/host-integration/session-authority',name)))]))
+ assert.deepEqual(ev,{schema:'pair-canonical-win-source-ntfs/v2',scope:'win32-x64-canonical-schema2-source-candidate',source:pair,dsh:dsh.commit,platform:'win32-x64',node:process.versions.node,osBuild,fileSystem:'NTFS',
+  sourceBuildSha256:sha(markerBytes),nativeCompilerSha256:sha(JSON.stringify(compiler)),sourcePlanSha256:sha(JSON.stringify(plan)),nativeFactorySha256:factorySha256,profile,
+  ntfs:{...expected,transcriptSha256:sha(transcript),testPins},nativePrimitivesQualified:true,nativeSourceIntegrationComplete:false,productionActivation:false,releaseQualified:false,installAuthorized:false})
+ const doc=marker.documentRuntime;assert.equal(doc.manifestSha256,docPin)
+ assert.equal((await verifyWindowsDocumentComponent(doc.componentRoot)).manifestSha256,docPin)
+ assert.deepEqual(observeWindowsAssemblySignatures(doc.componentRoot),doc.signatures)
+ const seedHashes=Object.fromEntries([...Object.entries(profile.files).map(([name,row])=>[name,row.sha256]),...Object.values(profile.sourceLayers).map(row=>[row.futureRuntimePath,row.sha256])])
+ return {pairCommit:pair,packageVersion:'0.4.0-rc.3',provider:{revision:canonicalLock.providerInput,profileVersion:profile.descriptor.packages[0].version,profileArchiveSha256:profile.descriptor.packages[0].sha256},providerHashes:canonicalLock.output,modelUiHashes:{},factorySha256,sourceBuildSha256:ev.sourceBuildSha256,nativeReceiptSha256:sha(nativeReceipt),catalogSha256:profile.descriptor.catalogSha256,
+  dshLockSha256:sha(physical(join(upstream,'pnpm-lock.yaml'))),seedHashes,seedFiles:Object.keys(seedHashes)}
+}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const [build,receipt,extra]=process.argv.slice(2);assert(build&&receipt&&!extra)
  const result=await inspectRc3SourceBuild({source:root,build,prepareLog:join(dirname(build),'pair-rc3-prepare.log')})

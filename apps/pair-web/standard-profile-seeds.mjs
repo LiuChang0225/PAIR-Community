@@ -1,6 +1,7 @@
 // Proposed RC3 host-side migration contract. Not called by a production launcher yet.
 // Only the verified, stopped host may supply its actual sealed manifest and native
 // package-manager adapter. This file does not install packages or grant privileges itself.
+import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, basename } from 'node:path'
@@ -170,7 +171,45 @@ function manifestFacts(manifest) {
   if (!Array.isArray(bundles) || bundles.some(name => typeof name !== 'string')) fail('native initialized bundle list required')
   return { dependencies, bundles }
 }
-export function planStandardProfileSeeds({ manifest, verified, journal }) {
+const canonicalFreshSeedKind='canonical-fresh-schema2'
+const canonicalFreshBundles=Object.freeze(['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app'])
+const existsEntry=path=>{try{lstatSync(path);return true}catch(error){if(error.code==='ENOENT')return false;throw error}}
+function assertCanonicalFreshJournal(verified,journal){
+  if(!object(journal)||journal.schema!==2||journal.kind!==canonicalFreshSeedKind||journal.state!=='done'||
+     journal.catalogSha256!==verified.catalogSha256||journal.cohort!==verified.cohort||
+     JSON.stringify(journal.modelsPair)!==JSON.stringify(verified.modelsPair))
+    fail('incomplete, migrated or different canonical seed transaction; explicit repair/review required')
+  return checkedStandardSeedFullOwners(verified,journal.fullOwners)
+}
+/** Selected only by an already admitted explicit canonical schema-2 launcher.
+ * Never treat old v1 or a historical v2 migration journal as a fresh seed. */
+export function assertCanonicalFreshSeedCompatibility({profileDir,verified}){
+  const root=physicalDirectory(profileDir)
+  if(existsEntry(join(root,standardSeedJournal)))fail('prior five-package profile requires explicit migration review')
+  const current=join(root,modelsSeedJournal)
+  if(!existsEntry(current)){
+    // A native add cannot be inferred from a pre-existing physical store.
+    for(const name of ['pnpm-lock.yaml','node_modules','pair-standard-seed-backup-v2'])
+      if(existsEntry(join(root,name)))fail('existing canonical seed control requires explicit repair/review')
+    return null
+  }
+  const journal=readProfileManifest(current)
+  assertCanonicalFreshJournal(verified,journal)
+  return journal
+}
+export function planStandardProfileSeeds({ manifest, verified, journal, schema=1 }) {
+  if(![1,2].includes(schema))fail('unsupported seed schema')
+  if(schema===2){
+    if(verified?.schema!==2||!verified.modelsPair||verified.packages?.map(row=>row.name).join('|')!==modelsSeedOrder.join('|'))fail('verified complete ordered canonical six required')
+    if(journal!=null){
+      assertCanonicalFreshJournal(verified,journal)
+      return {action:'already-done',add:[],keep:[]}
+    }
+    const facts=manifestFacts(manifest)
+    if(facts.dependencies.size!==0||JSON.stringify(facts.bundles)!==JSON.stringify(canonicalFreshBundles))fail('canonical first seed requires native fresh profile; explicit migration review required')
+    if(!verified.packages.every(row=>isAbsolute(row.path??'')))fail('canonical first seed requires full verified archive bytes')
+    return {action:'seed-once',add:[...verified.packages],keep:[]}
+  }
   if (journal != null) {
     if (!object(journal) || journal.schema !== 1 || journal.state !== 'done') fail('incomplete or invalid previous seed transaction; repair required')
     // Persistent marker means no automatic reinstallation after deliberate uninstall,
@@ -264,19 +303,28 @@ export async function assertLegacySeedModelsCompatibility({profileDir,verified,o
     e.code='PAIR_RC3_MODELS_COHORT_REVIEW_REQUIRED';throw e
   }
 }
-export async function transitionStandardProfileSeeds({ profileDir, verified, runNativeAdd, inspectSelected, observeWindowsPath, qualifyBeforeDone, legacyModelsRollback }) {
+export async function transitionStandardProfileSeeds({ profileDir, verified, runNativeAdd, inspectSelected, observeWindowsPath, qualifyBeforeDone, legacyModelsRollback, schema=1 }) {
   const root = physicalDirectory(profileDir)
   const observe=async(path,kind)=>{
     if(process.platform==='win32'&&(typeof observeWindowsPath!=='function'||await observeWindowsPath({path,kind,mode:'profile-meta'})!==true))fail('Windows private profile metadata unqualified')
   }
   await observe(root,'directory')
-  const journalPath = join(root,standardSeedJournal)
+  if(![1,2].includes(schema))fail('unsupported seed schema')
+  const journalPath = join(root,schema===2?modelsSeedJournal:standardSeedJournal)
+  const backupName=schema===2?'pair-standard-seed-backup-v2':standardSeedBackup
   const manifestPath = join(root,'package.json'), patchPath = join(root,'cordis.patch.yml'),lockPath=join(root,'pnpm-lock.yaml')
   for(const path of [manifestPath,journalPath,patchPath,lockPath])if(existsSync(path))await observe(path,'file')
-  const journal = existsSync(journalPath) ? readProfileManifest(journalPath) : null
+  let journal
+  if(schema===2){
+    if(typeof qualifyBeforeDone!=='function')fail('canonical seed requires native full owner proof')
+    journal=assertCanonicalFreshSeedCompatibility({profileDir:root,verified})
+    if(journal)await observe(journalPath,'file')
+  }else{
+    journal=existsSync(journalPath)?readProfileManifest(journalPath):null
+    await assertLegacySeedModelsCompatibility({profileDir:root,verified,observe,legacyModelsRollback})
+  }
   const manifest = readProfileManifest(manifestPath)
-  await assertLegacySeedModelsCompatibility({profileDir:root,verified,observe,legacyModelsRollback})
-  const plan = planStandardProfileSeeds({ manifest, verified, journal })
+  const plan = planStandardProfileSeeds({ manifest, verified, journal, schema })
   if (plan.action === 'already-done') {
     if(typeof qualifyBeforeDone==='function'){
       if(journal.catalogSha256!==verified.catalogSha256||journal.cohort!==verified.cohort)fail('seed cohort differs; explicit version review required')
@@ -286,8 +334,8 @@ export async function transitionStandardProfileSeeds({ profileDir, verified, run
   }
   const original = manifestFacts(manifest)
   const patchHash = optionalFileHash(patchPath)
-  const applying = { schema:1,state:'applying',cohort:verified.cohort,catalogSha256:verified.catalogSha256,
-    beforeManifestSha256:optionalFileHash(manifestPath),beforePatchSha256:patchHash,beforeLockSha256:optionalFileHash(lockPath),backup:standardSeedBackup,
+  const applying = { schema,state:'applying',...(schema===2?{kind:canonicalFreshSeedKind,modelsPair:verified.modelsPair}:{}),cohort:verified.cohort,catalogSha256:verified.catalogSha256,
+    beforeManifestSha256:optionalFileHash(manifestPath),beforePatchSha256:patchHash,beforeLockSha256:optionalFileHash(lockPath),backup:backupName,
     requested:plan.add.map(({name,version,sha256})=>({name,version,sha256})) }
   writeJournal(journalPath,applying) // exclusive: never run a second transition
   try {
@@ -295,7 +343,7 @@ export async function transitionStandardProfileSeeds({ profileDir, verified, run
     // Exact old package metadata is copied privately before native mutation.
     // This is a receipt for explicit repair, not an automatic rollback. Never
     // read/copy credential stores or user YAML values; only its hash is kept.
-    const backup=join(root,standardSeedBackup)
+    const backup=join(root,backupName)
     await mkdir(backup,{mode:0o700})
     if(realpathSync(backup)!==backup||!lstatSync(backup).isDirectory()||lstatSync(backup).isSymbolicLink())fail('seed backup path differs')
     await observe(backup,'directory')
@@ -354,3 +402,48 @@ export function withoutRetiredFeatureDependencies(product) {
 
 // Shared internal profile control for the reviewed stopped Models cohort.
 export const standardSeedProfileControl=Object.freeze({physicalDirectory,fileInfo,manifestFacts,factsEqualExceptAdd,optionalFileHash,readProfileManifest,writeJournal,replaceJournal})
+
+// Shared pure owner identity checks used by native composed profiles.
+const backend=standardSeedOrder[0],ui=modelsSeedOrder.at(-1),original='@deepseek-ai/dsh-client-ui-settings-models'
+export function assertCompatibleModelsUserPatches(patches){
+ assert(Array.isArray(patches))
+ const seen=new Set()
+ function visit(value,topLevel=false,depth=0){
+  if(!value||typeof value!=='object')return
+  if(depth>64||seen.has(value))fail('unsupported Models patch shape; explicit review required')
+  seen.add(value)
+  if(Array.isArray(value)){for(const x of value)visit(x,topLevel,depth+1);return}
+  if(value.id==='ui-settings-models'){
+    if(!topLevel||Object.keys(value).some(k=>!['id','config'].includes(k))||
+      (Object.hasOwn(value,'config')&&(!object(value.config)||Object.entries(value.config).some(([k,v])=>!['credentialOnboarding','welcomeNotice'].includes(k)||typeof v!=='boolean'))))
+      fail('explicit Models owner override requires review')
+  }
+  if(typeof value.name==='string'&&[original,ui].some(n=>value.name===n||value.name.startsWith(n+'/')))fail('explicit Models module name requires review')
+  for(const child of Object.values(value))visit(child,false,depth+1)
+ }
+ visit(patches,true)
+}
+export function assertNativeModelsRows(entries,mode){
+ assert(Array.isArray(entries)&&['original-compatible','new-profile-ui'].includes(mode))
+ const hits={models:[],backend:[]},seen=new Set()
+ function visit(list,depth=0){
+  if(depth>64||seen.has(list))fail('unsupported native Loader tree')
+  seen.add(list)
+  for(const row of list){
+   if(!object(row))continue
+   if(row.id==='ui-settings-models'||row.name===original||row.name===ui)hits.models.push(row)
+   if(row.id==='llm-pi-ai'||row.name===backend+'/native-dsh')hits.backend.push(row)
+   if(Array.isArray(row.config)&&(row.group||row.name==='cordis:group'||row.name==='@deepseek-ai/cordis-plugin-group'))visit(row.config,depth+1)
+   if(Array.isArray(row.config?.plugins))visit(row.config.plugins,depth+1)
+  }
+ }
+ visit(entries)
+ const name=mode==='original-compatible'?original:ui
+ assert.equal(hits.models.length,1,'native Models owner duplicated or missing')
+ assert.equal(hits.backend.length,1,'native canonical owner duplicated or missing')
+ assert.equal(hits.models[0].id,'ui-settings-models');assert.equal(hits.models[0].name,name)
+ assert(hits.models[0].disabled===undefined||hits.models[0].disabled===false,'Models native row disabled')
+ assert.equal(hits.backend[0].id,'llm-pi-ai');assert.equal(hits.backend[0].name,backend+'/native-dsh')
+ assert(hits.backend[0].disabled===undefined||hits.backend[0].disabled===false,'canonical native row disabled')
+ return Object.freeze({modelsOwner:name,backendOwner:backend+'/native-dsh',singleModelsRow:true})
+}

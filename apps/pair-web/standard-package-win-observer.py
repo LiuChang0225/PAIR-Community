@@ -28,7 +28,8 @@ native = sealed_adjacent("pair_native_read", "win_selected_notes.py")
 
 MAX_INPUT = 32 * 1024 * 1024
 PACKAGE_NAMES = frozenset(("@pair/llm-provider-canonical", "@pair/document-processing",
-                           "@pair/kb-lite", "@pair/meeting-notes", "@pair/skill-center"))
+                           "@pair/kb-lite", "@pair/meeting-notes", "@pair/skill-center",
+                           "@pair/llm-provider-models-ui"))
 
 
 class ProgramApi(native.Api):
@@ -123,6 +124,10 @@ def observe(req):
                    active / "pair-standard-seeds-v1.json.next", active / "pair-standard-seed-backup-v1",
                    active / "pair-standard-seed-backup-v1" / "package.json",
                    active / "pair-standard-seed-backup-v1" / "pnpm-lock.yaml",
+                   active / "pair-standard-seeds-v2.json", active / "pair-standard-seeds-v2.json.next",
+                   active / "pair-standard-seed-backup-v2",
+                   active / "pair-standard-seed-backup-v2" / "package.json",
+                   active / "pair-standard-seed-backup-v2" / "pnpm-lock.yaml",
                    profile / "pair-standard-profile-owner-receipt.json",
                    profile / "pair-standard-profile-owner-receipt.json.next",
                    profile / "pair-standard-profile-receipts")

@@ -7,9 +7,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { sealedCarrier, bundledNode, carrierVersion, distributionFiles, validateNodeProof, communityIdentity } from '../distribution/windows/pair-carrier.mjs'
+import { sealedCarrier, bundledNode, carrierVersion, distributionFiles, validateNodeProof, carrierDescriptorKind } from '../distribution/windows/pair-carrier.mjs'
 import { localSourceIdentity, verifySourceIdentity } from './pair-release-manifest.mjs'
-import {rc3DeliveryIdentity} from '../qualification/windows-rc3/delivery-identity.mjs'
+import {rc3DeliveryIdentity,canonicalSealedQualificationIdentity} from '../qualification/windows-rc3/delivery-identity.mjs'
 import { makeCarrierPins, renderCarrierSource } from './pair-delivery-pins.mjs'
 const source=fileURLToPath(new URL('../distribution/windows/',import.meta.url))
 const exact=distributionFiles.filter(name=>!['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','payload.zip'].includes(name))
@@ -21,11 +21,17 @@ async function hash(p){
  for await(const b of createReadStream(p))h.update(b)
  return h.digest('hex')
 }
-const {values}=parseArgs({options:{inner:{type:'string'},out:{type:'string'},'node-dir':{type:'string'},'node-proof':{type:'string'},identity:{type:'string'},'runtime-lock':{type:'string'},python:{type:'string',default:'python'}}})
+const {values}=parseArgs({options:{inner:{type:'string'},out:{type:'string'},'node-dir':{type:'string'},'node-proof':{type:'string'},identity:{type:'string'},'runtime-lock':{type:'string'},python:{type:'string',default:'python'},'qualification-build':{type:'string'},'qualification-receipt':{type:'string'}}})
 assert(!sealedCarrier&&process.platform==='win32'&&process.arch==='x64'&&process.versions.node==='24.22.3','Run the canonical unsealed source packer on native Windows')
 assert(values.inner&&values.out&&values['node-dir']&&values['node-proof']&&values.identity&&values['runtime-lock'],'Usage: node scripts/pair-win-carrier-pack.mjs --inner <approved Win ZIP> --identity <source identity> --runtime-lock <reviewed native admission> --node-dir <verified official Node directory> --node-proof <native evidence JSON> --out <new carrier dir>')
 const identity=JSON.parse(readFileSync(values.identity,'utf8')),lock=JSON.parse(readFileSync(values['runtime-lock'],'utf8'))
-if(identity.schema==='pair-rc3-source-candidate/v1')assert.deepEqual(identity,rc3DeliveryIdentity());else verifySourceIdentity(localSourceIdentity(identity.releaseTag,{candidate:identity.scope==='private-native-candidate'}),identity)
+if(identity.schema==='pair-canonical-sealed-qualification/v2'){
+ assert(values['qualification-build']&&values['qualification-receipt'])
+ const {verifyCanonicalSourceBuild}=await import('../qualification/windows-rc3/source-build-receipt.mjs')
+ const verified=await verifyCanonicalSourceBuild({source:root,build:values['qualification-build'],receipt:values['qualification-receipt']})
+ assert.deepEqual(identity,canonicalSealedQualificationIdentity(verified))
+ assert.equal(verified.pairCommit,identity.pairCommit)
+}else if(identity.schema==='pair-rc3-source-candidate/v1')assert.deepEqual(identity,rc3DeliveryIdentity());else verifySourceIdentity(localSourceIdentity(identity.releaseTag,{candidate:identity.scope==='private-native-candidate'}),identity)
 assert.equal(identity.pairCommit,carrierSourceRevision)
 const nodeDir=realpathSync(values['node-dir']),proofRaw=readFileSync(values['node-proof']),proof=JSON.parse(proofRaw)
 validateNodeProof(proof)
@@ -43,7 +49,7 @@ const raw=execFileSync(values.python,[join(root,'scripts/pair-runtime-win-archiv
 const manifestSha256=createHash('sha256').update(raw).digest('hex')
 const pins=makeCarrierPins(identity,JSON.parse(raw),lock,{archive,manifestSha256})
 const {release,runtimeSpace}=pins
-const selectedCarrierVersion=release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':carrierVersion
+const selectedCarrierVersion=release.profileMode==='standard-profile-v2'?'node24.22.3-8-web-canonical-profile':release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':carrierVersion
 assert(!existsSync(out)&&realpathSync(dirname(out))===dirname(out),'Output must be a new physical directory')
 mkdirSync(out)
 for(const name of exact){
@@ -62,5 +68,5 @@ copyFileSync(inner,join(out,'payload.zip'))
 assert.equal(await hash(join(out,'payload.zip')),release.archiveSha256)
 const files={}
 for(const name of [...exact,'node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','payload.zip'])files[name]={bytes:statSync(join(out,name)).size,sha256:await hash(join(out,name))}
-writeFileSync(join(out,'carrier.json'),JSON.stringify({schema:1,kind:communityIdentity.descriptorKind,carrierVersion:selectedCarrierVersion,carrierSourceRevision,release,files},null,2)+'\n',{flag:'wx'})
+writeFileSync(join(out,'carrier.json'),JSON.stringify({schema:1,kind:carrierDescriptorKind,carrierVersion:selectedCarrierVersion,carrierSourceRevision,release,files},null,2)+'\n',{flag:'wx'})
 console.log(JSON.stringify({carrier:out,release,runtimeSpace,files,totalBytes:Object.values(files).reduce((s,f)=>s+f.bytes,0)},null,2))

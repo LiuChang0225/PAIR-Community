@@ -26,7 +26,8 @@ export const bundledNode=Object.freeze({
  nodeSha256:'86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6',nodeBytes:93944648,
  licenseSha256:'ed34dd8e3f0a78dbaf00d0444ce8e285b015b765379c2e17880455f70370f8e9',licenseBytes:160555
 })
-export const carrierVersion=release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':'node24.22.3-6-web'
+const isStandardProfile=['standard-profile-v1','standard-profile-v2'].includes(release.profileMode)
+export const carrierVersion=release.profileMode==='standard-profile-v2'?'node24.22.3-8-web-canonical-profile':release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':'node24.22.3-6-web'
 // Exact immutable lean runtime inventory. The delivery producer verifies these values against the pinned manifest.
 export const runtimeSpace=Object.freeze(generatedCarrierPins?.runtimeSpace??{logicalBytes:1,files:1,aliases:0})
 export function validateNodeProof(proof){
@@ -46,6 +47,7 @@ export function privateNodeEnvironment(env,nodeDir,priorDir=nodeDir){
 }
 const manifestFile='pair-runtime-prototype.json', marker='carrier-owner.json', pointer='current.json', status='status.json',exitReceipt='last-exit.json'
 export const stableFiles=Object.freeze(['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','pair-carrier.mjs','Start.bat','Stop.bat','pair.ico','pair-install-web.mjs','pair-install-ui.html','Uninstall.bat','pair-uninstall.mjs'])
+export const carrierDescriptorKind='PAIR-Windows-one-click-carrier'
 export const distributionFiles=Object.freeze([...stableFiles,'Setup.bat','README.txt','payload.zip'])
 function validateNodeBytes(files){
  assert.equal(files['node.exe'].length,bundledNode.nodeBytes,'Official Node binary length mismatch')
@@ -126,7 +128,7 @@ export function projectedRuntimeBudget(root,version=release.version){
 export function manifestBudget(manifest,target,limit=240){
  for(const k of ['pair','dsh','provider','node','platform','arch'])assert.equal(manifest[k],release[k],'Unexpected runtime identity '+k)
  assert.equal(manifest.kind,'PAIR-Web-Pi-runtime-prototype')
- if(release.profileMode==='standard-profile-v1')assert(manifest.platformScope==='win32-x64-rc3-standard-profile-candidate'&&manifest.releaseQualified===false&&manifest.profileStandardBundles?.schema===1,'Wrong sealed standard-profile runtime scope')
+ if(isStandardProfile)assert(manifest.platformScope===(release.profileMode==='standard-profile-v2'?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate')&&manifest.releaseQualified===false&&manifest.profileStandardBundles?.schema===(release.profileMode==='standard-profile-v2'?2:1),'Wrong sealed standard-profile runtime scope')
  const keys=[manifestFile,...Object.keys(manifest.files),...Object.keys(manifest.links)]
  let longest=0,longestRelative=0
  for(const name of keys){
@@ -409,7 +411,7 @@ export function validateInstallReceipt(record,manifest,pins){
 // core carriers retain their original eight. The host's actual progress must
 // match this generated count, not a user option or mutable local setting.
 const launchPreflightEntries=release.launchPreflightEntries??8
-assert(release.profileMode==='standard-profile-v1'?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
+assert(isStandardProfile?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
 function current(base,requireRelease=true,{createData=true}={}){
  const p=join(base,pointer)
  assert(exists(p)?.isFile()&&!exists(p).isSymbolicLink(),'PAIR is not installed. Run Setup.bat first.')
@@ -497,7 +499,7 @@ function readCarrierDescriptor(root){
  const file=join(root,'carrier.json'),st=lstatSync(file)
  assert(st.isFile()&&!st.isSymbolicLink()&&same(realpathSync(file),file),'Missing physical carrier descriptor')
  const bytes=readFileSync(file),value=JSON.parse(bytes)
- assert.equal(value.kind,'PAIR-Windows-one-click-carrier')
+ assert.equal(value.kind,carrierDescriptorKind)
  assert.equal(value.schema,1)
  assert.equal(value.carrierVersion,carrierVersion,'Carrier version mismatch')
  assert.equal(value.carrierSourceRevision,release.pair,'Carrier source revision must match the sealed runtime source')
@@ -533,7 +535,7 @@ function validateNewStableOwnership(base,launchers){
  if(d?.isFile()&&!d.isSymbolicLink()&&same(realpathSync(descriptor),descriptor)&&p?.isFile()&&!p.isSymbolicLink()){
    try{
      const bytes=readFileSync(descriptor),selected=read(ptr),parsed=JSON.parse(bytes)
-     if(selected.kind==='PAIR-selected-runtime'&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind==='PAIR-Windows-one-click-carrier'&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
+     if(selected.kind==='PAIR-selected-runtime'&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind===carrierDescriptorKind&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
        previous={descriptor:{bytes:bytes.length,sha256:sha(bytes)},files:parsed.files}
    }catch{} // Unrecognized prior files cannot be claimed during setup.
  }
@@ -792,7 +794,9 @@ export function startupVerification({total,manifestSha256,progress,verified,boot
      assert(standardProfile&&phase==='booting'&&!begun,'Unexpected standard profile failure before authorization or after host boot')
      assert.equal(message.manifestSha256,manifestSha256,'Seed failure manifest mismatch')
      const allowed=['PAIR_RC3_CANONICAL_REQUIRED_REPAIR','PAIR_RC3_CUSTOM_PNPM_CONFIG_REVIEW_REQUIRED','PAIR_RC3_EXPLICIT_LEGACY_OVERRIDE_REVIEW_REQUIRED','PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED','PAIR_RC3_PROFILE_METADATA_CHANGED','PAIR_RC3_PROFILE_METADATA_UNQUALIFIED','PAIR_RC3_PROFILE_OWNER_UNQUALIFIED','PAIR_RC3_PROFILE_PATH_UNQUALIFIED','PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED','PAIR_RC3_PROFILE_STAGE_ORDER','PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED','PAIR_RC3_SEED_UNQUALIFIED','PAIR_RC3_PROFILE_ADMISSION_FAILED','PAIR_RC3_CHECKPOINT_PATH','PAIR_RC3_CHECKPOINT_NATIVE_IMPORT','PAIR_RC3_CHECKPOINT_PROFILE_STORAGE','PAIR_RC3_CHECKPOINT_SEED_CATALOG','PAIR_RC3_CHECKPOINT_PROFILE_INIT','PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION','PAIR_RC3_CHECKPOINT_SEED_CACHE','PAIR_RC3_CHECKPOINT_NATIVE_ADD','PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE','PAIR_RC3_CHECKPOINT_SHIM_REFERENCE','PAIR_RC3_CHECKPOINT_SEED_TRANSITION','PAIR_RC3_CHECKPOINT_OWNER_RECEIPT','PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE']
-     const code=allowed.includes(message.code)?message.code:'PAIR_RC3_PROFILE_ADMISSION_FAILED'
+     // Closed role/step/reason vocabulary, mirrored by the independently tested CI observer.
+     const isClosedPackageFailure=code=>typeof code==='string'&&/^PAIR_RC3_CLOSURE_(PROVIDER|DOCUMENT|KB|MEETING|SKILL|MODELS)_(ROSTER|PROFILE_ROOT|STORE_ROOT|PACKAGE_ROOT|SELECTION|SHIMS_BEFORE|OBSERVE_BEFORE|TREE_SCAN|SHIMS_AFTER|OBSERVE_AFTER)_(REJECTED|CASE|PATH|TYPE_SIZE|CONTENT_IDENTITY|CHANGED|UNEXPECTED_DIR|UNEXPECTED_FILE|MISSING_MEMBER|SHIM_SHAPE|SHIM_COMPARE|OBSERVER_FAILED|OBSERVER_REJECTED|OBSERVER_PROTOCOL|IO_MISSING|IO_DENIED|IO_BUSY|IO_OTHER)$/.test(code)&&!/[^A-Z0-9_]/.test(code)
+     const code=allowed.includes(message.code)||isClosedPackageFailure(message.code)?message.code:'PAIR_RC3_PROFILE_ADMISSION_FAILED'
      phase='closed';clear();seedFailure(code)
    }else if(message?.type==='pair-runtime-standard-profile-stage'){
      assert(standardProfile&&phase==='booting'&&!begun,'Unexpected standard profile seed phase before authorization or after host boot')
@@ -1007,8 +1011,8 @@ async function start(base,options){
    // new standard profile only, pass the resulting exact native physical
    // spellings to both the command-line receipt and the launcher. Legacy
    // RC1/RC2 startup is unchanged.
-   const runtime=release.profileMode==='standard-profile-v1'?canonicalStandardStartupRoot(c.runtime):c.runtime
-   const work=release.profileMode==='standard-profile-v1'?canonicalStandardStartupRoot(c.data):c.data
+   const runtime=isStandardProfile?canonicalStandardStartupRoot(c.runtime):c.runtime
+   const work=isStandardProfile?canonicalStandardStartupRoot(c.data):c.data
    const args=['start','--runtime',runtime,'--work',work,'--manifest-sha256',c.manifestSha256]
    if(strict)args.push('--full-verify')
    child=fork(join(runtime,'pair-runtime-prototype.mjs'),args,{stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
@@ -1039,7 +1043,7 @@ async function start(base,options){
      }catch{openingFailed=true;askStop()}
    }
    verification=startupVerification({total:strict?c.verificationEntries:launchPreflightEntries,manifestSha256:c.manifestSha256,
-     standardProfile:release.profileMode==='standard-profile-v1',
+     standardProfile:isStandardProfile,
      seedFailure:code=>{
        startupFailure='profile-admission'
        const text=({

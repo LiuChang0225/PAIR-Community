@@ -1,5 +1,5 @@
 name: PAIR canonical Windows source and NTFS qualification (Community)
-# Same-repository PR head and manual public source qualification. No release or installation.
+# Same-repository PR/manual native source and disposable sealed-start qualification. No release or user installation.
 on:
   pull_request:
     branches: [main]
@@ -234,3 +234,18 @@ jobs:
           $sourceHash = (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($candidate.schema -cne 'pair-canonical-win-source-ntfs/v2' -or $candidate.scope -cne 'win32-x64-canonical-schema2-source-candidate' -or $candidate.source -cne $source.commit -or $candidate.sourceBuildSha256 -cne $sourceHash -or $candidate.profile.descriptor.catalogSha256 -cne $source.profileStandardBundles.catalogSha256 -or $candidate.ntfs.pass -ne 8 -or $candidate.ntfs.skipped -ne 2 -or $candidate.installAuthorized -ne $false -or $candidate.releaseQualified -ne $false -or $candidate.productionActivation -ne $false -or $candidate.nativeSourceIntegrationComplete -ne $false) { throw 'Not the actual source-only schema2 qualification receipt' }
           @{schema=$candidate.schema;source=$source.commit;sourceBuildSha256=$sourceHash;candidateSha256=(Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash.ToLowerInvariant();catalogSha256=$source.profileStandardBundles.catalogSha256;platform='win32-x64';fileSystem='NTFS';osBuild=(Get-CimInstance Win32_OperatingSystem).BuildNumber;nativePrimitivesQualified=$true;installAuthorized=$false;productionActivation=$false;releaseQualified=$false;nativeSourceIntegrationComplete=$false} | ConvertTo-Json -Compress
+      - name: Ordinary sealed canonical Carrier install and cold Start on disposable native runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PATH = $env:PAIR_OFFICIAL_NODE + [IO.Path]::PathSeparator + $env:PATH
+          $root = $env:PAIR_CI_ROOT
+          $proofPath = Join-Path $root 'canonical-node-proof.json'
+          $sig = Get-AuthenticodeSignature -LiteralPath $env:PAIR_OFFICIAL_NODE_EXE
+          $proof = @{schema=1;version='24.22.3';platform='win32';arch='x64';source='https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip';archiveSha256='e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f';nodeSha256=(Get-FileHash -LiteralPath $env:PAIR_OFFICIAL_NODE_EXE -Algorithm SHA256).Hash.ToLowerInvariant();licenseSha256=(Get-FileHash -LiteralPath (Join-Path $env:PAIR_OFFICIAL_NODE 'LICENSE') -Algorithm SHA256).Hash.ToLowerInvariant();authenticode=@{status=[string]$sig.Status;subject=$sig.SignerCertificate.Subject;issuer=$sig.SignerCertificate.Issuer;thumbprint=$sig.SignerCertificate.Thumbprint}}
+          [IO.File]::WriteAllText($proofPath,($proof | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
+          # Current exact same-job source artifacts only. No upload, personal data,
+          # external model credentials, production installation or update.
+          & $env:PAIR_OFFICIAL_NODE_EXE qualification/windows-rc3/canonical-sealed-start.mjs $root $env:PAIR_OFFICIAL_NODE $proofPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((git rev-parse HEAD) -cne $env:EXPECTED_COMMIT -or (git status --porcelain --untracked-files=all)) { throw 'Source tree changed' }

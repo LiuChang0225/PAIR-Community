@@ -77,3 +77,19 @@ test('RC3 failed admission is a closed, sanitized repair outcome and cannot admi
   assert.equal(f2.v.canAcceptReady(),false)
  }finally{f2.v.close()}
 })
+test('schema2 inventory distinct six with actual bound receipt fields; old owner and mismatch refuse',()=>{
+ const m=fixture(),d=m.profileStandardBundles,b=d.packages[0],name='llm-provider-models-ui'
+ const u={...b,name:'@pair/'+name,archive:root+'pair-'+name+'-'+b.version+'.tgz',memberRoster:root+name+'.members.json'}
+ m.platformScope='win32-x64-canonical-standard-profile-candidate';d.schema=2;d.packages.push(u)
+ d.modelsPair={version:b.version,backend:b.name,backendSha256:b.sha256,ui:u.name,uiSha256:u.sha256,uiMemberRosterSha256:u.memberRosterSha256,uiMemberCount:u.memberCount,wireSha256:{azureSetup:digest,providerAccount:digest}}
+ m.files[u.archive]={size:u.bytes,sha256:u.sha256};m.files[u.memberRoster]={size:5,sha256:u.memberRosterSha256}
+ m.provenance={baselineReceiptSha256:digest};m.files['release-info/canonical-windows-source-candidate.json']={size:1,sha256:digest};m.files['release-info/canonical-windows-native-ntfs.tap']={size:1,sha256:digest}
+ assert.equal(standardProfileStartupInventory(m).files.length,16)
+ for(const mutate of [
+  x=>x.platformScope='win32-x64-rc3-standard-profile-candidate',
+  x=>x.profileStandardBundles.modelsPair.uiSha256='2'.repeat(64),
+  x=>delete x.files['release-info/canonical-windows-native-ntfs.tap'],
+  x=>x.packages.push({name:'@deepseek-ai/dsh-client-ui-settings-models'}),
+  x=>x.packages.push({name:'@pair/llm-provider-models-ui'}),
+ ]){const bad=structuredClone(m);mutate(bad);assert.throws(()=>standardProfileStartupInventory(bad))}
+})
