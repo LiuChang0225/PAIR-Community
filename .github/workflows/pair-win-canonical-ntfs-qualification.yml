@@ -59,12 +59,40 @@ jobs:
           ref: ${{ env.EXPECTED_COMMIT }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '24.22.3'
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12.10'
+      - name: Acquire the exact original official Windows Node distribution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Use the same signed original distribution and archive pin as the
+          # existing native PAIR carrier; setup-node's repackaged cache is not it.
+          $source = 'https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip'
+          $archiveSha = 'e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f'
+          $download = Join-Path $env:PAIR_CI_ROOT 'official-node.zip'
+          $extract = Join-Path $env:PAIR_CI_ROOT 'official-node'
+          if ((Test-Path -LiteralPath $download) -or (Test-Path -LiteralPath $extract)) { throw 'Fresh official Node distribution path required' }
+          Invoke-WebRequest -Uri $source -OutFile $download
+          if ((Get-Item -LiteralPath $download).Length -ne 37762649 -or (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant() -ne $archiveSha) { throw 'Wrong exact original Node archive' }
+          # Normal Windows extraction; do not alter origin marks or OS policy.
+          Expand-Archive -LiteralPath $download -DestinationPath $extract
+          $dir = Join-Path $extract 'node-v24.22.3-win-x64'
+          $exe = Join-Path $dir 'node.exe'
+          $license = Join-Path $dir 'LICENSE'
+          $npmCli = Join-Path $dir 'node_modules/npm/bin/npm-cli.js'
+          foreach ($path in @($extract,$dir,$exe,$license,$npmCli)) {
+            if ((Get-Item -LiteralPath $path -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical official Node inputs required' }
+          }
+          if ((Get-Item -LiteralPath $license).Length -ne 160555 -or (Get-FileHash -LiteralPath $license -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ed34dd8e3f0a78dbaf00d0444ce8e285b015b765379c2e17880455f70370f8e9') { throw 'Wrong exact official Node license' }
+          # Explicitly bind subsequent source tools to the complete official ZIP:
+          # GITHUB_PATH prepends this directory to each following step.
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "PAIR_OFFICIAL_NODE=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "npm_execpath=$npmCli" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "npm_node_execpath=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "npm_config_prefix=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Exact official Node archive SHA256 $archiveSha"
       - name: Confirm exact clean source and signed official Node
         shell: pwsh
         run: |
@@ -75,14 +103,28 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Reviewed PR event base must be an ancestor of the exact tested head' }
             Write-Host "Testing exact PR head $env:EXPECTED_COMMIT on event base $env:PR_BASE_SHA, not synthetic merge $env:GITHUB_SHA"
           }
+          $expectedExe = Join-Path $env:PAIR_OFFICIAL_NODE 'node.exe'
+          $expectedNpm = Join-Path $env:PAIR_OFFICIAL_NODE 'npm.cmd'
+          $expectedNpmCli = Join-Path $env:PAIR_OFFICIAL_NODE 'node_modules/npm/bin/npm-cli.js'
           $exe = (Get-Command node -CommandType Application).Source
+          $npm = (Get-Command npm.cmd -CommandType Application).Source
+          if ($exe -ine $expectedExe -or $npm -ine $expectedNpm -or $env:npm_execpath -ine $expectedNpmCli -or $env:npm_node_execpath -ine $expectedExe -or $env:npm_config_prefix -ine $env:PAIR_OFFICIAL_NODE) { throw 'Official Node/npm PATH or executable identity differs' }
           if ((Get-Item -LiteralPath $exe).Length -ne 93944648 -or (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6') { throw 'Wrong exact official Node bytes' }
           $sig = Get-AuthenticodeSignature -LiteralPath $exe
           if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '387DC5A15A4B785E506DF9870ED4590FD794F267' -or $sig.SignerCertificate.Subject -notmatch 'OpenJS Foundation') { throw 'Official Node publisher signature unavailable' }
-          if ((node -p 'process.platform+"-"+process.arch+"-"+process.versions.node') -cne 'win32-x64-24.22.3') { throw 'Wrong native Node identity' }
+          if ((node -p 'process.platform+"-"+process.arch+"-"+process.versions.node') -cne 'win32-x64-24.22.3' -or (node -p 'process.execPath') -ine $expectedExe) { throw 'Wrong native Node identity' }
+          $npmPackage = Get-Content -LiteralPath (Join-Path $env:PAIR_OFFICIAL_NODE 'node_modules/npm/package.json') -Raw | ConvertFrom-Json
+          if ($npmPackage.name -cne 'npm' -or $npmPackage.version -cne '11.19.1') { throw 'Wrong official bundled npm package' }
+          if ((Get-FileHash -LiteralPath $expectedNpmCli -Algorithm SHA256).Hash.ToLowerInvariant() -ne '3ce7cba6f5128dd5f54c98b6a5036b0f850496878cc2e21044b675fe3c594e3e' -or (Get-FileHash -LiteralPath $npm -Algorithm SHA256).Hash.ToLowerInvariant() -ne '21b46c69ad6e2f231f02a9e120f4ba6c8e75fef5a45637103002eab99f888ab8') { throw 'Wrong exact official npm launchers' }
+          $npmPrefix = & $exe (Join-Path $env:PAIR_OFFICIAL_NODE 'node_modules/npm/bin/npm-prefix.js')
+          if ($LASTEXITCODE -ne 0 -or $npmPrefix -ine $env:PAIR_OFFICIAL_NODE) { throw 'Official npm command would resolve a foreign prefix' }
+          $nativeNpmVersion = & $exe $expectedNpmCli --version
+          if ($LASTEXITCODE -ne 0 -or $nativeNpmVersion -cne $npmPackage.version) { throw 'Official bundled npm CLI did not execute with official Node' }
+          $cmdNpmVersion = & $npm --version
+          if ($LASTEXITCODE -ne 0 -or $cmdNpmVersion -cne $nativeNpmVersion) { throw 'Official bundled npm command differs from its CLI' }
           if ((python -c 'import platform; print(platform.python_version())') -cne '3.12.10') { throw 'Wrong exact source pack Python' }
           "PAIR_RC3_PACK_PYTHON=$((Get-Command python -CommandType Application).Source)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          Write-Host "Exact reviewed source $env:EXPECTED_COMMIT, signed official Node 24.22.3 x64"
+          Write-Host "Exact reviewed source $env:EXPECTED_COMMIT, signed official Node 24.22.3 x64, bundled npm $nativeNpmVersion"
       - name: Native W0 exact official input and publisher proof
         shell: pwsh
         run: |
