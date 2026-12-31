@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {makeNoticeFeed} from './canonical-update-notice-topology-probe.mjs'
 import {observeUpdateChannel,planReleaseUpdate} from '../../distribution/enterprise-update/release-contract.mjs'
-import {requireWindowsUpdatePublication} from '../../distribution/enterprise-update/windows-update-publication.mjs'
+import {requireWindowsUpdatePublication,renameProbeInfo,createWindowsUpdateRenameProbe} from '../../distribution/enterprise-update/windows-update-publication.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const nowMs=1800000000000
 test('actual canonical signed synthetic metadata sequence is valid, only Meeting changes, no artifact authority',()=>{
@@ -68,4 +68,39 @@ test('native diagnostic observes separately but never relaxes the published-file
  assert.match(probe,/const writer=createWindowsUpdateMetadataProbe\(\{control:true,assertOwnerHeld/)
  assert.match(probe,/cControl\(feed,prior,owner\)/)
  assert.match(probe,/mark\('both-controls'\);assert\(cControlPassed\)/)
+})
+
+
+test('R3 uses exact x64 FILE_RENAME_INFO layout for only fixed metadata leaves',()=>{
+ for(const role of ['high-water','intent']){
+  const h=0x123456789n,name=Buffer.from(role+'.json','utf16le'),b=renameProbeInfo(role,h)
+  assert.equal(b.length,24+name.length);assert.equal(b.readUInt32LE(0),3)
+  assert.equal(b.readUInt32LE(4),0);assert.equal(b.readBigUInt64LE(8),h)
+  assert.equal(b.readUInt32LE(16),name.length);assert(b.subarray(20,20+name.length).equals(name))
+  assert(b.subarray(20+name.length).every(x=>x===0))
+ }
+ for(const args of [['../intent',3n],['intent',0n],['intent',-1n],['intent',1],['intent',0xffffffffffffffffn]])assert.throws(()=>renameProbeInfo(...args))
+ if(process.platform!=='win32')assert.throws(()=>createWindowsUpdateRenameProbe({control:true,assertOwnerHeld(){assert.fail('wrong platform touched owner')}}),{code:'PAIR_UPDATE_WIN_PLATFORM_UNQUALIFIED'})
+})
+test('R3 remains diagnostic only: original writer stays separate, exact ACL/identity and independent prior-byte backup required',()=>{
+ const source=readFileSync(new URL('../../distribution/enterprise-update/windows-update-publication.mjs',import.meta.url),'utf8')
+ const r3=source.slice(source.indexOf('// R3 qualification only.'))
+ assert.match(r3,/PAIR-QA-Rename-Topology-Probe/);assert.match(r3,/rename-control/)
+ assert.match(r3,/k\.setInfo\(prepared\.h,22,info,info\.length\)/)
+ assert.match(r3,/witness\.security===prior\.security/)
+ assert.match(r3,/acl\(k,h\)===prior\.security,'PAIR_UPDATE_WIN_ACL_CHANGED'\)[\s\S]*?writeHandle\(h,content/)
+ assert.match(r3,/!same\(oldCopy\.witness\.identity,prior\.identity\)/)
+ assert.match(r3,/initialBackup\(\);readDetached\(oldHandle,prior,prior\.raw\)/)
+ assert.match(r3,/std\.readUInt32LE\(16\)===0/)
+ assert.match(r3,/out\.equals\(bytes\)&&identity\(\)===before/)
+ assert.match(r3,/final\.security===prior\.security&&final\.digest===wanted&&absent\(stage\)/)
+ assert.match(r3,/poisoned=true/)
+ assert.doesNotMatch(r3,/productWriters\.set|k\.replace\(|SetSecurityInfo|SetNamedSecurityInfo|linkSync/)
+ const y=readFileSync(new URL('../../.github/workflows/pair-win-update-notice-topology-probe.yml',import.meta.url),'utf8')
+ assert.match(y,/canonical-update-notice-topology-probe\.mjs --rename/)
+ const driver=readFileSync(new URL('./canonical-update-notice-topology-probe.mjs',import.meta.url),'utf8')
+ assert.match(driver,/for\(const control of \[true,false\]\)/)
+ assert.match(driver,/independentRenameRead\(control,'intent',sha\(after\),sha\(before\)\)/)
+ assert.match(driver,/rejectWindowsUpdateMetadataResidue\(p\.home\),\{code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'\}/)
+ assert.match(driver,/originalInodeBackup:false/)
 })

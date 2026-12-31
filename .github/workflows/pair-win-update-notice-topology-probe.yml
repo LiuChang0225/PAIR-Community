@@ -74,5 +74,5 @@ jobs:
           Invoke-WebRequest -Uri 'https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.1.1.tgz' -OutFile (Join-Path $probe 'koffi-win32-x64.tgz')
           # The script alone checks and creates a new synthetic fixed child of
           # actual hosted LocalAppData, never a pre-existing profile.
-          & $exe qualification/windows-rc3/canonical-update-notice-topology-probe.mjs
+          & $exe qualification/windows-rc3/canonical-update-notice-topology-probe.mjs --rename
           if ($LASTEXITCODE -ne 0) { throw 'Native notice topology probe unconfirmed; see bounded phase receipt. No fallback.' }

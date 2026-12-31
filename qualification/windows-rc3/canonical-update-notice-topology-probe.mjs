@@ -9,7 +9,7 @@ import {lstatSync,realpathSync,mkdirSync,readdirSync,readFileSync,writeFileSync}
 import {win32 as path} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {spawnSync} from 'node:child_process'
-import {createWindowsUpdateMetadataProbe,rejectWindowsUpdateMetadataResidue} from '../../distribution/enterprise-update/windows-update-publication.mjs'
+import {createWindowsUpdateMetadataProbe,createWindowsUpdateRenameProbe,rejectWindowsUpdateMetadataResidue} from '../../distribution/enterprise-update/windows-update-publication.mjs'
 import {readUpdatePhysical,updatePhysicalDirectory} from '../../distribution/enterprise-update/local-source.mjs'
 import {intentAbsent} from '../../distribution/enterprise-update/intent-journal.mjs'
 import {observeUpdateChannel,planReleaseUpdate} from '../../distribution/enterprise-update/release-contract.mjs'
@@ -220,4 +220,89 @@ function run(){
   process.exitCode=1
  }
 }
-if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)run()
+// Separate R3 mode. The R2 original replacement test remains available
+// unchanged and its previous evidence is not reclassified.
+function renameLayout(control){
+ assert(typeof control==='boolean')
+ const local=realpathSync(process.env.LOCALAPPDATA);physical(local,true)
+ assert(local.slice(0,3).toUpperCase()==='C:\\')
+ const base=control?path.join(work,'rename-control'):path.join(local,'PAIR-QA-Rename-Topology-Probe')
+ const data=control?base:path.join(base,'data'),home=path.join(data,'profile')
+ return {base,data,home,state:path.join(home,'.enterprise-update-qualification')}
+}
+function readRenameRole(control,role){
+ assert(['intent','high-water'].includes(role))
+ const p=renameLayout(control),parent=role==='intent'?p.state:p.home
+ physical(parent,true)
+ const prior=readdirSync(parent).filter(x=>new RegExp('^\\.pair-update-'+role+'-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\\.prior$').test(x))
+ assert(prior.length<=1)
+ return {publishedSha256:sha(readUpdatePhysical(parent,role+'.json',1024*1024)),priorSha256:prior.length?sha(readUpdatePhysical(parent,prior[0],1024*1024)):null}
+}
+function independentRenameRead(control,role,wanted,prior=null){
+ const child=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--rename-read',control?'control':'local',role],{encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:4096})
+ assert(!child.error&&child.status===0&&child.signal===null)
+ assert.deepEqual(JSON.parse(child.stdout),{publishedSha256:wanted,priorSha256:prior})
+}
+function runRename(){
+ let phase='scope',topology='none'
+ try{
+  const owner=scope()
+  if(process.argv[2]==='--rename-read'){
+   assert(process.argv.length===5&&['control','local'].includes(process.argv[3]))
+   console.log(JSON.stringify(readRenameRole(process.argv[3]==='control',process.argv[4])));return
+  }
+  assert(process.argv.length===3&&process.argv[2]==='--rename')
+  assert.equal(sha(readFileSync(process.execPath)),'86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6')
+  phase='exact-locked-dependencies';installExactMembers()
+  const feed=makeNoticeFeed(Date.now()),current=Buffer.from(JSON.stringify(feed.highWater))
+  const observed=observeUpdateChannel({...feed,nowMs:Date.now()})
+  const next=Buffer.from(JSON.stringify(observed.proposedHighWater));assert.equal(observed.sequence,2)
+  const jsonBytes=sequence=>Buffer.from(JSON.stringify({kind:'pair-disposable-rename-intent-probe',sequence,installAuthorized:false}))
+  for(const control of [true,false]){
+   topology=control?'c-control':'localappdata';phase='fresh-disposable-root'
+   const p=renameLayout(control)
+   assert(intentAbsent(p.base))
+   const roots=[{path:work,identity:owner}]
+   for(const d of new Set([p.base,p.data,p.home,p.state])){mkdirSync(d);roots.push({path:d,identity:physical(d,true)})}
+   let active=true
+   const writer=createWindowsUpdateRenameProbe({control,assertOwnerHeld(){assert(active&&roots.every(r=>identityEqual(r.identity,physical(r.path,true))))}})
+   const pairs=[['high-water',current,next],['intent',jsonBytes(1),jsonBytes(2)]]
+   for(const [role,prior,target] of pairs){
+    const parent=role==='intent'?p.state:p.home,leaf=role+'.json',read=()=>readUpdatePhysical(parent,leaf,1024*1024)
+    phase='initial-'+role
+    const initial=writer.createInitial(role,prior);assert.equal(initial.digest,sha(prior));assert(initial.fileFlushed&&initial.aclPreserved)
+    independentRenameRead(control,role,sha(prior))
+    phase='held-destination-'+role
+    const req=createRequire(path.join(work,'node_modules','koffi','package.json')),koffi=req('koffi'),kernel=koffi.load('kernel32.dll')
+    const open=kernel.func('__stdcall','CreateFileW','intptr',['str16','uint32','uint32','void*','uint32','uint32','intptr']),close=kernel.func('__stdcall','CloseHandle','int',['intptr'])
+    const h=open(path.join(parent,leaf),0x80000000,1,null,3,0x00200000,0)
+    assert(![0,0n,-1,-1n,0xffffffffffffffffn].includes(h))
+    try{assert.throws(()=>writer.replace(role,target,sha(prior)),{code:'PAIR_UPDATE_WIN_NATIVE_OPEN'});assert(read().equals(prior));rejectWindowsUpdateMetadataResidue(p.home)}
+    finally{assert(close(h))}
+    phase='stale-cas-'+role
+    assert.throws(()=>writer.replace(role,target,sha('foreign expected')),{code:'PAIR_UPDATE_STARTUP_CONFLICT'})
+    assert(read().equals(prior));rejectWindowsUpdateMetadataResidue(p.home)
+    phase='owner-refusal-'+role
+    active=false;try{assert.throws(()=>writer.replace(role,target,sha(prior)))}finally{active=true}
+    assert(read().equals(prior));rejectWindowsUpdateMetadataResidue(p.home)
+    phase='replace-'+role
+    const proof=writer.replace(role,target,sha(prior));assert.deepEqual(proof,{publishedIdentityExact:true,priorStageBackupAclExact:true,oldDetachedIdentityAndBytesExact:true,independentReadbackExact:true,backupSeparateInode:true,backupRetired:true,fileFlushed:true,installAuthorized:false,powerLossQualified:false})
+    independentRenameRead(control,role,sha(target));rejectWindowsUpdateMetadataResidue(p.home)
+    console.log(JSON.stringify({scope:'native-windows-handle-rename-diagnostic',topology,role,...proof,ordinaryHeldDestinationRefusal:true,staleCasRefusal:true,ownerRefusal:true,freshProcessReadback:true,productOwnerQualified:false,originalNativeCreateReused:true,standardReplacePathInvoked:false,fullSaclQualified:false,releaseQualified:false}))
+   }
+   phase='controlled-interruption'
+   const before=jsonBytes(2),after=jsonBytes(3)
+   assert.throws(()=>writer.replace('intent',after,sha(before),true),e=>e?.code==='PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'&&e.phase==='controlled-interruption'&&e.causeCode==='PAIR_UPDATE_WIN_PROBE_INTERRUPTED')
+   const retained=writer.observeRetained()
+   assert.deepEqual(retained,{retainedPriorBytesExact:true,retainedIndependentBackupIdentityExact:true,retainedPriorAclExact:true,publishedBytesExact:true,publishedAclExact:true,installAuthorized:false})
+   independentRenameRead(control,'intent',sha(after),sha(before))
+   assert.throws(()=>rejectWindowsUpdateMetadataResidue(p.home),{code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'})
+   assert.throws(()=>writer.replace('intent',jsonBytes(4),sha(after)),{code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'})
+   console.log(JSON.stringify({scope:'native-windows-handle-rename-interruption-diagnostic',topology,...retained,retainedUnknownRefused:true,priorRecoverableByIndependentRead:true,controlledExceptionOnly:true,namespacePowerLossQualified:false,originalInodeBackup:false,productOwnerQualified:false,originalNativeCreateReused:true,standardReplacePathInvoked:false,fullSaclQualified:false,releaseQualified:false}))
+  }
+  console.log(JSON.stringify({scope:'native-windows-handle-rename-diagnostic',phase:'complete',bothTopologies:true,bothRoles:true,installAuthorized:false,releaseQualified:false,productOwnerQualified:false,originalNativeCreateReused:true,standardReplacePathInvoked:false,fullSaclQualified:false,powerLossQualified:false}))
+ }catch(e){console.error(JSON.stringify({scope:'native-windows-handle-rename-diagnostic',topology,phase,code:fixedCode(e?.code),nativePhase:new Set(['admit-parent','compare-prior','create-exact-backup','create-exact-stage','pre-rename-cas','handle-rename','final-file-flush','independent-readback','controlled-interruption','retire-exact-backup','finish']).has(e?.phase)?e.phase:null,causeCode:fixedCode(e?.causeCode),win32Error:Number.isInteger(e?.win32Error)&&e.win32Error>=0&&e.win32Error<=0xffffffff?e.win32Error:null,installAuthorized:false,releaseQualified:false,productOwnerQualified:false,standardReplacePathInvoked:false,fullSaclQualified:false,powerLossQualified:false}));process.exitCode=1}
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+ if(['--rename','--rename-read'].includes(process.argv[2]))runRename();else run()
+}
