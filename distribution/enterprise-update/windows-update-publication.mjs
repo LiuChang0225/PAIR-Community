@@ -304,9 +304,19 @@ export function createWindowsUpdateMetadataPublication({runtimeRoot,base,manifes
  * archives prepared by the dedicated hosted runner, not a product route. */
 export function createWindowsUpdateMetadataProbe({assertOwnerHeld}){
  nativePlatform()
+ const topology=process.env.GITHUB_REF==='refs/heads/qualification/windows-update-notice-topology-probe'
  check(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&process.env.GITHUB_REPOSITORY==='LiuChang0225/PAIR-Community'&&
-   process.env.GITHUB_REF==='refs/heads/qualification/windows-update-publication-probe'&&process.env.GITHUB_EVENT_NAME==='push','PAIR_UPDATE_WIN_PROBE_SCOPE')
- const root='C:\\PAIR-QA\\update-publication',profileRoot=path.join(root,'profile'),nm=path.join(root,'node_modules')
+   (topology||process.env.GITHUB_REF==='refs/heads/qualification/windows-update-publication-probe')&&process.env.GITHUB_EVENT_NAME==='push','PAIR_UPDATE_WIN_PROBE_SCOPE')
+ const root='C:\\PAIR-QA\\update-publication',nm=path.join(root,'node_modules')
+ // Qualification-only alternative topology. No caller-provided destination,
+ // no existing profile, no product writer registration (WeakMap remains empty).
+ let profileRoot=path.join(root,'profile')
+ if(topology){
+  const local=realpathSync(process.env.LOCALAPPDATA)
+  check(ordinary(local)&&local.slice(0,3).toUpperCase()==='C:\\'&&typeof process.env.GITHUB_SHA==='string'&&/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA),'PAIR_UPDATE_WIN_PROBE_SCOPE')
+  profileRoot=path.join(local,'PAIR-QA-Notice-Topology-Probe','data','profile')
+  updatePhysicalDirectory(profileRoot)
+ }
  const req=createRequire(path.join(nm,'koffi','package.json'))
  const js=path.join(nm,'koffi','index.cjs'),binaryRoot=path.join(nm,'@koromix','koffi-win32-x64'),entry=path.join(binaryRoot,'index.js'),native=path.join(binaryRoot,'win32_x64','koffi.node')
  check(req.resolve('koffi')===js&&req.resolve('@koromix/koffi-win32-x64')===entry,'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
