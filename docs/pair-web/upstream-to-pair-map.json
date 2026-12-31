@@ -1477,7 +1477,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "8c5b17c56352841c1d05143d3a8b9cfaa4664d45014a09e391c66b9e1734fcbc"
+      "sha256": "78b1afb37289d016b3d3dd2da963e06d7f47b686001444251a2de15a10fc7dc7"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1485,11 +1485,11 @@
     },
     {
       "path": "apps/pair-web/standard-profile-seeds.mjs",
-      "sha256": "6e314f7cbb21be664b40de1f3df78c4292404d456e2c20cf0c93ad1a84dc0660"
+      "sha256": "7963f8d1986c628c62e50913f205bb2c7fc8b49972611b5e1cc3863ff0f74198"
     },
     {
       "path": "apps/pair-web/standard-profile-boot.mjs",
-      "sha256": "157c0ad553a7ac0573c2b7195d54613dd10161128100901fb58358a4acf13cef"
+      "sha256": "fbc72478584ba16eec20760da982a065742ef1534760b665f3eddbf4a51fc1a3"
     },
     {
       "path": "packages/agent-factory/build-canonical-factory.mjs",
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "ed7d8eac89b5cfdf1ad9217541d241bf3c191eb9dcc0759104083547e1f30f15"
+      "sha256": "dd03889bc54b4db75b3fbb460d1474f03c71dc3bfdd9994ebb0013f3267eb2e2"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
@@ -1581,7 +1581,7 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",
-      "sha256": "a3a686bf091b7073ed224b29cc1f546ab1eb4f8afef5fdb0c4363a820a4af6b5"
+      "sha256": "f1d64b584d41f6abdf01562efe66ae6171bb71d30b6ef6c91cf18af6a4a38f6f"
     },
     {
       "path": "apps/pair-web/upstream.mjs",

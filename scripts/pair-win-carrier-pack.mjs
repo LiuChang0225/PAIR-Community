@@ -21,11 +21,18 @@ async function hash(p){
  for await(const b of createReadStream(p))h.update(b)
  return h.digest('hex')
 }
-const {values}=parseArgs({options:{inner:{type:'string'},out:{type:'string'},'node-dir':{type:'string'},'node-proof':{type:'string'},identity:{type:'string'},'runtime-lock':{type:'string'},python:{type:'string',default:'python'}}})
+const {values}=parseArgs({options:{inner:{type:'string'},out:{type:'string'},'node-dir':{type:'string'},'node-proof':{type:'string'},identity:{type:'string'},'runtime-lock':{type:'string'},python:{type:'string',default:'python'},'qualification-build':{type:'string'},'qualification-receipt':{type:'string'}}})
 assert(!sealedCarrier&&process.platform==='win32'&&process.arch==='x64'&&process.versions.node==='24.22.3','Run the canonical unsealed source packer on native Windows')
 assert(values.inner&&values.out&&values['node-dir']&&values['node-proof']&&values.identity&&values['runtime-lock'],'Usage: node scripts/pair-win-carrier-pack.mjs --inner <approved Win ZIP> --identity <source identity> --runtime-lock <reviewed native admission> --node-dir <verified official Node directory> --node-proof <native evidence JSON> --out <new carrier dir>')
 const identity=JSON.parse(readFileSync(values.identity,'utf8')),lock=JSON.parse(readFileSync(values['runtime-lock'],'utf8'))
-if(identity.schema==='pair-rc3-source-candidate/v1')assert.deepEqual(identity,rc3DeliveryIdentity());else verifySourceIdentity(localSourceIdentity(identity.releaseTag,{candidate:identity.scope==='private-native-candidate'}),identity)
+if(identity.schema==='pair-canonical-sealed-qualification/v2'){
+ assert(values['qualification-build']&&values['qualification-receipt'])
+ const {verifyCanonicalSourceBuild}=await import('../qualification/windows-rc3/source-build-receipt.mjs')
+ const verified=await verifyCanonicalSourceBuild({source:root,build:values['qualification-build'],receipt:values['qualification-receipt']})
+ const legacy=rc3DeliveryIdentity()
+ assert.deepEqual(identity,{...legacy,schema:'pair-canonical-sealed-qualification/v2',scope:'local-synthetic-canonical-qualification',evidence:'Native synthetic install/start qualification only; not authorized for distribution'})
+ assert.equal(verified.pairCommit,identity.pairCommit)
+}else if(identity.schema==='pair-rc3-source-candidate/v1')assert.deepEqual(identity,rc3DeliveryIdentity());else verifySourceIdentity(localSourceIdentity(identity.releaseTag,{candidate:identity.scope==='private-native-candidate'}),identity)
 assert.equal(identity.pairCommit,carrierSourceRevision)
 const nodeDir=realpathSync(values['node-dir']),proofRaw=readFileSync(values['node-proof']),proof=JSON.parse(proofRaw)
 validateNodeProof(proof)
@@ -43,7 +50,7 @@ const raw=execFileSync(values.python,[join(root,'scripts/pair-runtime-win-archiv
 const manifestSha256=createHash('sha256').update(raw).digest('hex')
 const pins=makeCarrierPins(identity,JSON.parse(raw),lock,{archive,manifestSha256})
 const {release,runtimeSpace}=pins
-const selectedCarrierVersion=release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':carrierVersion
+const selectedCarrierVersion=release.profileMode==='standard-profile-v2'?'node24.22.3-8-web-canonical-profile':release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':carrierVersion
 assert(!existsSync(out)&&realpathSync(dirname(out))===dirname(out),'Output must be a new physical directory')
 mkdirSync(out)
 for(const name of exact){

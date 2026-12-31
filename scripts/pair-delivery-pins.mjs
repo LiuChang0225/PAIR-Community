@@ -19,12 +19,13 @@ export function makeCarrierPins(identity,m,lock,actual){
  // An explicitly passive component proof is not the promised complete
  // Windows product. Only the distinct full native product graph is eligible
  // for the ordinary private reviewed packaging path below.
- const rc3=m.platformScope==='win32-x64-rc3-standard-profile-candidate'
+ const canonical=m.platformScope==='win32-x64-canonical-standard-profile-candidate'
+ const rc3=canonical||m.platformScope==='win32-x64-rc3-standard-profile-candidate'
  assert(rc3||(m.platformScope!=='win32-x64-core-plus-document-private-qualification'&&m.nativeComponents?.documentProcessing?.kind!=='PAIR-native-document-processing-Windows-internal-candidate'),'Passive Windows document qualification cannot be an installer')
  const product=m.platformScope==='win32-x64-native-product-private-qualification'
  let launchPreflightEntries
  if(rc3){
-   assert(identity.schema==='pair-rc3-source-candidate/v1'&&identity.scope==='public-community-fresh-candidate'&&identity.packageVersion==='0.4.0-rc.3'&&identity.releaseQualified===false)
+   assert(identity.schema===(canonical?'pair-canonical-sealed-qualification/v2':'pair-rc3-source-candidate/v1')&&identity.scope===(canonical?'local-synthetic-canonical-qualification':'public-community-fresh-candidate')&&identity.packageVersion==='0.4.0-rc.3'&&identity.releaseQualified===false)
    assert.equal(m.provenance.productVersion,identity.packageVersion)
    assert(verifyWindowsDocumentOuterManifest(m),'Complete RC3 standard profile candidate required')
    launchPreflightEntries=startupInventory(m).total
@@ -40,7 +41,7 @@ export function makeCarrierPins(identity,m,lock,actual){
  // original manifest and physical ZIP must match the independently checked
  // admission below. The existing lean approval remains mandatory otherwise.
  if(rc3){
-   assert(lock?.kind==='PAIR-rc3-native-unmodified-candidate-admission'&&lock.schema===1&&lock.pair===m.pair&&lock.releaseQualified===false&&m.releaseQualified===false,'Wrong exact private RC3 candidate admission')
+   assert(lock?.kind===(canonical?'PAIR-canonical-native-unmodified-qualification-admission':'PAIR-rc3-native-unmodified-candidate-admission')&&lock.schema===(canonical?2:1)&&lock.pair===m.pair&&lock.releaseQualified===false&&m.releaseQualified===false,'Wrong exact private RC3 candidate admission')
    assert(!Object.hasOwn(m,'leanOptimization')&&!Object.hasOwn(lock,'policyLockSha256'))
    assert.equal(lock.originalManifestSha256,actual.manifestSha256,'Original RC3 manifest changed')
  }else if(lock?.kind==='PAIR-native-unmodified-payload-admission'){
@@ -68,7 +69,7 @@ export function makeCarrierPins(identity,m,lock,actual){
  const longestRelativePath=names.reduce((max,n)=>Math.max(max,n.length),0)
  assert(longestRelativePath<=212,'New path budget requires independent review')
  return {release:{pair:m.pair,dsh:m.dsh,provider:m.provider,archiveSha256:actual.archive.sha256,archiveBytes:actual.archive.bytes,
- manifestSha256:actual.manifestSha256,node:m.node,platform:m.platform,arch:m.arch,version:m.pair.slice(0,7),longestRelativePath,...((product||rc3)?{launchPreflightEntries}:{}),...(rc3?{profileMode:'standard-profile-v1'}:{})},
+ manifestSha256:actual.manifestSha256,node:m.node,platform:m.platform,arch:m.arch,version:m.pair.slice(0,7),longestRelativePath,...((product||rc3)?{launchPreflightEntries}:{}),...(rc3?{profileMode:canonical?'standard-profile-v2':'standard-profile-v1'}:{})},
  runtimeSpace:{logicalBytes,files:Object.keys(m.files).length,aliases:Object.keys(m.links).length}}
 }
 export function renderCarrierSource(source,pins){

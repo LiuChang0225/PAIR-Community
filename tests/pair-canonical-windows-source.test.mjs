@@ -21,7 +21,8 @@ test('existing explicit source path is distinct from historical Windows ready st
  assert.equal(plan.productSource.dependencies['@pair/brand'],'0.2.1-alpha.5')
  assert(!Object.hasOwn(plan.productSource.dependencies,'@pair/copilot-kernel-runtime'))
  const launcher=await readFile(new URL('../scripts/pair-runtime-prototype.mjs',import.meta.url),'utf8')
- assert(launcher.includes("assert.equal(marker.status,'ready')"))
+ assert(launcher.includes("assert.equal(marker.status,canonical?'canonical-source-components-only':'ready')"))
+ assert(launcher.includes('verifyCanonicalSourceBuild'))
 })
 test('same reviewed current Factory source can be selected explicitly without admitting native Windows runtime',()=>{
  const options={platform:'win32',arch:'x64',product:true,nativeStop:true}
@@ -34,7 +35,8 @@ test('canonical portable paired models are not interchangeable with historical f
  assert.deepEqual(Object.keys(canonicalProductVersions),modelsSeedOrder)
  assert.deepEqual(modelsSeedOrder.slice(0,5),standardSeedOrder)
  assert.equal(canonicalProductVersions[modelsSeedOrder[0]],canonicalProductVersions[modelsSeedOrder.at(-1)])
- assert.equal(canonicalProductVersions['@pair/kb-lite'],'0.1.0-rc.7')
+ assert.equal(canonicalProductVersions['@pair/kb-lite'],'0.1.0-rc.8')
+ assert.equal(canonicalProductVersions['@pair/document-processing'],'0.1.5')
  assert.equal(Object.keys(canonicalModelsPairPins).length,2)
  const empty=new Map(modelsSeedOrder.map(n=>[n,Buffer.from('wrong')]))
  assert.throws(()=>renderCanonicalProductCohort({archives:empty,platform:'not-native'}),/different native platform/)
@@ -88,8 +90,8 @@ test('current Windows hosted qualification is exact same-repository PR head or m
  assert.match(workflow,/npmPackage\.version -cne '11\.19\.1'/)
  assert.match(workflow,/\$nativeNpmVersion = & \$expectedExe \$expectedNpmCli --version/)
  assert.doesNotMatch(workflow,/npm-prefix\.js|\$cmdNpmVersion/)
- assert.equal((workflow.match(/^          & \$env:PAIR_OFFICIAL_NODE_EXE /gm)||[]).length,6)
- assert.equal((workflow.match(/^          \$env:PATH = \$env:PAIR_OFFICIAL_NODE \+ \[IO\.Path\]::PathSeparator \+ \$env:PATH/gm)||[]).length,3)
+ assert.equal((workflow.match(/^          & \$env:PAIR_OFFICIAL_NODE_EXE /gm)||[]).length,7)
+ assert.equal((workflow.match(/^          \$env:PATH = \$env:PAIR_OFFICIAL_NODE \+ \[IO\.Path\]::PathSeparator \+ \$env:PATH/gm)||[]).length,4)
  assert.doesNotMatch(workflow,/^          node (?:apps|scripts|packages|--input-type)/m)
  assert.match(workflow,/actions\/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065/)
  assert.doesNotMatch(workflow,/contents:\s*write|actions\/upload-artifact|actions\/cache|continue-on-error:|gh release|git push|--execution-policy|Unblock-File/i)
@@ -111,6 +113,8 @@ test('current Windows hosted qualification is exact same-repository PR head or m
  assert.match(workflow,/scripts\/pair-web-rc3.mjs prepare --canonical-source-only/)
  assert.match(workflow,/packages\/host-integration\/session-authority\/run-windows-native-qualification.mjs/)
  assert.match(workflow,/releaseQualified=\$false;nativeSourceIntegrationComplete=\$false/)
+ assert.match(workflow,/qualification\/windows-rc3\/canonical-sealed-start.mjs/)
+ assert(workflow.indexOf('canonical-sealed-start.mjs')>workflow.indexOf('run-windows-native-qualification.mjs'))
 })
 
 // Structural source fixture only: no fabricated native qualification receipt.

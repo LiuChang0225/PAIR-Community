@@ -43,7 +43,7 @@ async function publishOwnerReceipt({profileRoot,receipt,observeWindowsPath}){
   const info=await physical(path);if(info.nlink!==1||info.size>128*1024)fail('PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED')
   await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
   const old=JSON.parse(await readFile(path,'utf8'))
-  if(old.schema!==1||old.stage!=='profile-resolved-before-native-activation'||!Number.isSafeInteger(old.pid)||!pin(old.manifestSha256))fail('PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED')
+  if(old.schema!==receipt.schema||old.stage!=='profile-resolved-before-native-activation'||!Number.isSafeInteger(old.pid)||!pin(old.manifestSha256))fail('PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED')
  }
  // Exclusive temporary path; do not erase an unknown file on interrupted repair.
  const handle=await open(next,'wx',0o600)
@@ -123,14 +123,17 @@ export async function prepareStandardProfileBoot(options){
 async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRuntimeManifestSha256,packageManager,cwd,signal,onStage=()=>{}},mark){
  assert(process.platform==='win32'&&process.arch==='x64'&&process.connected===true)
  assert(pin(manifestSha256)&&pin(documentRuntimeManifestSha256)&&signal instanceof AbortSignal)
- assert.equal(manifest.platformScope,'win32-x64-rc3-standard-profile-candidate')
+ const schema=manifest.platformScope==='win32-x64-canonical-standard-profile-candidate'?2:1
+ assert.equal(manifest.platformScope,schema===2?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate')
+ assert.equal(manifest.profileStandardBundles?.schema,schema)
+ const required=new Set(schema===2?['@pair/llm-provider-canonical','@pair/llm-provider-models-ui']:['@pair/llm-provider-canonical'])
  assert.equal(manifest.nativeComponents?.documentProcessing?.manifestSha256,documentRuntimeManifestSha256)
  assert.equal(await realpath(runtimeRoot),runtimeRoot);assert.equal(await realpath(profileRoot),profileRoot)
  signal.throwIfAborted()
  mark('PAIR_RC3_CHECKPOINT_NATIVE_IMPORT')
  const installAnchor=join(runtimeRoot,'upstream','apps','cli','package.json')
  const require=createRequire(installAnchor),importNative=n=>import(pathToFileURL(require.resolve(n)).href)
- const {initProfile,loadProfileDirectory,createRuntimeResolution,PluginPackages}=await importNative('@deepseek-ai/dsh-app-boot')
+ const {initProfile,loadProfileDirectory,createRuntimeResolution,PluginPackages,composeEntries,readProfilePatches}=await importNative('@deepseek-ai/dsh-app-boot')
  const {PROFILE_TEMPLATES}=await importNative('@deepseek-ai/dsh-official-bundles')
  const {runPluginCommand}=await importNative('@deepseek-ai/dsh-plugin-manager/operations')
  const {Context}=await importNative('@deepseek-ai/cordis')
@@ -149,7 +152,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
   await physical(p,true);await observeWindowsPath({profileRoot,path:p,kind:'directory',mode:'profile-meta'})
  }
  const manifestPath=join(profileDir,'package.json'),patchPath=join(profileDir,'cordis.patch.yml')
- const journalPath=join(profileDir,seed.standardSeedJournal)
+ const journalPath=join(profileDir,schema===2?seed.modelsSeedJournal:seed.standardSeedJournal)
  const initial=!await present(journalPath)
  let lastStage=-1
  const notify=phase=>{
@@ -162,13 +165,12 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
  if(initial)notify('prepare')
  else {await physical(journalPath);await observeWindowsPath({profileRoot,path:journalPath,kind:'file',mode:'profile-meta'})}
  mark('PAIR_RC3_CHECKPOINT_SEED_CATALOG')
- const verified=(initial?seed.verifyStandardSeedArchives:seed.verifyStandardSeedCatalog)({runtimeRoot,outerManifest:manifest,platform:'win32-x64'})
+ const verified=(initial?seed.verifyStandardSeedArchives:seed.verifyStandardSeedCatalog)({runtimeRoot,outerManifest:manifest,platform:'win32-x64',schema})
  assert.equal(verified.catalogSha256,manifest.profileStandardBundles.catalogSha256)
- // Current admitted Windows product is v1 only. Refuse an unfinished or
- // active v2 Models cohort before profile initialization/native mutation.
- // The new complete v2 path is separately qualified against exact native
- // source fixture archives; no Windows v2 seal exists in this candidate.
- await seed.assertLegacySeedModelsCompatibility({profileDir,verified,observe:async(path,kind)=>{if(await observeWindowsPath({profileRoot,path,kind,mode:'profile-meta'})!==true)fail('PAIR_RC3_PROFILE_PATH_UNQUALIFIED')}})
+ if(schema===2){
+   assert.deepEqual(verified.modelsPair,manifest.profileStandardBundles.modelsPair)
+   seed.assertCanonicalFreshSeedCompatibility({profileDir,verified})
+ }else await seed.assertLegacySeedModelsCompatibility({profileDir,verified,observe:async(path,kind)=>{if(await observeWindowsPath({profileRoot,path,kind,mode:'profile-meta'})!==true)fail('PAIR_RC3_PROFILE_PATH_UNQUALIFIED')}})
 
  mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
  await observePatch(patchPath,observeWindowsPath,profileRoot)
@@ -184,6 +186,12 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
  // Missing profile control files use original host init, never copy defaults
  // over an existing file or mutate user-auth settings.
  mark('PAIR_RC3_CHECKPOINT_PROFILE_INIT')
+ if(schema===2){
+   if(initial&&await present(manifestPath)){
+     seed.planStandardProfileSeeds({manifest:JSON.parse(await readFile(manifestPath,'utf8')),verified,journal:null,schema})
+   }
+   if(!initial)for(const path of [manifestPath,patchPath,join(profileDir,'pnpm-workspace.yaml')])if(!await present(path))fail('PAIR_RC3_PROFILE_METADATA_UNQUALIFIED')
+ }
  initProfile(profileDir,PROFILE_TEMPLATES.web.bundles)
  mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
  for(const path of [manifestPath,patchPath,join(profileDir,'pnpm-workspace.yaml')]){
@@ -214,10 +222,22 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
   signal.throwIfAborted();mark('PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE');return result
  }
  const qualify=(row,selected,full=true)=>qualifyStandardNativeOwner({row,selected,profileDir,full,signal,verifyInstalledStandardPackage:verifier.verifyInstalledStandardPackage,observeWindowsTree,verifyManagedWindowsShims,mark})
+ const assertCanonicalOwnerResolution=async()=>{
+   if(schema!==2)return
+   for(const name of seed.modelsSeedOrder)await resolver.assertNoFallback(name)
+   await resolver.assertNoFallback('@deepseek-ai/dsh-client-ui-settings-models',true)
+   const profile=loadProfileDirectory('dsh',profileDir,installAnchor)
+   const selectedManifest=JSON.parse(await readFile(manifestPath,'utf8'))
+   seed.assertCompatibleModelsUserPatches(profile.patches)
+   const overlayPaths=['product.patch.yml','30-settings.patch.yml','35-office-shared-environment.patch.yml'].map(name=>join(runtimeRoot,'pair-standard-seeds','profile-layers',name))
+   const context={name:'web',dir:profileDir,patchPath,installAnchor,cwd,home:profileRoot,startedBundles:selectedManifest.dsh.profile.bundles,overlayPaths,telemetryDisabledEnv:'1',telemetryModeEnv:'DISABLED'}
+   // Native layer order and actual selected owners, identical to runCli.
+   seed.assertNativeModelsRows(composeEntries([readProfilePatches('dsh',context,profile)]),'new-profile-ui')
+ }
  const fullAtSeed=new Set()
  try{
   mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION')
-  const transition=await seed.transitionStandardProfileSeeds({profileDir,verified,observeWindowsPath,
+  const transition=await seed.transitionStandardProfileSeeds({profileDir,verified,observeWindowsPath,schema,
     runNativeAdd:async(paths)=>{
       signal.throwIfAborted();notify('install')
       // A stored local file: dependency must outlive a carrier version. Keep
@@ -241,11 +261,11 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
     },
     qualifyBeforeDone:async()=>{
       if(lastStage===0)notify('install') // all already present
-      notify('verify');await refresh()
+      notify('verify');await refresh();await assertCanonicalOwnerResolution()
       for(const row of verified.packages){
         const selected=await findSelected(row.name)
         if(!selected||!selected.enabled){
-          if(row.name==='@pair/llm-provider-canonical')fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
+          if(required.has(row.name))fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
           // Preserve a prior disabled different version without qualifying it.
           if(!selected||selected.version!==row.version)continue
         }
@@ -256,17 +276,17 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
       mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION');return verified.packages.filter(row=>fullAtSeed.has(row.name)).map(row=>({name:row.name,version:row.version,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256}))
     }})
   const fullOwners=new Set(transition.fullOwners.map(x=>x.name))
-  notify('verify');await refresh()
+  notify('verify');await refresh();await assertCanonicalOwnerResolution()
   const standardOwners={},  packageReceipts=[]
   for(const row of verified.packages){
     const selected=await findSelected(row.name)
     if(!selected||!selected.enabled){
-      if(row.name==='@pair/llm-provider-canonical')fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
+      if(required.has(row.name))fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
       packageReceipts.push({name:row.name,version:selected?.version??null,scope:selected?'profile':'absent',enabled:false,archiveSha256:selected?.version===row.version?row.sha256:null,memberRosterSha256:null,verification:'not-active'})
       continue // preserved optional removal/disabled state, not resurrected
     }
     const privileged=['@pair/document-processing','@pair/kb-lite'].includes(row.name)
-    const full=privileged||!fullOwners.has(row.name)
+    const full=privileged||(schema===2&&row.name==='@pair/llm-provider-models-ui')||!fullOwners.has(row.name)
     // Newly enabled ordinary owner without exact full proof may undergo full
     // verification; the two known managed-bin packages require a qualified
     // first seed/explicit version repair rather than attempting a daily
@@ -286,7 +306,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
   signal.throwIfAborted()
   if(managedReference){mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE');await managedReference.dispose();managedReference=null}
   const ownerReceipt=Object.freeze({
-    schema:1,stage:'profile-resolved-before-native-activation',pid:process.pid,manifestSha256,
+    schema,stage:'profile-resolved-before-native-activation',pid:process.pid,manifestSha256,
     catalogSha256:verified.catalogSha256,packages:Object.freeze(packageReceipts.map(Object.freeze)),noInstallationFallback:true,
   })
   mark('PAIR_RC3_CHECKPOINT_OWNER_RECEIPT')

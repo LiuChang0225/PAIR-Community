@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {fixtureArchive} from './fixtures/standard-roster-tar.mjs'
 import {standardArchiveMemberRosterBytes} from '../apps/pair-web/standard-archive-roster.mjs'
-import { planStandardProfileSeeds, standardSeedJournal, standardSeedOrder, transitionStandardProfileSeeds, verifyStandardSeedArchives, withoutRetiredFeatureDependencies,stagePersistentSeedArchives } from '../apps/pair-web/standard-profile-seeds.mjs'
+import { planStandardProfileSeeds, modelsSeedJournal, modelsSeedOrder, standardSeedJournal, standardSeedOrder, transitionStandardProfileSeeds, verifyStandardSeedArchives, withoutRetiredFeatureDependencies,stagePersistentSeedArchives } from '../apps/pair-web/standard-profile-seeds.mjs'
 const sha=x=>createHash('sha256').update(x).digest('hex')
 const write=(file,value)=>writeFileSync(file,JSON.stringify(value))
 const read=file=>JSON.parse(readFileSync(file))
-function fixture(t) {
+function fixture(t,schema=1) {
   const root=realpathSync(mkdtempSync(join(tmpdir(),'standard-seeds-')))
   t.after(()=>rmSync(root,{recursive:true,force:true}))
   mkdirSync(join(root,'pair-standard-seeds'))
@@ -19,7 +19,7 @@ function fixture(t) {
     writeFileSync(join(root,rel),bytes)
     outerManifest.files[rel]={size:Buffer.byteLength(bytes),sha256:sha(bytes)}
   }
-  const packages=standardSeedOrder.map((name,i)=>{
+  const packages=(schema===2?modelsSeedOrder:standardSeedOrder).map((name,i)=>{
     const archive='pair-standard-seeds/'+i+'.tgz', contents=fixtureArchive(name),version='0.1.0'
     record(archive,contents)
     const memberRoster='pair-standard-seeds/'+i+'.members.json'
@@ -28,14 +28,15 @@ function fixture(t) {
     return {name,version,archive,sha256:sha(contents),bytes:contents.length,platforms:['darwin-arm64'],memberRoster,memberRosterSha256:sha(roster),memberCount:JSON.parse(roster).memberCount}
   })
   const catalogPath='pair-standard-seeds/catalog.json'
-  const catalog={schema:1,cohort:'fixture',packages}
+  const catalog={schema,cohort:'fixture',packages}
+  if(schema===2){const b=packages[0],u=packages.at(-1);catalog.modelsPair={backend:b.name,ui:u.name,version:b.version,backendSha256:b.sha256,uiSha256:u.sha256,uiMemberCount:u.memberCount,uiMemberRosterSha256:u.memberRosterSha256,wireSha256:{azureSetup:sha('fixture-a'),providerAccount:sha('fixture-b')}}}
   record(catalogPath,Buffer.from(JSON.stringify(catalog)))
-  const verify=()=>verifyStandardSeedArchives({runtimeRoot:root,outerManifest,platform:'darwin-arm64'})
+  const verify=()=>verifyStandardSeedArchives({runtimeRoot:root,outerManifest,platform:'darwin-arm64',schema})
   const verified=verify()
   const profileDir=join(root,'profile')
   mkdirSync(profileDir)
-  const manifestPath=join(profileDir,'package.json'), patchPath=join(profileDir,'cordis.patch.yml'), journalPath=join(profileDir,standardSeedJournal)
-  const initial={name:'fixture-profile', dependencies:{'@pair/meeting-notes':'0.0.9','unrelated':'1.1.1'},dsh:{profile:{bundles:['stock','stock']}}}
+  const manifestPath=join(profileDir,'package.json'), patchPath=join(profileDir,'cordis.patch.yml'), journalPath=join(profileDir,schema===2?modelsSeedJournal:standardSeedJournal)
+  const initial=schema===2?{name:'fixture-native-profile',dependencies:{},dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app']}}}:{name:'fixture-profile', dependencies:{'@pair/meeting-notes':'0.0.9','unrelated':'1.1.1'},dsh:{profile:{bundles:['stock','stock']}}}
   write(manifestPath,initial);writeFileSync(patchPath,'[]\n')
   let called=0
   const runNativeAdd=async(paths)=>{
@@ -48,7 +49,8 @@ function fixture(t) {
     return {exitCode:0}
   }
   const inspectSelected=async(name)=>({scope:'profile',version:verified.packages.find(row=>row.name===name).version,bundle:true,enabled:true})
-  const run=(overrides={})=>transitionStandardProfileSeeds({profileDir,verified,runNativeAdd,inspectSelected,...overrides})
+  const full=()=>verified.packages.map(x=>({name:x.name,version:x.version,archiveSha256:x.sha256,memberRosterSha256:x.memberRosterSha256}))
+  const run=(overrides={})=>transitionStandardProfileSeeds({profileDir,verified,runNativeAdd,inspectSelected,schema,...(schema===2?{qualifyBeforeDone:async()=>full()}:{}),...overrides})
   return {root,outerManifest,catalog,record,catalogPath,verify,verified,initial,profileDir,manifestPath,patchPath,journalPath,run,runNativeAdd,inspectSelected,called:()=>called}
 }
 test('archives are ordered provider then toolchain then product features',t=>{
@@ -166,4 +168,34 @@ test('host stores exact full owner proof, reuses only the same verified cohort a
  write(f.journalPath,{...journal,catalogSha256:'0'.repeat(64)})
  await assert.rejects(f.run({qualifyBeforeDone}),/cohort differs/)
  assert.equal(qualified,1);assert.equal(f.called(),1)
+})
+
+test('canonical six uses new journal and original once-only seed transaction',async t=>{
+ const f=fixture(t,2)
+ assert.deepEqual(f.verified.packages.map(x=>x.name),modelsSeedOrder)
+ const result=await f.run()
+ assert.equal(result.action,'seed-once');assert.equal(f.called(),1)
+ const journal=read(f.journalPath)
+ assert.equal(journal.schema,2);assert.equal(journal.kind,'canonical-fresh-schema2');assert.equal(journal.state,'done')
+ assert.deepEqual(journal.modelsPair,f.catalog.modelsPair)
+ assert.equal(journal.fullOwners.length,6)
+ assert.throws(()=>read(join(f.profileDir,standardSeedJournal)),/ENOENT/)
+ assert.equal((await f.run()).action,'already-done');assert.equal(f.called(),1)
+})
+test('canonical fresh refuses an old or interrupted seed and pre-existing store without mutation',async t=>{
+ for(const kind of ['legacy','old-v2','interrupted','store','dependency']){
+  const f=fixture(t,2)
+  if(kind==='legacy')write(join(f.profileDir,standardSeedJournal),{schema:1,state:'done'})
+  if(kind==='old-v2')write(f.journalPath,{schema:2,state:'done'})
+  if(kind==='interrupted')write(f.journalPath,{schema:2,kind:'canonical-fresh-schema2',state:'applying'})
+  if(kind==='store')mkdirSync(join(f.profileDir,'node_modules'))
+  if(kind==='dependency')write(f.manifestPath,{...f.initial,dependencies:{other:'1.0.0'}})
+  await assert.rejects(f.run(),/review/);assert.equal(f.called(),0)
+ }
+})
+test('canonical native seed requires both Models owners before durable done',async t=>{
+ const f=fixture(t,2)
+ await assert.rejects(f.run({qualifyBeforeDone:async()=>f.verified.packages.slice(0,-1).map(x=>({name:x.name,version:x.version,archiveSha256:x.sha256,memberRosterSha256:x.memberRosterSha256}))}),/full seed proof/)
+ assert.equal(read(f.journalPath).state,'blocked')
+ assert.equal(f.called(),1)
 })

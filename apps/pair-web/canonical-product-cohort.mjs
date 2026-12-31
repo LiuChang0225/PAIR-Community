@@ -9,12 +9,12 @@ import {renderRc3StandardProfileSources} from './rc3-standard-profile-sources.mj
 import {inspectStandardArchiveMembers} from './standard-archive-roster.mjs'
 import {canonicalLock} from '../../packages/host-integration/provider/canonical-runtime.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
-export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.20','0.1.4','0.1.0-rc.7','0.4.0-rc.1-pair.11','0.4.0-rc.1-pair.7','0.4.0-alpha.20'][i]])))
+export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.20','0.1.5','0.1.0-rc.8','0.4.0-rc.1-pair.11','0.4.0-rc.1-pair.7','0.4.0-alpha.20'][i]])))
 export const canonicalModelsPairPins=Object.freeze({
  '@pair/llm-provider-canonical':'526d5cec1b741972d8518bf6862d5b31d81705edf80ad36e5747be75d2fcc6f6',
  '@pair/llm-provider-models-ui':'bd1d17c93b4f3ead690ac88cbaa446cd4da3cfb868b81dc4546eee3bcc0af990',
 })
-export const canonicalPortableSeedPins=Object.freeze({...canonicalModelsPairPins,'@pair/kb-lite':'6ae81564a6d4a2f5bb87b0cebdc2d340f480346a2f573f3d276a6726c269d8d8'})
+export const canonicalPortableSeedPins=Object.freeze({...canonicalModelsPairPins,'@pair/document-processing':'8e5cef4fd04453e2be30759d3cd4ee93c3faff37a5e16eb2380d4266eae8c428','@pair/kb-lite':'890ba8c769c965c115251c109c29a0161dc8099f699713de7a64ef525a5db9f2'})
 const [backend,,,,,ui]=modelsSeedOrder
 const wireNames=Object.freeze({providerAccount:'provider-account-wire.mjs',azureSetup:'azure-setup-wire.mjs'})
 const wire=Object.freeze(Object.fromEntries(Object.entries(wireNames).map(([id,file])=>[id,canonicalLock.output[file]])))
@@ -46,7 +46,7 @@ export function renderCanonicalProductCohort({archives,platform=process.platform
  }
  const be=rows[0],front=rows.at(-1)
  const modelsPair={version:be.version,backend:be.name,backendSha256:be.sha256,ui:front.name,uiSha256:front.sha256,uiMemberRosterSha256:front.memberRosterSha256,uiMemberCount:front.memberCount,wireSha256:wire}
- const catalog={schema:2,cohort:'pair-canonical-source-alpha20',packages:rows,modelsPair}
+ const catalog={schema:2,cohort:'pair-canonical-sealed-alpha20',packages:rows,modelsPair}
  const catalogBytes=Buffer.from(JSON.stringify(catalog,null,2)+'\n'),catalogPath='pair-standard-seeds/catalog.json'
  files.set(catalogPath,catalogBytes)
  return {descriptor:{schema:2,catalog:catalogPath,catalogSha256:sha(catalogBytes),packages:rows,modelsPair},files}

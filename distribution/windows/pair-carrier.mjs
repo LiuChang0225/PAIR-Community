@@ -26,7 +26,8 @@ export const bundledNode=Object.freeze({
  nodeSha256:'86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6',nodeBytes:93944648,
  licenseSha256:'ed34dd8e3f0a78dbaf00d0444ce8e285b015b765379c2e17880455f70370f8e9',licenseBytes:160555
 })
-export const carrierVersion=release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':'node24.22.3-6-web'
+const isStandardProfile=['standard-profile-v1','standard-profile-v2'].includes(release.profileMode)
+export const carrierVersion=release.profileMode==='standard-profile-v2'?'node24.22.3-8-web-canonical-profile':release.profileMode==='standard-profile-v1'?'node24.22.3-7-web-standard-profile':'node24.22.3-6-web'
 // Exact immutable lean runtime inventory. The delivery producer verifies these values against the pinned manifest.
 export const runtimeSpace=Object.freeze(generatedCarrierPins?.runtimeSpace??{logicalBytes:1,files:1,aliases:0})
 export function validateNodeProof(proof){
@@ -126,7 +127,7 @@ export function projectedRuntimeBudget(root,version=release.version){
 export function manifestBudget(manifest,target,limit=240){
  for(const k of ['pair','dsh','provider','node','platform','arch'])assert.equal(manifest[k],release[k],'Unexpected runtime identity '+k)
  assert.equal(manifest.kind,'PAIR-Web-Pi-runtime-prototype')
- if(release.profileMode==='standard-profile-v1')assert(manifest.platformScope==='win32-x64-rc3-standard-profile-candidate'&&manifest.releaseQualified===false&&manifest.profileStandardBundles?.schema===1,'Wrong sealed standard-profile runtime scope')
+ if(isStandardProfile)assert(manifest.platformScope===(release.profileMode==='standard-profile-v2'?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate')&&manifest.releaseQualified===false&&manifest.profileStandardBundles?.schema===(release.profileMode==='standard-profile-v2'?2:1),'Wrong sealed standard-profile runtime scope')
  const keys=[manifestFile,...Object.keys(manifest.files),...Object.keys(manifest.links)]
  let longest=0,longestRelative=0
  for(const name of keys){
@@ -409,7 +410,7 @@ export function validateInstallReceipt(record,manifest,pins){
 // core carriers retain their original eight. The host's actual progress must
 // match this generated count, not a user option or mutable local setting.
 const launchPreflightEntries=release.launchPreflightEntries??8
-assert(release.profileMode==='standard-profile-v1'?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
+assert(isStandardProfile?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
 function current(base,requireRelease=true,{createData=true}={}){
  const p=join(base,pointer)
  assert(exists(p)?.isFile()&&!exists(p).isSymbolicLink(),'PAIR is not installed. Run Setup.bat first.')
@@ -1007,8 +1008,8 @@ async function start(base,options){
    // new standard profile only, pass the resulting exact native physical
    // spellings to both the command-line receipt and the launcher. Legacy
    // RC1/RC2 startup is unchanged.
-   const runtime=release.profileMode==='standard-profile-v1'?canonicalStandardStartupRoot(c.runtime):c.runtime
-   const work=release.profileMode==='standard-profile-v1'?canonicalStandardStartupRoot(c.data):c.data
+   const runtime=isStandardProfile?canonicalStandardStartupRoot(c.runtime):c.runtime
+   const work=isStandardProfile?canonicalStandardStartupRoot(c.data):c.data
    const args=['start','--runtime',runtime,'--work',work,'--manifest-sha256',c.manifestSha256]
    if(strict)args.push('--full-verify')
    child=fork(join(runtime,'pair-runtime-prototype.mjs'),args,{stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
@@ -1039,7 +1040,7 @@ async function start(base,options){
      }catch{openingFailed=true;askStop()}
    }
    verification=startupVerification({total:strict?c.verificationEntries:launchPreflightEntries,manifestSha256:c.manifestSha256,
-     standardProfile:release.profileMode==='standard-profile-v1',
+     standardProfile:isStandardProfile,
      seedFailure:code=>{
        startupFailure='profile-admission'
        const text=({
