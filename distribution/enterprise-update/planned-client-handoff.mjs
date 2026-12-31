@@ -5,7 +5,7 @@
 import {randomUUID,createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {beginNativePlannedSessionUiHandoff,capturePlannedNativeBusinessQualification,captureNativeProductUpdateOwners} from './native-admission.mjs'
+import {beginNativePlannedSessionUiHandoff,capturePlannedNativeBusinessQualification,captureNativeProductUpdateOwners,windowsNativeUpdateRootMatches} from './native-admission.mjs'
 const originalSymbol=Symbol.for('cordis.original'),orig=x=>x?.[originalSymbol]??x
 const refuse=()=>({phase:'refused',restartEligible:false,installAuthorized:false})
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)
@@ -108,7 +108,7 @@ export function createPlannedClientHandoff(ctx,controller){
     })
    }catch{return false}
   }
-  const canonicalValid=()=>canonicalScope?.kind==='pair-canonical-mac-root-qualification'&&canonicalScope.profileDir===profile.dir&&typeof canonicalScope.verify==='function'&&canonicalScope.verify(nativeCtx,carrierBinding)===true&&configuredRosterMatches()
+  const canonicalValid=()=>(canonicalScope?.kind==='pair-canonical-mac-root-qualification'&&process.platform==='darwin'||canonicalScope?.kind==='pair-canonical-windows-root-qualification'&&windowsNativeUpdateRootMatches(nativeCtx,canonicalScope))&&canonicalScope.profileDir===profile.dir&&typeof canonicalScope.verify==='function'&&canonicalScope.verify(nativeCtx,carrierBinding)===true&&configuredRosterMatches()
   if(canonicalScope?!canonicalValid():createHash('sha256').update(readFileSync(join(profile.dir,'package.json'))).digest('hex')!==carrierBinding.priorProfileStamp)return undefined
   row.carrierClaimed=true
   const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}

@@ -435,13 +435,13 @@ test('canonical sealed updater resolves exact source layout and legacy helper in
  const f={size:3,sha256:hash('abc')}
  const js=['standard-profile-seeds.mjs','standard-profile-authority.mjs','standard-archive-roster.mjs','standard-profile-boot.mjs']
  const python=['standard-package-win-observer.py','win_private_storage.py','win_selected_notes.py'].map(n=>'pair-standard-profile/windows-verifier/'+n)
- const programs=['release-contract.mjs','local-source.mjs','intent-journal.mjs','startup-update.mjs','owned-profile-hook.mjs','native-admission.mjs','planned-client-handoff.mjs','update-panel-controller.mjs','native-panel/index.mjs','native-panel/package.json','native-panel/lib/client.js'].map(n=>'distribution/enterprise-update/'+n)
+ const programs=['release-contract.mjs','local-source.mjs','intent-journal.mjs','startup-update.mjs','owned-profile-hook.mjs','native-admission.mjs','planned-client-handoff.mjs','update-panel-controller.mjs','windows-update-publication.mjs','windows-update-owner.mjs','native-panel/index.mjs','native-panel/package.json','native-panel/lib/client.js'].map(n=>'distribution/enterprise-update/'+n)
  for(const canonical of [false,true]){
   const expected=[...js.map(n=>(canonical?'apps/pair-web/':'pair-standard-profile/')+n),...python,...(canonical?programs:[])]
   const manifest={platformScope:canonical?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate',
    files:Object.fromEntries(expected.map(n=>[n,f])),links:{}}
   assert.deepEqual(standardProfileProgramInventory(manifest),expected)
-  assert.equal(expected.length,canonical?18:7)
+  assert.equal(expected.length,canonical?20:7)
   for(const mutate of [m=>delete m.files[expected[0]],m=>m.files['distribution/enterprise-update/untracked.mjs']=f,
    m=>m.files['distribution/windows/pair-carrier.mjs']=f,
    m=>m.links['foreign']=expected[0]]){
@@ -451,4 +451,21 @@ test('canonical sealed updater resolves exact source layout and legacy helper in
    assert.throws(()=>standardProfileProgramInventory(changed))
   }
  }
+})
+
+test('private selected update remains behind exact original boot authorization and native sealed owner',async()=>{
+ const {awaitVerifiedAuthorization}=await import(pathToFileURL(script).href)
+ const {EventEmitter}=await import('node:events'),digest='a'.repeat(64)
+ const target=new EventEmitter();target.connected=true;target.send=(_m,cb)=>cb(null)
+ const supplied={configSha256:'b'.repeat(64),base:'fixture-only',selectedUpdate:null,successor:null}
+ const pending=awaitVerifiedAuthorization(target,{manifestSha256:digest,signal:new AbortController().signal})
+ target.emit('message',{type:'pair-runtime-boot-authorized',manifestSha256:digest,windowsUpdateAuthorization:supplied})
+ assert.deepEqual(await pending,supplied)
+ const launcher=readFileSync(script,'utf8')
+ assert(launcher.indexOf('selectedUpdate=windowsUpdateOwnerModule.admitWindowsChildAuthorization')<launcher.indexOf('verifyBeforeBoot(process,signal=>prepareStandardProfileBoot'))
+ const owner=await import('../distribution/enterprise-update/windows-update-owner.mjs')
+ const native=await import('../distribution/enterprise-update/native-admission.mjs')
+ assert.throws(()=>owner.admitWindowsChildAuthorization({runtime:'not-admitted',work:'fixture-only',manifestSha256:digest,authorization:supplied}))
+ assert.throws(()=>owner.windowsChildUpdatePanel())
+ assert.equal(native.windowsNativeUpdateRootMatches({}),false)
 })

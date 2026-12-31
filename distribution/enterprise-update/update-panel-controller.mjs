@@ -3,13 +3,23 @@ import {randomUUID,createHash} from 'node:crypto'
 import {openSync,closeSync,fsyncSync,writeFileSync,renameSync} from 'node:fs'
 import {join,dirname} from 'node:path'
 import {isDeepStrictEqual as same} from 'node:util'
-import {planReleaseUpdate,observeUpdateChannel,isAnyMacSourceQualification} from './release-contract.mjs'
+import {planReleaseUpdate,observeUpdateChannel,isAnyMacSourceQualification,isCanonicalWindowsQualification} from './release-contract.mjs'
 import {verifyLocalPluginObjects,readUpdatePhysical,updatePhysicalDirectory} from './local-source.mjs'
 import {syncIntentDirectory,intentAbsent,digestIntent} from './intent-journal.mjs'
 import {stageLivePluginCandidate,inspectLivePluginCandidate,archiveCanonicalCurrentReady} from './startup-update.mjs'
+import {requireWindowsUpdatePublication,rejectWindowsUpdateMetadataResidue} from './windows-update-publication.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const readHigh=(p,meter)=>JSON.parse(readUpdatePhysical(dirname(p),'high-water.json',1024*1024,undefined,meter))
-const writeHigh=(p,value,expected,meter)=>{const root=updatePhysicalDirectory(dirname(p));if(!same(readHigh(p,meter),expected))throw Error('PAIR_UPDATE_STATE');const tmp=join(root,'.high-water-'+randomUUID()+'.partial'),fd=openSync(tmp,'wx',0o600);try{writeFileSync(fd,JSON.stringify(value));fsyncSync(fd)}finally{closeSync(fd)}if(!same(readHigh(p,meter),expected))throw Error('PAIR_UPDATE_STATE');renameSync(tmp,p);syncIntentDirectory(root)}
+const writeHigh=(p,value,expected,meter,windowsPublication)=>{const root=updatePhysicalDirectory(dirname(p));if(windowsPublication!==undefined){
+ const writer=requireWindowsUpdatePublication(windowsPublication,root)
+ rejectWindowsUpdateMetadataResidue(root)
+ const raw=readUpdatePhysical(root,'high-water.json',1024*1024,undefined,meter)
+ if(!same(JSON.parse(raw),expected)||p!==join(root,'high-water.json'))throw Error('PAIR_UPDATE_STATE')
+ const bytes=Buffer.from(JSON.stringify(value)),published=writer.publish('high-water',bytes,sha(raw))
+ rejectWindowsUpdateMetadataResidue(root)
+ if(published.digest!==sha(bytes)||!same(readHigh(p,meter),value))throw Error('PAIR_UPDATE_STATE')
+ return
+ }if(!same(readHigh(p,meter),expected))throw Error('PAIR_UPDATE_STATE');const tmp=join(root,'.high-water-'+randomUUID()+'.partial'),fd=openSync(tmp,'wx',0o600);try{writeFileSync(fd,JSON.stringify(value));fsyncSync(fd)}finally{closeSync(fd)}if(!same(readHigh(p,meter),expected))throw Error('PAIR_UPDATE_STATE');renameSync(tmp,p);syncIntentDirectory(root)}
 const failure=e=>{const code=e?.code??e?.message;return ['PAIR_UPDATE_LOCAL_INCOMPLETE','PAIR_UPDATE_INCOMPLETE'].includes(code)?'sync-incomplete':['PAIR_UPDATE_SIGNATURE','PAIR_UPDATE_TRUST','PAIR_UPDATE_RELEASE_PIN','PAIR_UPDATE_LOCAL_PIN','PAIR_UPDATE_LOCAL_ROSTER','PAIR_UPDATE_SCHEMA','PAIR_UPDATE_PARSE','PAIR_UPDATE_SCOPE'].includes(code)?'verification-failed':['PAIR_UPDATE_ROLLBACK','PAIR_UPDATE_EQUIVOCATION','PAIR_UPDATE_TIME'].includes(code)?'stale-feed':'unavailable'}
 /** Counts actual completed bounded descriptor reads and attempts (including
  * absent targets), not network traffic, bytes written, or progress percent. */
@@ -19,8 +29,14 @@ function measured(operation){
  const result=operation(meter)
  return {...result,readMetrics:{...io,elapsedMs:Math.round((performance.now()-start)*1000)/1000}}
 }
-export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,trust,installed,terminalReady,verifiedCurrent,assertInstalledCurrent}){
- if(!isAnyMacSourceQualification(installed)||!isAnyMacSourceQualification(trust))throw Error('qualified Mac source only')
+export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,trust,installed,terminalReady,verifiedCurrent,assertInstalledCurrent,windowsPublication}){
+ const windows=isCanonicalWindowsQualification(installed),profileRoot=dirname(stateRoot)
+ if(windows){
+  if(!isCanonicalWindowsQualification(trust)||terminalReady||verifiedCurrent||stateRoot!==join(profileRoot,'.enterprise-update-qualification')||
+     highWaterPath!==join(profileRoot,'high-water.json')||typeof assertInstalledCurrent!=='function'||!assertInstalledCurrent())throw Error('PAIR_UPDATE_WIN_OWNER_REQUIRED')
+  requireWindowsUpdatePublication(windowsPublication,profileRoot);rejectWindowsUpdateMetadataResidue(profileRoot)
+ }else if(windowsPublication!==undefined||!isAnyMacSourceQualification(installed)||!isAnyMacSourceQualification(trust))throw Error('qualified Mac source only')
+
  if(terminalReady){
   if(!verifiedCurrent||verifiedCurrent.selection.intentDigest!==terminalReady.proof.intentDigest||!same(verifiedCurrent.installed,installed)||!same(trust,terminalReady.proof.stageInput.trust)||typeof assertInstalledCurrent!=='function'||!assertInstalledCurrent())throw Error('PAIR_CANONICAL_CURRENT_READY')
  }
@@ -36,7 +52,7 @@ export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,
   const obs=observeUpdateChannel({channelEnvelope,trust,installed,highWater:old,nowMs:Date.now()})
   // As before, authenticate/advance the monotonic observation before reading
   // release or artifacts. An incomplete newer feed must not admit a rollback.
-  if(advance&&!same(old,obs.proposedHighWater)){if(terminalReady)archiveCanonicalCurrentReady(terminalReady,meter);writeHigh(highWaterPath,obs.proposedHighWater,old,meter)}
+  if(advance&&!same(old,obs.proposedHighWater)){if(terminalReady)archiveCanonicalCurrentReady(terminalReady,meter);writeHigh(highWaterPath,obs.proposedHighWater,old,meter,windowsPublication)}
   const highWater=readHigh(highWaterPath,meter)
   if(!same(highWater,obs.proposedHighWater))throw Error('PAIR_UPDATE_STATE')
   const releaseEnvelope=readMeta(root,obs.releaseObjectPath,{bytes:obs.releaseBytes,sha256:obs.releaseSha256},meter)
@@ -48,7 +64,7 @@ export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,
  const releaseFields=p=>{const changed=descriptions(p);return {releaseIdentity:p.releaseSha256,releaseVersion:p.releaseVersion,metadataVerified:true,notes:p.notes,changed,totalBytes:changed.reduce((n,r)=>n+r.bytes,0)}}
  function expectedStage(p){return {releaseSha256:p.releaseSha256,source:p.source,verifiedChanged:p.downloads.map(r=>({id:r.id,version:r.version,bytes:r.artifact.bytes,artifactSha256:r.artifact.sha256,memberRosterSha256:r.manifestSha256})),changedArtifactBytesVerified:true,unchangedInstalledBytesVerified:false,nativeReady:false,installAuthorized:false,activationAuthorized:false}}
  function observeState(metadataOnly=false,meter){
-  let prior;try{if(terminalReady&&!assertInstalledCurrent())return blocked('installed-closure-changed');prior=inspectLivePluginCandidate(stateRoot,meter)}catch{return blocked('local-intent-invalid')}
+  let prior;try{if((terminalReady||windows)&&!assertInstalledCurrent())return blocked('installed-closure-changed');if(windows){requireWindowsUpdatePublication(windowsPublication,profileRoot);rejectWindowsUpdateMetadataResidue(profileRoot)}prior=inspectLivePluginCandidate(stateRoot,meter)}catch{return blocked('local-intent-invalid')}
   if(!prior){if(terminalReady||stageObserved||snapshot.phase==='staged')return blocked('local-intent-missing');return null}
   if(prior.phase!=='live-staged'){
    if(terminalReady&&prior.phase===verifiedCurrent.selection.phase&&prior.generation===verifiedCurrent.selection.generation&&digestIntent(readUpdatePhysical(stateRoot,'intent.json',1024*1024,undefined,meter))===verifiedCurrent.selection.intentDigest)return null
@@ -107,7 +123,7 @@ export function createUpdatePanelController({sourceRoot,stateRoot,highWaterPath,
   const found=plan;plan=null
   try{
    const verified=verifyLocalPluginObjects({...found.input,highWater:readHigh(highWaterPath,meter),nowMs:Date.now(),readMeter:meter});if(!same(verified,found.v))throw Error('PAIR_UPDATE_LOCAL_PIN')
-   const result=stageLivePluginCandidate({stateRoot,stageInput:{...found.input,readMeter:meter},highWaterPath,generation:randomUUID(),...terminalReady?{terminalReady}:{}})
+   const result=stageLivePluginCandidate({stateRoot,stageInput:{...found.input,readMeter:meter},highWaterPath,generation:randomUUID(),...terminalReady?{terminalReady}:{},windowsPublication})
    stageObserved=true;snapshot={...snapshot,phase:'staged',pending:true,stageVerified:true,restartEligible:false,generation:result.generation};delete snapshot.planId;return snapshot
   }catch(e){return observeState(false,meter)??(snapshot={...base,phase:failure(e),sourceReady:false})}
  }

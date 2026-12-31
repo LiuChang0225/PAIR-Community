@@ -4,6 +4,7 @@ import {createPlannedClientHandoff} from '../planned-client-handoff.mjs'
 import {selectColdCanonicalMeetingQualification,verifyCanonicalCurrentReady} from '../startup-update.mjs'
 import {readUpdatePhysical} from '../local-source.mjs'
 import {dirname} from 'node:path'
+import {windowsChildUpdatePanel,canonicalWindowsProfileStamp} from '../windows-update-owner.mjs'
 // The historical Mac source-profile implementation is intentionally not
 // included in a sealed Windows runtime. The native Windows owner supplies
 // its own verified installed-profile evidence through the same panel.
@@ -16,10 +17,12 @@ const reply=(res,status,value)=>{const encoded=JSON.stringify(value);res.writeHe
 const isLocal=req=>['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)&&/^127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(req.headers.host??'')
 async function input(req,max=256){let n=0;const chunks=[];for await(const chunk of req){n+=chunk.length;if(n>max)throw Error('invalid');chunks.push(chunk)}return Buffer.concat(chunks).toString('utf8')}
 export function apply(ctx,config){
- if(process.platform!=='darwin'||process.arch!=='arm64'||config?.qualificationOnly!==true||process.env.PAIR_M2D_QUALIFICATION!=='1')throw Error('qualification only')
- const controller=config.currentReady?undefined:createUpdatePanelController(config)
+ const windows=process.platform==='win32'&&process.arch==='x64'&&config?.qualificationOnly===true&&config.windowsQualification===true
+ const winOwner=windows?windowsChildUpdatePanel():undefined
+ if(!windows&&(process.platform!=='darwin'||process.arch!=='arm64'||config?.qualificationOnly!==true||process.env.PAIR_M2D_QUALIFICATION!=='1'))throw Error('qualification only')
+ const controller=windows?Object.freeze(Object.fromEntries(['status','notice','check','prepare','prepareDetected'].map(name=>[name,(...args)=>winOwner.panelController()[name](...args)]))):config.currentReady?undefined:createUpdatePanelController(config)
  if(config.currentReady&&(!process.connected||process.env.PAIR_M31_CANONICAL_STATUS_QUALIFICATION!=='1'))throw Error('current native qualification owner required')
- const enabled=!config.currentReady&&config.plannedHandoffQualification===true&&process.env.PAIR_M15_QUALIFICATION==='1'
+ const enabled=windows?!winOwner.selected:!config.currentReady&&config.plannedHandoffQualification===true&&process.env.PAIR_M15_QUALIFICATION==='1'
  function mount(scope){
  const handoff=enabled?createPlannedClientHandoff(scope,controller):undefined
  let currentController
@@ -47,7 +50,7 @@ export function apply(ctx,config){
  // attempt may advertise successor polling; only the new native process
  // with the exact selected signed terminal journal may answer ready.
  let successorArm,successorReady
- const successorEnabled=!config.currentReady&&process.env.PAIR_M29_CANONICAL_RESTART_QUALIFICATION==='1'&&process.connected&&config.previousReady
+ const successorEnabled=windows?process.connected:!config.currentReady&&process.env.PAIR_M29_CANONICAL_RESTART_QUALIFICATION==='1'&&process.connected&&config.previousReady
  const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
  const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===[...keys].sort().join('|')
  const successorFields=m=>uuid(m.attemptId)&&uuid(m.generation)&&hex(m.releaseSha256)&&uuid(m.carrierGeneration)
@@ -61,6 +64,12 @@ export function apply(ctx,config){
    }
    if(m?.type!=='pair-runtime-update-successor-ready'||successorArm||successorReady||!exact(m,['type','attemptId','generation','releaseSha256','carrierGeneration','intentDigest','phase'])||!successorFields(m)||!hex(m.intentDigest)||!['ready','rolled-back'].includes(m.phase))return
    try{
+    if(windows){
+     if(!winOwner.selected)return
+     const selected=winOwner.b.cold(m.intentDigest,m.phase)
+     if(selected.generation!==m.generation||selected.releaseSha256!==m.releaseSha256||selected.selectedProfileStamp!==canonicalWindowsProfileStamp(winOwner.b.profileRoot))return
+     successorReady=Object.freeze({...m});return
+    }
     const profile=scope.get('profileContext'),profileRoot=dirname(profile.home),highWater=JSON.parse(readUpdatePhysical(dirname(config.highWaterPath),'high-water.json',1024*1024))
     const selection=selectColdCanonicalMeetingQualification({qualificationOnly:true,profileRoot,profile:profile.dir,stateRoot:config.stateRoot,highWaterPath:config.highWaterPath,previousReady:config.previousReady,stageInput:{sourceRoot:config.sourceRoot,installed:config.installed,trust:config.trust,highWater}},{expectedIntentDigest:m.intentDigest,phase:m.phase})
     if(selection.generation!==m.generation||selection.releaseSha256!==m.releaseSha256||selection.selectedProfileStamp!==canonicalPriorProfileStamp({profileDir:profile.dir,home:profile.home}))return

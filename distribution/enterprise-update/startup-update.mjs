@@ -3,10 +3,12 @@
  * One intent path; schema 1 inert candidate is deliberately NOT convertible. */
 import {mkdirSync,readdirSync,openSync,writeFileSync,closeSync,fsyncSync} from 'node:fs'
 import {join,dirname} from 'node:path'
+import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {authenticatePublisherPredecessor,planReleaseUpdate,isMacSourceQualification,isAnyMacSourceQualification,isCanonicalMacSourceQualification,isCanonicalWindowsQualification} from './release-contract.mjs'
 import {stageLocalPluginObjects,verifyLocalPluginObjects,readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline} from './local-source.mjs'
 import {readIntent,replaceIntent,syncIntentDirectory,intentAbsent,digestIntent} from './intent-journal.mjs'
+import {requireWindowsUpdatePublication,rejectWindowsUpdateMetadataResidue,inspectWindowsUpdateStagePaths} from './windows-update-publication.mjs'
 import {readStandardArchiveMemberRoster,standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
 import {modelsSeedOrder,modelsSeedJournal,assertCanonicalFreshSeedCompatibility} from '../../apps/pair-web/standard-profile-seeds.mjs'
 const check=(v,code)=>{if(!v)throw Object.assign(Error(code),{code})}
@@ -14,7 +16,7 @@ const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===keys.sort().join('|')
 const phases=['preparing','prepared','applying','native-verified','rollback-verified','rolled-back','ready','blocked','live-staged']
 const valid=v=>exact(v,['schema','kind','phase','generation','attempt','source','target','verified','reason'])&&v.schema===2&&v.kind==='PAIR-startup-candidate-qualification'&&phases.includes(v.phase)&&/^[a-f0-9-]{36}$/.test(v.generation)&&v.generation===v.attempt?.generation
-const read=(r,meter)=>readIntent(r,valid,meter),replace=(root,r,phase,fields={},meter)=>replaceIntent(root,{...r.v,phase,...fields},r.digest,valid,meter)
+const read=(r,meter)=>readIntent(r,valid,meter),replace=(root,r,phase,fields={},meter,windowsPublication)=>replaceIntent(root,{...r.v,phase,...fields},r.digest,valid,meter,windowsPublication)
 const projection=x=>({sequence:x.sequence,releaseSha256:x.releaseSha256})
 export async function runStoppedPluginUpdate(input,{assertOwnerHeld,withNativeProfileLock,inspectExact,mutateNative,probeCold,checkpoint=()=>{}}){
  const {stateRoot,profile,stageInput,highWaterPath,attempt}=input
@@ -70,11 +72,20 @@ export async function runStoppedPluginUpdate(input,{assertOwnerHeld,withNativePr
  * this fixture attempt is deliberately not a stopped mutation permit. A later
  * production admission must bind exact stopped owner/profile evidence before
  * adopting it; not implemented here. Never calls a native installer. */
-export function stageLivePluginCandidate({stateRoot,stageInput,highWaterPath,generation,previousReady,terminalReady}){
- check(isAnyMacSourceQualification(stageInput.installed)&&/^[a-f0-9-]{36}$/.test(generation),'PAIR_UPDATE_ORCHESTRATOR_QUALIFICATION_ONLY')
- updatePhysicalDirectory(dirname(stateRoot));if(intentAbsent(stateRoot)){mkdirSync(stateRoot,{mode:0o700});syncIntentDirectory(dirname(stateRoot))}
+export function stageLivePluginCandidate({stateRoot,stageInput,highWaterPath,generation,previousReady,terminalReady,windowsPublication}){
+ const windows=isCanonicalWindowsQualification(stageInput.installed)
+ const profileRoot=dirname(stateRoot)
+ if(windows){
+  check(isCanonicalWindowsQualification(stageInput.trust)&&!previousReady&&!terminalReady&&
+    stateRoot===join(profileRoot,'.enterprise-update-qualification')&&highWaterPath===join(profileRoot,'high-water.json')&&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(generation),'PAIR_UPDATE_ORCHESTRATOR_QUALIFICATION_ONLY')
+  requireWindowsUpdatePublication(windowsPublication,profileRoot);rejectWindowsUpdateMetadataResidue(profileRoot)
+ }else check(windowsPublication===undefined&&isAnyMacSourceQualification(stageInput.installed)&&/^[a-f0-9-]{36}$/.test(generation),'PAIR_UPDATE_ORCHESTRATOR_QUALIFICATION_ONLY')
+ updatePhysicalDirectory(profileRoot);if(intentAbsent(stateRoot)){mkdirSync(stateRoot,{mode:0o700});if(!windows)syncIntentDirectory(profileRoot)}
+
  updatePhysicalDirectory(stateRoot)
  const prior=read(stateRoot,stageInput.readMeter)
+ if(windows)check(!prior&&readdirSync(stateRoot).length===0,'PAIR_UPDATE_STARTUP_CONFLICT')
  const high=JSON.parse(readUpdatePhysical(dirname(highWaterPath),'high-water.json',1024*1024,undefined,stageInput.readMeter));check(equal(high,stageInput.highWater),'PAIR_UPDATE_HIGHWATER_REQUIRED')
  if(prior&&terminalReady){
   check(!previousReady&&terminalReady.profileRoot===dirname(stateRoot),'PAIR_CANONICAL_CURRENT_READY')
@@ -94,8 +105,19 @@ export function stageLivePluginCandidate({stateRoot,stageInput,highWaterPath,gen
   if(intentAbsent(path)){const fd=openSync(path,'wx',0o600);try{writeFileSync(fd,raw);fsyncSync(fd)}finally{closeSync(fd)};syncIntentDirectory(stateRoot)}
   check(digestIntent(readUpdatePhysical(stateRoot,name,1024*1024))===prior.digest,'PAIR_CANONICAL_PREVIOUS_READY')
  }else check(!previousReady&&!terminalReady&&readdirSync(stateRoot).length===0,'PAIR_UPDATE_STARTUP_CONFLICT')
- const attempt={generation,kind:terminalReady?'live-source-only-next-unqualified':'live-source-only',stopAuthorized:false},journal=replaceIntent(stateRoot,{schema:2,kind:'PAIR-startup-candidate-qualification',phase:'preparing',generation,attempt,source:projection(stageInput.installed),target:projection(high),verified:null,reason:null},prior?.digest??null,valid,stageInput.readMeter),stagePath=join(stateRoot,generation)
- try{mkdirSync(stagePath,{mode:0o700});syncIntentDirectory(stateRoot);const verified=stageLocalPluginObjects({...stageInput,nowMs:Date.now()},stagePath);check(equal(verified,verifyLocalPluginObjects({...stageInput,sourceRoot:stagePath,nowMs:Date.now()})),'PAIR_UPDATE_ORCHESTRATOR_STAGE');for(const dir of [join(stagePath,'objects','sha256'),join(stagePath,'objects'),stagePath,stateRoot])syncIntentDirectory(dir);return replace(stateRoot,journal,'live-staged',{verified},stageInput.readMeter).v}catch(e){replace(stateRoot,journal,'blocked',{reason:'stage-invalid'},stageInput.readMeter);throw e}
+ const attempt={generation,kind:terminalReady?'live-source-only-next-unqualified':'live-source-only',stopAuthorized:false},journal=replaceIntent(stateRoot,{schema:2,kind:'PAIR-startup-candidate-qualification',phase:'preparing',generation,attempt,source:projection(stageInput.installed),target:projection(high),verified:null,reason:null},prior?.digest??null,valid,stageInput.readMeter,windowsPublication),stagePath=join(stateRoot,generation)
+ try{
+  mkdirSync(stagePath,{mode:0o700});if(!windows)syncIntentDirectory(stateRoot)
+  const verified=stageLocalPluginObjects({...stageInput,nowMs:Date.now()},stagePath)
+  check(equal(verified,verifyLocalPluginObjects({...stageInput,sourceRoot:stagePath,nowMs:Date.now()})),'PAIR_UPDATE_ORCHESTRATOR_STAGE')
+  if(windows){
+   // The native Win file/ACL/identity proof is deliberately not POSIX
+   // directory fsync. A partial/missing stage never satisfies selection.
+   const receipt=windowsPublication.confirmStagedGeneration(generation,verified,high)
+   check(receipt.generation===generation&&receipt.releaseSha256===verified.releaseSha256&&receipt.installAuthorized===false,'PAIR_UPDATE_ORCHESTRATOR_STAGE')
+  }else for(const dir of [join(stagePath,'objects','sha256'),join(stagePath,'objects'),stagePath,stateRoot])syncIntentDirectory(dir)
+  return replace(stateRoot,journal,'live-staged',{verified},stageInput.readMeter,windowsPublication).v
+ }catch(e){if(e?.code!=='PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')replace(stateRoot,journal,'blocked',{reason:'stage-invalid'},stageInput.readMeter,windowsPublication);throw e}
 }
 export function inspectLivePluginCandidate(stateRoot,meter){
  updatePhysicalDirectory(dirname(stateRoot))
@@ -213,8 +235,35 @@ export function verifyCanonicalPreviousReady({stateRoot,previousReady,requireCur
  return Object.freeze({generation:r.generation,intentDigest:previousReady.intentDigest,releaseSha256:r.target.releaseSha256,rows:Object.freeze(rows.target),
    profileStamp:a.selectedProfileStamp,metadataStamp:a.selectedMetadataStamp,preservedStamp:a.preservedStamp,selectedCatalogManifestSha256:a.targetCatalogManifestSha256})
 }
-function canonicalStoppedScope({qualificationOnly,profileRoot,profile,stateRoot,highWaterPath,stageInput}){
- check(qualificationOnly===true&&process.env.PAIR_M28_CANONICAL_INSTALL_QUALIFICATION==='1'&&isCanonicalMacSourceQualification(stageInput.installed)&&
+// A selected-catalog identity is not a replacement outer runtime manifest.
+// The unchanged host seal and original v2 seed catalog remain separately
+// pinned. Only the signed component selection has a different digest.
+const windowsSelectedCatalog=(hostManifestSha256,seedCatalogSha256,rows)=>digestIntent(Buffer.from(JSON.stringify({
+ kind:'pair-canonical-windows-selected-catalog',hostManifestSha256,seedCatalogSha256,rows
+})))
+
+function canonicalWindowsRows(stageInput,verified,baseline,catalogManifestSha256){
+ const prior=stageInput.installed.components.map(canonicalRow),change=verified.verifiedChanged[0]
+ check(equal(prior.map(row=>row.id),modelsSeedOrder)&&verified.verifiedChanged.length===1&&
+   exact(change,['id','version','bytes','artifactSha256','memberRosterSha256'])&&change.id===canonicalMeeting.id,'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
+ const targetRow={id:change.id,version:change.version,bytes:change.bytes,archiveSha256:change.artifactSha256,memberRosterSha256:change.memberRosterSha256}
+ const target=prior.map(row=>row.id===change.id?targetRow:row)
+ const priorRow=prior.find(row=>row.id===change.id)
+ check(priorRow&&priorRow.version!==targetRow.version&&priorRow.archiveSha256!==targetRow.archiveSha256,'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
+ const priorCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,prior)
+ const targetCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,target)
+ return {prior,target,priorCatalog,targetCatalog,targetRow,transition:{id:change.id,prior:priorRow,target:targetRow}}
+}
+function canonicalStoppedScope({qualificationOnly,profileRoot,profile,stateRoot,highWaterPath,stageInput,windowsPublication,carrierBase,catalogRoot,catalogManifestSha256}){
+ if(isCanonicalWindowsQualification(stageInput.installed)){
+  check(qualificationOnly===true&&isCanonicalWindowsQualification(stageInput.trust)&&profileRoot===join(carrierBase,'data','profile')&&
+    profile===join(profileRoot,'profiles','web')&&stateRoot===join(profileRoot,'.enterprise-update-qualification')&&highWaterPath===join(profileRoot,'high-water.json')&&
+    catalogManifestSha256===stageInput.installed.host.manifestSha256,'PAIR_CANONICAL_STOPPED_QUALIFICATION_ONLY')
+  requireWindowsUpdatePublication(windowsPublication,profileRoot);rejectWindowsUpdateMetadataResidue(profileRoot)
+  updatePhysicalDirectory(catalogRoot);updatePhysicalDirectory(profile);updatePhysicalDirectory(stateRoot)
+  return
+ }
+ check(windowsPublication===undefined&&qualificationOnly===true&&process.env.PAIR_M28_CANONICAL_INSTALL_QUALIFICATION==='1'&&isCanonicalMacSourceQualification(stageInput.installed)&&
        isCanonicalMacSourceQualification(stageInput.trust)&&profile===join(profileRoot,'dsh/profiles/web')&&stateRoot===join(profileRoot,'.enterprise-update-qualification')&&
        highWaterPath===join(profileRoot,'high-water.json'),'PAIR_CANONICAL_STOPPED_QUALIFICATION_ONLY')
  updatePhysicalDirectory(profileRoot);updatePhysicalDirectory(profile);updatePhysicalDirectory(stateRoot)
@@ -226,6 +275,12 @@ function canonicalVerifiedStage(input,r,historical=false){
  const verified=historical?verifyCanonicalHistoricalStage(stateRoot,r.v.generation,stageInput):verifyLocalPluginObjects({...stageInput,sourceRoot:join(stateRoot,r.v.generation),nowMs:Date.now()})
  check(equal(r.v.source,projection(stageInput.installed))&&equal(r.v.target,projection(high))&&
        equal(r.v.verified,verified)&&verified.releaseSha256===high.releaseSha256,'PAIR_CANONICAL_STOPPED_STAGE')
+ if(isCanonicalWindowsQualification(stageInput.installed)){
+  rejectWindowsUpdateMetadataResidue(input.profileRoot)
+  inspectWindowsUpdateStagePaths(input.profileRoot,r.v.generation,verified,high)
+  const baseline=verifyCanonicalWindowsBaseline({catalogRoot:input.catalogRoot,catalogManifestSha256:input.catalogManifestSha256,installed:stageInput.installed})
+  return {verified,rows:canonicalWindowsRows(stageInput,verified,baseline,input.catalogManifestSha256)}
+ }
  return {verified,rows:canonicalRows(stageInput,verified)}
 }
 /** Read-only exact selected physical candidate for the existing native source
@@ -304,10 +359,15 @@ export function archiveCanonicalCurrentReady({profileRoot,proof},readMeter){
  * rollback; a failed or mixed successor is never silently repaired here. */
 export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProfileLock,inspectInstalled,mutateNative,probeCold,checkpoint=()=>{}}){
  canonicalStoppedScope(input)
- const {stateRoot,profile,profileRoot,stageInput,highWaterPath,priorCatalogManifestSha256,targetCatalogManifestSha256}=input
+ const {stateRoot,profile,profileRoot,stageInput,highWaterPath,priorCatalogManifestSha256,targetCatalogManifestSha256,windowsPublication}=input
+ const windows=isCanonicalWindowsQualification(stageInput.installed)
  check(hex(priorCatalogManifestSha256)&&hex(targetCatalogManifestSha256)&&priorCatalogManifestSha256!==targetCatalogManifestSha256,'PAIR_CANONICAL_STOPPED_CATALOG')
- const {consumeOwnedCanonicalStoppedQualification}=await import('../windows/pair-carrier.mjs')
- const transition=canonicalTransition(stageInput.installed)
+ // On installed Windows the actual Carrier is not in the sealed runtime
+ // directory. Import its exact original module instance, never a copy or a
+ // caller-provided callback. Its private one-use map supplies the authority.
+ const carrierModule=windows?pathToFileURL(join(input.carrierBase,'pair-carrier.mjs')).href:'../windows/pair-carrier.mjs'
+ const {consumeOwnedCanonicalStoppedQualification}=await import(carrierModule)
+ const transition=windows?undefined:canonicalTransition(stageInput.installed)
  if(transition===canonicalMeetingNext){
   const lineage=verifyCanonicalPreviousReady({stateRoot,previousReady:input.previousReady})
   check(equal(lineage.rows,stageInput.installed.components.map(canonicalRow))&&lineage.selectedCatalogManifestSha256===priorCatalogManifestSha256,'PAIR_CANONICAL_PREVIOUS_READY')
@@ -315,25 +375,29 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
  const stop=consumeOwnedCanonicalStoppedQualification({receipt:input.stopReceipt,lease:input.ownerLease,profileRoot,binding:input.binding,qualificationOnly:input.qualificationOnly})
  const owner=()=>stop.assertOwnerHeld()
  const locked=()=>{owner();check(readUpdatePhysical(profile,'package.json.lock',1024).toString('utf8')===process.pid+'\n','PAIR_CANONICAL_NATIVE_PROFILE_LOCK')}
+ let transactionRows
  const observed=async(rows)=>{
   const value=await inspectInstalled(rows)
-  const transition=canonicalTransition(stageInput.installed),meeting=rows.find(r=>r.id===transition.id),catalog=meeting?.version===transition.prior.version?priorCatalogManifestSha256:targetCatalogManifestSha256
+  const catalog=equal(rows,transactionRows.prior)?priorCatalogManifestSha256:equal(rows,transactionRows.target)?targetCatalogManifestSha256:null
+  check(catalog,'PAIR_CANONICAL_NATIVE_INSTALLED_CLOSURE')
   check(value&&value.noNativeRun===true&&value.catalogManifestSha256===catalog&&equal(value.rows,rows)&&hex(value.profileStamp)&&hex(value.metadataStamp)&&hex(value.preservedStamp),'PAIR_CANONICAL_NATIVE_INSTALLED_CLOSURE')
   return value
  }
- const block=(r,reason)=>replace(stateRoot,r,'blocked',{reason})
+ const block=(r,reason)=>replace(stateRoot,r,'blocked',{reason},undefined,windowsPublication)
  let r=await withNativeProfileLock(join(profile,'package.json'),async()=>{
   locked();const prior=read(stateRoot)
   check(prior?.v.phase==='live-staged'&&prior.v.reason===null&&equal(prior.v.attempt,{generation:prior.v.generation,kind:'live-source-only',stopAuthorized:false})&&
         stop.binding.generation===prior.v.generation&&stop.binding.releaseSha256===prior.v.target.releaseSha256,'PAIR_CANONICAL_STOPPED_LIVE_INTENT')
   const {verified,rows}=canonicalVerifiedStage(input,prior)
+  transactionRows=rows
+  if(windows)check(rows.priorCatalog===priorCatalogManifestSha256&&rows.targetCatalog===targetCatalogManifestSha256,'PAIR_CANONICAL_STOPPED_CATALOG')
   const initial=await observed(rows.prior)
   check(initial.profileStamp===stop.binding.priorProfileStamp,'PAIR_CANONICAL_STOPPED_PRIOR_STAMP')
   locked();check(read(stateRoot)?.digest===prior.digest,'PAIR_UPDATE_STARTUP_CONFLICT')
   const attempt={generation:prior.v.generation,kind:'owned-canonical-source-stop',binding:stop.binding,closure:stop.closure,
     priorCatalogManifestSha256,targetCatalogManifestSha256,preservedStamp:initial.preservedStamp,priorMetadataStamp:initial.metadataStamp,
     selectedMetadataStamp:null,selectedProfileStamp:null,stopAuthorized:true,installAuthorized:false}
-  let journal=replace(stateRoot,prior,'applying',{attempt});checkpoint('applying')
+  let journal=replace(stateRoot,prior,'applying',{attempt},undefined,windowsPublication);checkpoint('applying')
   let result
   try{locked();canonicalVerifiedStage(input,journal);result=await mutateNative({stagePath:join(stateRoot,journal.v.generation),verified,prior:rows.prior,target:rows.target})}catch{return block(journal,'native-manager-threw')}
   locked();check(read(stateRoot)?.digest===journal.digest,'PAIR_UPDATE_STARTUP_CONFLICT')
@@ -346,16 +410,16 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
    try{restored=await observed(rows.prior)}catch{return block(journal,'native-manager-failed-unknown')}
    if(restored.metadataStamp!==initial.metadataStamp||restored.preservedStamp!==initial.preservedStamp)return block(journal,'native-manager-failed-prior-not-exact')
    if(!String(result?.output??'').includes('restored package.json, pnpm-lock.yaml, and node_modules'))return block(journal,'native-manager-failed-prior-retained')
-   return replace(stateRoot,journal,'rollback-verified',{attempt:{...attempt,selectedMetadataStamp:restored.metadataStamp,selectedProfileStamp:restored.profileStamp},reason:'native-manager-restored-prior'})
+   return replace(stateRoot,journal,'rollback-verified',{attempt:{...attempt,selectedMetadataStamp:restored.metadataStamp,selectedProfileStamp:restored.profileStamp},reason:'native-manager-restored-prior'},undefined,windowsPublication)
   }
   checkpoint('native-mutated')
   let target;try{target=await observed(rows.target)}catch{return block(journal,'target-not-exact')}
   if(target.preservedStamp!==initial.preservedStamp||target.metadataStamp===initial.metadataStamp||target.profileStamp===initial.profileStamp)return block(journal,'target-preserved-closure-unconfirmed')
-  return replace(stateRoot,journal,'native-verified',{attempt:{...attempt,selectedMetadataStamp:target.metadataStamp,selectedProfileStamp:target.profileStamp}})
+  return replace(stateRoot,journal,'native-verified',{attempt:{...attempt,selectedMetadataStamp:target.metadataStamp,selectedProfileStamp:target.profileStamp}},undefined,windowsPublication)
  },{waitMs:1000})
  if(r.v.phase==='blocked')return r.v
  owner();check(['native-verified','rollback-verified'].includes(r.v.phase),'PAIR_CANONICAL_STOPPED_PHASE')
- const selection=selectColdCanonicalMeetingQualification(input,{expectedIntentDigest:r.digest,phase:r.v.phase})
+ const selection=windows?inspectCanonicalWindowsColdCandidate({...input,profileDir:profile,expectedIntentDigest:r.digest,phase:r.v.phase}):selectColdCanonicalMeetingQualification(input,{expectedIntentDigest:r.digest,phase:r.v.phase})
  let healthy=false
  try{owner();healthy=await probeCold(selection)===true;owner()}catch{}
  // Probe uses native host's own file lock, never held through boot. Outer
@@ -366,16 +430,34 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
   let actual
   try{canonicalVerifiedStage(input,now);actual=await observed(selection.rows)}catch{return block(now,'native-health-closure-unconfirmed')}
   if(actual.preservedStamp!==selection.preservedStamp||actual.metadataStamp!==selection.selectedMetadataStamp||actual.profileStamp!==selection.selectedProfileStamp)return block(now,'native-health-closure-changed')
-  return replace(stateRoot,now,selection.phase==='rollback-verified'?'rolled-back':'ready')
+  return replace(stateRoot,now,selection.phase==='rollback-verified'?'rolled-back':'ready',{},undefined,windowsPublication)
  },{waitMs:1000})).v
 }
 
-// A selected-catalog identity is not a replacement outer runtime manifest.
-// The unchanged host seal and original v2 seed catalog remain separately
-// pinned. Only the signed component selection has a different digest.
-const windowsSelectedCatalog=(hostManifestSha256,seedCatalogSha256,rows)=>digestIntent(Buffer.from(JSON.stringify({
- kind:'pair-canonical-windows-selected-catalog',hostManifestSha256,seedCatalogSha256,rows
-})))
+/** Exact fresh live-staged selection used by the existing held Carrier
+ * before constructing its one-use native stop binding. No stop or mutation
+ * authority is issued by these signed bytes or the intact seed journal. */
+export function inspectCanonicalWindowsLiveStage({catalogRoot,catalogManifestSha256,profileDir,stateRoot,highWaterPath,stageInput,generation,releaseSha256}){
+ const profileRoot=dirname(dirname(profileDir))
+ check(isCanonicalWindowsQualification(stageInput?.installed)&&isCanonicalWindowsQualification(stageInput?.trust)&&
+   profileDir===join(profileRoot,'profiles','web')&&stateRoot===join(profileRoot,'.enterprise-update-qualification')&&
+   highWaterPath===join(profileRoot,'high-water.json')&&catalogManifestSha256===stageInput.installed.host.manifestSha256,'PAIR_CANONICAL_STOPPED_QUALIFICATION_ONLY')
+ rejectWindowsUpdateMetadataResidue(profileRoot)
+ const baseline=verifyCanonicalWindowsBaseline({catalogRoot,catalogManifestSha256,installed:stageInput.installed})
+ const seedBytes=readUpdatePhysical(profileDir,modelsSeedJournal,1024*1024),seed=assertCanonicalFreshSeedCompatibility({profileDir,verified:baseline})
+ check(seed&&equal(JSON.parse(seedBytes),seed)&&equal(seed.fullOwners.map(row=>row.name),modelsSeedOrder),'PAIR_CANONICAL_STOPPED_STAGE')
+ const r=read(stateRoot)
+ check(r?.v.phase==='live-staged'&&r.v.reason===null&&
+   equal(r.v.attempt,{generation:r.v.generation,kind:'live-source-only',stopAuthorized:false})&&
+   r.v.generation===generation&&r.v.target.releaseSha256===releaseSha256,'PAIR_CANONICAL_STOPPED_LIVE_INTENT')
+ const {verified,rows}=canonicalVerifiedStage({profileRoot,stateRoot,stageInput,highWaterPath,catalogRoot,catalogManifestSha256},r)
+ rejectWindowsUpdateMetadataResidue(profileRoot)
+ check(read(stateRoot)?.digest===r.digest&&equal(readUpdatePhysical(profileDir,modelsSeedJournal,1024*1024),seedBytes),'PAIR_CANONICAL_STOPPED_STAGE')
+ return Object.freeze({kind:'pair-canonical-windows-live-stage',generation,releaseSha256,intentDigest:r.digest,
+   originalSeedSha256:digestIntent(seedBytes),priorCatalogManifestSha256:rows.priorCatalog,targetCatalogManifestSha256:rows.targetCatalog,
+   priorRows:Object.freeze(rows.prior.map(Object.freeze)),targetRows:Object.freeze(rows.target.map(Object.freeze)),verified,
+   stopAuthorized:false,installAuthorized:false})
+}
 
 /** Read-only successor candidate for the original native Windows boot
  * verifier. The parent must independently hold the actual Carrier lease and
@@ -388,6 +470,7 @@ export function inspectCanonicalWindowsColdCandidate({
  check(isCanonicalWindowsQualification(stageInput?.installed)&&isCanonicalWindowsQualification(stageInput?.trust)&&
    hex(expectedIntentDigest)&&['native-verified','rollback-verified','ready','rolled-back'].includes(phase),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
  const home=dirname(dirname(profileDir))
+ rejectWindowsUpdateMetadataResidue(home)
  check(profileDir===join(home,'profiles','web')&&stateRoot===join(home,'.enterprise-update-qualification')&&highWaterPath===join(home,'high-water.json'),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
  updatePhysicalDirectory(profileDir)
  const baseline=verifyCanonicalWindowsBaseline({catalogRoot,catalogManifestSha256,installed:stageInput.installed})
@@ -412,13 +495,8 @@ export function inspectCanonicalWindowsColdCandidate({
  const verified=historical?verifyCanonicalHistoricalStage(stateRoot,r.v.generation,stageInput):verifyLocalPluginObjects({...stageInput,sourceRoot:stage,nowMs:Date.now()})
  check(equal(r.v.source,projection(stageInput.installed))&&equal(r.v.target,projection(high))&&
    equal(r.v.verified,verified)&&verified.releaseSha256===high.releaseSha256,'PAIR_CANONICAL_STOPPED_STAGE')
- const prior=stageInput.installed.components.map(canonicalRow),change=verified.verifiedChanged[0]
- check(equal(prior.map(row=>row.id),modelsSeedOrder)&&verified.verifiedChanged.length===1&&
-   exact(change,['id','version','bytes','artifactSha256','memberRosterSha256'])&&change.id===canonicalMeeting.id,'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
- const targetRow={id:change.id,version:change.version,bytes:change.bytes,archiveSha256:change.artifactSha256,memberRosterSha256:change.memberRosterSha256}
- const target=prior.map(row=>row.id===change.id?targetRow:row)
- const priorCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,prior)
- const targetCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,target)
+ inspectWindowsUpdateStagePaths(home,r.v.generation,verified,high)
+ const {prior,target,targetRow,priorCatalog,targetCatalog}=canonicalWindowsRows(stageInput,verified,baseline,catalogManifestSha256)
  check(a.priorCatalogManifestSha256===priorCatalog&&a.targetCatalogManifestSha256===targetCatalog&&priorCatalog!==targetCatalog,'PAIR_CANONICAL_STOPPED_CATALOG')
  // Derive the changed roster from the authenticated exact archive itself,
  // rather than trust new row JSON from the owner or an unpinned path.
@@ -430,6 +508,7 @@ export function inspectCanonicalWindowsColdCandidate({
  const selected=rollback?baseline.packages:baseline.packages.map(row=>row.name===targetRow.id?Object.freeze({
    name:targetRow.id,version:targetRow.version,bytes:targetRow.bytes,sha256:targetRow.archiveSha256,memberRosterSha256:targetRow.memberRosterSha256,memberCount,roster,
    path:join(stage,'objects','sha256',targetRow.archiveSha256+'.tgz')}):row)
+ rejectWindowsUpdateMetadataResidue(home)
  check(read(stateRoot)?.digest===r.digest&&equal(readUpdatePhysical(profileDir,modelsSeedJournal,1024*1024),seedBytes)&&equal(assertCanonicalFreshSeedCompatibility({profileDir,verified:baseline}),seedJournal),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
  return Object.freeze({kind:'pair-canonical-windows-cold-candidate',phase,generation:r.v.generation,intentDigest:r.digest,
    releaseSha256:verified.releaseSha256,priorCatalogManifestSha256:priorCatalog,targetCatalogManifestSha256:targetCatalog,

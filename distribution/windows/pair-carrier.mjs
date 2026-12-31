@@ -5,7 +5,7 @@ import { createReadStream, closeSync, copyFileSync, existsSync, lstatSync, mkdir
 import { ChildProcess, execFile, execFileSync, fork, spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { dirname, isAbsolute, join, resolve, relative, sep, win32 } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
@@ -364,6 +364,8 @@ function lock(base){
 // exclusion owner. Node uses a local Unix socket here, not a Windows pipe;
 // no Windows or installed-product authorization follows from this seam.
 const qualificationOwnerLeases=new WeakMap(),qualificationStoppedOwners=new WeakMap(),observedChildClosures=new WeakMap()
+const macQualificationOwner=owner=>!!owner&&owner.kind===undefined&&process.platform==='darwin'&&process.arch==='arm64'&&process.env.PAIR_M28_CANONICAL_INSTALL_QUALIFICATION==='1'
+const windowsQualificationOwner=owner=>!!owner&&owner.kind==='windows-canonical'&&process.platform==='win32'&&process.arch==='x64'&&sealedCarrier&&release.profileMode==='standard-profile-v2'
 export async function acquireCarrierOwnerLeaseForQualification(base,qualificationOnly){
  const cwd=process.cwd()
  assert(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&process.env.PAIR_M27_CARRIER_FIRST_QUALIFICATION==='1'&&realpathSync(cwd)===cwd&&realpathSync(base)===base&&base===join(cwd,'profile'),'Isolated Carrier owner qualification required')
@@ -411,7 +413,7 @@ export function validateInstallReceipt(record,manifest,pins){
 // core carriers retain their original eight. The host's actual progress must
 // match this generated count, not a user option or mutable local setting.
 const launchPreflightEntries=release.launchPreflightEntries??8
-assert(release.profileMode==='standard-profile-v2'?launchPreflightEntries===43:release.profileMode==='standard-profile-v1'?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
+assert(release.profileMode==='standard-profile-v2'?launchPreflightEntries===45:release.profileMode==='standard-profile-v1'?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
 function current(base,requireRelease=true,{createData=true}={}){
  const p=join(base,pointer)
  assert(exists(p)?.isFile()&&!exists(p).isSymbolicLink(),'PAIR is not installed. Run Setup.bat first.')
@@ -854,8 +856,8 @@ export function observeOwnedUpdateStop({child,ended,binding,assertOwnerHeld,part
  assert(typeof participantId==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(participantId),'Invalid update participant')
  const ownedQualification=qualificationLease!==undefined,qualificationOwner=qualificationOwnerLeases.get(qualificationLease)
  if(ownedQualification){
-   assert(process.env.PAIR_M28_CANONICAL_INSTALL_QUALIFICATION==='1'&&process.platform==='darwin'&&process.arch==='arm64'&&
-     qualificationOwner&&child instanceof ChildProcess&&child.pid>0&&observedChildClosures.get(ended)===child&&child.connected&&participantId==='pair-native-profile','Exact native qualification Carrier lifetime required')
+   assert((macQualificationOwner(qualificationOwner)||windowsQualificationOwner(qualificationOwner)&&qualificationOwner.child===child&&qualificationOwner.ended===ended&&
+     qualificationOwner.nonce===binding.runNonce&&qualificationOwner.manifestSha256===binding.manifestSha256)&&child instanceof ChildProcess&&child.pid>0&&observedChildClosures.get(ended)===child&&child.connected&&participantId==='pair-native-profile','Exact native qualification Carrier lifetime required')
  }
  const callerAssert=assertOwnerHeld
  assertOwnerHeld=()=>{callerAssert();if(ownedQualification)qualificationOwner.assertHeld()}
@@ -903,7 +905,8 @@ export function observeOwnedUpdateStop({child,ended,binding,assertOwnerHeld,part
 }
 export function consumeOwnedCanonicalStoppedQualification({receipt,lease,profileRoot,binding,qualificationOnly}){
  const owner=qualificationStoppedOwners.get(receipt)
- assert(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&process.env.PAIR_M28_CANONICAL_INSTALL_QUALIFICATION==='1'&&
+ const authority=qualificationOwnerLeases.get(lease)
+ assert(qualificationOnly===true&&(macQualificationOwner(authority)||windowsQualificationOwner(authority)&&authority.child===owner?.child&&authority.nonce===binding?.runNonce&&authority.manifestSha256===binding?.manifestSha256)&&
    owner&&owner.lease===lease&&!owner.consumed&&owner.base===profileRoot&&qualificationOwnerLeases.get(lease)?.base===profileRoot&&
    realpathSync(profileRoot)===profileRoot&&owner.child.exitCode===0&&owner.child.signalCode===null&&!owner.child.connected&&
    receipt.kind==='owned-native-update-stopped-qualification'&&receipt.childCloseConfirmed===true&&receipt.installAuthorized===false&&
@@ -915,9 +918,10 @@ export function consumeOwnedCanonicalStoppedQualification({receipt,lease,profile
  * request, and one real replacement child. Current isolated source
  * qualification only. No user profile, alternate manager or normal Stop
  * shortcut. The existing Windows Start path remains gated separately. */
-export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,origin,input,prepareBinding,prepareCurrentChild,startCold,inspectInstalled,withNativeProfileLock,mutateNative,checkpoint=()=>{},requestDeadlineMs=90000,deadlineMs=30000}){
- assert(process.platform==='darwin'&&process.arch==='arm64'&&process.env.PAIR_M29_CANONICAL_RESTART_QUALIFICATION==='1'&&input.qualificationOnly===true)
- const authority=qualificationOwnerLeases.get(lease),uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,origin,input,prepareBinding,prepareCurrentChild,startCold,inspectInstalled,withNativeProfileLock,mutateNative,checkpoint=()=>{},requestDeadlineMs=90000,deadlineMs=30000,observedRequest}){
+ const authority=qualificationOwnerLeases.get(lease),windows=windowsQualificationOwner(authority)
+ assert(input.qualificationOnly===true&&(windows&&authority.updateRequest===observedRequest||macQualificationOwner(authority)&&process.env.PAIR_M29_CANONICAL_RESTART_QUALIFICATION==='1'&&observedRequest===undefined))
+ const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
  const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===[...keys].sort().join('|')
  assert(authority?.base===profileRoot&&realpathSync(profileRoot)===profileRoot&&child instanceof ChildProcess&&observedChildClosures.get(ended)===child&&child.connected)
  assert(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin));const owner=()=>authority.assertHeld();owner()
@@ -927,7 +931,9 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
   const receive=m=>{if(m?.type!==type)return;try{owner();assert(valid(m),'Exact inherited canonical restart message required');finish(null,m)}catch(e){finish(e)}}
   const timer=setTimeout(()=>finish(Error('PAIR_CANONICAL_RESTART_DEADLINE')),timeout);process.on('message',receive);void closed.then(()=>finish(Error('PAIR_CANONICAL_RESTART_CHILD_CLOSED')),e=>finish(e))
  })
- const request=await waitMessage(child,ended,'pair-runtime-update-ready',m=>exact(m,['type','generation','releaseSha256','attemptId'])&&uuid(m.generation)&&uuid(m.attemptId)&&hex(m.releaseSha256),requestDeadlineMs)
+ const validRequest=m=>exact(m,['type','generation','releaseSha256','attemptId'])&&uuid(m.generation)&&uuid(m.attemptId)&&hex(m.releaseSha256)
+ const request=windows?observedRequest:await waitMessage(child,ended,'pair-runtime-update-ready',validRequest,requestDeadlineMs)
+ assert(validRequest(request))
  owner();const binding=await prepareBinding(request)
  assert(binding.generation===request.generation&&binding.releaseSha256===request.releaseSha256)
  const carrierGeneration=randomUUID()
@@ -948,8 +954,9 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
  const stop=await observer.finish();owner()
  if(stop.kind!=='owned-native-update-stopped-qualification'||!stop.childCloseConfirmed)return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,installAuthorized:false})
  let next,selected
- const {runOwnedCanonicalStoppedPluginUpdate}=await import('../enterprise-update/startup-update.mjs')
- const {digestIntent}=await import('../enterprise-update/intent-journal.mjs')
+ const ownedProgram=name=>windows?pathToFileURL(join(authority.runtime,'distribution','enterprise-update',name)).href:'../enterprise-update/'+name
+ const {runOwnedCanonicalStoppedPluginUpdate}=await import(ownedProgram('startup-update.mjs'))
+ const {digestIntent}=await import(ownedProgram('intent-journal.mjs'))
  const journal=await runOwnedCanonicalStoppedPluginUpdate({...input,binding,stopReceipt:stop,ownerLease:lease},{withNativeProfileLock,inspectInstalled,mutateNative,checkpoint,probeCold:async selection=>{
   owner();selected=selection
   // The actual replacement process owns normal startup. Its private message
@@ -958,6 +965,7 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
   assert(next?.child instanceof ChildProcess&&next.child!==child&&observedChildClosures.get(next.ended)===next.child&&next.child.connected)
   const ready=await waitMessage(next.child,next.ended,'pair-runtime-update-native-ready',m=>exact(m,['type','carrierGeneration','generation','releaseSha256','intentDigest','profileStamp','origin'])&&
    m.carrierGeneration===carrierGeneration&&m.generation===selection.generation&&m.releaseSha256===selection.releaseSha256&&m.intentDigest===selection.intentDigest&&m.profileStamp===selection.selectedProfileStamp&&m.origin===origin,requestDeadlineMs)
+  if(windows)assert(await next.readyOrigin===origin,'Actual replacement native readiness URL mismatch')
   owner();return next.child.connected&&next.child.exitCode===null&&next.child.signalCode===null&&ready.origin===origin
  }})
  owner()
@@ -978,6 +986,7 @@ async function start(base,options){
  const unlock=await lock(base)
  const firstLaunch=firstLaunchProgress()
  let browserTask,browserAbort
+ let updateOwner,updateAuthority,updateRequestResolve,updateRequest,actualReadyOrigin,updateUnconfirmed=false
  let child,interval,nonce,ended,outcome,stopSent=false,stopRequested=false,cancelledBeforeLaunch=false,ready=false,openingFailed=false,startTimedOut=false,protocolFailed=false,userInterrupt=false,hostStopAt=null,stopForwarded=false,verification,verificationCancelled=false,startupFailure=null,unconfirmedTimer
  const p=join(base,status)
  const askStop=()=>{
@@ -1013,10 +1022,23 @@ async function start(base,options){
    // RC1/RC2 startup is unchanged.
    const runtime=isStandardProfile?canonicalStandardStartupRoot(c.runtime):c.runtime
    const work=isStandardProfile?canonicalStandardStartupRoot(c.data):c.data
+   if(process.env.PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE==='1'){
+     assert(sealedCarrier&&release.profileMode==='standard-profile-v2'&&process.connected)
+     const program=join(runtime,'distribution','enterprise-update','windows-update-owner.mjs'),m=verifyManifest(runtime,c.manifestSha256)
+     const pin=m.files['distribution/enterprise-update/windows-update-owner.mjs']
+     assert(pin&&realpathSync(program)===program&&lstatSync(program).nlink===1&&statSync(program).size===pin.size&&sha(readFileSync(program))===pin.sha256)
+     const {prepareWindowsCarrierUpdate}=await import(pathToFileURL(program).href)
+     const assertUpdateOwner=()=>{unlock.assertHeld();assert(!stopSent&&!stopRequested&&!exists(req),'PAIR_CANONICAL_UPDATE_OWNER_INTERRUPTED')}
+     updateOwner=prepareWindowsCarrierUpdate({base,runtime,manifestSha256:c.manifestSha256,assertOwnerHeld:assertUpdateOwner})
+     updateAuthority={kind:'windows-canonical',base:updateOwner.profileRoot,carrierBase:base,runtime,manifestSha256:c.manifestSha256,nonce,assertHeld:assertUpdateOwner}
+     qualificationOwnerLeases.set(unlock,updateAuthority)
+     updateRequest=new Promise(resolve=>{updateRequestResolve=resolve})
+   }
    const args=['start','--runtime',runtime,'--work',work,'--manifest-sha256',c.manifestSha256]
    if(strict)args.push('--full-verify')
    child=fork(join(runtime,'pair-runtime-prototype.mjs'),args,{stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
    ended=observeChildClose(child)
+   if(updateAuthority){updateAuthority.child=child;updateAuthority.ended=ended}
    atomicJson(p,{pid:process.pid,hostPid:child.pid,nonce,state:'starting',phase:strict?'verifying':'preflighting',pair:c.pair,ready:false})
    process.on('SIGINT',interrupt);process.on('SIGTERM',terminate)
    if(process.connected)process.on('disconnect',terminate)
@@ -1027,7 +1049,7 @@ async function start(base,options){
      const m=pending.match(/http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/\?token=[A-Za-z0-9_-]+(?=\s)/)
      if(!m)return
      try{
-       const local=safeReadyUrl(m[0]);verification.ready();ready=true;pending=''
+       const local=safeReadyUrl(m[0]);verification.ready();ready=true;pending='';actualReadyOrigin=new URL(local.url).origin
        atomicJson(p,{pid:process.pid,hostPid:child.pid,nonce,state:'ready',port:local.port,pair:c.pair,ready:true})
        milestone('host-ready');firstLaunch.hostReady();flushDiagnostic()
        console.log('使用期间请保留此窗口；按 Ctrl+C 或运行 Stop.bat 可正常退出。')
@@ -1068,7 +1090,7 @@ async function start(base,options){
        if(exists(req)){stopRequested=true;askStop();return}
        if(stopSent||userInterrupt){askStop();return}
        verification.authorize()
-       child.send({type:'pair-runtime-boot-authorized',manifestSha256:c.manifestSha256},error=>{
+       child.send({type:'pair-runtime-boot-authorized',manifestSha256:c.manifestSha256,...updateOwner?{windowsUpdateAuthorization:updateOwner.authorization()}:{}},error=>{
          if(error&&!stopSent){protocolFailed=true;startupFailure='verification-authorization';askStop()}
        })
        atomicJson(p,{pid:process.pid,hostPid:child.pid,nonce,state:'starting',phase:'booting',pair:c.pair,ready:false})
@@ -1089,7 +1111,12 @@ async function start(base,options){
        if(verificationCancellation(message,{manifestSha256:c.manifestSha256,stopRequested:stopSent||userInterrupt,bootStarted:verification.hasBootStarted(),ready})){verificationCancelled=true;milestone(scanName+'-cancelled')}
        return
      }
-     if(ready)return
+     if(ready){
+       if(updateAuthority&&message?.type==='pair-runtime-update-ready'&&!updateAuthority.updateRequest&&!stopSent){
+         unlock.assertHeld();updateAuthority.updateRequest=Object.freeze({...message});updateRequestResolve(updateAuthority.updateRequest)
+       }
+       return
+     }
      if(message?.type==='pair-runtime-verification-failed'){
        const category=['manifest','content','missing','inventory','io'].includes(message.category)?message.category:'unknown'
        startupFailure='verification-'+category
@@ -1105,6 +1132,76 @@ async function start(base,options){
      parseReady()
    })
    child.stderr.resume() // Never print tokens or provider details from Host output.
+   if(updateOwner){
+     const observed=await Promise.race([updateRequest,ended.then(()=>null)])
+     if(observed&&!stopSent){
+       // Real authenticated panel arm requested over this exact original child.
+       const {createWindowsStoppedAdapters,canonicalWindowsProfileStamp}=await import(pathToFileURL(join(runtime,'distribution','enterprise-update','windows-update-owner.mjs')).href)
+       const live=updateOwner.live(observed.generation,observed.releaseSha256)
+       const adapters=await createWindowsStoppedAdapters(updateOwner,live)
+       const binding={runNonce:nonce,manifestSha256:c.manifestSha256,generation:live.generation,releaseSha256:live.releaseSha256,priorProfileStamp:canonicalWindowsProfileStamp(updateOwner.profileRoot)}
+       const prepareCurrentChild=({binding,deadlineMs})=>new Promise((resolve,reject)=>{
+         const timer=setTimeout(()=>finish(Error('PAIR_CANONICAL_UPDATE_BIND_TIMEOUT')),5000)
+         const receive=m=>{if(m?.type!=='pair-runtime-update-binding-ready')return;try{assert.deepEqual(m.binding,binding);finish()}catch(e){finish(e)}}
+         const finish=e=>{clearTimeout(timer);child.removeListener('message',receive);e?reject(e):resolve()}
+         child.on('message',receive);child.send({type:'pair-runtime-update-prepare-binding',binding,deadlineMs},e=>{if(e)finish(e)})
+       })
+       const startCold=async({selection,successor,origin})=>{
+         updateAuthority.assertHeld()
+         const port=new URL(origin).port
+         assert(/^[1-9][0-9]{0,4}$/.test(port))
+         verification.close()
+         const selectedUpdate={stageInput:updateOwner.stageInput(),expectedIntentDigest:selection.intentDigest,phase:selection.phase}
+         const next=fork(join(runtime,'pair-runtime-prototype.mjs'),[...args,'--port',port],{stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
+         const nextEnded=observeChildClose(next)
+         child=next;ended=nextEnded
+         let nextReady=false,buffer='',rejectReady,resolveReady
+         const readyOrigin=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
+         // The original native verifier/protocol is shared. No liveness-only
+         // or stdout-only readiness; the actual selected owner proof follows.
+         const nextVerification=startupVerification({total:strict?c.verificationEntries:launchPreflightEntries,manifestSha256:c.manifestSha256,standardProfile:true,
+           seedFailure:code=>{startupFailure='profile-admission';rejectReady(Error(code));askStop()},
+           seedStage:phase=>machineLog('PAIR_PROFILE_STAGE='+phase),
+           progress:(completed,total)=>machineLog('PAIR_VERIFY_PROGRESS='+completed+'/'+total),
+           verified:()=>{if(stopSent||exists(req)){askStop();return}nextVerification.authorize();next.send({type:'pair-runtime-boot-authorized',manifestSha256:c.manifestSha256,
+             windowsUpdateAuthorization:updateOwner.authorization(selectedUpdate,{...successor,origin})},e=>{if(e){rejectReady(e);askStop()}})},
+           bootStarted:()=>parseNextReady(),timeout:kind=>{rejectReady(Error(kind));askStop()}})
+         verification=nextVerification
+         function parseNextReady(){
+           if(nextReady||stopSent||!nextVerification.canAcceptReady())return
+           const match=buffer.match(/http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/\?token=[A-Za-z0-9_-]+(?=\s)/)
+           if(!match)return
+           try{const local=safeReadyUrl(match[0]);assert.equal(new URL(local.url).origin,origin);nextVerification.ready();nextReady=true;buffer=''
+             atomicJson(p,{pid:process.pid,hostPid:next.pid,nonce,state:'ready',port:local.port,pair:c.pair,ready:true});resolveReady(origin)
+           }catch(e){rejectReady(e);askStop()}
+         }
+         atomicJson(p,{pid:process.pid,hostPid:next.pid,nonce,state:'starting',phase:'preflighting',pair:c.pair,ready:false})
+         next.on('message',m=>{
+           if(nextReady||m?.type==='pair-runtime-update-native-ready')return
+           if(m?.type==='pair-runtime-verification-failed'){rejectReady(Error('replacement verification failed'));askStop();return}
+           try{nextVerification.accept(m)}catch(e){rejectReady(e);askStop()}
+         })
+         next.stdout.on('data',chunk=>{if(!nextReady){buffer=(buffer+chunk.toString()).slice(-8192);parseNextReady()}})
+         next.stderr.resume();void nextEnded.then(()=>{nextVerification.close();rejectReady(Error('replacement closed before native readiness'))})
+         void readyOrigin.catch(()=>{})
+         return {child:next,ended:nextEnded,readyOrigin}
+       }
+       // Unknown after irreversible entry retains the same actual owner; no
+       // automatic replay, ordinary-stop shortcut or duplicate child.
+       updateUnconfirmed=true
+       const result=await runOwnedCanonicalRestart({child,ended,lease:unlock,profileRoot:updateOwner.profileRoot,origin:actualReadyOrigin,
+         input:{qualificationOnly:true,profileRoot:updateOwner.profileRoot,profile:updateOwner.profileDir,stateRoot:updateOwner.stateRoot,highWaterPath:updateOwner.highWaterPath,
+          stageInput:updateOwner.stageInput(),priorCatalogManifestSha256:live.priorCatalogManifestSha256,targetCatalogManifestSha256:live.targetCatalogManifestSha256,
+          windowsPublication:updateOwner.writer,carrierBase:base,catalogRoot:runtime,catalogManifestSha256:c.manifestSha256},
+         prepareBinding:()=>binding,prepareCurrentChild,startCold,...adapters,observedRequest:observed,
+         checkpoint:phase=>machineLog('PAIR_UPDATE_STAGE='+phase),requestDeadlineMs:300000,deadlineMs:120000})
+       if(result.kind==='canonical-source-update-refused-live'){updateUnconfirmed=false;if(process.connected)process.send({type:'pair-carrier-update-refused',reason:result.receipt.reason})}
+       else if(result.kind==='canonical-source-restarted-qualification'){
+         updateUnconfirmed=false;assert(child===result.child&&ended===result.ended)
+         if(process.connected)process.send({type:'pair-carrier-update-complete',phase:result.journal.phase,source:c.pair,intentDigest:result.intentDigest,installAuthorized:false})
+       }else throw Error('PAIR_CANONICAL_RESTART_STOP_UNCONFIRMED')
+     }
+   }
    outcome=await ended
    milestone('host-exit')
    verification.close()
@@ -1125,12 +1222,18 @@ async function start(base,options){
    // A local bookkeeping/pipe error after fork must not detach ownership
    // from a live verifier/host. Request its normal stop and await closure.
    if(child&&ended&&!outcome){
-     askStop()
+     if(!updateUnconfirmed)askStop()
      if(!unconfirmedTimer){
        unconfirmedTimer=setTimeout(()=>console.error('尚未确认停止，请不要重复启动。正在等待本次进程退出。\nPAIR_STOP_UNCONFIRMED'),30_000)
        unconfirmedTimer.unref()
      }
      outcome=await ended
+   }
+   if(updateUnconfirmed){
+     console.error('PAIR_UPDATE_OWNER_UNCONFIRMED; retained original exclusive ownership')
+     // Retain this process/lease. A qualified fixture may separately stop
+     // its exact owner; never publish readiness or release automatically.
+     await new Promise(()=>{})
    }
    browserAbort?.abort();await browserTask
    verification?.close()

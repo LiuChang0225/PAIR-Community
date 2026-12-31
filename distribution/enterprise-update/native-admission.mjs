@@ -4,11 +4,34 @@
  * in this cut: the real Loader and other native owners lack admission proofs.
  */
 import {createHash,randomUUID} from 'node:crypto'
+import {requireWindowsUpdatePublication} from './windows-update-publication.mjs'
 const demand=v=>{if(!v)throw new Error('PAIR_UPDATE_NATIVE_ADMISSION_UNQUALIFIED')}
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 const joinedSelectionAuthority=Symbol('private-native-joined-selection')
+// One transient claim on the exact existing native root, not a new
+// registry of plugin lifetimes or a global platform permit. Only the verified
+// child launcher binds its actual root and sealed writer before user arm.
+let windowsUpdateRoot
+const nativeOriginal=x=>x?.[Symbol.for('cordis.original')]??x
+export function bindWindowsNativeUpdateRoot(ctx,scope,writer){
+ const root=nativeOriginal(ctx?.fiber),profile=nativeOriginal(ctx?.get('profileContext')),loader=nativeOriginal(ctx?.get('loader'))
+ demand(process.platform==='win32'&&process.arch==='x64'&&process.connected&&!windowsUpdateRoot&&root?.uid===0&&root.runtime===null&&profile&&loader&&
+   scope?.kind==='pair-canonical-windows-root-qualification'&&scope.profileDir===profile.dir&&typeof scope.active==='function'&&typeof scope.verify==='function'&&scope.active(ctx)===true)
+ requireWindowsUpdatePublication(writer,profile.home)
+ windowsUpdateRoot=Object.freeze({ctx:nativeOriginal(ctx),root,profile,loader,scope,writer})
+}
+export function windowsNativeUpdateRootMatches(ctx,scope){
+ try{
+  const rootCtx=ctx?.[Symbol.for('cordis.root')]??ctx,admitted=windowsUpdateRoot
+  if(process.platform!=='win32'||process.arch!=='x64'||!process.connected||!admitted||scope!==undefined&&scope!==admitted.scope)return false
+  if(nativeOriginal(rootCtx)!==admitted.ctx||nativeOriginal(rootCtx.fiber)!==admitted.root||admitted.root.uid!==0||
+      nativeOriginal(rootCtx.get('profileContext'))!==admitted.profile||nativeOriginal(rootCtx.get('loader'))!==admitted.loader||!admitted.scope.active(rootCtx))return false
+  requireWindowsUpdatePublication(admitted.writer,admitted.profile.home);return true
+ }catch{return false}
+}
+const nativeQualificationPlatform=ctx=>process.platform==='darwin'&&process.arch==='arm64'||windowsNativeUpdateRootMatches(ctx)
 /** A trusted installation-scoped qualification participant; host supplies
  * exactly identified owner instances and checks the admitted inventory.
  * This is deliberately not exposed via HTTP/plugin registration. */
@@ -118,7 +141,7 @@ export function resolveNativeProfileUpdateParticipant(ctx,binding,canonicalScope
  // Only this trusted inherited owner request may consume the current native
  // panel arm. The old panel preview or already committed scoped receipt is
  // never a participant. Unknown ordinary product roots still fail closed.
- if(process.env.PAIR_M27_CARRIER_FIRST_QUALIFICATION!== '1'||!binding)return undefined
+ if(process.env.PAIR_M27_CARRIER_FIRST_QUALIFICATION!== '1'||!binding||process.platform==='win32'&&!windowsNativeUpdateRootMatches(ctx,canonicalScope))return undefined
  const original=Symbol.for('cordis.original'),orig=x=>x?.[original]??x
  const root=orig(ctx?.fiber),handoff=orig(ctx?.get('pairPlannedUpdateQualification'))
  if(!root||root.uid!==0||root.runtime!==null||typeof handoff?.claimNativeCarrierParticipant!=='function')return undefined
@@ -131,7 +154,7 @@ export function resolveNativeProfileUpdateParticipant(ctx,binding,canonicalScope
  * isolated profile. Busy snapshots are rolled back synchronously before any
  * admitted continuation can resume on the microtask queue. */
 export function fenceCoreAdmissionQualification({ctx,expected,originalSymbol,qualificationOnly,qualificationClose=false}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx))
  const names=['agents','agentLoop','sessions','sessionPersistence']
  demand(typeof originalSymbol==='symbol')
  const original=x=>x?.[originalSymbol]??x
@@ -353,7 +376,7 @@ export function fenceCoreAdmissionQualification({ctx,expected,originalSymbol,qua
  * stop authorization. Retained terminal rows are user-visible memory, not
  * durable output, and are never silently discarded to achieve readiness. */
 export function fenceJobsAdmissionQualification({ctx,expected,originalSymbol,qualificationOnly}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  const orig=x=>x?.[originalSymbol]??x,owner=ctx.get('jobs')
  demand(owner&&orig(owner)===expected&&typeof owner.fenceForUpdate==='function')
  const permit=owner.fenceForUpdate()
@@ -384,7 +407,7 @@ export function fenceJobsAdmissionQualification({ctx,expected,originalSymbol,qua
 
 /** Reversible exact native schedule scope only, not durable close or host stop. */
 export function fenceScheduleAdmissionQualification({ctx,expected,originalSymbol,qualificationOnly,qualificationClose=false,coreExpected}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  const orig=x=>x?.[originalSymbol]??x,owner=ctx.get('schedule')
  demand(owner&&orig(owner)===expected&&typeof owner.fenceForUpdate==='function')
  const p=owner.fenceForUpdate(qualificationClose)
@@ -474,7 +497,7 @@ export function fenceScheduleAdmissionQualification({ctx,expected,originalSymbol
 /** Exact native primary Workspace owner, reversible admission or explicitly
  * isolated zero-core named domain retirement. No profile stop authority. */
 export function fenceWorkspaceAdmissionQualification({ctx,expected,originalSymbol,qualificationOnly,qualificationClose=false,coreExpected}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  const original=x=>x?.[originalSymbol]??x,owner=ctx.get('workspaceRegistry')
  demand(owner&&original(owner)===expected&&typeof owner.fenceForUpdate==='function')
  const permit=owner.fenceForUpdate(qualificationClose)
@@ -543,7 +566,7 @@ export function fenceWorkspaceAdmissionQualification({ctx,expected,originalSymbo
 /** Reversible actual derived projection-cache owner only. Core named close
  * and mandatory detach retirement are deliberately separate. */
 export function fenceProjectionAdmissionQualification({ctx,expected,originalSymbol,qualificationOnly}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  const original=x=>x?.[originalSymbol]??x,owner=ctx.get('sessionProjectionCache')
  demand(owner&&original(owner)===expected&&typeof owner.fenceForUpdate==='function')
  const permit=owner.fenceForUpdate()
@@ -560,7 +583,7 @@ export function fenceProjectionAdmissionQualification({ctx,expected,originalSymb
  * projection Domain; neither mode is a whole-host stop. */
 export async function retireCoreWithProjectionQualification(options){return retireCoreProjectionScoped(options)}
 async function retireCoreProjectionScoped({ctx,expected,coreExpected,originalSymbol,qualificationOnly,timeoutMs,closeProjectionDomain=false},joint){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  demand(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000)
  const orig=x=>x?.[originalSymbol]??x,owner=ctx.get('sessionProjectionCache')
  demand(owner&&orig(owner)===expected&&typeof owner.fenceForUpdate==='function')
@@ -632,7 +655,7 @@ export async function closeJointScheduleCoreProjectionQualification(options){
 }
 async function prepareJointScheduleCoreProjectionQualification({ctx,expected,coreExpected,originalSymbol,qualificationOnly,timeoutMs,closeWorkspaceDomain=false},shared){
 
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  demand(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000)
  const orig=x=>x?.[originalSymbol]??x,names=['schedule','workspaceRegistry','sessionProjectionCache']
  const owners=names.map(n=>ctx.get(n));demand(names.every((n,i)=>owners[i]&&orig(owners[i])===expected[n]&&typeof owners[i].fenceForUpdate==='function'))
@@ -769,7 +792,7 @@ async function prepareJointScheduleCoreProjectionQualification({ctx,expected,cor
  * releasing the same synchronously held gates; unqualified participants
  * always block. This probe never calls any disposer or package operation. */
 export function probeNativeProfileInputQualification({ctx,originalSymbol,qualificationOnly,observeTransport=false}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  const original=x=>x?.[originalSymbol]??x
  const names=['webServer','typertGateway','pluginManager'],loader=ctx.get('loader')
  demand(loader&&typeof loader.entries==='function')
@@ -813,7 +836,7 @@ export function probeNativeProfileInputQualification({ctx,originalSymbol,qualifi
  * follower is supported; its original prepared invocation signal and
  * native terminal write must agree, never a caller-supplied count. */
 export function prepareNativeWorkspaceFeedQualification({ctx,expected,originalSymbol,qualificationOnly,timeoutMs}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  demand(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000)
  const orig=x=>x?.[originalSymbol]??x,names=['webServer','typertGateway','workspaceController','workspaceRegistry','storageDomain']
  const owners=names.map(n=>ctx.get(n)),same=()=>owners.every((x,i)=>x&&orig(ctx.get(names[i]))===expected[names[i]]&&orig(x)===expected[names[i]])
@@ -883,7 +906,7 @@ export function prepareNativeWorkspaceFeedQualification({ctx,expected,originalSy
  * exact original DeviceHub binding/generation and same native wire source.
  * No Peer logout/disposal, no Remote source or host/installation authority. */
 export function prepareNativeDevicePresenceQualification({ctx,expected,originalSymbol,qualificationOnly,timeoutMs}){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  demand(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000)
  const orig=x=>x?.[originalSymbol]??x,names=['webServer','typertGateway','deviceHub']
  const owners=names.map(n=>ctx.get(n)),same=()=>owners.every((x,i)=>x&&orig(ctx.get(names[i]))===expected[names[i]]&&orig(x)===expected[names[i]])
@@ -949,7 +972,7 @@ export function prepareNativeDevicePresenceQualification({ctx,expected,originalS
  * here. Existing independently held producer receipts cannot be chained. */
 export function probeNativeUiProducerQualification(options){return acquireNativeUiProducerScope(options,false)}
 function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualificationOnly,timeoutMs,observeLifecycleOwners=false,observeConfigurationOwner=false,joinedSelected=false,joinedPublishers=false,joinedRegistrationRetirement=false,joinedSessionRetirement=false,observeSessionUiFollowers=false,plannedUiBinding,finalPublishers=false,observeAutonomousOwners=false,deadlineAt,productOwners},holdBusiness){
- demand(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&typeof originalSymbol==='symbol')
+ demand(qualificationOnly===true&&nativeQualificationPlatform(ctx)&&typeof originalSymbol==='symbol')
  demand(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=30000)
  const orig=x=>x?.[originalSymbol]??x
  const names=['webServer','typertGateway','pluginManager','workspaceController','workspaceRegistry','storageDomain','deviceHub',...observeConfigurationOwner===true?['configEditor']:[],...observeLifecycleOwners===true?['hmr','loader']:[],...joinedPublishers===true?['settings']:[],...observeSessionUiFollowers===true?['sessionController']:[],...finalPublishers?['actionCards','pluginRecommendations']:[],...(process.env.PAIR_M25_NATIVE_ROOT_QUALIFICATION==='1'?['connection']:[])]

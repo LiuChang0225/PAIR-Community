@@ -10,7 +10,7 @@
  */
 import {createHash,randomUUID} from 'node:crypto'
 import {createRequire} from 'node:module'
-import {win32 as path} from 'node:path'
+import {win32 as path,join as localJoin,basename as localBasename} from 'node:path'
 import {release as osRelease} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {lstatSync,fstatSync,realpathSync,readdirSync,readFileSync,openSync,writeFileSync,fsyncSync,closeSync} from 'node:fs'
@@ -92,6 +92,41 @@ function acl(k,h){
   return sha(identity)
  }finally{if(pointerPresent(k.free(descriptor)))fail('PAIR_UPDATE_WIN_ACL_CLOSE')}
 }
+const productWriters=new WeakMap()
+export function requireWindowsUpdatePublication(writer,profileRoot){
+ nativePlatform()
+ const authority=productWriters.get(writer)
+ check(authority?.profileRoot===profileRoot,'PAIR_UPDATE_WIN_OWNER_REQUIRED')
+ authority.assertOwnerHeld()
+ return writer
+}
+// Closed, read-only residue veto even when the metadata happens to parse.
+// No cleanup, recovery, or inferred success from another physical name.
+export function rejectWindowsUpdateMetadataResidue(profileRoot){
+ check(localBasename(profileRoot)==='profile','PAIR_UPDATE_WIN_OWNER_REQUIRED')
+ const state=localJoin(profileRoot,'.enterprise-update-qualification')
+ for(const [directory,prefix] of [[profileRoot,'.pair-update-high-water-'],[state,'.pair-update-intent-']]){
+  if(absent(directory))continue
+  updatePhysicalDirectory(directory)
+  check(!readdirSync(directory).some(name=>name.startsWith(prefix)),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+ }
+}
+// Same fixed signed stage roster on live publication and cold selection.
+// Directory/file durability is never inferred from names alone.
+export function inspectWindowsUpdateStagePaths(profileRoot,generation,verified,highWater){
+ const row=verified?.verifiedChanged?.[0]
+ check(localBasename(profileRoot)==='profile'&&typeof generation==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(generation)&&
+   verified?.verifiedChanged?.length===1&&row?.id==='@pair/meeting-notes'&&
+   hex(row.artifactSha256)&&Number.isSafeInteger(row.bytes)&&row.bytes>0&&row.bytes<=96*1024*1024&&
+   hex(highWater?.channelSha256)&&hex(highWater?.releaseSha256)&&verified.releaseSha256===highWater.releaseSha256,'PAIR_UPDATE_WIN_METADATA')
+ const stage=localJoin(profileRoot,'.enterprise-update-qualification',generation),objects=localJoin(stage,'objects'),hashRoot=localJoin(objects,'sha256')
+ const files=[{root:stage,leaf:'channel.json',digest:highWater.channelSha256,limit:1024*1024},
+   {root:hashRoot,leaf:highWater.releaseSha256+'.json',digest:highWater.releaseSha256,limit:1024*1024},
+   {root:hashRoot,leaf:row.artifactSha256+'.tgz',digest:row.artifactSha256,limit:96*1024*1024,bytes:row.bytes}]
+ const exactNames=(dir,names)=>{updatePhysicalDirectory(dir);check(readdirSync(dir).sort().join('|')===names.sort().join('|'),'PAIR_UPDATE_WIN_STAGE_CHANGED')}
+ exactNames(stage,['channel.json','objects']);exactNames(objects,['sha256']);exactNames(hashRoot,files.slice(1).map(x=>x.leaf))
+ return Object.freeze({hashRoot,files:Object.freeze(files.map(Object.freeze))})
+}
 function makeWriter(k,profileRoot,assertOwnerHeld){
  check(typeof assertOwnerHeld==='function','PAIR_UPDATE_WIN_OWNER_REQUIRED')
  check(ordinary(profileRoot)&&path.basename(profileRoot)==='profile')
@@ -99,7 +134,42 @@ function makeWriter(k,profileRoot,assertOwnerHeld){
  const assertOwner=()=>{check(!poisoned,'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN');assertOwnerHeld()}
  // No persistent or competing lock. These are bounded native path handles
  // under the caller's one existing owner lease, released after the operation.
- return Object.freeze({publish(role,bytes,expected){
+ const confirmStagedGeneration=(generation,verified,highWater)=>{
+  assertOwner()
+  check(uuid(generation),'PAIR_UPDATE_WIN_METADATA')
+  const {hashRoot,files}=inspectWindowsUpdateStagePaths(profileRoot,generation,verified,highWater)
+  const handles=[],parents=[],observed=[]
+  const inventory=()=>inspectWindowsUpdateStagePaths(profileRoot,generation,verified,highWater)
+  const open=(p,access,extra=0)=>{const h=k.open(extended(p),access>>>0,READ_SHARE,null,3,(NO_FOLLOW|extra)>>>0,0)
+    if(invalid(h))fail('PAIR_UPDATE_WIN_NATIVE_OPEN',k.error());handles.push(h);return h}
+  try{
+   rejectWindowsUpdateMetadataResidue(profileRoot)
+   let current=hashRoot.slice(0,3)
+   for(const segment of ['',...hashRoot.slice(3).split('\\')]){
+    if(segment)current=path.join(current,segment)
+    const handle=open(current,ACCESS_READ,DIRECTORY),identity=observe(k,handle,current,true)
+    if(parents.length)check(identity.volume===parents[0].identity.volume)
+    parents.push({path:current,handle,identity,security:acl(k,handle)})
+   }
+   const volumeName=Buffer.alloc(128)
+   check(k.drive(hashRoot.slice(0,3))===3&&k.volume(parents[0].handle,null,0,null,null,null,volumeName,64)&&volumeName.toString('utf16le').split('\0')[0]==='NTFS','PAIR_UPDATE_WIN_VOLUME')
+   inventory()
+   for(const f of files){
+    const p=path.join(f.root,f.leaf),handle=open(p,ACCESS_WRITE,WRITE_THROUGH),identity=observe(k,handle,p,false),security=acl(k,handle)
+    check(identity.volume===parents[0].identity.volume)
+    const verify=()=>{const bytes=readUpdatePhysical(f.root,f.leaf,f.limit);check(sha(bytes)===f.digest&&(f.bytes===undefined||bytes.length===f.bytes)&&
+      same(observe(k,handle,p,false),identity)&&acl(k,handle)===security,'PAIR_UPDATE_WIN_STAGE_CHANGED')}
+    verify();if(!k.flush(handle))fail('PAIR_UPDATE_WIN_FILE_FLUSH',k.error());observed.push(verify)
+   }
+   assertOwner();inventory();for(const p of parents)check(same(observe(k,p.handle,p.path,true),p.identity)&&acl(k,p.handle)===p.security,'PAIR_UPDATE_WIN_STAGE_CHANGED')
+   for(const verify of observed)verify()
+  }catch(error){poisoned=true;throw Object.assign(Error('PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'),{code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',phase:'immutable-stage',causeCode:error?.code??'unknown'})}
+  finally{let failed=false;for(const h of handles.reverse())if(!k.close(h))failed=true
+   if(failed){poisoned=true;fail('PAIR_UPDATE_WIN_CLOSE_UNKNOWN')}}
+  try{assertOwner()}catch{poisoned=true;fail('PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')}
+  return Object.freeze({kind:'windows-update-immutable-stage-process-observed',generation,releaseSha256:verified.releaseSha256,namespacePowerLossQualified:false,installAuthorized:false})
+ }
+ return Object.freeze({confirmStagedGeneration,publish(role,bytes,expected){
   assertOwner();check(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=1024*1024&&(expected===null||hex(expected)),'PAIR_UPDATE_WIN_METADATA')
   const wanted=sha(bytes),n=windowsUpdateMetadataNames(profileRoot,role,randomUUID())
   const full=leaf=>path.join(n.parent,leaf),destination=full(n.leaf),stage=full(n.stage),backup=full(n.backup)
@@ -226,7 +296,9 @@ export function createWindowsUpdateMetadataPublication({runtimeRoot,base,manifes
  const nativeRelative=path.relative(runtimeRoot,realpathSync(nativePackage))
  check(ordinary(nativePackage)&&nativeRelative!==''&&nativeRelative!=='..'&&!nativeRelative.startsWith('..\\')&&!path.isAbsolute(nativeRelative),'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
  const profileRoot=path.join(base,'data','profile');updatePhysicalDirectory(profileRoot);assertOwnerHeld()
- return makeWriter(api(createRequire(nativePackage)),profileRoot,assertOwnerHeld)
+ const writer=makeWriter(api(createRequire(nativePackage)),profileRoot,assertOwnerHeld)
+ productWriters.set(writer,Object.freeze({profileRoot,assertOwnerHeld}))
+ return writer
 }
 /** Native capability probe only, exact two official locked dependency
  * archives prepared by the dedicated hosted runner, not a product route. */

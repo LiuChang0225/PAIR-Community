@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash,generateKeyPairSync,sign} from 'node:crypto'
-import {mkdirSync,mkdtempSync,rmSync,realpathSync,writeFileSync,readdirSync,readFileSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,rmSync,realpathSync,writeFileSync,readdirSync,readFileSync,unlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
@@ -89,7 +89,7 @@ test('canonical exact six layout, dependency edges, source baseline and fresh hi
 })
 
 for(const expired of [false,true])test('signed Windows '+(expired?'historical expired':'fresh')+' cold candidate binds exact original seed and host without claiming native authority',async t=>{
- const {inspectCanonicalWindowsColdCandidate}=await import('./startup-update.mjs')
+ const {inspectCanonicalWindowsColdCandidate,inspectCanonicalWindowsLiveStage}=await import('./startup-update.mjs')
  const f=fixture(t),now=Date.now()-(expired?120000:0)
  f.publish({nowMs:now,issuedAt:now-10000,expiresAt:now+60000})
  const obs=observeLocalPluginChannel({sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater,nowMs:now})
@@ -115,11 +115,32 @@ for(const expired of [false,true])test('signed Windows '+(expired?'historical ex
   source:stage.source,target:{sequence:obs.proposedHighWater.sequence,releaseSha256:stage.releaseSha256},verified:stage,reason:null}
  const input={catalogRoot:f.catalogRoot,catalogManifestSha256:hostManifestSha256,profileDir,stateRoot,highWaterPath,stageInput}
  const path=join(stateRoot,'intent.json')
+ const live={...journal,phase:'live-staged',attempt:{generation,kind:'live-source-only',stopAuthorized:false}}
+ writeFileSync(path,JSON.stringify(live))
+ const liveInput={...input,generation,releaseSha256:stage.releaseSha256}
+ if(expired)assert.throws(()=>inspectCanonicalWindowsLiveStage(liveInput),{code:'PAIR_UPDATE_TIME'})
+ else{
+  const actual=inspectCanonicalWindowsLiveStage(liveInput)
+  assert.deepEqual(actual.priorRows,selected.priorRows);assert.deepEqual(actual.targetRows,selected.targetRows)
+  assert.equal(actual.stopAuthorized,false);assert.equal(actual.installAuthorized,false)
+  assert.throws(()=>inspectCanonicalWindowsLiveStage({...liveInput,releaseSha256:sha('foreign')}))
+ }
  const select=(record=journal,overrides={})=>{const raw=Buffer.from(JSON.stringify(record));writeFileSync(path,raw);return inspectCanonicalWindowsColdCandidate({...input,expectedIntentDigest:sha(raw),phase:record.phase,...overrides})}
  const candidate=select()
  assert.equal(candidate.kind,'pair-canonical-windows-cold-candidate');assert.equal(candidate.nativeReady,false);assert.equal(candidate.installAuthorized,false)
  assert.deepEqual(candidate.rows,selected.targetRows);assert.equal(candidate.packages.find(r=>r.name===f.targetId).version,'0.1.1')
+ // Exact parseable terminal record is insufficient if a retained unknown
+ // intent/high-water native publication exists beside it.
+ for(const residue of [join(home,'.pair-update-high-water-'+generation+'.prior'),join(stateRoot,'.pair-update-intent-'+generation+'.partial')]){
+  writeFileSync(residue,'unknown',{flag:'wx'})
+  assert.throws(()=>select(),{code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'})
+  assert.equal(readFileSync(residue,'utf8'),'unknown');unlinkSync(residue)
+ }
+
  assert.equal(candidate.originalSeedSha256,sha(seedBytes));assert.deepEqual(readFileSync(seedPath),seedBytes)
+ const extra=join(stageRoot,'objects','sha256','unknown.partial')
+ writeFileSync(extra,'unknown',{flag:'wx'});assert.throws(()=>select(),{code:'PAIR_UPDATE_WIN_STAGE_CHANGED'})
+ assert.equal(readFileSync(extra,'utf8'),'unknown');unlinkSync(extra)
  const rollback=select({...journal,phase:expired?'rolled-back':'rollback-verified',reason:'native-manager-restored-prior'})
  assert.deepEqual(rollback.rows,selected.priorRows)
  if(expired)assert.throws(()=>select({...journal,phase:'native-verified'}),{code:'PAIR_UPDATE_TIME'})
@@ -134,4 +155,17 @@ for(const expired of [false,true])test('signed Windows '+(expired?'historical ex
  const changedBytes=Buffer.from(f.targetBytes);changedBytes[0]^=1;writeFileSync(changedArchive,changedBytes)
  assert.throws(()=>select(),{code:'PAIR_UPDATE_LOCAL_PIN'})
  assert.deepEqual(readFileSync(seedPath),seedBytes)
+})
+
+test('Win live staging and panel require the actual sealed native writer, never a caller-shaped capability',async t=>{
+ const f=fixture(t),{stageLivePluginCandidate}=await import('./startup-update.mjs'),{createUpdatePanelController}=await import('./update-panel-controller.mjs')
+ const profileRoot=join(f.catalogRoot,'profile'),stateRoot=join(profileRoot,'.enterprise-update-qualification'),highWaterPath=join(profileRoot,'high-water.json')
+ mkdirSync(profileRoot)
+ const stageInput={sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater},generation='12345678-1234-4234-8234-123456789abc'
+ const fake={publish(){assert.fail('forged writer called')},confirmStagedGeneration(){assert.fail('forged writer called')}}
+ for(const windowsPublication of [undefined,fake]){
+  assert.throws(()=>stageLivePluginCandidate({stateRoot,stageInput,highWaterPath,generation,windowsPublication}))
+  assert.throws(()=>createUpdatePanelController({sourceRoot:f.publisherRoot,stateRoot,highWaterPath,trust:f.trust,installed:f.installed,windowsPublication,assertInstalledCurrent:()=>true}))
+  assert.deepEqual(readdirSync(profileRoot),[])
+ }
 })

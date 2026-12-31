@@ -143,7 +143,7 @@ const rc3Helpers=Object.freeze(["standard-profile-seeds.mjs", "standard-profile-
 const canonicalProfileHelpers=Object.freeze(rc3Helpers.map(n=>n.endsWith('.mjs')?n.replace('pair-standard-profile/','apps/pair-web/'):n))
 const canonicalUpdatePrograms=Object.freeze([
  'release-contract.mjs','local-source.mjs','intent-journal.mjs','startup-update.mjs','owned-profile-hook.mjs',
- 'native-admission.mjs','planned-client-handoff.mjs','update-panel-controller.mjs',
+ 'native-admission.mjs','planned-client-handoff.mjs','update-panel-controller.mjs','windows-update-publication.mjs','windows-update-owner.mjs',
  'native-panel/index.mjs','native-panel/package.json','native-panel/lib/client.js'
 ].map(n=>'distribution/enterprise-update/'+n))
 const profileHelperFiles=canonical=>canonical?[...canonicalProfileHelpers,...canonicalUpdatePrograms]:rc3Helpers
@@ -1108,19 +1108,19 @@ export function awaitVerifiedAuthorization(target,{manifestSha256,signal,timeout
  signal.throwIfAborted()
  return new Promise((resolve,reject)=>{
    let settled=false,timer
-   const finish=error=>{
+   const finish=(error,updateAuthorization)=>{
      if(settled)return
      settled=true;clearTimeout(timer)
      target.removeListener('message',message)
      target.removeListener('disconnect',disconnect)
      signal.removeEventListener('abort',cancel)
-     if(error)reject(error);else resolve()
+     if(error)reject(error);else resolve(updateAuthorization)
    }
    const message=msg=>{
      if(msg?.type==='pair-runtime-boot-authorized'){
        if(msg.manifestSha256!==manifestSha256)return finish(Error('Verification authorization manifest mismatch'))
        if(signal.aborted)return finish(signal.reason)
-       finish()
+       finish(undefined,msg.windowsUpdateAuthorization)
      }
    }
    const cancel=()=>finish(signal.reason)
@@ -1247,10 +1247,10 @@ async function start({runtime,work,port='0','manifest-sha256':manifestSha256,'fu
    // Carrier pins this launcher and the descriptor before fork. Recheck the
    // descriptor inside the child; do not trust any user-set skip flag.
    if(manifestSha256!==undefined)assert(process.connected,'Verification supervisor disconnected')
-   let checked
+   let checked,windowsUpdateAuthorization
    try{checked=await verifyBeforeBoot(process,signal=>verify(runtime,true,{signal,manifestSha256,launchOnly:manifestSha256!==undefined&&!fullVerify,
      onProgress:progress=>sendVerification({type:'pair-runtime-verification-progress',...progress})}),
-     signal=>manifestSha256!==undefined?awaitVerifiedAuthorization(process,{manifestSha256,signal}):undefined)
+     async signal=>{if(manifestSha256!==undefined)windowsUpdateAuthorization=await awaitVerifiedAuthorization(process,{manifestSha256,signal})})
    }catch(error){
      // Fixed error categories are safe to expose; don't leak local paths or
      // host output. The actual assertion still causes a nonzero exit.
@@ -1274,8 +1274,10 @@ async function start({runtime,work,port='0','manifest-sha256':manifestSha256,'fu
      assert(process.connected&&typeof manifestSha256==='string'&&/^[a-f0-9]{64}$/.test(manifestSha256))
      const document=checked.result.nativeComponents?.documentProcessing
      assert(checked.result.profileStandardBundles&&document&&/^[a-f0-9]{64}$/.test(document.manifestSha256))
-     return bootVerified({runtime,work,port,manifestSha256,standardProfileManifest:checked.result,documentRuntimeManifestSha256:document.manifestSha256})
+     assert(windowsUpdateAuthorization===undefined||checked.result.platformScope===canonicalScope)
+     return bootVerified({runtime,work,port,manifestSha256,standardProfileManifest:checked.result,documentRuntimeManifestSha256:document.manifestSha256,windowsUpdateAuthorization})
    }
+   assert(windowsUpdateAuthorization===undefined)
    return bootVerified({runtime,work,port,manifestSha256,...verifiedWindowsBootComponents(checked.result)})
  }
  if(process.platform==='darwin'){
@@ -1390,7 +1392,7 @@ function bindVerifiedNativeComponents({runtime,home,env,nativeLite,documentRunti
  }
  return extraOverlays
 }
-async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,nativeLite=false,documentRuntimeManifestSha256=null,standardProfileManifest=null}){
+async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,nativeLite=false,documentRuntimeManifestSha256=null,standardProfileManifest=null,windowsUpdateAuthorization}){
  requireBootOwner(process,manifestSha256)
  runtime=realpathSync(runtime);work=resolve(work)
  assert(!under(runtime,work)&&!under(work,runtime),'Profile/workspace must be separate')
@@ -1436,7 +1438,7 @@ async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,
    const clear=new Set(['NODE_PATH','NODE_OPTIONS','DSH_WEB_URL','DSH_PUBLIC_URL','DSH_PROFILE','DSH_WEB_HOST','DSH_WEB_PORT'])
    for(const k of Object.keys(process.env))if(clear.has(k.toUpperCase()))delete process.env[k]
    process.chdir(cwd)
-   let standardOwners=null
+   let standardOwners=null,ownerReceipt,windowsUpdate,selectedUpdate,windowsUpdateOwnerModule
    if(standardProfile){
      const helper=(standardProfileManifest.platformScope===canonicalScope?'apps/pair-web/':'pair-standard-profile/')+'standard-profile-boot.mjs'
      assertStartupFilePins(standardProfileManifest,[helper])
@@ -1445,10 +1447,17 @@ async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,
      // preboot action. No user profile plugin is imported before admission.
      try{
        const {prepareStandardProfileBoot}=await import(pathToFileURL(join(runtime,helper)).href)
+       if(windowsUpdateAuthorization!==undefined){
+         assert(standardProfileManifest.platformScope===canonicalScope)
+         const member='distribution/enterprise-update/windows-update-owner.mjs'
+         assertStartupFilePins(standardProfileManifest,[member])
+         windowsUpdateOwnerModule=await import(pathToFileURL(join(runtime,member)).href)
+         selectedUpdate=windowsUpdateOwnerModule.admitWindowsChildAuthorization({runtime,work,manifestSha256,authorization:windowsUpdateAuthorization})
+       }
        const result=await verifyBeforeBoot(process,signal=>prepareStandardProfileBoot({
          runtimeRoot:runtime,profileRoot:realpathSync(home),manifest:standardProfileManifest,manifestSha256,
          documentRuntimeManifestSha256,packageManager:{command:process.execPath,args:[join(runtime,'upstream/node_modules/pnpm/bin/pnpm.cjs')],env:{PATH:env.PATH}},
-         cwd,signal,onStage:phase=>sendVerification({type:'pair-runtime-standard-profile-stage',manifestSha256,phase}),
+         cwd,signal,...selectedUpdate?{selectedUpdate}:{},onStage:phase=>sendVerification({type:'pair-runtime-standard-profile-stage',manifestSha256,phase}),
        }),()=>{})
        if(!result.verified){
          if(result.interrupted)process.exitCode=130
@@ -1456,7 +1465,7 @@ async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,
          if(process.connected)process.disconnect()
          return
        }
-       standardOwners=result.result.standardOwners
+       standardOwners=result.result.standardOwners;ownerReceipt=result.result.ownerReceipt
        assert(Object.isFrozen(standardOwners),'Native profile owner check required')
        // These are corroborating paths for existing native workers; the
        // actual authoritative owners are the live verified object below.
@@ -1472,11 +1481,18 @@ async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,
        throw Error(code)
      }
    }
+   const supervisor=process.connected?installInheritedSupervisor(process):null
+   if(windowsUpdateAuthorization!==undefined){
+     assert(standardProfileManifest?.platformScope===canonicalScope&&supervisor)
+     assert(windowsUpdateOwnerModule)
+     windowsUpdate=await windowsUpdateOwnerModule.prepareWindowsChildUpdate({runtime,work,manifestSha256,authorization:windowsUpdateAuthorization,ownerReceipt,
+       packageManager:{command:process.execPath,args:[join(runtime,'upstream/node_modules/pnpm/bin/pnpm.cjs')],env:{PATH:env.PATH}},overlayPaths:productOverlays,cwd,releaseInheritedSupervisor:supervisor.cleanup})
+     extraOverlays.push('--patch',windowsUpdate.overlay)
+   }
    process.argv=[process.execPath,cli,'--profile','web',...productOverlays.flatMap(x=>['--patch',x]),...extraOverlays,'--no-open','--host','127.0.0.1','--port',port]
    // Inherited IPC is an explicit local supervisor control; no HTTP endpoint.
    // Normal interactive Ctrl+C reaches the actual host in this same process.
    requireBootOwner(process,manifestSha256)
-   const supervisor=process.connected?installInheritedSupervisor(process):null
    try{
      requireBootOwner(process,manifestSha256)
      sendVerification({type:'pair-runtime-boot-start',manifestSha256})
@@ -1492,7 +1508,8 @@ async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,
      }
      const {runCli}=await import(pathToFileURL(cli).href)
      requireBootOwner(process,manifestSha256)
-     await runCli({packageManager:{command:process.execPath,args:[join(runtime,'upstream/node_modules/pnpm/bin/pnpm.cjs')],env:{PATH:env.PATH}}})
+     await runCli({packageManager:{command:process.execPath,args:[join(runtime,'upstream/node_modules/pnpm/bin/pnpm.cjs')],env:{PATH:env.PATH}},...windowsUpdate?{onOwnedProfile:windowsUpdate.onOwnedProfile}:{}})
+     windowsUpdate?.signalNativeReady(port)
      // runCli settles once boot is ready; mounted services remain running.
      // Keep the IPC listener until actual process exit, not just until boot.
      supervisor?.flush()

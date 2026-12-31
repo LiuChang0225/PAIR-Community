@@ -1,0 +1,313 @@
+/** The actual installed Windows Carrier/child qualification boundary.
+ * No independent daemon, lock, user profile or distribution authority. */
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {createRequire} from 'node:module'
+import {lstatSync,realpathSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
+import {join,dirname,relative,isAbsolute} from 'node:path'
+import {pathToFileURL} from 'node:url'
+import {isDeepStrictEqual as equal} from 'node:util'
+import {isCanonicalWindowsQualification} from './release-contract.mjs'
+import {readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline} from './local-source.mjs'
+import {createWindowsUpdateMetadataPublication,rejectWindowsUpdateMetadataResidue} from './windows-update-publication.mjs'
+import {inspectCanonicalWindowsLiveStage,inspectCanonicalWindowsColdCandidate} from './startup-update.mjs'
+import {bindWindowsNativeUpdateRoot,resolveNativeProfileUpdateParticipant} from './native-admission.mjs'
+import {ownedUpdateProfileHook} from './owned-profile-hook.mjs'
+import {createUpdatePanelController} from './update-panel-controller.mjs'
+import {assertCanonicalFreshSeedCompatibility,modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
+import {createStandardNativeResolver,qualifyStandardNativeOwner,standardSeedManagerEnvironment} from '../../apps/pair-web/standard-profile-boot.mjs'
+import {createWindowsStandardObserver,verifyInstalledStandardPackage,standardArchiveMemberRosterBytes,readStandardArchiveMemberRoster} from '../../apps/pair-web/standard-archive-roster.mjs'
+const root='C:\\PAIR-QA'
+const sha=b=>createHash('sha256').update(b).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x)
+const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===[...keys].sort().join('|')
+const absent=p=>{try{lstatSync(p);return false}catch(e){if(e?.code==='ENOENT')return true;throw e}}
+const orig=x=>x?.[Symbol.for('cordis.original')]??x
+const phases=['PAIR_M15_QUALIFICATION','PAIR_M19_QUALIFICATION','PAIR_M19_JOINT_QUALIFICATION','PAIR_M20_FINAL_QUALIFICATION','PAIR_M21_TRANSPORT_QUALIFICATION','PAIR_M23_FINAL_AUTH_QUALIFICATION','PAIR_M24_AUTONOMOUS_QUALIFICATION','PAIR_M25_NATIVE_ROOT_QUALIFICATION','PAIR_M26_FINAL_BUSINESS_QUALIFICATION','PAIR_M27_CARRIER_FIRST_QUALIFICATION','PAIR_M29_LIVE_BROWSER_QUALIFICATION']
+function fixtureSlot(base){
+ const local=realpathSync(process.env.LOCALAPPDATA),scenario=base===join(local,'PAIR-C')?'success':base===join(local,'PAIR-C-R')?'rollback':null
+ assert(scenario)
+ const suffix=scenario==='rollback'?'-rollback':''
+ return {scenario,configFile:'canonical-update-owner'+suffix+'.json',overlayFile:'canonical-update-native'+suffix+'.patch.yml',sourceRoot:join(root,'update-source'+suffix)}
+}
+function fixturePlatform(base,runtime,manifestSha256){
+ fixtureSlot(base)
+ assert(process.platform==='win32'&&process.arch==='x64'&&process.connected&&process.env.PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE==='1'&&
+  process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&process.env.GITHUB_REPOSITORY==='LiuChang0225/PAIR-Community'&&
+  (process.env.GITHUB_EVENT_NAME==='pull_request'||process.env.GITHUB_EVENT_NAME==='workflow_dispatch')&&realpathSync(base)===base)
+ updatePhysicalDirectory(root);updatePhysicalDirectory(runtime)
+ const manifestBytes=readUpdatePhysical(runtime,'pair-runtime-prototype.json',64*1024*1024)
+ assert.equal(sha(manifestBytes),manifestSha256)
+ const manifest=JSON.parse(manifestBytes)
+ assert(manifest.platformScope==='win32-x64-canonical-standard-profile-candidate'&&manifest.releaseQualified===false)
+ // PR checkout may be the exact PR head rather than GitHub's merge SHA.
+ assert(/^[a-f0-9]{40}$/.test(manifest.pair)&&process.env.PAIR_SOURCE_SHA===manifest.pair)
+ return manifest
+}
+function readConfig(base,runtime,manifestSha256){
+ const manifest=fixturePlatform(base,runtime,manifestSha256),slot=fixtureSlot(base)
+ const raw=readUpdatePhysical(root,slot.configFile,1024*1024),v=JSON.parse(raw)
+ assert(exact(v,['schema','kind','sourceRoot','trust','installed','highWater','scenario'])&&v.schema===1&&v.kind==='pair-canonical-windows-update-fixture'&&
+  v.sourceRoot===slot.sourceRoot&&v.scenario===slot.scenario&&isCanonicalWindowsQualification(v.trust)&&isCanonicalWindowsQualification(v.installed)&&
+  isCanonicalWindowsQualification(v.highWater)&&v.installed.host.manifestSha256===manifestSha256&&v.installed.host.sourceRevision===manifest.pair&&
+  v.highWater.sequence===v.installed.sequence&&v.highWater.releaseSha256===v.installed.releaseSha256&&hex(v.highWater.channelSha256))
+ updatePhysicalDirectory(v.sourceRoot)
+ const baseline=verifyCanonicalWindowsBaseline({catalogRoot:runtime,catalogManifestSha256:manifestSha256,installed:v.installed})
+ const pointer=JSON.parse(readUpdatePhysical(base,'current.json',1024*1024))
+ assert(pointer.kind==='PAIR-selected-runtime'&&pointer.runtime===runtime&&pointer.manifestSha256===manifestSha256&&pointer.archiveSha256===v.installed.host.artifact.sha256)
+ return {manifest,config:v,pin:sha(raw),baseline,slot}
+}
+const profileNames=['package.json','pnpm-lock.yaml','pnpm-workspace.yaml','cordis.patch.yml','pair-standard-seeds-v2.json']
+function fileWitness(root,name,optional=false){
+ const p=join(root,name);if(optional&&absent(p))return null
+ const before=lstatSync(p,{bigint:true}),b=readUpdatePhysical(root,name,64*1024*1024),after=lstatSync(p,{bigint:true})
+ assert(before.nlink===1n&&['dev','ino','birthtimeNs','size','mtimeNs'].every(k=>before[k]===after[k]))
+ return {sha256:sha(b),dev:String(before.dev),ino:String(before.ino),birth:String(before.birthtimeNs),size:String(before.size),mtime:String(before.mtimeNs)}
+}
+const directoryWitness=p=>{updatePhysicalDirectory(p);const s=lstatSync(p,{bigint:true});assert(s.ino>0n);return [String(s.dev),String(s.ino),String(s.birthtimeNs)]}
+export function canonicalWindowsProfileStamp(profileRoot){
+ const profileDir=join(profileRoot,'profiles','web')
+ const rows=profileNames.map(n=>[n,fileWitness(profileDir,n,['cordis.patch.yml','pnpm-workspace.yaml'].includes(n))])
+ return sha(JSON.stringify({roots:[directoryWitness(profileRoot),directoryWitness(profileDir)],rows,homePatch:fileWitness(profileRoot,'cordis.patch.yml',true)}))
+}
+export function canonicalWindowsMetadataStamp(profileRoot){
+ const profileDir=join(profileRoot,'profiles','web')
+ return sha(JSON.stringify(['package.json','pnpm-lock.yaml','pnpm-workspace.yaml'].map(n=>[n,fileWitness(profileDir,n,n==='pnpm-workspace.yaml')?.sha256??null])))
+}
+function makeBoundary({base,runtime,manifestSha256,assertOwnerHeld}){
+ const {manifest,config,pin,baseline,slot}=readConfig(base,runtime,manifestSha256)
+ const profileRoot=join(base,'data','profile'),profileDir=join(profileRoot,'profiles','web'),stateRoot=join(profileRoot,'.enterprise-update-qualification'),highWaterPath=join(profileRoot,'high-water.json')
+ updatePhysicalDirectory(profileDir)
+ const check=()=>{assertOwnerHeld();assert.equal(sha(readUpdatePhysical(root,slot.configFile,1024*1024)),pin)}
+ check()
+ const writer=createWindowsUpdateMetadataPublication({runtimeRoot:runtime,base,manifestSha256,assertOwnerHeld:check})
+ const stageInput=()=>({sourceRoot:config.sourceRoot,installed:config.installed,trust:config.trust,highWater:JSON.parse(readUpdatePhysical(profileRoot,'high-water.json',1024*1024))})
+ const common=()=>({catalogRoot:runtime,catalogManifestSha256:manifestSha256,profileDir,stateRoot,highWaterPath,stageInput:stageInput()})
+ const live=(generation,releaseSha256)=>{check();return inspectCanonicalWindowsLiveStage({...common(),generation,releaseSha256})}
+ const cold=(expectedIntentDigest,phase)=>{check();return inspectCanonicalWindowsColdCandidate({...common(),expectedIntentDigest,phase})}
+ return {base,runtime,manifestSha256,manifest,config,pin,baseline,slot,profileRoot,profileDir,stateRoot,highWaterPath,writer,check,stageInput,live,cold}
+}
+function overlayBytes(runtime){
+ const panel=pathToFileURL(join(runtime,'distribution','enterprise-update','native-panel','index.mjs')).href
+ return Buffer.from(JSON.stringify([{id:'pair-enterprise-update-qualification',name:panel,config:{qualificationOnly:true,windowsQualification:true}}]))
+}
+export function prepareWindowsCarrierUpdate({base,runtime,manifestSha256,assertOwnerHeld}){
+ const b=makeBoundary({base,runtime,manifestSha256,assertOwnerHeld})
+ const seed=assertCanonicalFreshSeedCompatibility({profileDir:b.profileDir,verified:b.baseline})
+ assert(seed&&equal(seed.fullOwners.map(row=>row.name),modelsSeedOrder))
+ const overlay=join(root,b.slot.overlayFile),bytes=overlayBytes(runtime)
+ if(absent(overlay))writeFileSync(overlay,bytes,{flag:'wx'})
+ assert(readUpdatePhysical(root,b.slot.overlayFile,1024*1024).equals(bytes))
+ rejectWindowsUpdateMetadataResidue(b.profileRoot)
+ if(absent(b.highWaterPath)){
+  assert(absent(b.stateRoot))
+  const proof=b.writer.publish('high-water',Buffer.from(JSON.stringify(b.config.highWater)),null)
+  assert.equal(proof.digest,sha(Buffer.from(JSON.stringify(b.config.highWater))))
+ }
+ let initialSelection
+ if(!absent(b.stateRoot)&&!absent(join(b.stateRoot,'intent.json'))){
+  const raw=readUpdatePhysical(b.stateRoot,'intent.json',1024*1024),journal=JSON.parse(raw),phase=journal.phase
+  if(phase==='ready'||phase==='rolled-back'){
+   const selected=b.cold(sha(raw),phase)
+   initialSelection=Object.freeze({stageInput:b.stageInput(),expectedIntentDigest:selected.intentDigest,phase:selected.phase})
+  }else if(phase==='live-staged')b.live(journal.generation,journal.target.releaseSha256)
+  else throw Error('PAIR_CANONICAL_WINDOWS_UPDATE_INTENT_UNCONFIRMED')
+ }
+ return Object.freeze({...b,overlay,initialSelection,authorization(selectedUpdate,successor){b.check();return {configSha256:b.pin,base,selectedUpdate:selectedUpdate??initialSelection??null,successor:successor??null}}})
+}
+// Only the disposable fixture's bounded original primary session and Meeting
+// bytes, plus immutable profile configuration. Derived caches and native
+// lock files are not data. No arbitrary profile traversal or user file read.
+function preservedStamp(profileRoot){
+ const rows=[],profileDir=join(profileRoot,'profiles','web')
+ let bytes=0
+ const file=(directory,name)=>{
+  const raw=readUpdatePhysical(directory,name,16*1024*1024)
+  bytes+=raw.length;assert(bytes<=32*1024*1024&&rows.length<1024)
+  rows.push([directory.slice(profileRoot.length),name,sha(raw)])
+ }
+ for(const n of ['cordis.patch.yml','pair-standard-seeds-v2.json'])if(!absent(join(profileDir,n)))file(profileDir,n)
+ if(!absent(join(profileRoot,'cordis.patch.yml')))file(profileRoot,'cordis.patch.yml')
+ const sessions=join(profileRoot,'sessions'),meetings=join(profileRoot,'pair','meetings')
+ updatePhysicalDirectory(sessions);updatePhysicalDirectory(meetings)
+ let sessionCount=0,meetingCount=0
+ const names=p=>{updatePhysicalDirectory(p);const x=readdirSync(p).sort();assert(x.length<=128);return x}
+ for(const project of names(sessions)){
+  const p=join(sessions,project);const info=lstatSync(p);if(!info.isDirectory())continue
+  updatePhysicalDirectory(p)
+  for(const id of names(p)){
+   const dir=join(p,id);if(!lstatSync(dir).isDirectory())continue
+   updatePhysicalDirectory(dir)
+   for(const name of names(dir))if(/^session\.v[1-9][0-9]*\.jsonl(?:\.zstd)?$/.test(name)){file(dir,name);sessionCount++}
+  }
+ }
+ for(const name of names(meetings)){
+  if(/^[a-f0-9-]{36}\.json$/.test(name)){file(meetings,name);meetingCount++;continue}
+  if(/^[a-f0-9-]{36}$/.test(name)){
+   const dir=join(meetings,name);updatePhysicalDirectory(dir)
+   for(const child of names(dir))if(/^\d+\.pcm$/.test(child))file(dir,child)
+  }
+ }
+ assert(sessionCount>0&&meetingCount>0,'Actual fixture primary data required before update')
+ return sha(JSON.stringify(rows))
+}
+export async function createWindowsStoppedAdapters(b,live){
+ b.check()
+ const installAnchor=join(b.runtime,'upstream','apps','cli','package.json'),req=createRequire(installAnchor),load=n=>import(pathToFileURL(req.resolve(n)).href)
+ const native=await load('@deepseek-ai/dsh-app-boot'),{Context}=await load('@deepseek-ai/cordis')
+ const managerPath=req.resolve('@deepseek-ai/dsh-plugin-manager/operations'),manager=await import(pathToFileURL(managerPath).href)
+ const managerRequire=createRequire(managerPath),{withFileLock}=await import(pathToFileURL(managerRequire.resolve('@deepseek-ai/dsh-atomic-write')).href)
+ const pythonPath=join(b.runtime,'native','document-processing','dependencies','python','python.exe')
+ const observer=await createWindowsStandardObserver({runtimeRoot:b.runtime,profileRoot:b.profileRoot,pythonPath,outerManifest:b.manifest})
+ const stage=join(b.stateRoot,live.generation),target=live.targetRows.find(r=>r.id==='@pair/meeting-notes')
+ const archive=readUpdatePhysical(stage,'objects/sha256/'+target.archiveSha256+'.tgz',96*1024*1024,{sha256:target.archiveSha256,bytes:target.bytes})
+ const rosterBytes=standardArchiveMemberRosterBytes({archiveBytes:archive,expectedName:target.id,expectedVersion:target.version,expectedArchiveSha256:target.archiveSha256})
+ assert.equal(sha(rosterBytes),target.memberRosterSha256)
+ const memberCount=JSON.parse(rosterBytes).memberCount,roster=readStandardArchiveMemberRoster({rosterBytes,expectedName:target.id,expectedVersion:target.version,
+  expectedArchiveSha256:target.archiveSha256,expectedRosterSha256:target.memberRosterSha256,expectedMemberCount:memberCount})
+ const targetPackage={name:target.id,version:target.version,bytes:target.bytes,sha256:target.archiveSha256,memberRosterSha256:target.memberRosterSha256,memberCount,roster}
+ const targetPath=join(stage,'objects','sha256',target.archiveSha256+'.tgz')
+ const context={profile:'web',dir:b.profileDir,home:b.profileRoot,cwd:join(b.base,'data','workspace'),installAnchor}
+ let running=false
+ const locked=()=>{b.check();assert.equal(readUpdatePhysical(b.profileDir,'package.json.lock',1024).toString('utf8'),process.pid+'\n')}
+ const inspectInstalled=async rows=>{
+  locked();assert(!running)
+  const isPrior=equal(rows,live.priorRows);assert(isPrior||equal(rows,live.targetRows))
+  const signal=AbortSignal.timeout(120000)
+  for(const name of profileNames)if(!absent(join(b.profileDir,name)))await observer.observeWindowsPath({profileRoot:b.profileRoot,path:join(b.profileDir,name),kind:'file',mode:'profile-meta'})
+  const resolver=createStandardNativeResolver({profileDir:b.profileDir,profileRoot:b.profileRoot,installAnchor,...native,Context,signal})
+  try{
+   await resolver.refresh()
+   for(const row of b.baseline.packages){
+    await resolver.assertNoFallback(row.name)
+    const expected=!isPrior&&row.name===target.id?targetPackage:row,selected=await resolver.findSelected(row.name)
+    assert(selected?.enabled===true&&selected.scope==='profile'&&selected.bundle===true)
+    const full=['@pair/document-processing','@pair/kb-lite','@pair/meeting-notes','@pair/llm-provider-models-ui'].includes(row.name)
+    await qualifyStandardNativeOwner({row:expected,selected,profileDir:b.profileDir,full,signal,verifyInstalledStandardPackage,observeWindowsTree:observer.observeWindowsTree})
+   }
+   await resolver.assertNoFallback('@deepseek-ai/dsh-client-ui-settings-models',true)
+  }finally{await resolver.dispose()}
+  locked();assert(!running)
+  return {rows,catalogManifestSha256:isPrior?live.priorCatalogManifestSha256:live.targetCatalogManifestSha256,
+   profileStamp:canonicalWindowsProfileStamp(b.profileRoot),metadataStamp:canonicalWindowsMetadataStamp(b.profileRoot),preservedStamp:preservedStamp(b.profileRoot),noNativeRun:true}
+ }
+ return Object.freeze({withNativeProfileLock:withFileLock,inspectInstalled,async mutateNative({stagePath,verified,prior,target:targetRows}){
+  locked();assert(!running&&stagePath===stage&&equal(verified,live.verified)&&equal(prior,live.priorRows)&&equal(targetRows,live.targetRows))
+  for(const [p,kind] of [[b.stateRoot,'directory'],[stage,'directory'],[targetPath,'file']])await observer.observeWindowsPath({profileRoot:b.profileRoot,path:p,kind,mode:'update-private'})
+  assert.equal(sha(readUpdatePhysical(stage,'objects/sha256/'+target.archiveSha256+'.tgz',96*1024*1024)),target.archiveSha256)
+  const priorMeeting=prior.find(r=>r.id===target.id)
+  running=true
+  try{return await manager.runProfilePnpm(context,['add',targetPath,'--offline','--ignore-scripts'],{command:process.execPath,args:[join(b.runtime,'upstream','node_modules','pnpm','bin','pnpm.cjs')],
+    env:{...standardSeedManagerEnvironment(),DSH_HOME:b.profileRoot},execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,
+    signal:AbortSignal.timeout(300000),expected:{name:target.id,version:b.config.scenario==='rollback'?priorMeeting.version:target.version}})}
+  finally{running=false}
+ }})
+}
+/** Admission of the private authorization precedes even the native selected
+ * seed/owner resolver. A syntactically valid signed stage alone is not boot
+ * permission for a caller-supplied selection. */
+export function admitWindowsChildAuthorization({runtime,work,manifestSha256,authorization}){
+ assert(exact(authorization,['configSha256','base','selectedUpdate','successor'])&&hex(authorization.configSha256)&&work===join(authorization.base,'data'))
+ const {config,pin}=readConfig(authorization.base,runtime,manifestSha256)
+ assert.equal(pin,authorization.configSha256)
+ if(authorization.selectedUpdate===null){assert.equal(authorization.successor,null);return undefined}
+ const selected=authorization.selectedUpdate,profileRoot=join(work,'profile')
+ assert(exact(selected,['stageInput','expectedIntentDigest','phase'])&&hex(selected.expectedIntentDigest))
+ const actualInput={sourceRoot:config.sourceRoot,installed:config.installed,trust:config.trust,highWater:JSON.parse(readUpdatePhysical(profileRoot,'high-water.json',1024*1024))}
+ assert(equal(selected.stageInput,actualInput))
+ const historical=['ready','rolled-back'].includes(selected.phase)
+ if(historical)assert.equal(authorization.successor,null)
+ else{
+  const successor=authorization.successor
+  assert(['native-verified','rollback-verified'].includes(selected.phase)&&exact(successor,['attemptId','generation','releaseSha256','carrierGeneration','origin'])&&
+    uuid(successor.attemptId)&&uuid(successor.generation)&&hex(successor.releaseSha256)&&uuid(successor.carrierGeneration)&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(successor.origin))
+ }
+ const verified=inspectCanonicalWindowsColdCandidate({catalogRoot:runtime,catalogManifestSha256:manifestSha256,profileDir:join(profileRoot,'profiles','web'),
+  highWaterPath:join(profileRoot,'high-water.json'),stateRoot:join(profileRoot,'.enterprise-update-qualification'),stageInput:actualInput,expectedIntentDigest:selected.expectedIntentDigest,phase:selected.phase})
+ if(!historical)assert(verified.generation===authorization.successor.generation&&verified.releaseSha256===authorization.successor.releaseSha256)
+ return selected
+}
+let activeChild
+export async function prepareWindowsChildUpdate({runtime,work,manifestSha256,authorization,ownerReceipt,packageManager,overlayPaths,cwd,releaseInheritedSupervisor}){
+ assert(!activeChild&&exact(authorization,['configSha256','base','selectedUpdate','successor'])&&hex(authorization.configSha256)&&work===join(authorization.base,'data'))
+ const b=makeBoundary({base:authorization.base,runtime,manifestSha256,assertOwnerHeld:()=>assert(process.connected)})
+ assert.equal(b.pin,authorization.configSha256)
+ const overlay=join(root,b.slot.overlayFile)
+ assert(readUpdatePhysical(root,b.slot.overlayFile,1024*1024).equals(overlayBytes(runtime)))
+ const expectedReceipt=ownerReceipt,installAnchor=join(runtime,'upstream','apps','cli','package.json')
+ assert(expectedReceipt?.manifestSha256===manifestSha256&&expectedReceipt.pid===process.pid&&expectedReceipt.packages.length===6&&expectedReceipt.packages.every(x=>x.scope==='profile'&&x.enabled))
+ const installedSelection=authorization.selectedUpdate?b.cold(authorization.selectedUpdate.expectedIntentDigest,authorization.selectedUpdate.phase):null
+ const installedRows=installedSelection?installedSelection.rows:b.config.installed.components.map(x=>({id:x.id,version:x.version,archiveSha256:x.artifact.sha256,memberRosterSha256:x.manifestSha256}))
+ assert(expectedReceipt.packages.every((row,i)=>row.name===installedRows[i].id&&row.version===installedRows[i].version&&row.archiveSha256===installedRows[i].archiveSha256&&row.memberRosterSha256===installedRows[i].memberRosterSha256))
+ const req=createRequire(installAnchor),native=await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-app-boot')).href)
+ const profile=native.loadProfileDirectory('dsh',b.profileDir,installAnchor),manifest=JSON.parse(readUpdatePhysical(b.profileDir,'package.json',1024*1024))
+ const startedBundles=manifest.dsh.profile.bundles,allOverlays=[...overlayPaths,overlay]
+ const expectedContext={name:'web',dir:b.profileDir,patchPath:profile.patchPath,installAnchor,cwd,home:b.profileRoot,startedBundles,overlayPaths:allOverlays,telemetryDisabledEnv:'1',telemetryModeEnv:'DISABLED'}
+ const configuredEntryRoster=Object.freeze(native.composeEntries([native.readProfilePatches('dsh',expectedContext,profile)]).map(row=>Object.freeze({id:row.id??null,name:row.name??null,disabled:row.disabled===true})))
+ assert.equal(configuredEntryRoster.filter(r=>r.id==='pair-enterprise-update-qualification'&&!r.disabled&&r.name===pathToFileURL(join(runtime,'distribution','enterprise-update','native-panel','index.mjs')).href).length,1)
+ for(const name of phases)process.env[name]='1' // exact compatibility mode only inside actual admitted child; not the stop authority.
+ // Existing native selected package roots/metadata stay exact during live
+ // feed observation; ordinary welcome preference does not alter installation.
+ const installedMetadata=canonicalWindowsMetadataStamp(b.profileRoot),seedPin=sha(readUpdatePhysical(b.profileDir,'pair-standard-seeds-v2.json',1024*1024))
+ const packageWitness=()=>{
+  const nm=join(b.profileDir,'node_modules')
+  return expectedReceipt.packages.map(row=>{
+   const dir=realpathSync(join(nm,row.name)),rel=relative(nm,dir)
+   assert(rel!==''&&!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..\\'))
+   const observed=fileWitness(dir,'package.json'),pkg=JSON.parse(readUpdatePhysical(dir,'package.json',1024*1024))
+   assert(pkg.name===row.name&&pkg.version===row.version)
+   return [row.name,dir,directoryWitness(dir),observed]
+  })
+ }
+ const installedPackages=packageWitness()
+ let adopted,stopBinding,controller
+ const contextMatches=ctx=>{const actual=orig(ctx.get('profileContext'));return actual&&['name','dir','patchPath','installAnchor','home','telemetryDisabledEnv','telemetryModeEnv'].every(k=>actual[k]===expectedContext[k])&&equal(actual.startedBundles,startedBundles)&&equal(actual.overlayPaths,allOverlays)}
+ const active=ctx=>{try{b.check();return adopted&&orig(ctx)===adopted.ctx&&orig(ctx.fiber)===adopted.root&&adopted.root.uid===0&&orig(ctx.get('loader'))===adopted.loader&&orig(ctx.get('profileContext'))===adopted.profile&&contextMatches(ctx)&&
+   readUpdatePhysical(root,b.slot.overlayFile,1024*1024).equals(overlayBytes(runtime))&&canonicalWindowsMetadataStamp(b.profileRoot)===installedMetadata&&
+   sha(readUpdatePhysical(b.profileDir,'pair-standard-seeds-v2.json',1024*1024))===seedPin&&equal(packageWitness(),installedPackages)&&equal(JSON.parse(readUpdatePhysical(b.profileRoot,'pair-standard-profile-owner-receipt.json',128*1024)),expectedReceipt)}catch{return false}}
+ const scope=Object.freeze({kind:'pair-canonical-windows-root-qualification',profileDir:b.profileDir,configuredEntryRoster,
+  active,verify(ctx,binding){try{return active(ctx)&&stopBinding&&equal(binding,stopBinding)&&binding.manifestSha256===manifestSha256&&binding.priorProfileStamp===canonicalWindowsProfileStamp(b.profileRoot)&&b.live(binding.generation,binding.releaseSha256).generation===binding.generation}catch{return false}}})
+ const panelController=()=>{assert(adopted&&active(adopted.ctx))
+  if(authorization.selectedUpdate){
+   const selected=installedSelection
+   return Object.freeze({status(){return {phase:'current',qualificationOnly:true,installAuthorized:false,restartEligible:false,installedComponents:selected.rows.map(({id,version})=>({id,version}))}},notice(){return this.status()},check(){return this.status()},prepare(){return this.status()},prepareDetected(){return this.status()}})
+  }
+  return controller??=createUpdatePanelController({sourceRoot:b.config.sourceRoot,stateRoot:b.stateRoot,highWaterPath:b.highWaterPath,trust:b.config.trust,installed:b.config.installed,
+   windowsPublication:b.writer,assertInstalledCurrent:()=>active(adopted.ctx)})
+ }
+ const selection=()=>authorization.selectedUpdate?b.cold(authorization.selectedUpdate.expectedIntentDigest,authorization.selectedUpdate.phase):null
+ activeChild=Object.freeze({b,scope,panelController,selection,selected:!!authorization.selectedUpdate,
+  onOwnedProfile(ctx,shutdown){
+   assert(!adopted&&contextMatches(ctx)&&orig(ctx.fiber).uid===0)
+   adopted={ctx:orig(ctx),root:orig(ctx.fiber),loader:orig(ctx.get('loader')),profile:orig(ctx.get('profileContext'))}
+   bindWindowsNativeUpdateRoot(ctx,scope,b.writer)
+   if(authorization.selectedUpdate)return
+   const receive=m=>{
+    if(m?.type!=='pair-runtime-update-prepare-binding')return
+    try{
+     assert(!stopBinding&&exact(m,['type','binding','deadlineMs'])&&Number.isSafeInteger(m.deadlineMs)&&m.deadlineMs>0&&m.deadlineMs<=120000&&
+      exact(m.binding,['runNonce','manifestSha256','generation','releaseSha256','priorProfileStamp'])&&uuid(m.binding.runNonce)&&m.binding.manifestSha256===manifestSha256&&
+      uuid(m.binding.generation)&&hex(m.binding.releaseSha256)&&m.binding.priorProfileStamp===canonicalWindowsProfileStamp(b.profileRoot))
+     b.live(m.binding.generation,m.binding.releaseSha256);stopBinding=Object.freeze({...m.binding})
+     const hook=ownedUpdateProfileHook(process,{binding:stopBinding,deadlineMs:m.deadlineMs,qualificationOnly:true,windowsScope:scope,releaseInheritedSupervisor,
+      resolveParticipant:(ctx,binding)=>resolveNativeProfileUpdateParticipant(ctx,binding,scope)})
+     hook(ctx,shutdown);process.removeListener('message',receive)
+     process.send({type:'pair-runtime-update-binding-ready',binding:stopBinding})
+    }catch{}
+   }
+   process.on('message',receive)
+  }})
+ return Object.freeze({overlay,onOwnedProfile:activeChild.onOwnedProfile,selected:activeChild.selected,signalNativeReady(port){
+  if(!authorization.selectedUpdate||authorization.successor===null)return
+  const selected=selection(),successor=authorization.successor
+  assert(exact(successor,['attemptId','generation','releaseSha256','carrierGeneration','origin'])&&uuid(successor.attemptId)&&uuid(successor.carrierGeneration)&&
+   selected.generation===successor.generation&&selected.releaseSha256===successor.releaseSha256&&successor.origin==='http://127.0.0.1:'+port&&active(adopted.ctx)&&
+   selected.selectedProfileStamp===canonicalWindowsProfileStamp(b.profileRoot))
+  process.send({type:'pair-runtime-update-native-ready',carrierGeneration:successor.carrierGeneration,generation:successor.generation,
+   releaseSha256:successor.releaseSha256,intentDigest:selected.intentDigest,profileStamp:selected.selectedProfileStamp,origin:successor.origin})
+ }})
+}
+export function windowsChildUpdatePanel(){
+ assert(activeChild&&process.platform==='win32'&&process.connected)
+ return activeChild
+}
