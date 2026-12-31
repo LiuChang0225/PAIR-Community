@@ -14,12 +14,12 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const here = await realpath(dirname(fileURLToPath(import.meta.url)))
-const expectedReference = 'cae3f370be0a4b7d334434047a4db421ccf6e841042d62ee77dc8f927e7a1921'
+const expectedReference = '08f491e1935546e6ed3618a6854f0ac10826f26646fe5cb30bb3704df8b04297'
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const body = async (name) => await readFile(join(here,name))
 const hash = async (name) => sha(await body(name))
 const validPinned = (pin) => typeof pin === 'string' && /^[a-f0-9]{64}$/u.test(pin)
-const files = ['agent.ts', 'assistant-stream.ts', 'constants.ts', 'drive.mjs', 'host-stream.mjs', 'inbox.ts', 'index.ts',
+const files = ['agent.ts', 'assistant-stream.ts', 'constants.ts', 'drive.mjs', 'engine-registry.ts', 'host-stream.mjs', 'inbox.ts', 'index.ts',
   'journal-step.mjs', 'native-tool-contract.ts', 'native-tool-step.mjs', 'pair-pi-tool-round.ts', 'runtime-context.ts']
 const allowed = [...files.map(f => 'factory/src/'+f), 'factory/package.json', 'build-reference.mjs',
   'vendor/cordis/lib/types/fiber.d.ts', 'build-deps/esbuild/package.json', 'build-deps/esbuild/package-lock.json',
@@ -61,7 +61,7 @@ const overrideNames = ['host-stream.mjs', 'journal-step.mjs', 'pair-pi-tool-roun
 const override = variant === undefined ? null : JSON.parse(await readFile(join(variantRoot, 'factory-variant.lock.json'),'utf8'))
 const expectedBundle = override?.expectedFactorySha256 ?? expectedReference
 if (override) {
-  assert.equal(expectedBundle,'e6b8f84006cb1d2a3892bb0c8f21d268c933872a7210b6aad3b28ff10e3bb3c5')
+  assert.equal(expectedBundle,'510296546a48cf50f8351f373289ee27ed96114e98a0fae392d869eb2c51433c')
   assert.deepEqual(Object.keys(override.files).sort(),[...overrideNames].sort(),'invalid Mac variant inputs')
 }
 assert.deepEqual(Object.keys(pins.files).sort(), [...allowed].sort(), 'unexpected source manifest')

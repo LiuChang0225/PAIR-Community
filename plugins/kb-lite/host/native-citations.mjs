@@ -123,5 +123,5 @@ export function createNativeCitationCollector(ctx,{resolveAgentScope,publish}){
   const {row,answer}=claim
   return {...answer,turnId:authority.turnId,callId:row.callId,vaultId:row.vaultId,snapshotId:row.snapshotId,selectionEpoch:row.selectionEpoch,refs:row.value.map(x=>({...x}))}
  }
- return Object.freeze({candidate,choose,verify,async close(){if(closed)return;closed=true;for(const s of [...states.keys()])drop(s);for(const off of offs.reverse())off?.();await Promise.allSettled([...tasks])}})
+ return Object.freeze({updateIdle:()=>states.size===0&&tasks.size===0,candidate,choose,verify,async close(){if(closed)return;closed=true;for(const s of [...states.keys()])drop(s);for(const off of offs.reverse())off?.();await Promise.allSettled([...tasks])}})
 }

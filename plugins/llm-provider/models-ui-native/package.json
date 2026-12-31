@@ -1,0 +1,53 @@
+{
+  "name": "@pair/llm-provider-models-ui",
+  "version": "0.4.0-alpha.20",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "PAIR native Models settings. Derived from DSH; exact cohort candidate.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LiuChang0225/PAIR-Community.git",
+    "directory": "plugins/llm-provider/models-ui-native"
+  },
+  "engines": {
+    "dsh": "0.4.0-rc.1",
+    "node": "24.22.3"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "3.21.0",
+    "@deepseek-ai/cordis": "4.3.0"
+  },
+  "dsh": {
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes"
+      ],
+      "platform": "web"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "lib/index.js",
+    "lib/client.js",
+    "lib/client.js.map",
+    "locale",
+    "cordis.patch.yml",
+    "THIRD-PARTY-NOTICES.txt",
+    "UPSTREAM-LICENSE.txt",
+    "UPSTREAM-THIRD-PARTY-NOTICES.md",
+    "SOURCE-ROSTER.json",
+    "FUZZYSORT-LICENSE.txt"
+  ]
+}

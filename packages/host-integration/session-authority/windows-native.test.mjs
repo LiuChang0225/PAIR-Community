@@ -1,0 +1,66 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {windowsPhysicalPath,windowsMutationTarget,decodeWindowsFileState,encodeWindowsRenameInfo,openWindowsProfileAuthority} from '@pair/session-authority/windows-native'
+const code=code=>({name:'WindowsAuthorityError',code})
+const epoch=116444736000000000n
+const state=({directory=false,attrs=directory?0x10:0x20,links=1,tag=0,deleted=false,high=0xfeed1234abcdn}={})=>{
+ const id=Buffer.alloc(24),basic=Buffer.alloc(40),standard=Buffer.alloc(24),attribute=Buffer.alloc(8)
+ id.writeBigUInt64LE(0x123456789abcdn);id.writeBigUInt64LE(0x123456789abcdef0n,8);id.writeBigUInt64LE(high,16)
+ basic.writeBigInt64LE(epoch+111n,16);basic.writeBigInt64LE(epoch+123n,24);basic.writeUInt32LE(attrs,32)
+ standard.writeBigInt64LE(99n,8);standard.writeUInt32LE(links,16);standard[20]=deleted?1:0;standard[21]=directory?1:0
+ attribute.writeUInt32LE(attrs);attribute.writeUInt32LE(tag,4)
+ return [id,basic,standard,attribute]
+}
+test('portable lexical contract accepts only normalized physical-drive path shapes (not an NTFS proof)',()=>{
+ assert.deepEqual(windowsPhysicalPath('C:\\Users\\工程师\\PAIR'),{value:'C:\\Users\\工程师\\PAIR',drive:'C:\\',components:['Users','工程师','PAIR']})
+ for(const value of ['C:PAIR','C:/PAIR','\\\\server\\share\\PAIR','\\\\?\\C:\\PAIR','\\\\.\\C:\\PAIR','C:\\a\\..\\PAIR',
+  'C:\\a\\.\\PAIR','C:\\PAIR\\','C:\\PAIR\\a:b','C:\\PAIR\\COM1','C:\\PAIR\\CON.txt','C:\\PAIR\\CONOUT$',
+  'C:\\PAIR\\LPT¹','C:\\PAIR\\name.','C:\\PAIR\\name ','C:\\PAIR\\?','C:\\PAIR\\a\\\\b','C:\\PAIR\\\0'])
+  assert.throws(()=>windowsPhysicalPath(value),code('PAIR_WIN_PATH_UNQUALIFIED'),JSON.stringify(value))
+})
+test('portable native structure decoder includes both 64-bit halves of 128-bit NTFS file ID, precise metadata revision',()=>{
+ const actual=decodeWindowsFileState(...state())
+ assert(actual.isFile());assert(!actual.isDirectory());assert.equal(actual.ino,(0xfeed1234abcdn<<64n)|0x123456789abcdef0n)
+ assert.equal(actual.identity,actual.dev.toString()+':'+actual.ino.toString())
+ assert.equal(actual.mtimeNs,11100n);assert.equal(actual.ctimeNs,12300n);assert.equal(actual.size,99n)
+ const other=decodeWindowsFileState(...state({high:0xfeed1234abcen}));assert.notEqual(actual.identity,other.identity)
+ assert(decodeWindowsFileState(...state({directory:true,links:3})).isDirectory())
+})
+test('portable decoder refuses links, reparse/placeholder/cloud/device, delete-pending and inconsistent native attributes',()=>{
+ for(const attrs of [0x400,0x1000,0x40000,0x400000,0x10000,0x40])
+  assert.throws(()=>decodeWindowsFileState(...state({attrs})),code('PAIR_WIN_PATH_UNQUALIFIED'))
+ assert.throws(()=>decodeWindowsFileState(...state({tag:0xa0000003})),code('PAIR_WIN_PATH_UNQUALIFIED'))
+ assert.throws(()=>decodeWindowsFileState(...state({links:2})),code('PAIR_WIN_FILE_ID_UNQUALIFIED'))
+ assert.throws(()=>decodeWindowsFileState(...state({deleted:true})),code('PAIR_WIN_PATH_UNQUALIFIED'))
+ const x=state();x[1].writeUInt32LE(0x10,32);assert.throws(()=>decodeWindowsFileState(...x),code('PAIR_WIN_PATH_UNQUALIFIED'))
+ const y=state();y[0].fill(0);assert.throws(()=>decodeWindowsFileState(...y),code('PAIR_WIN_FILE_ID_UNQUALIFIED'))
+ const z=state();z[2][21]=2;assert.throws(()=>decodeWindowsFileState(...z),code('PAIR_WIN_PATH_UNQUALIFIED'))
+ assert.throws(()=>decodeWindowsFileState(Buffer.alloc(8),...state().slice(1)),code('PAIR_WIN_FILE_ID_UNQUALIFIED'))
+})
+test('non-Windows/x64 cannot load native authority or mint a handle', {skip:process.platform==='win32'&&process.arch==='x64'},async()=>{
+ await assert.rejects(openWindowsProfileAuthority('C:\\PAIR\\synthetic'),code('PAIR_WIN_PLATFORM_UNQUALIFIED'))
+})
+
+test('portable mutation boundary refuses legacy files/markers direct writes, only stages and publishes new V5 namespaces',()=>{
+ const root='C:\\PAIR\\profile'
+ const bad=['sessions\\old.v4.jsonl.zstd','storages\\workspace.json','SESSIONS\\old','docs\\secret']
+ for(const name of bad)assert.throws(()=>windowsMutationTarget(root,root+'\\'+name,'write'))
+ assert.throws(()=>windowsMutationTarget(root,root+'\\.pair-session-metadata-v5.active.json','write'),code('PAIR_WIN_MUTATION_UNQUALIFIED'))
+ const marker='.pair-session-metadata-v5.intent.json'
+ assert.equal(windowsMutationTarget(root,root+'\\'+marker,'publish').value,root+'\\'+marker)
+ const stage='.pair-metadata-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.tmp'
+ assert.equal(windowsMutationTarget(root,root+'\\'+stage,'stage').value,root+'\\'+stage)
+ assert.throws(()=>windowsMutationTarget(root,root+'\\sessions-v5\\p\\session\\log.v5.jsonl','stage'),code('PAIR_WIN_MUTATION_UNQUALIFIED'))
+ assert.equal(windowsMutationTarget(root,root+'\\sessions-v5\\p\\session\\log.v5.jsonl','write').value,root+'\\sessions-v5\\p\\session\\log.v5.jsonl')
+})
+
+test('portable WinSDK x64 FileRenameInfo encodes no-replace and exact held parent, single relative leaf only',()=>{
+ const name='日志.jsonl',handle=0x123456789abcdefn,expected=Buffer.from(name,'utf16le'),buf=encodeWindowsRenameInfo(handle,name)
+ assert.equal(buf.readUInt32LE(0),0);assert.equal(buf.readUInt32LE(4),0)
+ assert.equal(buf.readBigUInt64LE(8),handle);assert.equal(buf.readUInt32LE(16),expected.length)
+ assert.deepEqual(buf.subarray(20,20+expected.length),expected)
+ assert.equal(buf.readUInt16LE(20+expected.length),0)
+ assert(encodeWindowsRenameInfo(1,'x').length>=24)
+ for(const name of ['..','a\\b','a/b','C:\\a','a:b','NUL',''])assert.throws(()=>encodeWindowsRenameInfo(handle,name))
+ for(const h of [0,0n,-1,-1n,0xffffffffffffffffn,Number.MAX_VALUE,1.5])assert.throws(()=>encodeWindowsRenameInfo(h,'a'))
+})

@@ -8,7 +8,7 @@
     "test:pack:http": "node scripts/verify-packed-http.mjs",
     "build:react": "node scripts/build-react-models.mjs"
   },
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": ">=22.19.0"
@@ -70,7 +70,6 @@
     "examples/node-host/README.md",
     "examples/python/provider_sse.py",
     "examples/python/README.md",
-    "dist/react",
-    "LICENSE"
+    "dist/react"
   ]
 }

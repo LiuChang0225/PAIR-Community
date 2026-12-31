@@ -146,7 +146,7 @@ export async function composeKcLiteRuntime({baseRuntime,source,sourceRevision,po
  const sbomRel='release-info/runtime-sbom.json',sbom=JSON.parse(await readFile(join(output,sbomRel),'utf8'))
  const [ui,...duplicateUi]=sbom.components.filter(c=>c['bom-ref']==='upstream/'+markdownHost.packagePath+'/package.json')
  assert(ui&&duplicateUi.length===0,'Existing native UI component must be unique in SBOM')
- ui.properties=[...(ui.properties??[]),{name:'pair:markdownDocumentAdapter:sourceRevision',value:sourceRevision},{name:'pair:markdownDocumentAdapter:patchSha256',value:markdownHost.patchSha256}]
+ ui.properties=[...(ui.properties??[]),{name:'pair:markdownDocumentAdapter:sourceRevision',value:sourceRevision},{name:'pair:markdownDocumentAdapter:sourceLockSha256',value:markdownHost.sourceLockSha256},{name:'pair:markdownDocumentAdapter:historicalPatchSha256',value:markdownHost.historicalPatchSha256}]
  sbom.components.push({type:'library',name:'PAIR KB Lite',version:JSON.parse(await readFile(join(stage.root,'package.json'),'utf8')).version,'bom-ref':'upstream/.pair-plugins/kb-lite/source',properties:[{name:'pair:sourceRevision',value:sourceRevision}]})
  sbom.components.push({type:'library',name:'Google Knowledge Compiler',version:'1.4.7','bom-ref':'upstream/.pair-plugins/kb-lite/kc',licenses:[{license:{name:'Apache-2.0; see complete upstream LICENSE'}}],properties:[{name:'pair:kcRevision',value:KC_REVISION}]})
  sbom.components.push({type:'library',name:common.name,version:common.version,'bom-ref':'upstream/.pair-plugins/document-processing/source',properties:[{name:'pair:sourceRevision',value:sourceRevision}]})

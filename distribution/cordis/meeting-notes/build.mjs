@@ -83,7 +83,7 @@ export function stageMeetingBundle({upstream,out}) {
   writeFileSync(join(out,'lib/client.js'),client.replace(/^\/\/# sourceMappingURL=client\.js\.map\s*$/m,''))
   for(const lang of allowedLocales)copyFrom(owned,out,'locale/'+lang+'.json')
   for(const rel of ['assets/capture-worklet.js',...files(join(owned,'notices')).map(x=>'notices/'+x)])copyFrom(owned,out,rel)
-  copyFileSync(join(owned,'LICENSE'),join(out,'LICENSE'))  // inherited upstream notice remains in notices/
+  copyFileSync(join(owned,'notices','PAIR-LICENSE'),join(out,'LICENSE'))
   copyFileSync(join(source,'apps/pair-web/profiles/20-meeting.patch.yml'),join(out,'cordis.patch.yml'))
   for(const name of ['meeting.svg','README.md'])copyFileSync(new URL('./'+name,import.meta.url),join(out,name))
   for(const name of actualDeps){

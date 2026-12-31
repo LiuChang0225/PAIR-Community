@@ -1,7 +1,5 @@
-import {exec} from 'node:child_process';
-import {promisify} from 'node:util';
-
-const run = promisify(exec);
+import {spawn,execFile} from 'node:child_process';
+import {win32} from 'node:path';
 const guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const personalTenant = '9188040d-6c67-4c5b-b112-36a304b66dad';
 export const azureCliScope = 'https://ai.azure.com/.default';
@@ -49,16 +47,104 @@ export function azureCliHostFailure(error,LlmError) {
 export function azureCliConnectionDiagnostic(error){return hostFailures.get(error);}
 const userName = value => typeof value==='string' && /^[^\s@]{1,160}@[^\s@]{1,160}$/u.test(value);
 
-// `az` is the existing local Microsoft CLI, never downloaded or installed by PAIR.
-// Match the SDK safe working directory and launch only fixed literal commands;
-// no profile value is interpolated into the shell, no stdout/error is logged.
-const defaultCliRunner = async (kind, signal) => {
-  const cwd = process.platform === 'win32' ? (process.env.SystemRoot || process.env.SYSTEMROOT || 'C:\\Windows') : '/bin';
-  const command = kind==='account' ? 'az account show --output json --only-show-errors' :
-    kind==='version' ? 'az version --output json --only-show-errors' :
-    process.platform==='win32' ? 'where.exe az' : 'command -v az';
-  return (await run(command, {cwd,signal,timeout:10000,maxBuffer:128*1024,windowsHide:true})).stdout;
+// Use only the existing official CLI and its normal account/token commands.
+// Fixed scope, GUID-only selectors, no login or fallback; never log command
+// output. SDK 4.13.1 reads the same official command but loses process errors
+// and does not cancel the shell. Own this bounded child instead.
+const systemRoot=()=>process.env.SystemRoot||process.env.SYSTEMROOT||'C:\\Windows';
+const cliCall=(kind,choice,platform=process.platform)=>{
+  const args=kind==='account'?['account','show','--output','json','--only-show-errors']:
+    kind==='version'?['version','--output','json','--only-show-errors']:
+    kind==='locate'?undefined:
+    kind==='token'&&validGuid(choice?.subscription??choice?.tenantId)&&!(choice.subscription&&choice.tenantId)?
+      ['account','get-access-token','--output','json','--only-show-errors','--resource','https://ai.azure.com',
+        choice.subscription?'--subscription':'--tenant',choice.subscription??choice.tenantId]:null;
+  if(args===null)throw Error('PAIR_AZURE_CLI_INVOCATION_INVALID');
+  if(platform==='win32'){
+    const root=systemRoot();
+    // cmd.exe is necessary for the official CLI's .cmd/.bat distribution.
+    // The command consists only of the fixed literals above and a strict GUID.
+    return args?{file:win32.join(root,'System32','cmd.exe'),args:['/d','/s','/c','az '+args.join(' ')],cwd:root,detached:false}:
+      {file:win32.join(root,'System32','where.exe'),args:['az'],cwd:root,detached:false};
+  }
+  return args?{file:'az',args,cwd:'/bin',detached:true}:
+    {file:'/bin/sh',args:['-c','command -v az'],cwd:'/bin',detached:true};
 };
+async function terminateOwned(child,detached){
+  if(child.exitCode!==null||child.signalCode!==null||!Number.isSafeInteger(child.pid)||child.pid<=0)return;
+  if(process.platform==='win32'){
+    await new Promise((resolve,reject)=>execFile(win32.join(systemRoot(),'System32','taskkill.exe'),['/pid',String(child.pid),'/T','/F'],
+      {timeout:5000,windowsHide:true},error=>{
+        if(!error||child.exitCode!==null||child.signalCode!==null)resolve();
+        else reject(Error('PAIR_AZURE_CLI_STOP_UNCONFIRMED'));
+      }));
+  }else if(detached){
+    try{process.kill(-child.pid,'SIGKILL');}catch(e){if(e?.code!=='ESRCH')throw Error('PAIR_AZURE_CLI_STOP_UNCONFIRMED');}
+  }else child.kill('SIGKILL');
+}
+const boundedError=(code,stderr)=>Object.assign(Error('PAIR_AZURE_CLI_PROCESS_FAILED'),{code,...stderr?{stderr}:{}});
+const uncertainStops=new Set();
+export function runAzureCliProcess(kind,{choice,signal,timeoutMs=kind==='token'?15000:10000,spawnChild=spawn,terminate=terminateOwned}={}){
+  signal?.throwIfAborted();
+  if(uncertainStops.size)throw Error('PAIR_AZURE_CLI_STOP_UNCONFIRMED');
+  const inv=cliCall(kind,choice);
+  return new Promise((resolve,reject)=>{
+    let child;
+    try{child=spawnChild(inv.file,inv.args,{cwd:inv.cwd,detached:inv.detached,stdio:['ignore','pipe','pipe'],windowsHide:true,shell:false});}
+    catch{return reject(boundedError('CREDENTIAL_UNAVAILABLE'));}
+    let closed=false,settled=false,stopping=false,stopCode,stopDone=false,stdout='',stderr='',cleanupTimer;
+    const finish=(error,value)=>{
+      if(settled)return;
+      settled=true;clearTimeout(timer);clearTimeout(cleanupTimer);signal?.removeEventListener('abort',abort);
+      error?reject(error):resolve(value);
+    };
+    const stop=code=>{
+      if(stopping||settled)return;
+      stopping=true;stopCode=code;
+      clearTimeout(timer);stdout='';stderr='';
+      // Do not report success or release the owned invocation until the child
+      // closes AND the requested tree termination has completed.
+      const unconfirmed=()=>{if(!closed)uncertainStops.add(child);finish(boundedError('CREDENTIAL_UNAVAILABLE'));};
+      cleanupTimer=setTimeout(unconfirmed,6500);
+      Promise.resolve().then(()=>terminate(child,inv.detached)).then(()=>{
+        stopDone=true;if(closed)finish(boundedError(stopCode));
+      },unconfirmed);
+    };
+    const abort=()=>stop('ABORTED');
+    const timer=setTimeout(()=>stop('ETIMEDOUT'),timeoutMs);
+    signal?.addEventListener('abort',abort,{once:true});
+    for(const [stream,which] of [[child.stdout,'stdout'],[child.stderr,'stderr']]){
+      if(!stream)continue;
+      stream.setEncoding('utf8');
+      stream.on('data',chunk=>{
+        if(stopping||settled)return;
+        if(which==='stdout'){
+          stdout+=chunk;if(Buffer.byteLength(stdout)>128*1024)stop('CREDENTIAL_UNAVAILABLE');
+        }else stderr=(stderr+chunk).slice(-16384);
+      });
+      stream.on('error',()=>stop('CREDENTIAL_UNAVAILABLE'));
+    }
+    child.once('error',error=>{
+      if(!stopping)finish(boundedError(error?.code==='ENOENT'?'ENOENT':'CREDENTIAL_UNAVAILABLE'));
+    });
+    child.once('close',code=>{
+      closed=true;uncertainStops.delete(child);
+      if(stopping){if(stopDone)finish(boundedError(stopCode));return;}
+      if(code===0)finish(null,stdout);else finish(boundedError(code,stderr));
+    });
+    if(signal?.aborted)abort();
+  });
+}
+const defaultCliRunner=(kind,signal)=>runAzureCliProcess(kind,{signal});
+const defaultCredential=async choice=>({
+  async getToken(scope,{abortSignal}={}){
+    if(scope!==azureCliScope)throw Error('PAIR_AZURE_CLI_SCOPE_INVALID');
+    const raw=JSON.parse(await runAzureCliProcess('token',{choice,signal:abortSignal}));
+    // Official CLI >=2.54 returns UTC epoch seconds; match SDK fallback.
+    const expires=Number.parseInt(raw.expires_on,10);
+    return {token:raw.accessToken,expiresOnTimestamp:Number.isFinite(expires)?expires*1000:new Date(raw.expiresOn).getTime()};
+  }
+});
 export function azureCliAccount(raw) {
   const tenantId = typeof raw?.tenantId==='string' ? raw.tenantId.toLowerCase() : '';
   const home = typeof raw?.homeTenantId==='string' ? raw.homeTenantId.toLowerCase() : '';
@@ -84,15 +170,34 @@ const sameAccount=(a,b)=>a?.tenantId===b.tenantId && a?.user===b.user && a?.subs
 // identifies its tenant); for tenant-level accounts use only the tenant.
 export const azureCliCredentialOptions=selection=>({
   ...(selection.subscriptionId?{subscription:selection.subscriptionId}:{tenantId:selection.tenantId}),processTimeoutInMs:15000});
-const defaultCredential=async options=>{
-  const {AzureCliCredential}=await import('@azure/identity');
-  return new AzureCliCredential(options);
+// A single instance belongs to the provider route. No timer refresh, plaintext
+// persistence or cross-account fallback. Keep expiry margin and live identity
+// probes: caching token work is not caching authorization.
+const accountKey=choice=>JSON.stringify([choice.tenantId,choice.user,choice.subscriptionId??null,azureCliScope,'AzureCloud']);
+const accountFailure=(status,changed=false)=>{
+  const reason=status.reason==='signed-out'||status.reason==='reauth-required'?'reauth-required':
+    status.state==='missing'?'credential-missing':
+    ['timeout','network'].includes(status.reason)?status.reason:'credential-unavailable';
+  return tokenFailure(reason,changed&&status.state==='missing'?'PAIR_AZURE_CLI_ACCOUNT_CHANGED':
+    reason==='reauth-required'?'PAIR_AZURE_CLI_REAUTH_REQUIRED':reason==='credential-missing'?'PAIR_AZURE_CLI_ACCOUNT_REQUIRES_CONFIRMATION':'PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
 };
+const uncertainty=(error,typed)=>({kind:'unavailable',...typed&&['timeout','network'].includes(tokenDiagnostic(error))?{reason:tokenDiagnostic(error)}:{}});
 export class AzureCliAuth {
-  constructor({runner=defaultCliRunner,createCredential=defaultCredential}={}) {
-    this.runner=runner;this.createCredential=createCredential;
+  #generation=0;#cached;#flight;
+  constructor({runner=defaultCliRunner,createCredential=defaultCredential,now=Date.now}={}) {
+    this.runner=runner;this.createCredential=createCredential;this.now=now;
   }
-  async probe(signal) {
+  invalidate() {
+    this.#generation++;
+    this.#cached=undefined;
+    this.#flight?.controller.abort();
+  }
+  invalidateRejectedToken(token) {
+    // A late 401 from an older stream must not discard a newer refreshed
+    // credential. Model RBAC 403 is not a token-expiry signal.
+    if(typeof token==='string'&&this.#cached?.token===token)this.invalidate();
+  }
+  async probe(signal,{typed=false}={}) {
     signal?.throwIfAborted();
     try {
       const raw=JSON.parse(await this.runner('account',signal));
@@ -101,58 +206,122 @@ export class AzureCliAuth {
       return account?{kind:'ready',account}:{kind:'unsupported-account'};
     } catch(error) {
       signal?.throwIfAborted();
-      // A malformed response/timeout is not an absent CLI or sign-out.
-      if(error instanceof SyntaxError || error?.killed || error?.code==='ETIMEDOUT')return {kind:'unavailable'};
+      if(error instanceof SyntaxError || error?.killed || error?.code==='ETIMEDOUT' || tokenDiagnostic(error)==='network')return uncertainty(error,typed);
       try {
         await this.runner('version',signal);signal?.throwIfAborted();
-        // CLI is installed; avoid exposing its raw errors or guessing what failed.
         return {kind:classifyAzureCliFailure(error)??'signed-out-or-unavailable'};
       } catch(versionError) {
         signal?.throwIfAborted();
         if([127,9009,'ENOENT'].includes(versionError?.code))return {kind:'not-installed'};
+        if(versionError?.killed||['ETIMEDOUT','ABORTED'].includes(versionError?.code))return uncertainty(versionError,typed);
         try {await this.runner('locate',signal);signal?.throwIfAborted();return {kind:'unavailable'};}
-        catch(locateError){signal?.throwIfAborted();return [1,127,9009,'ENOENT'].includes(locateError?.code)?{kind:'not-installed'}:{kind:'unavailable'};}
+        catch(locateError){signal?.throwIfAborted();return [1,127,9009,'ENOENT'].includes(locateError?.code)?{kind:'not-installed'}:uncertainty(locateError,typed);}
       }
     }
   }
-  async status(options,signal) {
+  async #readAccountStatus(options,signal) {
     const choice=azureCliSelection(options);
-    if(!choice)return false;
-    const probe=await this.probe(signal);
-    return probe.kind==='ready' && sameAccount(probe.account,choice);
+    if(!choice)return {state:'missing',reason:'not-confirmed'};
+    const probe=await this.probe(signal,{typed:true});
+    if(probe.kind==='ready')return sameAccount(probe.account,choice)?
+      {state:'matched',reason:'account-matched'}:{state:'missing',reason:'account-changed'};
+    if(['signed-out','reauth-required','unsupported-account','not-installed'].includes(probe.kind))return {state:'missing',reason:probe.kind};
+    return {state:'unknown',reason:probe.reason??'credential-unavailable'};
   }
+  async accountStatus(options,signal) {
+    const generation=this.#generation,status=await this.#readAccountStatus(options,signal);
+    signal?.throwIfAborted();
+    if(generation===this.#generation&&status.state==='missing')this.invalidate();
+    return status;
+  }
+  // Legacy non-canonical callers may still require a Boolean. Canonical uses
+  // the explicit tri-state for both presentation and model catalogue.
+  async status(options,signal) {return (await this.accountStatus(options,signal)).state==='matched';}
   async assertConfirmed(options,signal) {
-    const choice=azureCliSelection(options);
-    if(!choice)throw tokenFailure('credential-missing','PAIR_AZURE_CLI_ACCOUNT_REQUIRES_CONFIRMATION');
-    const probe=await this.probe(signal);
-    if(probe.kind==='signed-out'||probe.kind==='reauth-required')
-      throw tokenFailure('reauth-required','PAIR_AZURE_CLI_REAUTH_REQUIRED');
-    if(probe.kind==='ready'&&sameAccount(probe.account,choice))return choice;
-    if(probe.kind==='ready'||probe.kind==='unsupported-account'||probe.kind==='not-installed')
-      throw tokenFailure('credential-missing','PAIR_AZURE_CLI_ACCOUNT_REQUIRES_CONFIRMATION');
-    throw tokenFailure('credential-unavailable','PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
+    const generation=this.#generation,status=await this.#readAccountStatus(options,signal);
+    signal?.throwIfAborted();
+    if(status.state!=='matched'){if(generation===this.#generation)this.invalidate();throw accountFailure(status);}
+    return azureCliSelection(options);
+  }
+  #fresh(entry){return entry&&entry.generation===this.#generation&&entry.expiresOnTimestamp>this.now()+30000;}
+  #checkGeneration(generation,signal) {
+    signal?.throwIfAborted();
+    if(generation!==this.#generation)throw tokenFailure('credential-unavailable','PAIR_AZURE_CLI_ACCOUNT_CHANGED');
+  }
+  async #obtain(options,choice,flight){
+    const signal=flight.controller.signal,key=flight.key,generation=flight.generation;
+    let token;
+    try{
+      const credential=await this.createCredential(azureCliCredentialOptions(choice));
+      signal.throwIfAborted();
+      token=await credential.getToken(azureCliScope,{abortSignal:signal});
+    } catch(error){
+      signal.throwIfAborted();
+      const reason=tokenDiagnostic(error);
+      throw tokenFailure(reason,reason==='reauth-required'?'PAIR_AZURE_CLI_REAUTH_REQUIRED':'PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
+    }
+    this.#checkGeneration(generation,signal);
+    if(typeof token?.token!=='string'||!token.token||!Number.isFinite(token.expiresOnTimestamp)||token.expiresOnTimestamp<=this.now()+30000)
+      throw tokenFailure('credential-unavailable','PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
+    // This probe must begin AFTER token acquisition. Do not share pre/post.
+    const after=await this.#readAccountStatus(options,signal);
+    this.#checkGeneration(generation,signal);
+    if(after.state!=='matched')throw accountFailure(after,true);
+    const entry={key,generation,token:token.token,expiresOnTimestamp:token.expiresOnTimestamp};
+    if(!this.#fresh(entry))throw tokenFailure('credential-unavailable','PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
+    this.#cached=entry;
+    return entry;
+  }
+  async #join(flight,signal){
+    flight.waiters++;
+    let notify;
+    try{
+      signal?.throwIfAborted();
+      if(!signal)return await flight.promise;
+      const cancelled=new Promise((_,reject)=>{notify=()=>reject(signal.reason);signal.addEventListener('abort',notify,{once:true});if(signal.aborted)notify();});
+      return await Promise.race([flight.promise,cancelled]);
+    }finally{
+      if(notify)signal.removeEventListener('abort',notify);
+      if(--flight.waiters===0&&!flight.settled){
+        flight.controller.abort();
+        // Retain the flight until its owned process has settled. New calls may
+        // not launch another child while cancelled work is still unwinding.
+        await flight.promise.catch(()=>{});
+      }
+    }
   }
   async getToken(options,signal) {
-    const choice=await this.assertConfirmed(options,signal);
-    signal?.throwIfAborted();
-    let token;
-    try {
-      // An explicit credential, bound to the selected tenant/subscription; no
-      // DefaultAzureCredential or interactive fallbacks; no persisted token.
-      const credential=await this.createCredential(azureCliCredentialOptions(choice));
+    const generation=this.#generation;
+    // Every caller, including a warm-cache or coalesced caller, verifies the
+    // configured identity against the CURRENT local CLI account.
+    let choice;
+    try{choice=await this.assertConfirmed(options,signal);}
+    catch(error){
       signal?.throwIfAborted();
-      token=await credential.getToken(azureCliScope,{abortSignal:signal});
-    } catch(error) {
-      signal?.throwIfAborted();
-      const diagnostic=tokenDiagnostic(error);
-      throw tokenFailure(diagnostic,diagnostic==='reauth-required'?'PAIR_AZURE_CLI_REAUTH_REQUIRED':'PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
+      if(generation===this.#generation)this.invalidate();
+      throw error;
     }
-    signal?.throwIfAborted();
-    if(typeof token?.token!=='string'||!token.token||!Number.isFinite(token.expiresOnTimestamp)||token.expiresOnTimestamp<=Date.now()+30000)
-      throw tokenFailure('credential-unavailable','PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
-    if(!await this.status(options,signal))throw tokenFailure('credential-unavailable','PAIR_AZURE_CLI_ACCOUNT_CHANGED');
-    signal?.throwIfAborted();
-    return token.token;
+    this.#checkGeneration(generation,signal);
+    const key=accountKey(choice),cached=this.#cached;
+    if(cached?.key===key&&this.#fresh(cached))return cached.token;
+    if(this.#flight?.key!==key||this.#flight?.generation!==generation||this.#flight?.controller.signal.aborted){
+      // A new route/account must not join an older identity's in-flight work.
+      if(this.#flight){
+        this.#flight.controller.abort();await this.#flight.promise.catch(()=>{});
+        this.#checkGeneration(generation,signal);
+        return this.getToken(options,signal);
+      }
+      const flight={key,generation,waiters:0,settled:false,controller:new AbortController()};
+      this.#cached=undefined;this.#flight=flight;
+      const snapshot={authMode:'azure-cli',tenantId:choice.tenantId,cliAccount:choice};
+      flight.promise=Promise.resolve().then(()=>this.#obtain(snapshot,choice,flight)).finally(()=>{
+        flight.settled=true;if(this.#flight===flight)this.#flight=undefined;
+      });
+    }
+    const entry=await this.#join(this.#flight,signal);
+    this.#checkGeneration(generation,signal);
+    if(!this.#fresh(entry))throw tokenFailure('credential-unavailable','PAIR_AZURE_CLI_TOKEN_UNAVAILABLE');
+    return entry.token;
   }
 }
 

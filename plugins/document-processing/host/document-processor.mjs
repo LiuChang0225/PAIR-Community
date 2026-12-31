@@ -43,7 +43,7 @@ async function readOutput(path,size,observer){
 function run({python,script,job,request,signal}){
  return new Promise((resolve,reject)=>{
   if(signal.aborted)return reject(documentFault('SCOPE_REVOKED'))
-  let child,done=false,n=0,large=false
+  let child,done=false,n=0,large=false,childError=false
   const chunks=[]
   const finish=(err,value)=>{if(done)return;done=true;signal.removeEventListener('abort',abort);err?reject(err):resolve(value)}
   const abort=()=>child?.kill('SIGKILL')
@@ -56,9 +56,11 @@ function run({python,script,job,request,signal}){
   signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort()
   child.stdout.on('data',b=>{n+=b.length;if(n>2*MAX_DOCUMENT_RESULT_BYTES+65536){large=true;child.kill('SIGKILL')}else chunks.push(b)})
   child.stderr.resume();child.stdin.on('error',()=>{})
-  child.on('error',()=>finish(documentFault('DOCUMENT_PROCESSOR_UNAVAILABLE')))
+  // The close event, not an early error notification, proves child and stdio closed.
+  child.on('error',()=>{childError=true})
   child.on('close',code=>{
    if(signal.aborted)return finish(documentFault('SCOPE_REVOKED'))
+   if(childError)return finish(documentFault('DOCUMENT_PROCESSOR_UNAVAILABLE'))
    if(large)return finish(documentFault('DOCUMENT_RESULT_TOO_LARGE'))
    if(code!==0)return finish(documentFault('DOCUMENT_PROCESS_FAILED'))
    let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{return finish(documentFault('DOCUMENT_PROCESS_FAILED'))}
@@ -72,7 +74,7 @@ export function createDocumentProcessor({pythonPath,processorPath=defaultProcess
  if(![pythonPath,processorPath,jobRoot].every(x=>typeof x==='string'&&isAbsolute(x)))bad('DOCUMENT_PROCESSOR_UNAVAILABLE')
  if(ownerSignal!==undefined&&!(ownerSignal instanceof AbortSignal))bad('DOCUMENT_PROCESSOR_UNAVAILABLE')
  const life=new AbortController(),pending=new Set()
- let closed=false,closing
+ let closed=false,closing,cleanupFailed=false,retaining=false
  async function assertScope(input,signal){
   if(closed||signal.aborted||typeof input.guard!=='function')bad('SCOPE_REVOKED')
   let allowed=false;try{allowed=await input.guard()===true}catch{}
@@ -121,20 +123,21 @@ export function createDocumentProcessor({pythonPath,processorPath=defaultProcess
    const result=verifyDocumentArtifact({artifact,markdown,assetBytes},source)
    await assertScope(input,signal)
    return result
-  }finally{if(observePrivate)await retirePrivateFlat(job,owned,confirmDir,observePrivate);else{await confirmDir(job);await fs.rm(job.path,{recursive:true,force:true})}}
+  }finally{try{if(retaining){/* incomplete native update disposal: preserve unknown scratch */}else if(observePrivate)await retirePrivateFlat(job,owned,confirmDir,observePrivate);else{await confirmDir(job);await fs.rm(job.path,{recursive:true,force:true})}}catch(error){cleanupFailed=true;throw error}}
  }
  function process(input){
   if(closed)return Promise.reject(documentFault('SCOPE_REVOKED'))
   const p=work(input);pending.add(p)
   void p.then(()=>pending.delete(p),()=>pending.delete(p));return p
  }
- function close(){
+ function close({retain=false}={}){
   if(closing)return closing
+  retaining=retain
   closed=true;life.abort();ownerSignal?.removeEventListener('abort',abort)
   closing=Promise.allSettled([...pending]).then(()=>undefined)
   return closing
  }
  const abort=()=>void close()
  ownerSignal?.addEventListener('abort',abort,{once:true});if(ownerSignal?.aborted)abort()
- return {process,close}
+ return {process,close,quietForUpdate:()=>!closed&&!cleanupFailed&&pending.size===0,disposedForUpdate:()=>closed&&!cleanupFailed&&pending.size===0}
 }

@@ -16,9 +16,9 @@ export async function verifyWindowsStandardHost({page,profileRoot}){
   return {standard:await a.json(),native:await b.json()}
  })
  assert.equal(data.native.supported,true);assert.equal(data.native.profileLibraries,true);assert.equal(data.standard.ready,true);assert.equal(data.standard.reason,null)
- assert.deepEqual(data.standard.qualification,{kind:'windows-standard-kc-v1',kbVersion:'0.1.0-community.1',toolboxVersion:'0.1.3-community.1',kcVersion:'1.4.7',sourceMembers:165,pythonVersion:'3.14.11'})
+ assert.deepEqual(data.standard.qualification,{kind:'windows-standard-kc-v1',kbVersion:'0.1.0-rc.3',toolboxVersion:'0.1.2',kcVersion:'1.4.7',sourceMembers:165,pythonVersion:'3.14.11'})
  const web=join(profileRoot,'profiles','web','node_modules')
- for(const [name,expected] of [['@pair/kb-lite','0.1.0-community.1'],['@pair/document-processing','0.1.3-community.1']]){
+ for(const [name,expected] of [['@pair/kb-lite','0.1.0-rc.3'],['@pair/document-processing','0.1.2']]){
   const path=await realpath(join(web,name));assert.ok(path.startsWith(web+'\\'))
   const pkg=JSON.parse(await readFile(join(path,'package.json'),'utf8'));assert.equal(pkg.name,name);assert.equal(pkg.version,expected)
  }

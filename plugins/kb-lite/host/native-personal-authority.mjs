@@ -186,6 +186,7 @@ export function createNativePersonalAuthority(ctx,{profileOwnerId='local-profile
       if(!l||!activeAgent(l,agent))return false
       associate(l,agent);return true
     },
+    updateIdle(){return allLeases().size===0},
     close(){if(closed)return;for(const l of allLeases())retire(l);closed=true;for(const off of offs.reverse())if(typeof off==='function')off()}
   }
   return Object.freeze(api)

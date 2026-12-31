@@ -35,9 +35,7 @@
       "platform": "web"
     }
   },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "workspace:~"
-  },
+  "peerDependencies": { "@deepseek-ai/cordis": "workspace:~" },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-client-locale": "workspace:*",

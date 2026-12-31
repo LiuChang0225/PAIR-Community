@@ -1,0 +1,137 @@
+--- a/index.ts
++++ b/index.ts
+@@ -6 +6 @@
+-import { Context, FiberState, Service, type Fiber } from '@deepseek-ai/cordis'
++import { Context, FiberState, Service, symbols, type Fiber } from '@deepseek-ai/cordis'
+@@ -96,0 +97,2 @@
++  /** Exact host-owned auxiliary audit before native model wire. Only receipt-bound service work supplies it. */
++  readonly publishReceiptTitleRequest?:(data:ReceiptTitleAudit,signal:AbortSignal)=>Promise<void>
+@@ -174,0 +177,21 @@
++type ReceiptTitleTerminal={readonly attemptId:string;readonly throughSeq:SessionSeq;readonly route:SessionTitleModelIdentity}
++type ReceiptTitleAudit={readonly titleProvider:string;readonly messageSeqs:SessionSeq[];readonly route:SessionTitleModelIdentity;readonly system:string;readonly messages:unknown[];readonly maxTokens:number;readonly reasoningEffort?:string}
++type ReceiptTitleMode='automatic'|'rename'|'refresh'
++type ReceiptTitlePublication={readonly type:'session/title'|'session/title-llm-request';readonly data:SessionTitleEventData|ReceiptTitleAudit;readonly mode:ReceiptTitleMode;readonly previousTitleSeq:number|null;readonly terminalAttemptId:string|null;readonly signal?:AbortSignal}
++const receiptTitlePublications=new WeakMap<object,{owner:object;session:Session;publication:ReceiptTitlePublication}>()
++const originalTitleOwner=(owner:object):object=>Reflect.get(owner,symbols.original)??owner
++interface ReceiptTitleStore {
++  isReceiptBoundTitle(session:Session,requester:object):boolean
++  takeReceiptTitleTerminal(session:Session,claim:object,requester:object):ReceiptTitleTerminal
++  appendReceiptTitle(session:Session,requester:object,claim:object):Promise<void>
++}
++
++/** Module-private mint: no callable Service method accepts arbitrary audit data. */
++async function publishTitleClaim(owner:SessionTitleService,store:ReceiptTitleStore|undefined,session:Session,type:ReceiptTitlePublication['type'],data:ReceiptTitlePublication['data'],mode:ReceiptTitleMode,previousTitleSeq:number|null,terminalAttemptId?:string,signal?:AbortSignal):Promise<void>{
++  if(!store)throw new Error('native title owner missing')
++  signal?.throwIfAborted()
++  const claim=Object.freeze({})
++  receiptTitlePublications.set(claim,{owner:originalTitleOwner(owner),session,publication:Object.freeze({type,data:deepFreeze(structuredClone(data)),mode,previousTitleSeq,terminalAttemptId:terminalAttemptId??null,...signal?{signal}:{}})})
++  try{await store.appendReceiptTitle(session,owner,claim)}finally{receiptTitlePublications.delete(claim)}
++}
++
+@@ -178,0 +202 @@
++  readonly terminalAttemptId?:string
+@@ -433,0 +458 @@
++
+@@ -478,0 +504,49 @@
++  private receiptStore(session:Session):ReceiptTitleStore|undefined{
++    const candidate=this.ctx.sessions as unknown as Partial<ReceiptTitleStore>
++    return typeof candidate.isReceiptBoundTitle==='function'&&candidate.isReceiptBoundTitle(session,this)?candidate as ReceiptTitleStore:undefined
++  }
++
++  /** Existing native title command can await the exact bound physical publication. */
++  async renameReceiptBound(session:Session,title:string,signal:AbortSignal):Promise<SessionTitleSnapshot>{
++    this.assertServiceActive();signal.throwIfAborted()
++    const store=this.receiptStore(session)
++    if(!store||this.ctx.sessions.get(session.id)!==session)throw new Error('native title session is not live')
++    const normalized=normalizeSessionTitle(title,this.config.maxTitleBytes)
++    if(!normalized)throw new SessionTitleInvalidError('session title must contain visible characters')
++    const state=this.stateFor(session),revision=this.supersede(state,'user rename superseded automatic title generation')
++    return this.track((async()=>{
++      await state.fallback?.catch(()=>{})
++      this.assertServiceActive();signal.throwIfAborted()
++      if(state.revision!==revision||this.ctx.sessions.get(session.id)!==session)throw new Error('native title rename superseded')
++      await publishTitleClaim(this,this.receiptStore(session),session,'session/title',{title:normalized,messageSeqs:[],source:{kind:'user'}},'rename',this.get(session)?.eventSeq??null,undefined,AbortSignal.any([signal,this.lifetime.signal]))
++      const snapshot=this.get(session)
++      if(!snapshot||snapshot.source.kind!=='user'||snapshot.title!==normalized)throw new Error('native title rename failed to fold')
++      return snapshot
++    })())
++  }
++
++  /** Only a live, single-use terminal claim minted by the actual SessionStore can start SDK title work. */
++  acceptReceiptTerminal(session:Session,claim:object):void{
++    const store=this.receiptStore(session)
++    if(!store)throw new Error('native title terminal session unqualified')
++    const terminal=store.takeReceiptTitleTerminal(session,claim,this)
++    if(!this.serviceActive()||this.get(session)?.source.kind==='user')return
++    const input=this.titleInputOf(session),registration=this.registration
++    if(input.lastSeq!==terminal.throughSeq)return
++    if(registration&&!registration.closing&&(registration.provider.automatic==='all-prompts'||(!session.header.isSeeded&&session.header.origin!=='subagent'&&input.count===1&&this.get(session)===undefined))){
++      const state=this.stateFor(session),revision=this.supersede(state,'committed native terminal admitted title generation')
++      this.startPending(session,state,{registration,revision,throughSeq:terminal.throughSeq,terminalAttemptId:terminal.attemptId},terminal.route)
++    }else if(this.get(session)===undefined){
++      this.defer(async()=>{try{await this.ensureFallback(session,{mode:'automatic',terminalAttemptId:terminal.attemptId})}catch(error){if(this.serviceActive())this.ctx.logger.warn('native fallback title failed: '+String(error))}})
++    }
++  }
++
++  consumeReceiptTitlePublication(session:Session,claim:object):ReceiptTitlePublication{
++    const record=receiptTitlePublications.get(claim)
++    if(!record||record.owner!==originalTitleOwner(this)||record.session!==session)throw new Error('PAIR_NATIVE_TITLE_CLAIM_INVALID')
++    receiptTitlePublications.delete(claim)
++    record.publication.signal?.throwIfAborted()
++    return record.publication
++  }
++
++
+@@ -501 +575,4 @@
+-        this.appendFallback(session, first)
++        if(this.receiptStore(session)){
++          const title=fallbackSessionTitle(first.text,this.config.fallbackMaxWords,this.config.fallbackMaxBytes)
++          if(title)await publishTitleClaim(this,this.receiptStore(session),session,'session/title',{title,messageSeqs:[first.seq],source:{kind:'fallback'}},'refresh',this.get(session)?.eventSeq??null,undefined,signal)
++        }else this.appendFallback(session, first)
+@@ -505 +582 @@
+-      const fallback = await this.ensureFallback(session)
++      const fallback = await this.ensureFallback(session,this.receiptStore(session)?{mode:'refresh',signal}:undefined)
+@@ -560 +637 @@
+-      if (this.serviceActive() && this.ctx.sessions.get(session.id) === session) await this.ensureFallback(session)
++      if (this.serviceActive() && this.ctx.sessions.get(session.id) === session && !this.receiptStore(session)) await this.ensureFallback(session)
+@@ -565,0 +643,5 @@
++    if(this.receiptStore(session)){
++      const state=this.work.get(session)
++      if(state?.active||state?.pending||state?.fallback)this.supersede(state,'newer bound user message superseded title generation')
++      return
++    }
+@@ -656 +738 @@
+-      await this.ensureFallback(session)
++      await this.ensureFallback(session,this.receiptStore(session)?{mode:work.terminalAttemptId?'automatic':'refresh',terminalAttemptId:work.terminalAttemptId,signal:work.signal}:undefined)
+@@ -669,0 +752,6 @@
++        ...this.receiptStore(session)?{publishReceiptTitleRequest:async(data:ReceiptTitleAudit,signal:AbortSignal)=>{
++          this.assertCurrent(session,work)
++          if(data.titleProvider!==work.registration.provider.id||data.messageSeqs.some(seq=>!messages.some(m=>m.seq===seq)))throw new Error('native title request source changed')
++          await publishTitleClaim(this,this.receiptStore(session),session,'session/title-llm-request',data,work.terminalAttemptId?'automatic':'refresh',this.get(session)?.eventSeq??null,work.terminalAttemptId,AbortSignal.any([work.signal,signal]))
++          this.assertCurrent(session,work)
++        }}:{},
+@@ -673 +761 @@
+-      session.append('session/title', {
++      const data:SessionTitleEventData={
+@@ -681 +769,3 @@
+-      })
++      }
++      if(this.receiptStore(session))await publishTitleClaim(this,this.receiptStore(session),session,'session/title',data,work.terminalAttemptId?'automatic':'refresh',this.get(session)?.eventSeq??null,work.terminalAttemptId,work.signal)
++      else session.append('session/title',data)
+@@ -864 +954 @@
+-  private async ensureFallback(session: Session): Promise<SessionTitleSnapshot | undefined> {
++  private async ensureFallback(session: Session,bound?:{mode:ReceiptTitleMode;terminalAttemptId?:string|undefined;signal?:AbortSignal|undefined}): Promise<SessionTitleSnapshot | undefined> {
+@@ -878 +968 @@
+-    const fallback = Promise.resolve().then(() => {
++    const fallback = Promise.resolve().then(async () => {
+@@ -885,5 +975,5 @@
+-      session.append('session/title', {
+-        title,
+-        messageSeqs: [first.seq],
+-        source: { kind: 'fallback' },
+-      })
++      const data:SessionTitleEventData={title,messageSeqs:[first.seq],source:{kind:'fallback'}}
++      if(this.receiptStore(session)){
++        if(!bound)throw new Error('native title terminal required')
++        await publishTitleClaim(this,this.receiptStore(session),session,'session/title',data,bound.mode,this.get(session)?.eventSeq??null,bound.terminalAttemptId,bound.signal)
++      }else session.append('session/title',data)

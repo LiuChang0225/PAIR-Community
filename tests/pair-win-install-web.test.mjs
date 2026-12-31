@@ -88,7 +88,9 @@ test('one actual synthetic operation, busy close/duplicate protection, result re
  f.complete({installed:true,version:'f3c287e',shortcutCreated:false});const done=await poll(f,'completed')
  assert.equal(done.result.installed,true);assert(done.result.warning);assert.equal(f.trace.executes.length,1)
  assert.equal((await f.post('/api/execute',{planId:plan.id,confirmed:true})).status,409)
- assert.equal((await f.post('/api/launch',{confirmed:true})).status,200);assert.equal(f.trace.launches,1)
+ const launched=await f.post('/api/launch',{confirmed:true});assert.equal(launched.status,200);assert.equal(f.trace.launches,1)
+ assert.equal(launched.json.result.requested,true);assert.match(launched.json.result.message,/启动请求已发送.*首次启动.*步骤和已用时间.*服务就绪不代表所有功能已就绪/)
+ assert(!Object.hasOwn(launched.json.result,'ready'))
  assert.equal((await f.post('/api/launch',{confirmed:true})).status,409)
  assert.equal((await f.post('/api/close',{confirmed:false})).status,400)
  assert.equal((await f.post('/api/close',{confirmed:true})).status,200);await f.s.done

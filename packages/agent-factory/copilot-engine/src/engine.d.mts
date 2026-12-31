@@ -1,0 +1,49 @@
+/** Exact bounded SDK fixture interface; not a production provider route. */
+export interface FixtureBinding {
+ readonly sessionId:string
+ readonly engineId:'copilot-sdk'
+ readonly engineContractVersion:1
+ readonly sdkSessionId:string
+ readonly routeId:string
+ readonly routeRevision:string
+ readonly modelId:string
+}
+export type PreviewBinding=Readonly<Omit<FixtureBinding,'engineContractVersion'>&{engineContractVersion:2|3|4|5|6|7|8;routeRef:import('@pair/session-authority').CopilotPreviewBindingV2['routeRef']|import('@pair/session-authority').CopilotGeneralBindingV3['routeRef']}>
+export interface FixtureRoute {
+ readonly preview?:true
+ readonly generalText?:true
+ readonly nativeTools?:true
+ assertCurrentNow?(binding:FixtureBinding|PreviewBinding,signal:AbortSignal):void
+ readonly provider:string
+ readonly sessionId:string
+ readonly routeId:string
+ readonly revision:string
+ readonly baseUrl:string
+ readonly api:'openai-completions'|'openai-responses'
+ readonly model:Readonly<{id:string;wireModel:string;modelId?:string;label?:string}>
+ assertCurrent(binding:FixtureBinding|PreviewBinding,signal:AbortSignal):Promise<void>
+ getBearerToken(binding:FixtureBinding|PreviewBinding,signal:AbortSignal):Promise<string>
+}
+export interface FixtureEngine {
+ readonly binding:FixtureBinding|PreviewBinding
+ readonly systemPolicySha256?:string
+ turn(prompt:string,options?:{turnId?:string;signal?:AbortSignal;onNativeEvent?:(event:unknown)=>void;beforeSend?:()=>void;nativeContext?:readonly unknown[]}):Promise<string>
+ abort():Promise<boolean>
+ close():Promise<void>
+ history(options?:{native?:boolean}):Promise<readonly unknown[]>
+}
+export function bindFixtureRoute(route:FixtureRoute,sessionId:string,sdkSessionId?:string):FixtureBinding
+export function bindProviderPreviewRoute(route:FixtureRoute,sessionId:string,sdkSessionId:string,routeRef:PreviewBinding['routeRef'],contractVersion?:2|3|4|5|6|7|8):PreviewBinding
+export function openFixtureEngine(options:{route:FixtureRoute;binding:FixtureBinding|PreviewBinding;baseDirectory:string;workspace:string;signal?:AbortSignal;resume?:boolean;textOnly:true;nativeSystemPolicy?:import('@pair/session-authority/native-system-policy').NativeSystemPolicy}):Promise<FixtureEngine>
+
+export interface NativeFixtureInvocation {readonly binding:FixtureBinding|PreviewBinding;readonly turnId:string;readonly callId:string;readonly id?:string;readonly tool:string;readonly arguments?:Readonly<Record<string,unknown>>}
+export interface NativeFixtureHostTool {
+ /** Optional existing host ToolStep declarations; supplied only while an admitted turn is active. */
+ declarations?():readonly Readonly<import('@deepseek-ai/dsh-llm').ToolSchema>[]
+ permission(context:NativeFixtureInvocation,signal:AbortSignal):boolean
+ dispatch(context:NativeFixtureInvocation,signal:AbortSignal):Promise<string|Readonly<{textResultForLlm:string;resultType:'failure';error:'FS_NOT_FOUND'}>>
+ beforeHandoff(context:NativeFixtureInvocation,signal:AbortSignal):void
+ postToolContext?(context:NativeFixtureInvocation,result:unknown,signal:AbortSignal):string
+ beforeModelRequest?(signal:AbortSignal):Promise<void>
+}
+export function openFixtureEngine(options:{route:FixtureRoute;binding:FixtureBinding|PreviewBinding;baseDirectory:string;workspace:string;signal?:AbortSignal;resume?:boolean;strictTool:true;hostTool:NativeFixtureHostTool;nativeSystemPolicy?:import('@pair/session-authority/native-system-policy').NativeSystemPolicy}):Promise<FixtureEngine>

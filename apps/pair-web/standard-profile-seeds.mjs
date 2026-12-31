@@ -11,6 +11,8 @@ export const standardSeedOrder = Object.freeze([
   '@pair/llm-provider-canonical', '@pair/document-processing', '@pair/kb-lite',
   '@pair/meeting-notes', '@pair/skill-center',
 ])
+export const modelsSeedOrder = Object.freeze([...standardSeedOrder, '@pair/llm-provider-models-ui'])
+export const modelsSeedJournal = 'pair-standard-seeds-v2.json'
 export const standardSeedJournal = 'pair-standard-seeds-v1.json'
 export const standardSeedBackup = 'pair-standard-seed-backup-v1'
 const dependencyFields = ['dependencies', 'optionalDependencies', 'devDependencies', 'peerDependencies']
@@ -56,9 +58,11 @@ function readSealedFile(root, outerManifest, rel) {
   if (bytes.length !== row.size || sha(bytes) !== row.sha256) fail('sealed SHA-256 differs')
   return { path, bytes, sha256: row.sha256 }
 }
-function checkedRows(catalog, platform) {
-  if (catalog.schema !== 1 || typeof catalog.cohort !== 'string' || !/^[a-z0-9.-]{1,80}$/.test(catalog.cohort) || !Array.isArray(catalog.packages)) fail('invalid catalog')
-  const rows = standardSeedOrder.map(name => {
+function checkedRows(catalog, platform, schema) {
+  if (![1,2].includes(schema)) fail('unsupported seed schema')
+  const order=schema===2?modelsSeedOrder:standardSeedOrder
+  if (catalog.schema !== schema || typeof catalog.cohort !== 'string' || !/^[a-z0-9.-]{1,80}$/.test(catalog.cohort) || !Array.isArray(catalog.packages)) fail('invalid catalog')
+  const rows = order.map(name => {
     const found = catalog.packages.filter(row => row?.name === name && Array.isArray(row.platforms) && row.platforms.includes(platform))
     if (found.length !== 1) fail('missing or ambiguous platform-qualified package: ' + name)
     const row = found[0]
@@ -68,18 +72,25 @@ function checkedRows(catalog, platform) {
         !/^[a-f0-9]{64}$/.test(row.memberRosterSha256) || !Number.isSafeInteger(row.memberCount) || row.memberCount<1) fail('invalid member roster record')
     return row
   })
-  if (catalog.packages.some(row => !standardSeedOrder.includes(row?.name) || !Array.isArray(row.platforms) || row.platforms.length === 0 || row.platforms.some(p => !['darwin-arm64','win32-x64'].includes(p)))) fail('unknown seed package or platform')
+  if (catalog.packages.some(row => !order.includes(row?.name) || !Array.isArray(row.platforms) || row.platforms.length === 0 || row.platforms.some(p => !['darwin-arm64','win32-x64'].includes(p)))) fail('unknown seed package or platform')
   if (new Set(rows.map(row => row.archive)).size !== rows.length || new Set(rows.map(row=>row.memberRoster)).size!==rows.length) fail('archive or roster reused across package identities')
+  if(schema===2){
+    const p=catalog.modelsPair,b=rows[0],u=rows.at(-1)
+    if(!object(p)||p.backend!==b.name||p.ui!==u.name||p.version!==b.version||u.version!==p.version||
+      p.backendSha256!==b.sha256||p.uiSha256!==u.sha256||p.uiMemberCount!==u.memberCount||p.uiMemberRosterSha256!==u.memberRosterSha256||
+      !object(p.wireSha256)||!Object.values(p.wireSha256).every(x=>/^[a-f0-9]{64}$/.test(x))||
+      Object.keys(p.wireSha256).sort().join('|')!=='azureSetup|providerAccount')fail('invalid exact Models companion pair')
+  }
   return rows
 }
 // outerManifest must be the actual trusted launcher verifier's output, not data
 // reconstructed from mutable profile files or user inputs. Catalog integrity
 // alone is not Windows capability admission.
-export function verifyStandardSeedCatalog({ runtimeRoot, outerManifest, catalogPath = 'pair-standard-seeds/catalog.json', platform = process.platform+'-'+process.arch }) {
+export function verifyStandardSeedCatalog({ runtimeRoot, outerManifest, catalogPath = 'pair-standard-seeds/catalog.json', platform = process.platform+'-'+process.arch, schema=1 }) {
   const root = physicalDirectory(runtimeRoot)
   const catalogFile = readSealedFile(root, outerManifest, catalogPath)
   const catalog = parseJson(catalogFile.bytes)
-  const rows = checkedRows(catalog, platform).map(row => {
+  const rows = checkedRows(catalog, platform, schema).map(row => {
     // Daily readiness needs sealed roster + actual selected owner; avoid
     // rereading every compressed archive at each launch. Seed/update/repair
     // additionally verifies full archive bytes and regenerates the roster.
@@ -92,7 +103,7 @@ export function verifyStandardSeedCatalog({ runtimeRoot, outerManifest, catalogP
     return Object.freeze({name:row.name,version:row.version,archive:row.archive,bytes:row.bytes,sha256:row.sha256,
       memberRoster:row.memberRoster,memberRosterSha256:row.memberRosterSha256,memberCount:row.memberCount,roster})
   })
-  return Object.freeze({cohort:catalog.cohort,catalogSha256:catalogFile.sha256,packages:Object.freeze(rows)})
+  return Object.freeze({cohort:catalog.cohort,catalogSha256:catalogFile.sha256,packages:Object.freeze(rows),...(schema===2?{schema:2,modelsPair:Object.freeze({...catalog.modelsPair,wireSha256:Object.freeze({...catalog.modelsPair.wireSha256})})}:{})})
 }
 export function verifyStandardSeedArchives(options) {
   const verified=verifyStandardSeedCatalog(options),root=physicalDirectory(options.runtimeRoot)
@@ -209,7 +220,8 @@ function readProfileManifest(path) { fileInfo(path); return parseJson(readFileSy
  // it qualified before that state was committed. This is exact cohort proof,
  // never an admission for a future arbitrary version.
 export function checkedStandardSeedFullOwners(verified,rows){
-  if(!Array.isArray(rows)||rows.length>standardSeedOrder.length)fail('full seed proof missing; explicit repair required')
+  const order=verified?.schema===2?modelsSeedOrder:standardSeedOrder
+  if(!Array.isArray(rows)||rows.length>order.length)fail('full seed proof missing; explicit repair required')
   const seen=new Set(),result=[]
   for(const item of rows){
     const row=verified.packages.find(x=>x.name===item?.name)
@@ -219,6 +231,7 @@ export function checkedStandardSeedFullOwners(verified,rows){
     seen.add(row.name);result.push(Object.freeze({...item}))
   }
   if(!seen.has('@pair/llm-provider-canonical'))fail('canonical full seed proof missing; explicit repair required')
+  if(verified?.schema===2&&!seen.has('@pair/llm-provider-models-ui'))fail('Models UI full seed proof missing; explicit repair required')
   return Object.freeze(result)
 }
 // Integration obligations: the trusted parent holds the same stopped-profile
@@ -226,7 +239,32 @@ export function checkedStandardSeedFullOwners(verified,rows){
 // and uses its exact offline owned pnpm adapter. Native package manager must be
 // proven to preserve explicitly disabled bundles; this helper never rewrites
 // profile package.json, user YAML, or package lock to "repair" a changed state.
-export async function transitionStandardProfileSeeds({ profileDir, verified, runNativeAdd, inspectSelected, observeWindowsPath, qualifyBeforeDone }) {
+// A newer compatible v1 launcher must not silently start while a v2
+// stopped migration is active, unfinished or blocked. Historical shipped
+// v1 binaries do not know this journal: only the supported updated
+// launcher/rollback workflow is qualified.
+export async function assertLegacySeedModelsCompatibility({profileDir,verified,observe,legacyModelsRollback}){
+  const root=physicalDirectory(profileDir),modelsJournalPath=join(root,modelsSeedJournal)
+  try{lstatSync(modelsJournalPath)}catch(e){if(e.code==='ENOENT')return;throw e}
+  // No rollback marker means the old v1 path never imports the v2
+  // candidate, needs a new lock, or invokes any native resolver callback.
+  // Current Windows v1 seals do not include the Darwin v2 candidate:
+  // explicit review, never try to read or execute an unsealed module.
+  try {
+    if(process.platform+'-'+process.arch!=='darwin-arm64'||!object(legacyModelsRollback))fail('qualified platform rollback proof unavailable')
+    const legacyPath=join(root,standardSeedJournal),manifestPath=join(root,'package.json')
+    for(const path of [modelsJournalPath,legacyPath,manifestPath]){
+      await observe(path,'file');fileInfo(path)
+    }
+    const {inspectSelected,qualifySelected,inspectUserPatches,inspectHostEntries,inspectOriginalEditor}=legacyModelsRollback
+    const {verifyLegacyModelsRollback}=await import('./models-profile-cohort.mjs')
+    await verifyLegacyModelsRollback({profileDir:root,verified,inspectSelected,qualifySelected,inspectUserPatches,inspectHostEntries,inspectOriginalEditor})
+  } catch {
+    const e=Error('PAIR standard seeds: Models cohort transition or compatible rollback requires explicit review')
+    e.code='PAIR_RC3_MODELS_COHORT_REVIEW_REQUIRED';throw e
+  }
+}
+export async function transitionStandardProfileSeeds({ profileDir, verified, runNativeAdd, inspectSelected, observeWindowsPath, qualifyBeforeDone, legacyModelsRollback }) {
   const root = physicalDirectory(profileDir)
   const observe=async(path,kind)=>{
     if(process.platform==='win32'&&(typeof observeWindowsPath!=='function'||await observeWindowsPath({path,kind,mode:'profile-meta'})!==true))fail('Windows private profile metadata unqualified')
@@ -237,6 +275,7 @@ export async function transitionStandardProfileSeeds({ profileDir, verified, run
   for(const path of [manifestPath,journalPath,patchPath,lockPath])if(existsSync(path))await observe(path,'file')
   const journal = existsSync(journalPath) ? readProfileManifest(journalPath) : null
   const manifest = readProfileManifest(manifestPath)
+  await assertLegacySeedModelsCompatibility({profileDir:root,verified,observe,legacyModelsRollback})
   const plan = planStandardProfileSeeds({ manifest, verified, journal })
   if (plan.action === 'already-done') {
     if(typeof qualifyBeforeDone==='function'){
@@ -312,3 +351,6 @@ export function withoutRetiredFeatureDependencies(product) {
   for (const name of retiredFeatureOwnership.installationDependencies) delete dependencies[name]
   return {...product,dependencies}
 }
+
+// Shared internal profile control for the reviewed stopped Models cohort.
+export const standardSeedProfileControl=Object.freeze({physicalDirectory,fileInfo,manifestFacts,factsEqualExceptAdd,optionalFileHash,readProfileManifest,writeJournal,replaceJournal})

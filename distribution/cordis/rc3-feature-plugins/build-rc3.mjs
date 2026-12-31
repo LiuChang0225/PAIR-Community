@@ -8,20 +8,34 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { upstreamLock, verifyUpstreamInputs } from '../../../apps/pair-web/upstream.mjs'
 import { stageClosure } from '../skill-center/closure.mjs'
+import { canonicalProductVersions } from '../../../apps/pair-web/canonical-product-cohort.mjs'
 
 const root=realpathSync(fileURLToPath(new URL('../../../',import.meta.url)))
 const host=upstreamLock.packageVersion
-export const expectedVersion=host+'-community.1'
+export const expectedVersion=host+'-pair.4'
 const presetDigest='9f2e41956a302d21caa81fe11bff590f0ab9a69ca18c60c36c061114367fa481'
 const sourceTrees={
- 'plugins/meeting-notes':'ff3c6a23056c1a9279e84c915ac16dac89185175',
- 'plugins/skill-center':'e024f2da1447a19cb53529cdb60879944213c5f2',
+ 'plugins/meeting-notes':'3ecc08cd69b040127f16a1eefe47c9cd2308a4fd',
+ 'plugins/skill-center':'a6f0bcef15dd8144f2fe53fbcaf094c8f8409870',
  'plugins/brand/assets/connectors':'0d0a24e11f1a6930a16cc84a027ac1fcd76dcb30',
  'plugins/licenses':'3575df08697f182a8f5a8b131099efb867884e2c',
- 'plugins/dependencies':'26c5cd6f56402e4d8e2a51156048d1211e1a194d',
- 'distribution/cordis/meeting-notes':'8eeb93017a01cf01190358b2da94dd6d7bd82589',
- 'distribution/cordis/skill-center':'64f4bfe6382cd5a69627eb74c7038cc432c71086',
+ 'plugins/dependencies':'356c39f01d218a809a6fb772687d32491e389ea1',
+ 'distribution/cordis/meeting-notes':'8582ea325999f68dbb59b50b33451c4182507e09',
+ 'distribution/cordis/skill-center':'5a8b78a04216d306f603caacb1dc2d1cb45033fe',
  'apps/pair-web/profiles/20-meeting.patch.yml':'6548b041b5ef900e7206f8dc3b518158ff657fa7',
+}
+// Reviewed M3a Meeting owner source (ff0209cf) plus the same permit valid/quiet contract; .pair.5 was a separately
+// qualified historical update artifact. Never reconstruct .pair.4 from these bytes.
+const canonicalMeetingSourceTree='fc00810989e8d02e908053e616301df4147ff13a'
+const canonicalSkillSourceTree='453cda11e254dbd59519b4ff2ffd518e4f8cbbe0'
+export function featureSourceSelection(marker){
+  if(marker?.product!=='PAIR-Web-canonical/native-source-only')return {trees:sourceTrees,versions:{'meeting-notes':expectedVersion,'skill-center':expectedVersion}}
+  assert.equal(marker.canonicalHost?.kind,'canonical-product-source-not-packaged')
+  assert.equal(marker.canonicalHost.productionActivation,false)
+  assert.equal(marker.canonicalHost.defaultEngine,'pi')
+  if(marker.platform==='win32'){assert.equal(marker.canonicalHost.windowsSourceOnly,true);assert.equal(marker.canonicalHost.nativeSourceIntegrationComplete,false)}
+  else assert.equal(marker.platform,'darwin')
+  return {trees:{...sourceTrees,'plugins/meeting-notes':canonicalMeetingSourceTree,'plugins/skill-center':canonicalSkillSourceTree},versions:{'meeting-notes':canonicalProductVersions['@pair/meeting-notes'],'skill-center':canonicalProductVersions['@pair/skill-center']}}
 }
 const layouts={
  'meeting-notes':{key:'meetingNotes',subtrees:['src','locale','assets','notices'],icon:'meeting.svg',main:'./lib/index.js',
@@ -52,9 +66,9 @@ function roster(dir,{source=false}={}) {
 function copy(root,out,rel){const dest=join(out,rel);mkdirSync(dirname(dest),{recursive:true});copyFileSync(physicalFile(join(root,rel)),dest)}
 function copyAs(src,out,rel){const dest=join(out,rel);mkdirSync(dirname(dest),{recursive:true});copyFileSync(physicalFile(src),dest)}
 function copyTree(src,out,rel){const at=join(src,rel);for(const file of roster(at,{source:true}))copy(src,out,rel+'/'+file)}
-function verifyGitInputs(commit){
+function verifyGitInputs(commit,trees){
   assert.equal(readGit('rev-parse','HEAD'),commit,'Source HEAD changed since staging')
-  for(const [path,object] of Object.entries(sourceTrees)){
+  for(const [path,object] of Object.entries(trees)){
     assert.equal(readGit('rev-parse',commit+':'+path),object,'Reviewed component source/recipe identity drift: '+path)
     // Compare actual physical bytes to Git blobs (including untracked additions).
     const file=join(root,path)
@@ -99,13 +113,13 @@ function verifySourceBuild({upstream,built,marker,key,store}){
  const inlineLicense=physicalFile(join(inlineRoot,inline.source));assert.equal(shaFile(inlineLicense),inline.sha256,'Bundled browser license drift: '+inline.name)
  return {source,original,compiled,outputSHA,peers,inlineLicense}
 }
-function manifestFor(key,original,peers){const spec=layouts[key],files=['lib/index.js','lib/client.js',spec.icon,'cordis.patch.yml','locale/*.json','notices','README.md','LICENSE'];if(key==='meeting-notes')files.push('assets/capture-worklet.js');else files.push('index.mjs','artwork','content');
- return {name:original.name,version:expectedVersion,private:true,type:'module',description:original.description,license:original.license,repository:original.repository,icon:'./'+spec.icon,main:spec.main,
+function manifestFor(key,original,peers,version){const spec=layouts[key],files=['lib/index.js','lib/client.js',spec.icon,'cordis.patch.yml','locale/*.json','notices','README.md','LICENSE'];if(key==='meeting-notes')files.push('assets/capture-worklet.js');else files.push('index.mjs','artwork','content');
+ return {name:original.name,version,private:true,type:'module',description:original.description,license:original.license,repository:original.repository,icon:'./'+spec.icon,main:spec.main,
    exports:{'.':spec.main,'./client':'./lib/client.js','./package.json':'./package.json','./cordis.patch.yml':'./cordis.patch.yml','./locale/*.json':'./locale/*.json'},
    engines:{dsh:host},dsh:{...original.dsh,bundle:{patch:'./cordis.patch.yml'}},files,peerDependencies:peers,peerDependenciesMeta:Object.fromEntries(Object.keys(peers).map(k=>[k,{optional:true}])),dependencies:spec.roots,bundledDependencies:Object.keys(spec.roots)}
 }
-function stagePayload({key,out,built,store,source,original,peers,inlineLicense}){
-  const spec=layouts[key],recipe=join(root,'distribution','cordis',key),pkg=manifestFor(key,original,peers)
+function stagePayload({key,out,built,store,source,original,peers,inlineLicense,version}){
+  const spec=layouts[key],recipe=join(root,'distribution','cordis',key),pkg=manifestFor(key,original,peers,version)
   mkdirSync(out);writeJson(join(out,'package.json'),pkg)
   mkdirSync(join(out,'lib'))
   for(const rel of ['lib/index.js','lib/client.js']){
@@ -115,11 +129,11 @@ function stagePayload({key,out,built,store,source,original,peers,inlineLicense})
   }
   copy(recipe,out,spec.icon);copy(recipe,out,'README.md');copyTree(source,out,'locale')
   if(key==='meeting-notes'){
-    copyTree(source,out,'assets');copyTree(source,out,'notices');copyAs(join(source,'LICENSE'),out,'LICENSE')
+    copyTree(source,out,'assets');copyTree(source,out,'notices');copyAs(join(source,'notices/PAIR-LICENSE'),out,'LICENSE')
     copyAs(join(root,'apps/pair-web/profiles/20-meeting.patch.yml'),out,'cordis.patch.yml')
   }else{
     copy(recipe,out,'index.mjs');copy(recipe,out,'cordis.patch.yml');copyTree(source,out,'content')
-    copyAs(join(source,'LICENSE'),out,'LICENSE');copyAs(join(root,'plugins/licenses/upstream-pair.MIT'),out,'notices/DSH-MIT');copyAs(join(root,'plugins/licenses/mattpocock-skills.MIT'),out,'notices/mattpocock-skills.MIT')
+    copyAs(join(root,'plugins/licenses/upstream-pair.MIT'),out,'LICENSE');copyAs(join(root,'plugins/licenses/mattpocock-skills.MIT'),out,'notices/mattpocock-skills.MIT')
     copy(recipe,out,'notices/server-filesystem-LICENSE');assert.equal(shaFile(join(out,'notices/server-filesystem-LICENSE')),'0382b0057770ca05e9c350a50aa3b1c1fea84da0bc81d723bf00b9aa841be58a')
     const art=join(root,'plugins/brand/assets/connectors'),rosterFile=json(join(art,'sources.json'));assert.equal(rosterFile.assets.length,25)
     assert.deepEqual(roster(art,{source:true}),['sources.json',...rosterFile.assets.map(e=>e.file)].sort())
@@ -159,7 +173,7 @@ export async function packFeaturePlugins({upstream,nativeBuild,outDir}){
   const out=resolve(outDir);assert(isAbsolute(outDir)&&dirname(out)===work&&basename(out)==='feature-cordis');assert(!existsSync(out),'Refusing to overwrite prior artifacts')
   assert(!isInside(root,work)&&!isInside(work,root),'Use a distinct source build workspace')
   const markerFile=physicalFile(join(work,'pair-source-build.json')),markerBytes=readFileSync(markerFile),marker=JSON.parse(markerBytes),markerSha256=sha(markerBytes),commit=readGit('rev-parse','HEAD')
-  validateStageMarker(marker,commit);verifyGitInputs(commit)
+  validateStageMarker(marker,commit);const selection=featureSourceSelection(marker);verifyGitInputs(commit,selection.trees)
   const origin=json(physicalFile(join(upstream,'.pair-upstream-origin.json')))
   assert.equal(origin.source,'vendored-git-tree');assert.equal(origin.commit,upstreamLock.commit);assert.equal(origin.tree,upstreamLock.tree);assert.equal(origin.lock,upstreamLock.pnpmLockSha256)
   await verifyUpstreamInputs(upstream);assert.equal(shaFile(physicalFile(join(upstream,'packages/client/tsdown.client.ts'))),presetDigest)
@@ -169,16 +183,16 @@ export async function packFeaturePlugins({upstream,nativeBuild,outDir}){
   mkdirSync(out);const stage=join(out,'staging');mkdirSync(stage)
   const packages=[]
   for(const [key,b] of Object.entries(builds)){
-    const dir=join(stage,key),{pkg,graph,evidence,inlineDependencies}=stagePayload({key,out:dir,store,...b})
+    const dir=join(stage,key),{pkg,graph,evidence,inlineDependencies}=stagePayload({key,out:dir,store,...b,version:selection.versions[key]})
     const [packed]=JSON.parse(execFileSync(process.execPath,[npmCli(),'pack','--offline','--ignore-scripts','--json','--pack-destination',out],{cwd:dir,encoding:'utf8',maxBuffer:32*1024*1024,env:{...process.env,NPM_CONFIG_UPDATE_NOTIFIER:'false'}}))
-    assert.equal(packed.filename,'pair-'+key+'-'+expectedVersion+'.tgz');assert.equal(packed.name,pkg.name);assert.equal(packed.version,pkg.version)
+    assert.equal(packed.filename,'pair-'+key+'-'+selection.versions[key]+'.tgz');assert.equal(packed.name,pkg.name);assert.equal(packed.version,pkg.version)
     for(const name of Object.keys(layouts[key].roots))assert(packed.bundled?.includes(name),'Packed offline root missing '+name)
     const paths=new Set(packed.files.map(f=>f.path))
     const required=roster(dir).filter(p=>!p.startsWith('node_modules/'))
     for(const p of required)assert(paths.has(p),'Packed feature payload missing '+p)
     for(const entry of evidence){assert(paths.has(entry.manifest),'Packed dependency missing '+entry.manifest);for(const n of entry.notices)assert(paths.has(n.file),'Packed notice missing '+n.file)}
     const artifact=physicalFile(join(out,packed.filename));assert.equal(statSync(artifact).size,packed.size)
-    packages.push({name:pkg.name,version:pkg.version,file:packed.filename,bytes:packed.size,sha256:shaFile(artifact),integrity:packed.integrity,sourceTree:sourceTrees['plugins/'+key],compiledOutputSHA256:b.outputSHA,privateDependencies:graph.length,dependencyNotices:evidence.length,inlineDependencies})
+    packages.push({name:pkg.name,version:pkg.version,file:packed.filename,bytes:packed.size,sha256:shaFile(artifact),integrity:packed.integrity,sourceTree:selection.trees['plugins/'+key],compiledOutputSHA256:b.outputSHA,privateDependencies:graph.length,dependencyNotices:evidence.length,inlineDependencies})
   }
   assert.equal(readGit('rev-parse','HEAD'),commit,'Source HEAD changed during packing');assert.equal(shaFile(markerFile),markerSha256,'Source stage marker changed during packing')
   const receipt={schema:1,sourceCommit:commit,hostABI:host,dshCommit:upstreamLock.commit,dshTree:upstreamLock.tree,lockSha256:upstreamLock.pnpmLockSha256,platform:process.platform,arch:process.arch,node:process.versions.node,scope:'native-source-build-and-offline-package-only',sourceMarkerSha256:shaFile(markerFile),packages}

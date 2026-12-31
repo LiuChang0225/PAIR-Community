@@ -27,9 +27,10 @@ for(const key of ['brand','skill-center','meeting-notes']) {
 }
 // Capture the real compiled brand's opted-in HTTP handler and boot transform.
 // No server, browser profile, or external request is needed for this check.
-let route,transform
+let route,transform,promptSection
 const context={
-  inject(names,apply){ assert.deepEqual(names,['webServer']); apply(context) },
+  inject(names,apply){ assert(['webServer','systemPrompt'].includes(names[0]) && names.length===1); apply(context) },
+  systemPrompt:{ section(contribution){ promptSection=contribution; return ()=>{} } },
   effect(apply){ apply() },
   webServer:{
     register(config){ route=config; return ()=>{} },
@@ -37,6 +38,8 @@ const context={
   },
 }
 brandHost.apply(context)
+assert.equal(promptSection.name,'pair:product-identity')
+assert.match(promptSection.text,/PAIR.*DeepSeek Harness \(DSH\) and Cordis/u)
 assert.equal(route.auth,'anonymous')
 function get(path,method='GET') {
   const reply={}
@@ -75,7 +78,10 @@ assert.equal(get('/pair/favicon.svg').status,404,'the retired SVG must not be se
 assert.equal(get('/pair/favicon.svg','HEAD').status,404)
 const manifestResponse=get('/pair/manifest.webmanifest')
 assert.equal(manifestResponse.status,200)
-const {icons}=JSON.parse(manifestResponse.body)
+const {name,description,icons}=JSON.parse(manifestResponse.body)
+assert.equal(name,'PAIR · Agent Workspace')
+assert.equal(description,'PAIR is a local agent workspace for engineering and everyday office work.')
+assert(html.includes(`<title>${name}</title>`))
 assert.deepEqual(icons.map(({src,sizes,type})=>[src,sizes,type]).sort(),[
   ['/pair/app-192.png','192x192','image/png'],
   ['/pair/app-48.png','48x48','image/png'],

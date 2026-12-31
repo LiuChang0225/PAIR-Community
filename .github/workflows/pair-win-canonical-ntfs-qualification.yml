@@ -1,0 +1,132 @@
+name: PAIR canonical Windows source and NTFS qualification (Community)
+# Same-repository PR head and manual public source qualification. No release or installation.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact independently reviewed Community source commit (40 lowercase hex)
+        type: string
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  canonical-native-source:
+    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main')) }}
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      EXPECTED_COMMIT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.expected_commit }}
+      REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+      PAIR_SOURCE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.expected_commit }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PAIR_PROVIDER_INPUT_MODE: mirror
+      DSH_TELEMETRY_DISABLED: '1'
+      DSH_TELEMETRY_MODE: DISABLED
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Refuse wrong repository, identity or native NTFS environment before setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'LiuChang0225/PAIR-Community' -or $env:REPOSITORY_PRIVATE -cne 'false' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted') { throw 'Community standard hosted qualification only' }
+          if ($env:EXPECTED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:PAIR_SOURCE_SHA -cne $env:EXPECTED_COMMIT) { throw 'Exact source commit required' }
+          if ($env:GITHUB_EVENT_NAME -ceq 'pull_request') {
+            if ($env:PR_HEAD_REPOSITORY -cne $env:GITHUB_REPOSITORY -or $env:PR_BASE_REF -cne 'main' -or $env:PR_HEAD_SHA -cne $env:EXPECTED_COMMIT -or $env:PR_BASE_SHA -cnotmatch '^[a-f0-9]{40}$' -or $env:GITHUB_REF -cnotmatch '^refs/pull/[1-9][0-9]*/merge$') { throw 'Same-repository Community main PR head required' }
+          } elseif ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch') {
+            if ($env:EXPECTED_COMMIT -cne $env:GITHUB_SHA -or $env:GITHUB_REF -notlike 'refs/heads/*') { throw 'Exact reviewed branch head required' }
+          } else { throw 'Unsupported qualification event' }
+          $os = Get-CimInstance Win32_OperatingSystem
+          if ([int]$os.BuildNumber -lt 26100 -or $env:RUNNER_ARCH -cne 'X64' -or $env:RUNNER_OS -cne 'Windows') { throw 'Native Windows Server 2025 / x64 build 26100+ required' }
+          # Hosted D: may be ReFS. Never choose a build root from RUNNER_TEMP or GITHUB_WORKSPACE.
+          $volume = Get-Volume -DriveLetter C -ErrorAction Stop
+          if ($volume.FileSystem -cne 'NTFS' -or $volume.SizeRemaining -lt 20GB) { throw 'Fresh C: NTFS with at least 20 GiB required; do not fall back to ReFS' }
+          if ((Get-Item -LiteralPath 'C:\').Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical C: root required' }
+          $root = 'C:\PAIR-QA'
+          if (Test-Path -LiteralPath $root) { throw 'Fresh dedicated qualification root required' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical qualification root required' }
+          "PAIR_CI_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Native OS build $($os.BuildNumber), x64, C: NTFS, free bytes $($volume.SizeRemaining)"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.EXPECTED_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12.10'
+      - name: Confirm exact clean source and signed official Node
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -cne $env:EXPECTED_COMMIT -or (git status --porcelain --untracked-files=all)) { throw 'Wrong exact clean source' }
+          if ($env:GITHUB_EVENT_NAME -ceq 'pull_request') {
+            git merge-base --is-ancestor $env:PR_BASE_SHA HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Reviewed PR event base must be an ancestor of the exact tested head' }
+            Write-Host "Testing exact PR head $env:EXPECTED_COMMIT on event base $env:PR_BASE_SHA, not synthetic merge $env:GITHUB_SHA"
+          }
+          $exe = (Get-Command node -CommandType Application).Source
+          if ((Get-Item -LiteralPath $exe).Length -ne 93944648 -or (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6') { throw 'Wrong exact official Node bytes' }
+          $sig = Get-AuthenticodeSignature -LiteralPath $exe
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '387DC5A15A4B785E506DF9870ED4590FD794F267' -or $sig.SignerCertificate.Subject -notmatch 'OpenJS Foundation') { throw 'Official Node publisher signature unavailable' }
+          if ((node -p 'process.platform+"-"+process.arch+"-"+process.versions.node') -cne 'win32-x64-24.22.3') { throw 'Wrong native Node identity' }
+          if ((python -c 'import platform; print(platform.python_version())') -cne '3.12.10') { throw 'Wrong exact source pack Python' }
+          "PAIR_RC3_PACK_PYTHON=$((Get-Command python -CommandType Application).Source)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Exact reviewed source $env:EXPECTED_COMMIT, signed official Node 24.22.3 x64"
+      - name: Native W0 exact official input and publisher proof
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:PAIR_CI_ROOT
+          $inputRoot = Join-Path $root 'i'
+          $w0 = Join-Path $root 'w'
+          $receipt = Join-Path $root 'w0-stage.json'
+          $component = Join-Path $root 'd'
+          New-Item -ItemType Directory -Path $inputRoot | Out-Null
+          python -B qualification/windows-document-runtime/stage.py fetch --inputs $inputRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B qualification/windows-document-runtime/stage.py stage --inputs $inputRoot --out $w0 --receipt $receipt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node apps/pair-web/windows-document-runtime.mjs stage $w0 $receipt $component
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node apps/pair-web/windows-document-runtime.mjs verify $component
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Reuse the source builder's exact native observer, not asserted JSON.
+          node --input-type=module -e "import {observeWindowsAssemblySignatures} from './apps/pair-web/windows-product-assembly.mjs'; console.log(JSON.stringify({scope:'W0 native publisher observation', signatures:observeWindowsAssemblySignatures(process.argv[1])}));" $component
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual canonical Windows source compiler and six-component closure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:PAIR_CI_ROOT
+          node scripts/pair-web-rc3.mjs prepare --canonical-source-only --work (Join-Path $root 'b') --document-runtime-root (Join-Path $root 'd') --document-runtime-manifest-sha256 '777531cfc75b448d33e5fde20b4dcbb4516b6c6a47ece539ae91517fed109595'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Actual native NTFS authority and source-only receipt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:PAIR_CI_ROOT
+          $scratch = Join-Path $root 'ntfs'
+          New-Item -ItemType Directory -Path $scratch | Out-Null
+          node packages/host-integration/session-authority/run-windows-native-qualification.mjs $scratch (Join-Path $root 'b\upstream')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $marker = Join-Path $root 'b\pair-source-build.json'
+          $source = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
+          if ($source.status -cne 'canonical-source-components-only' -or $source.commit -cne $env:EXPECTED_COMMIT -or $source.releaseQualified -ne $false -or $source.productionActivation -ne $false -or $source.canonicalHost.nativeSourceIntegrationComplete -ne $false -or $source.profileStandardBundles.packages.Count -ne 6) { throw 'Not a current canonical source-only receipt' }
+          if ((git rev-parse HEAD) -cne $env:EXPECTED_COMMIT -or (git status --porcelain --untracked-files=all)) { throw 'Source tree changed' }
+          # Retain only scoped identity/digests in this public run log. No runtime, user profile, or installer is uploaded.
+          $candidatePath = Join-Path $scratch 'canonical-windows-source-candidate.json'
+          $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+          $sourceHash = (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($candidate.schema -cne 'pair-canonical-win-source-ntfs/v2' -or $candidate.scope -cne 'win32-x64-canonical-schema2-source-candidate' -or $candidate.source -cne $source.commit -or $candidate.sourceBuildSha256 -cne $sourceHash -or $candidate.profile.descriptor.catalogSha256 -cne $source.profileStandardBundles.catalogSha256 -or $candidate.ntfs.pass -ne 8 -or $candidate.ntfs.skipped -ne 2 -or $candidate.installAuthorized -ne $false -or $candidate.releaseQualified -ne $false -or $candidate.productionActivation -ne $false -or $candidate.nativeSourceIntegrationComplete -ne $false) { throw 'Not the actual source-only schema2 qualification receipt' }
+          @{schema=$candidate.schema;source=$source.commit;sourceBuildSha256=$sourceHash;candidateSha256=(Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash.ToLowerInvariant();catalogSha256=$source.profileStandardBundles.catalogSha256;platform='win32-x64';fileSystem='NTFS';osBuild=(Get-CimInstance Win32_OperatingSystem).BuildNumber;nativePrimitivesQualified=$true;installAuthorized=$false;productionActivation=$false;releaseQualified=$false;nativeSourceIntegrationComplete=$false} | ConvertTo-Json -Compress

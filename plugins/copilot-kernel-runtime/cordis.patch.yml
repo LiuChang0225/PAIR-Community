@@ -1,0 +1,3 @@
+- insert:
+    - id: pair-copilot-kernel-runtime
+      name: '@pair/copilot-kernel-runtime'

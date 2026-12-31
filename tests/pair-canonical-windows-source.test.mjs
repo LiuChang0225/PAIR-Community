@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {readFile} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
+import {canonicalProductHostPlan} from '../apps/pair-web/canonical-product-host.mjs'
+import {canonicalProductVersions,canonicalModelsPairPins,canonicalPortableSeedPins,renderCanonicalProductCohort,canonicalStandardProfileInventory,verifyCanonicalWindowsSourceProfile} from '../apps/pair-web/canonical-product-cohort.mjs'
+import {standardSeedOrder,modelsSeedOrder} from '../apps/pair-web/standard-profile-seeds.mjs'
+import {canonicalFactoryVariantSelection} from '../packages/agent-factory/build-canonical-factory.mjs'
+import {canonicalWindowsSourceProduct} from '../qualification/windows-rc3/pack-standard-cohort.mjs'
+import {rc3SourceProduct} from '../apps/pair-web/rc3-source-composition.mjs'
+import {canonicalLock} from '../packages/host-integration/provider/canonical-runtime.mjs'
+test('existing explicit source path is distinct from historical Windows ready state', async()=>{
+ assert.notEqual(canonicalWindowsSourceProduct,rc3SourceProduct)
+ const plan=await canonicalProductHostPlan()
+ assert.equal(plan.productionActivation,false)
+ assert.equal(plan.optionalRuntimeDefault,false)
+ assert.equal(Object.values(plan.nativeSeatRoster).reduce((n,r)=>n+Object.keys(r).length,0),21)
+ assert.equal(plan.nativeSeatRoster.base['agent-loop'],'@pair/agent-factory')
+ assert.equal(plan.nativeSeatRoster.base['session-title'],'@deepseek-ai/dsh-session-title')
+ assert.equal(plan.baseSource.dependencies['@pair/agent-factory'],'0.1.0-alpha.2')
+ assert.equal(plan.productSource.dependencies['@pair/brand'],'0.2.1-alpha.5')
+ assert(!Object.hasOwn(plan.productSource.dependencies,'@pair/copilot-kernel-runtime'))
+ const launcher=await readFile(new URL('../scripts/pair-runtime-prototype.mjs',import.meta.url),'utf8')
+ assert(launcher.includes("assert.equal(marker.status,'ready')"))
+})
+test('same reviewed current Factory source can be selected explicitly without admitting native Windows runtime',()=>{
+ const options={platform:'win32',arch:'x64',product:true,nativeStop:true}
+ assert.throws(()=>canonicalFactoryVariantSelection(options),/PLATFORM_UNQUALIFIED/)
+ assert.deepEqual(canonicalFactoryVariantSelection({...options,windowsSourceOnly:true}),{currentPredecessor:true,nativeStop:true,windowsSourceOnly:true})
+ for(const override of [{platform:'darwin'},{arch:'arm64'},{product:false},{nativeStop:false}])assert.throws(()=>canonicalFactoryVariantSelection({...options,windowsSourceOnly:true,...override}),/SOURCE_ONLY_REQUIRED/)
+ assert.deepEqual(canonicalFactoryVariantSelection({platform:'darwin',arch:'arm64',product:true,nativeStop:true}),{currentPredecessor:true,nativeStop:true,windowsSourceOnly:false})
+})
+test('canonical portable paired models are not interchangeable with historical five, foreign platform or stale archive',()=>{
+ assert.deepEqual(Object.keys(canonicalProductVersions),modelsSeedOrder)
+ assert.deepEqual(modelsSeedOrder.slice(0,5),standardSeedOrder)
+ assert.equal(canonicalProductVersions[modelsSeedOrder[0]],canonicalProductVersions[modelsSeedOrder.at(-1)])
+ assert.equal(canonicalProductVersions['@pair/kb-lite'],'0.1.0-rc.7')
+ assert.equal(Object.keys(canonicalModelsPairPins).length,2)
+ const empty=new Map(modelsSeedOrder.map(n=>[n,Buffer.from('wrong')]))
+ assert.throws(()=>renderCanonicalProductCohort({archives:empty,platform:'not-native'}),/different native platform/)
+ if(['darwin-arm64','win32-x64'].includes(process.platform+'-'+process.arch)){
+  assert.throws(()=>renderCanonicalProductCohort({archives:new Map([...empty].slice(0,5))}),/Exact six/)
+  assert.throws(()=>renderCanonicalProductCohort({archives:empty}),/archive identity differs/)
+ }
+})
+test('current Windows hosted qualification is exact same-repository PR head or manual, public/read-only, with native source and NTFS runners',async()=>{
+ const workflow=await readFile(new URL('../.github/workflows/pair-win-canonical-ntfs-qualification.yml',import.meta.url),'utf8')
+ const trigger=workflow.match(/^on:\n([\s\S]+?)^permissions:\n/m)?.[1]
+ assert(trigger)
+ assert.deepEqual(trigger.match(/^  [a-z_]+:/gm),['  pull_request:','  workflow_dispatch:'])
+ assert.match(trigger,/pull_request:\n    branches: \[main\]\n    types: \[opened, synchronize, reopened\]/)
+ assert.doesNotMatch(workflow,/pull_request_target:|secrets\./)
+ assert.match(workflow,/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/)
+ assert.match(workflow,/EXPECTED_COMMIT: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.sha \|\| inputs\.expected_commit \}\}/)
+ assert.match(workflow,/PAIR_SOURCE_SHA: \$\{\{ github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.sha \|\| inputs\.expected_commit \}\}/)
+ assert.match(workflow,/ref: \$\{\{ env\.EXPECTED_COMMIT \}\}/)
+ assert.match(workflow,/PR_HEAD_REPOSITORY -cne \$env:GITHUB_REPOSITORY/)
+ assert.match(workflow,/PR_BASE_REF -cne 'main'/)
+ assert.match(workflow,/git merge-base --is-ancestor \$env:PR_BASE_SHA HEAD/)
+ assert.match(trigger,/expected_commit:[\s\S]*required: true/)
+ assert.match(workflow,/^permissions:\n  contents: read\n\njobs:\n  canonical-native-source:/m)
+ assert.deepEqual(workflow.match(/^    runs-on: .+$/gm),['    runs-on: windows-2025'])
+ assert.deepEqual(workflow.match(/^    timeout-minutes: .+$/gm),['    timeout-minutes: 90'])
+ assert.equal((workflow.match(/^      - uses: /gm)||[]).length,3)
+ assert.match(workflow,/actions\/checkout@11d5960a326750d5838078e36cf38b85af677262/)
+ assert.match(workflow,/actions\/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020/)
+ assert.match(workflow,/actions\/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065/)
+ assert.doesNotMatch(workflow,/contents:\s*write|actions\/upload-artifact|actions\/cache|continue-on-error:|gh release|git push|--execution-policy|Unblock-File/i)
+ assert.match(workflow,/GITHUB_REPOSITORY -cne 'LiuChang0225\/PAIR-Community'[\s\S]+REPOSITORY_PRIVATE -cne 'false'/)
+ assert.match(workflow,/EXPECTED_COMMIT -cne \$env:GITHUB_SHA/)
+ assert.match(workflow,/persist-credentials: false/)
+ assert.match(workflow,/python-version: '3\.12\.10'/)
+ assert.match(workflow,/BuildNumber -lt 26100/)
+ assert.match(workflow,/Get-Volume -DriveLetter C/)
+ assert.match(workflow,/FileSystem -cne 'NTFS'/)
+ assert.match(workflow,/\$root = 'C:\\PAIR-QA'/)
+ assert.match(workflow,/Get-AuthenticodeSignature -LiteralPath \$exe/)
+ assert.match(workflow,/stage.py fetch --inputs/)
+ assert.match(workflow,/observeWindowsAssemblySignatures\(process.argv\[1\]\)/)
+ assert.match(workflow,/scripts\/pair-web-rc3.mjs prepare --canonical-source-only/)
+ assert.match(workflow,/packages\/host-integration\/session-authority\/run-windows-native-qualification.mjs/)
+ assert.match(workflow,/releaseQualified=\$false;nativeSourceIntegrationComplete=\$false/)
+})
+
+// Structural source fixture only: no fabricated native qualification receipt.
+function canonicalDescriptor(){
+ const hash='1'.repeat(64),packages=modelsSeedOrder.map(name=>{
+  const stem=name.slice(6),version=canonicalProductVersions[name]
+  return {name,version,archive:'pair-standard-seeds/pair-'+stem+'-'+version+'.tgz',sha256:canonicalPortableSeedPins[name]??hash,bytes:100,platforms:['win32-x64'],memberRoster:'pair-standard-seeds/'+stem+'.members.json',memberRosterSha256:hash,memberCount:1}
+ })
+ const b=packages[0],u=packages.at(-1)
+ return {schema:2,catalog:'pair-standard-seeds/catalog.json',catalogSha256:hash,packages,modelsPair:{version:b.version,backend:b.name,backendSha256:b.sha256,ui:u.name,uiSha256:u.sha256,uiMemberRosterSha256:u.memberRosterSha256,uiMemberCount:u.memberCount,wireSha256:{providerAccount:canonicalLock.output['provider-account-wire.mjs'],azureSetup:canonicalLock.output['azure-setup-wire.mjs']}}}
+}
+test('schema2 current source inventory requires all six exact rows and paired native wire',()=>{
+ assert.equal(canonicalStandardProfileInventory(canonicalDescriptor(),'win32-x64').length,13)
+ for(const mutate of [
+  d=>d.schema=1,d=>d.packages.pop(),d=>d.packages.reverse(),d=>d.packages[2].version='0.1.0-rc.4',
+  d=>d.packages[2].sha256='2'.repeat(64),d=>d.packages[3].platforms=['darwin-arm64'],
+  d=>d.packages[3].archive='../other.tgz',d=>d.packages[4].memberRoster=d.packages[3].memberRoster,
+  d=>d.modelsPair.uiSha256='2'.repeat(64),d=>d.modelsPair.wireSha256.azureSetup='2'.repeat(64),
+  d=>d.installAuthorized=true,d=>d.packages[3].unexpected=true
+ ]){const d=canonicalDescriptor();mutate(d);assert.throws(()=>canonicalStandardProfileInventory(d,'win32-x64'))}
+ if(process.platform!=='win32')assert.throws(()=>verifyCanonicalWindowsSourceProfile('/tmp',{}))
+})
+
+test('public native ownership map is derived from actual current source and owner contracts',async()=>{
+ const read=p=>readFile(new URL('../'+p,import.meta.url))
+ const sha=b=>createHash('sha256').update(b).digest('hex')
+ const map=JSON.parse(await read('docs/pair-web/upstream-to-pair-map.json'))
+ assert.equal(map.schema,'pair-community-native-source-map/v1')
+ const lockBytes=await read(map.nativeSourceLock.path),lock=JSON.parse(lockBytes)
+ assert.equal(sha(lockBytes),map.nativeSourceLock.sha256)
+ assert.equal(map.upstream.commit,lock.upstreamRevision)
+ assert.deepEqual(map.nativeSourceLock.rows,lock.files.map(row=>({target:row.target,source:row.source,upstreamBeforeSha256:row.before,currentSha256:row.after})))
+ for(const row of map.nativeSourceLock.rows)assert.equal(sha(await read(row.source)),row.currentSha256)
+ for(const row of map.communityOwnedContracts)assert.equal(sha(await read(row.path)),row.sha256)
+})

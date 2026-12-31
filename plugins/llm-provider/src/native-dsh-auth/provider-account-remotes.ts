@@ -10,17 +10,19 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 
 type AccountProvider='github-copilot'|'azure';
 type CheckProvider=AccountProvider|'qwen-bailian'|'opencode-go';
-type ConnectionResult={credential:'configured'|'missing'|'unknown';transport:'reachable'|'unreachable'|'unknown';model:'passed'|'failed'|'not-tested';reason:string;httpStatus?:number;checkedAt:string;elapsedMs:number};
+type ConnectionResult={credential:'configured'|'missing'|'unknown';transport:'reachable'|'unreachable'|'unknown';model:'passed'|'failed'|'not-tested'|'interrupted';reason:string;authSource?:'azure-cli';httpStatus?:number;checkedAt:string;elapsedMs:number};
 type SigninEvent=
   | {kind:'device';provider:AccountProvider;label:string;url:string;code?:string}
   | {kind:'outcome';status:'authorized'|'cancelled'|'failed'};
+type AccountStatus={authorized:boolean;state?:'matched'|'missing'|'unknown';reason?:'account-matched'|'account-changed'|'not-confirmed'|'not-installed'|'unsupported-account'|'signed-out'|'reauth-required'|'timeout'|'network'|'credential-unavailable'};
 type Signin = {
-  status(provider:AccountProvider,signal:AbortSignal): Promise<{authorized:boolean}>;
+  status(provider:AccountProvider,signal:AbortSignal): Promise<AccountStatus>;
   login(provider:AccountProvider,signal:AbortSignal): AsyncIterable<SigninEvent>;
 };
 
 type AzureCliProbe = {kind:'ready';account:{tenantId:string;user:string;subscriptionId?:string}}|
-  {kind:'not-installed'|'signed-out-or-unavailable'|'unsupported-account'|'unavailable'};
+  {kind:'not-installed'|'signed-out-or-unavailable'|'unsupported-account'|'signed-out'|'reauth-required'}|
+  {kind:'unavailable';reason?:'timeout'|'network'};
 export async function ownerConnectionCheck(invocation:Context['invocation'], run:()=>Promise<ConnectionResult>):Promise<ConnectionResult>{
   if(principalOf(invocation)!==undefined)throw new RemoteError('pairProviderAccounts/owner-only','Only the owner can test a saved model',{});
   return await run();
@@ -58,7 +60,7 @@ export function registerProviderAccountRemotes(ctx:Context, signin:Signin, cliPr
     @Remote('azureSetupCancel')
     async azureSetupCancel(setupHandle:string,signal:AbortSignal){await this.setupCall('cancel',[setupHandle],signal);return {cancelled:true}}
     @Remote('status')
-    async status(provider:AccountProvider,signal:AbortSignal): Promise<{authorized:boolean}>{
+    async status(provider:AccountProvider,signal:AbortSignal): Promise<AccountStatus>{
       return await signin.status(provider,signal);
     }
     @Remote('azureCliStatus')

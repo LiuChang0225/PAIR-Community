@@ -61,5 +61,5 @@ export function createNativeKcDirectoryGrants({getPicker,signal,importRuntime}){
  function cancel({scope,directoryReceiptId}){const row=grants.get(directoryReceiptId);if(!row||row.scope!==scope)return {cancelled:false};remove(directoryReceiptId);return {cancelled:true}}
  function close(){grants.clear();byScope.clear()}
  signal?.addEventListener('abort',close,{once:true})
- return {available,pick,take,cancel,close}
+ return {available,pick,take,cancel,close,updateIdle:()=>grants.size===0&&byScope.size===0}
 }

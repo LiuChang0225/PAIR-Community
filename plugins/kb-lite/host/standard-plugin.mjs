@@ -17,7 +17,8 @@ export const name='pair-kb-lite-standard'
 export const inject=['webServer','profileContext','agents','sessions','workspaceRegistry','tools']
 const UPSTREAM=fileURLToPath(new URL('../vendor/knowledge-compiler',import.meta.url))
 const DOCUMENT=['pairDocumentRuntime','pairDocumentProcessing']
-const nativeMountRequests=new WeakMap()
+const nativeMountRequests=new WeakMap(),standardLifecycles=new WeakMap()
+export function consumeStandardLifecycle(ctx,config){const r=standardLifecycles.get(config);if(!r||r.ctx!==ctx||r.signal.aborted)return null;standardLifecycles.delete(config);return r.lifecycle}
 // Only this bundle's already-verified dependency child can initiate a native
 // mount. A second config with identical visible properties cannot stand in.
 export function consumeWindowsStandardMount(ctx,config,admission){
@@ -77,7 +78,19 @@ export async function apply(ctx) {
     try { const dataRoot=windows?join(windows.profileRoot,'pair-kb-lite'):await localDataRoot(profile)
       const source=windows?await prepareWindowsStandardKcSource(scope,runtime,processing,verified,signal):await prepareStandardKcSource({sourceRoot:UPSTREAM,dataRoot,signal})
       qualification=source.qualification
-      if(source){try{scope.effect(()=>()=>source.dispose(),'KB Lite immutable standard-package source projection');signal.throwIfAborted()}catch(e){await source.dispose();throw e}}
+      // Capture the real returned source projection disposal, not an
+      // update-specific cleanup or a new projection. Windows intentionally
+      // keeps the immutable program cache but releases this exact lease.
+      let disposal
+      const disposeSource=()=>disposal??=Promise.resolve().then(()=>source.dispose())
+      const lifecycle=Object.freeze({async confirmReady(s){
+        s.throwIfAborted();if(disposal||await source.updateReady?.()!==true)throw Error('KC_UPDATE_RETAINED_RESOURCE');s.throwIfAborted()
+      },async confirmDisposed(s){
+        if(!disposal||!(s instanceof AbortSignal))throw Error('KC_UPDATE_UNQUALIFIED')
+        s.throwIfAborted();await disposal;s.throwIfAborted()
+        if(await source.updateDisposed?.()!==true)throw Error('KC_UPDATE_RETAINED_RESOURCE')
+      }})
+      if(source){try{scope.effect(()=>disposeSource,'KB Lite immutable standard-package source projection');signal.throwIfAborted()}catch(e){await disposeSource();throw e}}
       const config={personalMode:true,unifiedProfileLibraries:true,profileOwnerId:'local-profile-owner',
       dataRoot,upstream:source?.root??UPSTREAM,nativeModuleRoot:dirname(profile.installAnchor),
       sharedDocumentRuntime:true,platformCapabilities:{wikiRead:true,rawRead:true,ingest:true,review:true,formats:['pdf','docx','xlsx','pptx','md','txt','csv','html','mhtml','xls']},
@@ -85,6 +98,7 @@ export async function apply(ctx) {
         manualEdit:true,templateEdit:true,impact:true,documentLifecycle:true,nativeCitation:true,nativeMessageDistill:true,distill:true}
     }
       if(windows)nativeMountRequests.set(config,{ctx:scope,admission:windows,signal})
+      standardLifecycles.set(config,{ctx:scope,signal,lifecycle})
       const mounted=await mountNative(scope,config)
       if(mounted?.ready===false){state={ready:false,reason:mounted.reason};return}
     } catch(e){

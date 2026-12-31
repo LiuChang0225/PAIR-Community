@@ -22,12 +22,12 @@ test('library footer uses the existing main panel, tracks navigation and stays a
   try{
     assert.equal(definition.locale,'pair-kb-lite');assert.ok(definition.order>0)
     assert.ok(app.slots.has('main:pair-kb-lite'));assert.ok(!app.slots.has('sidebar.panellist:pair-kb-lite'))
-    const wide=render(true,'知识库 Lite');assert.equal(wide.tag,'button');assert.equal(wide.props.type,'button')
-    assert.equal(wide.children[1].children[0],'知识库 Lite');assert.equal(wide.props['aria-current'],undefined)
-    wide.props.onClick();assert.equal(app.ctx.layout.active,'pair-kb-lite');assert.equal(render(true,'知识库 Lite').props['aria-current'],'page')
-    const rail=render(false,'Knowledge Lite');assert.equal(rail.children.filter(Boolean).length,1)
-    assert.equal(rail.props['aria-label'],'Knowledge Lite');assert.equal(rail.props.title,'Knowledge Lite')
-    app.ctx.layout.selectPanel(null);assert.equal(render(false,'Knowledge Lite').props['aria-current'],undefined)
+    const wide=render(true,'知识库');assert.equal(wide.tag,'button');assert.equal(wide.props.type,'button')
+    assert.equal(wide.children[1].children[0],'知识库');assert.equal(wide.props['aria-current'],undefined)
+    wide.props.onClick();assert.equal(app.ctx.layout.active,'pair-kb-lite');assert.equal(render(true,'知识库').props['aria-current'],'page')
+    const rail=render(false,'Knowledge Base');assert.equal(rail.children.filter(Boolean).length,1)
+    assert.equal(rail.props['aria-label'],'Knowledge Base');assert.equal(rail.props.title,'Knowledge Base')
+    app.ctx.layout.selectPanel(null);assert.equal(render(false,'Knowledge Base').props['aria-current'],undefined)
     rail.props.onClick();assert.equal(app.ctx.layout.active,'pair-kb-lite')
   }finally{app.dispose();assert.equal(app.definitions.size,0)}
 })

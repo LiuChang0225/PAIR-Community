@@ -245,5 +245,5 @@ export function createKcLocalFederation({kcRoot,pythonPath,jobRoot,signal:ownerS
   })
  }
  async function revoke(input){validInput(input);await verifyGuard(input);await retire(input.scope);return {connected:false}}
- return Object.freeze({open,status,query,graph,readNote,revoke,retireScope:retire,close})
+ return Object.freeze({updateIdle:()=>grants.size===0&&pending.size===0,open,status,query,graph,readNote,revoke,retireScope:retire,close})
 }

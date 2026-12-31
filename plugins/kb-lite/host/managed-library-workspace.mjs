@@ -42,6 +42,7 @@ export function createManagedLibraryWorkspace(ctx,{dataRoot,profileStorage=null}
  const externalReviewGrantValid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x)
  const refsValid=rows=>Array.isArray(rows)&&rows.length>0&&rows.length<=64&&rows.every(x=>x&&objectId(x.docId)&&objectId(x.versionId))&&new Set(rows.map(x=>x.docId+'/'+x.versionId)).size===rows.length
  return Object.freeze({
+  updateIdle:()=>active.size===0,
   async recordReview(o){
    if(!objectId(o.draftId)||!identifier(o.sourceSessionId)||!identifier(o.workspaceId)||!objectId(o.baseSnapshotId)||!refsValid(o.docVersions)||o.externalGrantId!==undefined&&!externalReviewGrantValid(o.externalGrantId))fail('MANAGED_DRAFT_SCOPE_REQUIRED')
    await this.validate(o,o.workspaceId)

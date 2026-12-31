@@ -46,7 +46,7 @@ const packed={
 mkdirSync(out);mkdirSync(join(out,'lib'));mkdirSync(join(out,'notices'));writeFileSync(join(out,'package.json'),JSON.stringify(packed,null,2)+'\n')
 for(const f of ['index.mjs','catalog.svg','cordis.patch.yml','README.md'])copyFileSync(join(dir,f),join(out,f))
 for(const f of ['content','locale'])cpSync(join(src,f),join(out,f),{recursive:true})
-copyFileSync(join(src,'LICENSE'),join(out,'LICENSE'));copyFileSync(join(repo,'plugins/licenses/upstream-pair.MIT'),join(out,'notices/DSH-MIT'))
+copyFileSync(join(repo,'plugins/licenses/upstream-pair.MIT'),join(out,'LICENSE'))
 for(const p of outputNames){const raw=readFileSync(join(built,p),'utf8');writeFileSync(join(out,p),raw.replace(/^\/\/# sourceMappingURL=[\w.-]+\.map\s*$/m,''))}
 const art=join(repo,'plugins/brand/assets/connectors'), roster=json(join(art,'sources.json'));assert.equal(roster.assets.length,25);assert.deepEqual(names(art).sort(),['sources.json',...roster.assets.map(x=>x.file)].sort())
 for(const e of roster.assets)assert.equal(shaFile(join(art,e.file)),e.sha256)

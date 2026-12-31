@@ -7,51 +7,7 @@ import { lstat, open, readdir, realpath,readlink,mkdir,mkdtemp,rm } from 'node:f
 import { constants } from 'node:fs'
 import { isAbsolute, join, relative, sep, basename } from 'node:path'
 import { spawn } from 'node:child_process'
-class RosterFailure extends Error {
- constructor(why){super('PAIR standard package roster: '+why);this.why=why}
-}
-const fail=why=>{throw new RosterFailure(why)}
-// A closed diagnostic vocabulary for ordinary package integrity failures. It
-// gives support/CI a package ROLE and failed verification step only. Never
-// emit named members, path spellings, hashes, ACL details or exception text.
-const closureRoles=Object.freeze({'@pair/llm-provider-canonical':'PROVIDER','@pair/document-processing':'DOCUMENT','@pair/kb-lite':'KB','@pair/meeting-notes':'MEETING','@pair/skill-center':'SKILL'})
-const closureCode=/^PAIR_RC3_CLOSURE_(PROVIDER|DOCUMENT|KB|MEETING|SKILL)_(ROSTER|PROFILE_ROOT|STORE_ROOT|PACKAGE_ROOT|SELECTION|SHIMS_BEFORE|OBSERVE_BEFORE|TREE_SCAN|SHIMS_AFTER|OBSERVE_AFTER)_(REJECTED|CASE|PATH|TYPE_SIZE|CONTENT_IDENTITY|CHANGED|UNEXPECTED_DIR|UNEXPECTED_FILE|MISSING_MEMBER|SHIM_SHAPE|SHIM_COMPARE|OBSERVER_FAILED|OBSERVER_REJECTED|OBSERVER_PROTOCOL|IO_MISSING|IO_DENIED|IO_BUSY|IO_OTHER)$/
-export const isClosureFailureCode=code=>typeof code==='string'&&closureCode.test(code)&&!/[^A-Z0-9_]/.test(code)
-function closureReason(error){
- if(error instanceof RosterFailure){
-  const why=error.why
-  if(why.startsWith('nonphysical '))return why.endsWith('(stored casing differs)')?'CASE':'PATH'
-  if(why==='package not selected inside profile store'||why==='unsupported Windows native package layout'||why==='unexpected installed member path')return 'PATH'
-  if(why==='installed member type/size differs')return 'TYPE_SIZE'
-  if(why==='installed member SHA-256/identity differs')return 'CONTENT_IDENTITY'
-  if(['member changed while opening','directory changed while verifying package','managed shim changed','native managed shim changed','native managed shim changed during verification','managed shim identity changed','Windows storage identity changed'].includes(why))return 'CHANGED'
-  if(why==='unexpected installed package directory')return 'UNEXPECTED_DIR'
-  if(why==='unexpected installed package file')return 'UNEXPECTED_FILE'
-  if(why==='missing installed package member')return 'MISSING_MEMBER'
-  if(['unexpected native Windows managed shim shape','nonordinary native Windows managed shim','reviewed managed bin target missing in archive','unexpected native Mac managed shim list','native managed shim target differs'].includes(why))return 'SHIM_SHAPE'
-  if(why.startsWith('WINDOWS_MANAGED_SHIMS_UNQUALIFIED '))return 'SHIM_COMPARE'
-  if(why==='Windows storage observer failed')return 'OBSERVER_FAILED'
-  if(why==='native Windows storage unqualified')return 'OBSERVER_REJECTED'
-  if(['Windows storage observer invalid receipt','native Windows physical/reparse check unavailable','Windows observer request bound','verified observer input unavailable'].includes(why))return 'OBSERVER_PROTOCOL'
-  return 'REJECTED'
- }
- if(error?.code==='ENOENT'||error?.code==='ENOTDIR')return 'IO_MISSING'
- if(error?.code==='EACCES'||error?.code==='EPERM')return 'IO_DENIED'
- if(error?.code==='EBUSY'||error?.code==='EAGAIN')return 'IO_BUSY'
- return 'IO_OTHER'
-}
-// Keep the original exception available inside this function's process for
-// development/tests; the host's admission IPC accepts the fixed code ONLY.
-// In particular diagnostics are never evidence of native qualification.
-function classifiedClosureFailure(error,name,step){
- // Preserve prior explicit profile codes (including nested closure codes).
- // The admission mapper independently admits fixed known codes only.
- if(typeof error?.code==='string'&&error.code.startsWith('PAIR_RC3_'))return error
- const role=Object.hasOwn(closureRoles,name)?closureRoles[name]:undefined
- const code='PAIR_RC3_CLOSURE_'+role+'_'+step+'_'+closureReason(error)
- if(!isClosureFailureCode(code))return error
- return Object.assign(new Error(error instanceof Error?error.message:'PAIR standard package closure rejected'),{code})
-}
+const fail=why=>{throw new Error('PAIR standard package roster: '+why)}
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const hash=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x)
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x)
@@ -130,8 +86,10 @@ function validateRoster(roster,{expectedName,expectedVersion,expectedArchiveSha2
  if(total!==roster.logicalBytes||!Object.hasOwn(roster.files,'package.json'))fail('roster coverage differs')
  return Object.freeze({files:roster.files,dirs:new Set([...paths.values()].filter(x=>x.type==='dir').map(x=>x.path))})
 }
-export function standardArchiveMemberRosterBytes({archiveBytes,expectedName,expectedVersion,expectedArchiveSha256}){
+function inspectStandardArchive({archiveBytes,expectedName,expectedVersion,expectedArchiveSha256,selected=[]}){
  if(!Buffer.isBuffer(archiveBytes)||archiveBytes.length<1||archiveBytes.length>limits.archive||!validName(expectedName)||!validVersion(expectedVersion)||!hash(expectedArchiveSha256)||sha(archiveBytes)!==expectedArchiveSha256)fail('archive identity differs')
+ if(!Array.isArray(selected)||selected.length>8||new Set(selected).size!==selected.length||selected.some(p=>memberPath("package/"+p)!==p))fail("invalid selected archive members")
+ const selectedBytes=new Map()
  let tar;try{tar=gunzipSync(archiveBytes,{maxOutputLength:limits.expanded})}catch{fail('invalid/bounded gzip archive')}
  if(tar.length%512!==0)fail('unaligned tar')
  let offset=0,extension,ended=false,total=0,manifest
@@ -162,6 +120,7 @@ export function standardArchiveMemberRosterBytes({archiveBytes,expectedName,expe
   if(type===53){if(size!==0)fail('directory bytes in tar');continue}
   if(files.size>=limits.count)fail('too many archive members')
   files.set(path,{size,sha256:sha(bytes)});total+=size
+  if(selected.includes(path))selectedBytes.set(path,Buffer.from(bytes))
   if(path==='package.json'){
    if(size>512*1024)fail('manifest exceeds bound')
    try{manifest=JSON.parse(decode(bytes))}catch{fail('invalid package manifest')}
@@ -171,8 +130,12 @@ export function standardArchiveMemberRosterBytes({archiveBytes,expectedName,expe
  const roster={schema:1,name:expectedName,version:expectedVersion,archiveSha256:expectedArchiveSha256,memberCount:files.size,logicalBytes:total,
   files:Object.fromEntries([...files].sort(([a],[b])=>compareName(a,b)))}
  validateRoster(roster,{expectedName,expectedVersion,expectedArchiveSha256})
- return Buffer.from(JSON.stringify(roster)+'\n')
+ if(selectedBytes.size!==selected.length)fail('selected archive member absent')
+ return {rosterBytes:Buffer.from(JSON.stringify(roster)+'\n'),selectedBytes}
 }
+export function standardArchiveMemberRosterBytes(input){return inspectStandardArchive({...input,selected:[]}).rosterBytes}
+/** Selected bytes come from the same complete validated ordinary archive parse. */
+export function inspectStandardArchiveMembers(input){return inspectStandardArchive(input)}
 export function readStandardArchiveMemberRoster({rosterBytes,expectedName,expectedVersion,expectedArchiveSha256,expectedRosterSha256,expectedMemberCount}){
  if(!Buffer.isBuffer(rosterBytes)||rosterBytes.length>16*1024*1024||!hash(expectedRosterSha256)||sha(rosterBytes)!==expectedRosterSha256)fail('sealed member roster digest differs')
  let roster;try{roster=JSON.parse(decode(rosterBytes))}catch{fail('invalid member roster JSON')}
@@ -261,29 +224,24 @@ async function managedShims({packageDir,expectedName,roster,verifyManagedWindows
  * its closure needs separate qualified materialization before admission.
  * Caller must establish genuine native row selection separately.
  */
-export async function verifyInstalledStandardPackage(options){
- let step='ROSTER'
- try{return await verifyInstalledClosure(options,next=>{step=next})}
- catch(error){throw classifiedClosureFailure(error,options?.expectedName,step)}
-}
-async function verifyInstalledClosure({packageDir,profileDir,roster,expectedName,expectedVersion,expectedArchiveSha256,observeWindowsTree,rootOnly=false,verifyManagedWindowsShims},mark){
+export async function verifyInstalledStandardPackage({packageDir,profileDir,roster,expectedName,expectedVersion,expectedArchiveSha256,observeWindowsTree,rootOnly=false,verifyManagedWindowsShims}){
  if(rootOnly&&['@pair/document-processing','@pair/kb-lite'].includes(expectedName))fail('privileged package requires full member verification')
  const full=validateRoster(roster,{expectedName,expectedVersion,expectedArchiveSha256})
  const rootMember=path=>!path.startsWith('node_modules/')
  const expected=rootOnly?{files:Object.fromEntries(Object.entries(full.files).filter(([path])=>rootMember(path))),dirs:new Set([...full.dirs].filter(rootMember))}:full
  const memberCount=Object.keys(expected.files).length
- mark('PROFILE_ROOT');await physicalDir(profileDir)
+ await physicalDir(profileDir)
  const store=join(profileDir,'node_modules')
- mark('STORE_ROOT');await physicalDir(store);mark('PACKAGE_ROOT');await physicalDir(packageDir)
- mark('SELECTION');if(!physicalInside(store,packageDir)||await realpath(join(store,expectedName))!==packageDir)fail('package not selected inside profile store')
- mark('SHIMS_BEFORE');const shims=await managedShims({packageDir,expectedName,roster,verifyManagedWindowsShims,rootOnly})
+ await physicalDir(store);await physicalDir(packageDir)
+ if(!physicalInside(store,packageDir)||await realpath(join(store,expectedName))!==packageDir)fail('package not selected inside profile store')
+ const shims=await managedShims({packageDir,expectedName,roster,verifyManagedWindowsShims,rootOnly})
  const observe=async()=>{
   if(process.platform==='win32'){
    if(typeof observeWindowsTree!=='function'||await observeWindowsTree({profileDir,packageDir,packageName:expectedName,memberCount:memberCount+shims.paths.length,memberPaths:[...Object.keys(expected.files),...shims.paths],dirs:[...expected.dirs,...shims.dirs]})!==true)fail('native Windows physical/reparse check unavailable')
   }
  }
- mark('OBSERVE_BEFORE');await observe()
- mark('TREE_SCAN');const seen=new Set()
+ await observe()
+ const seen=new Set()
  async function walk(dir){
   const before=await physicalDir(dir)
   for(const entry of await readdir(dir,{withFileTypes:true})){
@@ -302,9 +260,9 @@ async function verifyInstalledClosure({packageDir,profileDir,roster,expectedName
  }
  await walk(packageDir)
  if(seen.size!==memberCount)fail('missing installed package member')
- mark('SHIMS_AFTER');const afterShims=await managedShims({packageDir,expectedName,roster,verifyManagedWindowsShims,rootOnly})
+ const afterShims=await managedShims({packageDir,expectedName,roster,verifyManagedWindowsShims,rootOnly})
  if(JSON.stringify(afterShims.rows)!==JSON.stringify(shims.rows))fail('native managed shim changed during verification')
- mark('OBSERVE_AFTER');await observe()
+ await observe()
  return Object.freeze({name:expectedName,version:expectedVersion,packageDir,archiveSha256:expectedArchiveSha256,memberCount:seen.size,scope:rootOnly?'root-only':'complete',managedShims:shims.rows})
 }
 
@@ -356,8 +314,8 @@ export function createWindowsStandardObserver({runtimeRoot,profileRoot,pythonPat
    child.on('error',()=>{killed=true})
    child.on('close',(code,signal)=>{
     if(done)return;done=true;clearTimeout(timer)
-    if(killed||signal||code!==0)return reject(new RosterFailure('Windows storage observer failed'))
-    try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))}catch{reject(new RosterFailure('Windows storage observer invalid receipt'))}
+    if(killed||signal||code!==0)return reject(new Error('PAIR Windows storage observer failed'))
+    try{resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))}catch{reject(new Error('PAIR Windows storage observer invalid receipt'))}
    })
    child.stdin.end(raw)
   })

@@ -5,7 +5,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpath
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { uninstallLocal } from '../distribution/windows/pair-uninstall.mjs'
-import {communityIdentity,communityRuntimeMarkerRecord,communityOwnership} from '../distribution/windows/pair-carrier.mjs'
 
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
 const stableNames=['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','pair-carrier.mjs','Start.bat','Stop.bat','pair.ico','pair-install-web.mjs','pair-install-ui.html','Uninstall.bat','pair-uninstall.mjs','carrier.json']
@@ -13,7 +12,7 @@ function put(path,bytes){mkdirSync(dirname(path),{recursive:true});writeFileSync
 function fixture(t){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'pair-uninstall-QA-')))
  t.after(()=>rmSync(root,{recursive:true,force:true})) // Test-owned synthetic fixture only.
- const base=join(root,'PAIR-C'),runtimeRoot=join(base,'r'),runtime=join(runtimeRoot,'123abcd')
+ const base=join(root,'base'),runtimeRoot=join(root,'r'),runtime=join(runtimeRoot,'123abcd')
  const profile=join(base,'data','workspace','original.txt'),old=join(runtimeRoot,'old-unowned','original.txt'),outside=join(root,'shared','original.txt')
  for(const p of [profile,old,outside])put(p,'USER ORIGINAL')
  const files={'pair-runtime-prototype.mjs':'// synthetic launcher','pkg/a.txt':'A','pkg/deeper/b.txt':'B'}
@@ -28,15 +27,14 @@ function fixture(t){
  const manifest=join(runtime,'pair-runtime-prototype.json'),pointer=join(base,'current.json'),marker=join(base,'carrier-owner.json')
  const writeManifest=()=>{
    const bytes=JSON.stringify(m)+'\n';put(manifest,bytes);release.manifestSha256=sha(bytes)
-   put(pointer,JSON.stringify({kind:communityIdentity.pointerKind,carrierVersion:'fixture-carrier',carrierDescriptorSha256:sha('fixture stable carrier.json'),runtime,runtimeRoot,...release,
+   put(pointer,JSON.stringify({kind:'PAIR-selected-runtime',carrierVersion:'fixture-carrier',carrierDescriptorSha256:sha('fixture stable carrier.json'),runtime,runtimeRoot,...release,
      installVerification:{schema:1,policy:'full-install-verification',manifestSha256:release.manifestSha256,archiveSha256:release.archiveSha256,launcherSha256:m.files['pair-runtime-prototype.mjs'].sha256,files:Object.keys(m.files).length,aliases:Object.keys(m.links).length}})+'\n')
  }
- put(join(runtimeRoot,communityIdentity.runtimeMarker),JSON.stringify(communityRuntimeMarkerRecord(base,runtimeRoot))+'\n')
- writeManifest();put(marker,JSON.stringify({kind:communityIdentity.ownerKind,schema:1})+'\n')
+ writeManifest();put(marker,JSON.stringify({kind:'PAIR-local-carrier',schema:1})+'\n')
  const expectedStableFiles={}
  for(const name of stableNames){const body='fixture stable '+name;put(join(base,name),body);expectedStableFiles[name]={bytes:Buffer.byteLength(body),sha256:sha(body)}}
  const trace=[]
- const common={base,confirm:true,release,carrierVersion:'fixture-carrier',expectedStableFiles,ownership:communityOwnership,
+ const common={base,confirm:true,release,carrierVersion:'fixture-carrier',expectedStableFiles,
    physicalPath:p=>realpathSync(p),stop:async()=>{trace.push('stop')},lock:async()=>{trace.push('lock');return async()=>trace.push('unlock')},
    removeShortcut:async()=>{trace.push('shortcut');return true}}
  return {root,base,runtimeRoot,runtime,profile,old,outside,m,writeManifest,pointer,marker,trace,common}
@@ -44,11 +42,6 @@ function fixture(t){
 function originalIntact(f){
  for(const p of [f.profile,f.old,f.outside])assert.equal(readFileSync(p,'utf8'),'USER ORIGINAL')
 }
-test('worker does not infer missing Community ownership authority',async t=>{
- const f=fixture(t)
- await assert.rejects(uninstallLocal({...f.common,ownership:undefined}),/ownership validators/)
- assert.deepEqual(f.trace,[]);assert(existsSync(f.pointer));originalIntact(f)
-})
 test('source uninstall removes only selected pinned inventory and matching stable files; retains profile, marker, old versions and outside workspace',async t=>{
  const f=fixture(t)
  const receipt=await uninstallLocal(f.common)
@@ -152,13 +145,11 @@ test('profile-overlapping runtime and linked runtime root cannot be selected for
  await assert.rejects(uninstallLocal(f.common),/profile overlap/)
  assert(existsSync(fakeRuntime));assert.deepEqual(f.trace,[]);originalIntact(f)
  renameSync(fakeRuntime,f.runtime);put(f.pointer,initial)
- // Link at the permitted canonical Community root: the physical identity
- // gate must reject it even when it passes the product-name/path check.
- const actualRoot=join(f.root,'linked-target');renameSync(f.runtimeRoot,actualRoot)
- symlinkSync(actualRoot,f.runtimeRoot,process.platform==='win32'?'junction':'dir')
- put(f.pointer,initial)
+ const aliasRoot=join(f.root,'linked-root');symlinkSync(f.runtimeRoot,aliasRoot,process.platform==='win32'?'junction':'dir')
+ record.runtimeRoot=aliasRoot;record.runtime=join(aliasRoot,f.common.release.version)
+ put(f.pointer,JSON.stringify(record))
  await assert.rejects(uninstallLocal(f.common),/not a direct physical/)
- assert(existsSync(join(actualRoot,f.common.release.version)));assert.deepEqual(f.trace,[]);originalIntact(f)
+ assert(existsSync(f.runtime));assert.deepEqual(f.trace,[]);originalIntact(f)
 })
 test('stable link and non-exact expected stable inventory are not deletion authority',async t=>{
  const f=fixture(t)
@@ -225,15 +216,4 @@ test('explicit web uninstall rejects a stale selected pointer before Stop or mut
  const f=fixture(t)
  await assert.rejects(uninstallLocal({...f.common,expectedSelection:'0'.repeat(64)}),/Selected installation changed/)
  assert.deepEqual(f.trace,[]);assert(existsSync(f.pointer));assert(existsSync(f.runtime));originalIntact(f)
-})
-
-
-test('foreign PAIR marker and other Community owner runtime marker refuse uninstall before Stop',async t=>{
- const f=fixture(t),old=readFileSync(f.marker)
- put(f.marker,JSON.stringify({kind:'PAIR-local-carrier',schema:1}))
- await assert.rejects(uninstallLocal(f.common),/owned PAIR/);assert.deepEqual(f.trace,[])
- put(f.marker,old)
- put(join(f.runtimeRoot,communityIdentity.runtimeMarker),JSON.stringify(communityRuntimeMarkerRecord(f.base,f.outside)))
- await assert.rejects(uninstallLocal(f.common),/owned Community/);assert.deepEqual(f.trace,[])
- assert(existsSync(f.pointer));assert(existsSync(f.runtime));originalIntact(f)
 })

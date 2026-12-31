@@ -206,5 +206,5 @@ export function createKcOutputStore(home,{ttlMs=TTL,now=()=>Date.now()}={}){
     await Promise.allSettled([...rows.values()].map(retire))
     await Promise.allSettled([...pending])
   }
-  return Object.freeze({capture,read,dispose,disposeInternal,invalidate,invalidateDraft,close})
+  return Object.freeze({updateIdle:()=>rows.size===0&&operations.size===0&&pending.size===0,capture,read,dispose,disposeInternal,invalidate,invalidateDraft,close})
 }

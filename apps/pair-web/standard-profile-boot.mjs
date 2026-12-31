@@ -8,7 +8,6 @@ import {join,relative,isAbsolute,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
 import * as seed from './standard-profile-seeds.mjs'
-import {isClosureFailureCode} from './standard-archive-roster.mjs'
 const digest=b=>createHash('sha256').update(b).digest('hex')
 const fail=code=>{const e=Error(code);e.code=code;throw e}
 const pin=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
@@ -59,33 +58,59 @@ async function publishOwnerReceipt({profileRoot,receipt,observeWindowsPath}){
 const specificProfileCodes=new Set([
  'PAIR_RC3_PROFILE_PATH_UNQUALIFIED','PAIR_RC3_PROFILE_METADATA_UNQUALIFIED','PAIR_RC3_PROFILE_METADATA_CHANGED',
  'PAIR_RC3_EXPLICIT_LEGACY_OVERRIDE_REVIEW_REQUIRED','PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED','PAIR_RC3_PROFILE_STAGE_ORDER','PAIR_RC3_CUSTOM_PNPM_CONFIG_REVIEW_REQUIRED',
- 'PAIR_RC3_PROFILE_OWNER_UNQUALIFIED','PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED','PAIR_RC3_SEED_UNQUALIFIED','PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED','PAIR_RC3_CANONICAL_REQUIRED_REPAIR'
+ 'PAIR_RC3_PROFILE_OWNER_UNQUALIFIED','PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED','PAIR_RC3_SEED_UNQUALIFIED','PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED','PAIR_RC3_CANONICAL_REQUIRED_REPAIR','PAIR_RC3_MODELS_COHORT_REVIEW_REQUIRED'
 ])
 const checkpointCodes=new Set(['PAIR_RC3_CHECKPOINT_PATH', 'PAIR_RC3_CHECKPOINT_NATIVE_IMPORT', 'PAIR_RC3_CHECKPOINT_PROFILE_STORAGE', 'PAIR_RC3_CHECKPOINT_SEED_CATALOG', 'PAIR_RC3_CHECKPOINT_PROFILE_INIT', 'PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION', 'PAIR_RC3_CHECKPOINT_SEED_CACHE', 'PAIR_RC3_CHECKPOINT_NATIVE_ADD', 'PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE', 'PAIR_RC3_CHECKPOINT_SHIM_REFERENCE', 'PAIR_RC3_CHECKPOINT_SEED_TRANSITION', 'PAIR_RC3_CHECKPOINT_OWNER_RECEIPT', 'PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE'])
 export function profileCheckpointCode(error,checkpoint){
  if(specificProfileCodes.has(error?.code))return error.code
- if((checkpoint==='PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE'||checkpoint==='PAIR_RC3_CHECKPOINT_SHIM_REFERENCE')&&isClosureFailureCode(error?.code))return error.code
  return checkpointCodes.has(checkpoint)?checkpoint:'PAIR_RC3_PROFILE_ADMISSION_FAILED'
 }
-// pnpm 11.28.5's pinned cmd-extension selects the first PATHEXT entry
-// case-insensitively equal to '.CMD', then writes its stored spelling to each
-// Windows bin shim. Our reviewed physical roster is exact and uses '.cmd'.
-// Normalize that ONE case-insensitive extension in the ordinary, host-owned
-// offline seed child environment, not in the parent or user's Windows config.
-// All other extensions, search precedence and environment settings stay
-// unchanged. No installed files are changed or admitted by this helper.
-export function standardSeedManagerEnvironment(managerEnv={},parentEnv=process.env){
- const env={...managerEnv,npm_config_offline:'true',npm_config_ignore_scripts:'true'}
- // Windows' env names are case-insensitive. Child-process duplicate keys are
- // sorted lexically and the first wins; keep the original effective spelling
- // rather than introducing a competing key after the native service merge.
- const names=[...new Set([...Object.keys(parentEnv),...Object.keys(managerEnv)])].filter(name=>name.toUpperCase()==='PATHEXT').sort()
- const key=names[0]
- if(key!==undefined){
-  const value=Object.hasOwn(managerEnv,key)?managerEnv[key]:parentEnv[key]
-  if(typeof value==='string')env[key]=value.split(';').map(ext=>ext.toUpperCase()==='.CMD'?'.cmd':ext).join(';')
+/** Shared original native selected-owner resolver. Install anchor and native
+ * framework inputs are provided by the already admitted launcher; this
+ * resolver grants no mutation, stop or platform capability. */
+export function createStandardNativeResolver({profileDir,profileRoot,installAnchor,loadProfileDirectory,createRuntimeResolution,PluginPackages,Context,signal,mark=()=>{}}){
+ const manifestPath=join(profileDir,'package.json')
+ let ctx,profile,resolution
+ const refresh=async()=>{
+  mark('PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION')
+  if(ctx){await ctx.fiber.dispose();ctx=undefined}
+  signal.throwIfAborted()
+  profile=loadProfileDirectory('dsh',profileDir,installAnchor)
+  resolution=await createRuntimeResolution({installAnchor,home:profileRoot,profile})
+  ctx=new Context();await ctx.plugin(PluginPackages,{resolution})
  }
- return env
+ const currentManifest=async()=>JSON.parse(await readFile(manifestPath,'utf8'))
+ const findSelected=async(name)=>{
+  mark('PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION')
+  if(!ctx)await refresh()
+  const user=await currentManifest(),dependency=user.dependencies?.[name],enabled=user.dsh?.profile?.bundles?.includes(name)===true
+  if(dependency===undefined)return null // optional bundle explicit removal; no reseed
+  if(!resolution.localPackageNames?.includes(name)||resolution.entries.filter(x=>x.name===name).some(x=>x.scope!=='profile'))fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const lookup=ctx.pluginPackages.packageOf(name,pathToFileURL(manifestPath).href)
+  if(!lookup)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const packageDir=await realpath(join(profileDir,'node_modules',name))
+  if(!inside(join(profileDir,'node_modules'),packageDir)||await realpath(lookup.dir)!==packageDir)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const layer=profile.layers.filter(l=>l.packageName===name)
+  if(enabled&&(layer.length!==1||await realpath(layer[0].packageDir)!==packageDir))fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  const manifest=lookup.manifest
+  if(lookup.name!==name||manifest.name!==name||manifest.version!==lookup.version)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+  return {name,version:lookup.version,scope:'profile',bundle:layer.length===1,enabled,packageDir}
+ }
+ return {refresh,findSelected,async assertNoFallback(name,absent=false){
+  if(!ctx)await refresh()
+  if(resolution.entries.some(x=>x.name===name&&x.scope!=='profile')||(absent&&resolution.localPackageNames?.includes(name)))fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
+ },async dispose(){if(ctx){await ctx.fiber.dispose();ctx=undefined}}}
+}
+/** Exact original installed roster check; platform observers remain mandatory
+ * in the existing Windows entry. No Mac qualification changes that entry. */
+export async function qualifyStandardNativeOwner({row,selected,profileDir,full=true,signal,verifyInstalledStandardPackage,observeWindowsTree,verifyManagedWindowsShims,mark=()=>{}}){
+ mark('PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE')
+ signal.throwIfAborted()
+ if(!selected||selected.version!==row.version)fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
+ await verifyInstalledStandardPackage({packageDir:selected.packageDir,profileDir,roster:row.roster,
+   expectedName:row.name,expectedVersion:row.version,expectedArchiveSha256:row.sha256,observeWindowsTree,rootOnly:!full,verifyManagedWindowsShims})
+ signal.throwIfAborted()
+ return Object.freeze({name:row.name,version:row.version,packageDir:selected.packageDir,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256})
 }
 export async function prepareStandardProfileBoot(options){
  let checkpoint='PAIR_RC3_CHECKPOINT_PATH'
@@ -139,6 +164,12 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
  mark('PAIR_RC3_CHECKPOINT_SEED_CATALOG')
  const verified=(initial?seed.verifyStandardSeedArchives:seed.verifyStandardSeedCatalog)({runtimeRoot,outerManifest:manifest,platform:'win32-x64'})
  assert.equal(verified.catalogSha256,manifest.profileStandardBundles.catalogSha256)
+ // Current admitted Windows product is v1 only. Refuse an unfinished or
+ // active v2 Models cohort before profile initialization/native mutation.
+ // The new complete v2 path is separately qualified against exact native
+ // source fixture archives; no Windows v2 seal exists in this candidate.
+ await seed.assertLegacySeedModelsCompatibility({profileDir,verified,observe:async(path,kind)=>{if(await observeWindowsPath({profileRoot,path,kind,mode:'profile-meta'})!==true)fail('PAIR_RC3_PROFILE_PATH_UNQUALIFIED')}})
+
  mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
  await observePatch(patchPath,observeWindowsPath,profileRoot)
  // Do not feed custom package-manager filesystem instructions into an
@@ -158,35 +189,8 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
  for(const path of [manifestPath,patchPath,join(profileDir,'pnpm-workspace.yaml')]){
   await physical(path);await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
  }
- let ctx,profile,resolution
- const refresh=async()=>{
-  mark('PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION')
-  if(ctx){await ctx.fiber.dispose();ctx=undefined}
-  signal.throwIfAborted()
-  profile=loadProfileDirectory('dsh',profileDir,installAnchor)
-  resolution=await createRuntimeResolution({installAnchor,home:profileRoot,profile})
-  ctx=new Context();await ctx.plugin(PluginPackages,{resolution})
- }
- const currentManifest=async()=>JSON.parse(await readFile(manifestPath,'utf8'))
- const findSelected=async(name)=>{
-  mark('PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION')
-  if(!ctx)await refresh()
-  const user=await currentManifest(),dependency=user.dependencies?.[name],enabled=user.dsh?.profile?.bundles?.includes(name)===true
-  if(dependency===undefined)return null // optional bundle explicit removal; no reseed
-  if(!resolution.localPackageNames?.includes(name)||resolution.entries.filter(x=>x.name===name).some(x=>x.scope!=='profile'))fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
-  const lookup=ctx.pluginPackages.packageOf(name,pathToFileURL(manifestPath).href)
-  if(!lookup)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
-  const packageDir=await realpath(join(profileDir,'node_modules',name))
-  if(!inside(join(profileDir,'node_modules'),packageDir)||await realpath(lookup.dir)!==packageDir)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
-  const layer=profile.layers.filter(l=>l.packageName===name)
-  if(enabled&&(layer.length!==1||await realpath(layer[0].packageDir)!==packageDir))fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
-  const manifest=lookup.manifest
-  if(lookup.name!==name||manifest.name!==name||manifest.version!==lookup.version)fail('PAIR_RC3_PROFILE_OWNER_UNQUALIFIED')
-  return {name,version:lookup.version,scope:'profile',bundle:layer.length===1,enabled,packageDir}
- }
- // Capture once so actual install and independent native shim reference
- // use the same effective, narrowly normalized child environment.
- const seedManagerEnvironment=standardSeedManagerEnvironment(packageManager.env)
+ const resolver=createStandardNativeResolver({profileDir,profileRoot,installAnchor,loadProfileDirectory,createRuntimeResolution,PluginPackages,Context,signal,mark})
+ const {refresh,findSelected}=resolver
  let persistentSeed=null,managedReference=null
  const persistentArchives=async()=>{mark('PAIR_RC3_CHECKPOINT_SEED_CACHE');return persistentSeed??=await seed.stagePersistentSeedArchives({profileRoot,verified,observeWindowsPath})}
  const runNativeReferenceAdd=async({home,profileDir:ref,archivePaths})=>{
@@ -195,7 +199,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
   const referenceSignal=AbortSignal.any([signal,AbortSignal.timeout(300000)])
   const result=await runPluginCommand({profile:'web',dir:ref,home,cwd:home,installAnchor},
    ['add',...archivePaths,'--offline','--ignore-scripts'],
-   {...packageManager,env:{...seedManagerEnvironment,DSH_HOME:home},
+   {...packageManager,env:{...packageManager.env,DSH_HOME:home,npm_config_offline:'true',npm_config_ignore_scripts:'true'},
     execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,signal:referenceSignal})
   referenceSignal.throwIfAborted();return result
  }
@@ -209,19 +213,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
   const result=await managedReference.verifyManagedWindowsShims(facts)
   signal.throwIfAborted();mark('PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE');return result
  }
- const qualify=async(row,selected,full=true)=>{
-  mark('PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE')
-  signal.throwIfAborted()
-  if(!selected||selected.version!==row.version)fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
-  // Full closure after a new install; privileged document and KB program files
-  // every boot. For other standard host packages daily verify exact public
-  // root members, relying on the reviewed seed/ordinary native package lock
-  // for their unchanged bundled dependencies (not a full daily closure scan).
-  await verifier.verifyInstalledStandardPackage({packageDir:selected.packageDir,profileDir,roster:row.roster,
-     expectedName:row.name,expectedVersion:row.version,expectedArchiveSha256:row.sha256,observeWindowsTree,rootOnly:!full,verifyManagedWindowsShims})
-  signal.throwIfAborted()
-  return Object.freeze({name:row.name,version:row.version,packageDir:selected.packageDir,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256})
- }
+ const qualify=(row,selected,full=true)=>qualifyStandardNativeOwner({row,selected,profileDir,full,signal,verifyInstalledStandardPackage:verifier.verifyInstalledStandardPackage,observeWindowsTree,verifyManagedWindowsShims,mark})
  const fullAtSeed=new Set()
  try{
   mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION')
@@ -236,7 +228,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
       mark('PAIR_RC3_CHECKPOINT_NATIVE_ADD')
       const result=await runPluginCommand({profile:'web',dir:profileDir,home:profileRoot,cwd,installAnchor},
        ['add',...archives,'--offline','--ignore-scripts'],
-       {...packageManager,env:{...seedManagerEnvironment,DSH_HOME:profileRoot},
+       {...packageManager,env:{...packageManager.env,DSH_HOME:profileRoot,npm_config_offline:'true',npm_config_ignore_scripts:'true'},
        execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,signal})
       signal.throwIfAborted()
       if(result.exitCode!==0)fail('PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED') // do not log user profile or package-manager output
@@ -301,5 +293,5 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
   await publishOwnerReceipt({profileRoot,receipt:ownerReceipt,observeWindowsPath})
   signal.throwIfAborted();notify('ready')
   return Object.freeze({standardOwners:Object.freeze({...standardOwners}),ownerReceipt})
- }finally{if(ctx)try{await ctx.fiber.dispose()}catch(e){mark('PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE');throw e}}
+ }finally{try{await resolver.dispose()}catch(e){mark('PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE');throw e}}
 }

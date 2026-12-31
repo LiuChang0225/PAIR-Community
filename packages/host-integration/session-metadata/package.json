@@ -1,0 +1,36 @@
+{
+  "name": "@pair/session-metadata",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./product-persistence": {
+      "default": "./product-persistence.mjs"
+    },
+    "./product-domain": {
+      "default": "./product-domain.mjs"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-storage": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-storage-json": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-workspace": "0.4.0-rc.1",
+    "@deepseek-ai/node-addon-system": "0.1.2",
+    "@pair/session-authority": "0.1.0",
+    "@deepseek-ai/dsh-storage-domain": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-session-persistence-jsonl": "0.4.0-rc.1"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-storage-domain": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-session": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-session-persistence-jsonl": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-session-store": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-session-data-persisted": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-session-projection-cache": "0.4.0-rc.1"
+  }
+}

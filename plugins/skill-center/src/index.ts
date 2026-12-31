@@ -2,7 +2,8 @@
 import { access, mkdir, realpath, rm } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute, join, resolve, sep } from 'node:path'
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Context, FiberState, Service, symbols } from '@deepseek-ai/cordis'
+import { setTimeout as delay } from 'node:timers/promises'
 import z from '@deepseek-ai/schemastery'
 import { execa } from 'execa'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
@@ -138,6 +139,82 @@ export class PairSkillCenter extends Service {
   private queue: Promise<void> = Promise.resolve()
   private stopping = false
   private readonly lifetime = new AbortController()
+  private readonly updateOwnerContext = this.ctx
+  private readonly updateOwnerFiber = this.updateOwnerContext.fiber
+  private updateEpoch: string | undefined
+  private activeRoots = 0
+  private unregisterProvider: (() => void) | undefined
+  private httpDisposers: Array<() => Promise<void>> = []
+  private disposed = false
+  private disposedPreparedEpoch: string | undefined
+  private updatePreparedDocumentEpoch: number | undefined
+  private closureUnknown = false
+
+  private checkUpdateAdmission(): void {
+    if (this.stopping || this.updateEpoch !== undefined) throw new SkillCenterError('stopping')
+  }
+
+  /** Count the existing owner operation from before its first getter/await to its actual settlement. */
+  private async runRoot<T>(run: () => Promise<T>): Promise<T> {
+    this.checkUpdateAdmission()
+    this.activeRoots++
+    try { return await run() }
+    finally { this.activeRoots-- }
+  }
+
+  /** The update coordinator only prepares this mounted owner; it never cancels MCP,
+   * drains via disposal, or authorizes a retained/unknown native connection. */
+  fenceForUpdate() {
+    this.checkUpdateAdmission()
+    const epoch = randomUUID(), fiber = this.updateOwnerFiber, uid = fiber.uid
+    const documentEpoch = this.documentRuntimeEpoch
+    this.updateEpoch = epoch
+    this.updatePreparedDocumentEpoch = undefined
+    const valid = () => this.updateEpoch === epoch && !this.stopping
+      && uid !== null && fiber.uid === uid && fiber.state === FiberState.ACTIVE && (() => {
+        const mounted = this.updateOwnerContext.get('pairSkillCenter')
+        return mounted !== undefined && (Reflect.get(mounted, symbols.original) ?? mounted) === (Reflect.get(this, symbols.original) ?? this)
+      })()
+    const quiet = () => valid() && this.activeRoots === 0 && this.connections.size === 0
+      && !this.closureUnknown && this.stateProblem !== 'shutdown-unconfirmed' && documentEpoch === this.documentRuntimeEpoch
+    const digest = (phase: 'drained' | 'disposed') => createHash('sha256').update(JSON.stringify({
+      owner: 'pairSkillCenter', epoch, uid, phase, activeRoots: this.activeRoots,
+      connectionCount: this.connections.size, documentEpoch: this.documentRuntimeEpoch,
+      providerWithdrawn: this.control?.signal.aborted ?? false, httpDisposed: this.httpDisposers.length === 0,
+      applicationCount: this.applicationRegistrations.size,
+    })).digest('hex')
+    return {
+      epoch, valid, quiet,
+      drain: async (signal: AbortSignal) => {
+        while (!quiet()) {
+          signal.throwIfAborted()
+          if (!valid() || documentEpoch !== this.documentRuntimeEpoch || this.closureUnknown
+            || this.stateProblem === 'shutdown-unconfirmed') throw Error('PAIR_SKILL_UPDATE_UNCONFIRMED')
+          await delay(10, undefined, { signal })
+        }
+        signal.throwIfAborted()
+        this.updatePreparedDocumentEpoch = documentEpoch
+        return digest('drained')
+      },
+      reopen: () => {
+        if (!valid()) throw Error('PAIR_SKILL_UPDATE_INVALIDATED')
+        this.updateEpoch = undefined
+        this.updatePreparedDocumentEpoch = undefined
+      },
+      confirmDisposed: async (signal: AbortSignal) => {
+        signal.throwIfAborted()
+        // Cordis may contain disposer exceptions. Actual successful cleanup is
+        // independently recorded by the normal owner effect; inactive alone is not proof.
+        if (this.updateEpoch !== epoch || !this.stopping || !this.disposed || this.disposedPreparedEpoch !== epoch || fiber.uid !== null || fiber.state === FiberState.ACTIVE
+          || this.activeRoots !== 0 || this.connections.size !== 0 || this.closureUnknown
+          || this.stateProblem === 'shutdown-unconfirmed' || !this.control?.signal.aborted
+          || this.httpDisposers.length !== 0 || this.applicationRegistrations.size !== 0) {
+          throw Error('PAIR_SKILL_UPDATE_DISPOSAL_UNCONFIRMED')
+        }
+        return digest('disposed')
+      },
+    }
+  }
 
   /** @param ctx - Host capability services. @param config - Publication, private storage and resource limits. */
   constructor(ctx: Context, config: Config) {
@@ -158,12 +235,26 @@ export class PairSkillCenter extends Service {
     // Pending initialization must also release negotiating MCP subprocesses.
     // oxlint-disable-next-line typescript/no-misused-promises -- Cordis owns observer rejection; the effect below also awaits quiescence.
     this.ctx.on('internal/plugin', (fiber) => {
-      if (fiber === this.ctx.fiber && fiber.uid === null) return this.stopConnections()
+      if (fiber === this.updateOwnerFiber && fiber.uid === null) {
+        // The terminal event precedes effect teardown. Capture a previously
+        // drained owner only if its actual reversible conditions still hold.
+        if (this.updateEpoch !== undefined && this.updatePreparedDocumentEpoch === this.documentRuntimeEpoch
+          && this.activeRoots === 0 && this.connections.size === 0 && !this.closureUnknown
+          && this.stateProblem !== 'shutdown-unconfirmed') this.disposedPreparedEpoch = this.updateEpoch
+        return this.stopConnections()
+      }
     }, { global: true })
     this.ctx.effect(() => async () => {
       await this.stopConnections()
       await this.queue
+      // Explicitly await the original registered route teardown and the actual
+      // provider. These same Cordis effects are idempotent on normal disposal.
+      for (const remove of this.httpDisposers) await remove()
+      this.httpDisposers = []
+      this.unregisterProvider?.()
       await this.provider?.dispose()
+      this.applicationRegistrations.clear()
+      this.disposed = true
     }, 'pair-skill-center: operations and capabilities')
     await mkdir(join(this.config.dataDir, 'skills'), { recursive: true, mode: 0o700 })
     this.config.dataDir = await realpath(this.config.dataDir)
@@ -180,7 +271,7 @@ export class PairSkillCenter extends Service {
     }
     await this.probeRuntimes()
     if (this.stopping) return
-    this.ctx.skills.registerProvider((control) => {
+    this.unregisterProvider = this.ctx.skills.registerProvider((control) => {
       this.control = control
       const provider = this.provider = new FileSystemSkillProvider(this.ctx, control, {
         providerName: 'pair-content', includeDefaultRoots: false,
@@ -188,14 +279,14 @@ export class PairSkillCenter extends Service {
       })
       return {
         name: provider.name,
-        list: async (options) => {
+        list: (options) => this.runRoot(async () => {
           await this.refreshDocumentRuntime(options.signal)
           const result = await provider.list(options)
           const candidates = Array.isArray(result) ? result : result.candidates
           const selected = candidates.filter(candidate => this.selectedCandidate(candidate))
           return Array.isArray(result) ? selected : { candidates: selected, complete: result.complete }
-        },
-        get: async (candidate, options) => {
+        }),
+        get: (candidate, options) => this.runRoot(async () => {
           // Resolve the common runtime again on demand: no stale availability
           // or global interpreter substitution after unloading the component.
           await this.refreshDocumentRuntime(options.signal)
@@ -203,7 +294,7 @@ export class PairSkillCenter extends Service {
           if (installation === undefined) return undefined
           const skill = await provider.get(candidate, options)
           return skill === undefined ? undefined : withDocumentRuntime(skill, installation.item, this.documentRuntime)
-        },
+        }),
       }
     })
     // Common shared runtime is an optional product service. Its arrival or
@@ -218,7 +309,7 @@ export class PairSkillCenter extends Service {
         this.control?.invalidate()
       }, 'pair-skill-center: shared document runtime availability')
     })
-    registerHttp(this.ctx, this, this.config)
+    this.httpDisposers = registerHttp(this.ctx, this, this.config)
     for (const installation of this.state.installations) await this.activateConnector(installation)
   }
 
@@ -372,6 +463,7 @@ export class PairSkillCenter extends Service {
     if (instance !== undefined) {
       try {
         const closure = await instance.dispose()
+        if (closure === undefined) this.closureUnknown = true
         if (closure !== undefined && (!closure.closeConfirmed || closure.cleanupError !== undefined)) throw Error('Instance cleanup incomplete')
       } catch {
         this.failures.set(id, 'shutdown-unconfirmed')
@@ -393,24 +485,31 @@ export class PairSkillCenter extends Service {
    * @returns A disposer that removes exactly this registration and never a later replacement.
    */
   registerApplication(metadata: PairApplicationMetadata, readStatus: () => PairApplicationStatus): () => void {
-    const normalized = applicationMetadata(metadata)
-    const id = normalized.id as PairApplicationId
-    if (this.applicationRegistrations.has(id)) throw new Error(`pair-skill-center: application "${id}" is already registered`)
-    const registration: RegisteredApplication = { id, metadata: normalized, readStatus }
-    this.applicationRegistrations.set(id, registration)
-    let disposed = false
-    return () => {
-      if (disposed) return
-      disposed = true
-      if (this.applicationRegistrations.get(id) === registration) this.applicationRegistrations.delete(id)
-    }
+    this.checkUpdateAdmission()
+    this.activeRoots++
+    try {
+      const normalized = applicationMetadata(metadata)
+      const id = normalized.id as PairApplicationId
+      if (this.applicationRegistrations.has(id)) throw new Error(`pair-skill-center: application "${id}" is already registered`)
+      const registration: RegisteredApplication = { id, metadata: normalized, readStatus }
+      this.applicationRegistrations.set(id, registration)
+      let disposed = false
+      return () => {
+        if (disposed) return
+        disposed = true
+        if (this.applicationRegistrations.get(id) === registration) this.applicationRegistrations.delete(id)
+      }
+    } finally { this.activeRoots-- }
   }
 
   /** Read registered application metadata with current workbench availability.
    * @returns Secret-free bounded discovery state; status-reader errors never become ready.
    */
   applications(): PairApplicationList {
-    return { applications: [...this.applicationRegistrations.values()].map(application => this.applicationView(application)) }
+    this.checkUpdateAdmission()
+    this.activeRoots++
+    try { return { applications: [...this.applicationRegistrations.values()].map(application => this.applicationView(application)) } }
+    finally { this.activeRoots-- }
   }
 
   private applicationView(application: RegisteredApplication): PairApplicationView {
@@ -432,7 +531,9 @@ export class PairSkillCenter extends Service {
   /** Return publisher content joined with committed selections and actual capability readiness.
    * @returns Secret-free state; unreadable content or state remains a visible problem.
    */
-  async snapshot(): Promise<SkillCenterSnapshot> {
+  snapshot(): Promise<SkillCenterSnapshot> { return this.runRoot(() => this.snapshotAccepted()) }
+
+  private async snapshotAccepted(): Promise<SkillCenterSnapshot> {
     await this.refreshDocumentRuntime(this.lifetime.signal)
     const observation = await this.provider?.list({})
     if (observation && !Array.isArray(observation) && !observation.complete) {
@@ -522,6 +623,16 @@ export class PairSkillCenter extends Service {
    * @throws SkillCenterError before success when an installation or selection cannot commit.
    */
   action(action: SkillCenterAction): Promise<SkillCenterSnapshot> {
+    return this.runRoot(() => this.actionAccepted(action))
+  }
+
+  /** The registered HTTP root acquires admission before reading its streaming request body.
+   * Parsing and the queued action are one accepted operation, not separate new roots. */
+  httpAction(read: () => Promise<SkillCenterAction>): Promise<SkillCenterSnapshot> {
+    return this.runRoot(async () => this.actionAccepted(await read()))
+  }
+
+  private actionAccepted(action: SkillCenterAction): Promise<SkillCenterSnapshot> {
     const result = this.queue.then(async () => {
       if (this.stopping) throw new SkillCenterError('stopping')
       if (this.stateProblem !== undefined) throw new SkillCenterError(this.stateProblem)
@@ -530,7 +641,7 @@ export class PairSkillCenter extends Service {
         await this.probeRuntimes()
         for (const installation of this.state.installations) if (this.connectionStates.get(installation.id)?.state !== 'connected') await this.activateConnector(installation, true)
         this.control?.invalidate()
-        return this.snapshot()
+        return this.snapshotAccepted()
       }
       await withFileLock(this.statePath, async () => {
         const previous = await readState(this.statePath, this.config.maxResultBytes)
@@ -703,7 +814,7 @@ export class PairSkillCenter extends Service {
       if (installed === undefined || !installed.enabled) await this.stopConnector(action.id)
       else await this.activateConnector(installed, action.action === 'configure' || action.action === 'enable')
       if (this.isStopping()) throw new SkillCenterError('stopping')
-      return this.snapshot()
+      return this.snapshotAccepted()
     })
     this.queue = result.then(() => {}, (error: unknown) => { void error })
     return result

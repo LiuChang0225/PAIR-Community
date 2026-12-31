@@ -34,3 +34,5 @@ Community 使用独立的安装目录、个人数据目录和桌面快捷方式�
 ## 许可与数据
 
 PAIR 自研代码使用 [MIT 许可](LICENSE)，**只适用于 PAIR 自有部分**。DSH、Pi、KC、随附技能和依赖保留各自的许可证；具体见[第三方说明](docs/third-party-notices.md)与[来源登记](docs/pair-web/source-provenance.md)。第三方名称用于说明兼容性，不代表背书。仓库不提供企业流程、模型凭据、用户会话、知识库或账户授权。
+
+For source ownership and downstream deployment boundaries, see [Community core and enterprise extensions](docs/architecture/community-enterprise.md).

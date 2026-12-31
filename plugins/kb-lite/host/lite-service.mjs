@@ -117,12 +117,20 @@ async function raceAuth(action, signal){
  */
 export function createLiteService({registry,python,upstream,resolveUiScope,resolveAgentScope,
     humanApproval,humanCapabilities=null,authorizeSourceRead=null,requestAgentBuild=null,projectBindings=null,authorizeProjectBinding=null,verifyCitation=null,nativeCitations=null,nativeMessageSelection=null,authorizeSessionSelection=null,authorizeExternalAgent=null,isKnownExternalActor=null,externalMcpQualified=false,canUseNativeAgent=null,authorizeNativeSourceTools=null,p1Capabilities={},tempRoot=tmpdir(),platformCapabilities={},
-    maxFileBytes=32*1024*1024,makeReader=createOwner,nativeKc=null,unifiedProfileLibraries=false,managedWorkspace=null}){
+    maxFileBytes=32*1024*1024,makeReader=createOwner,nativeKc=null,unifiedProfileLibraries=false,managedWorkspace=null,updateAdmission=()=>true,runUpdateAdmitted=fn=>fn(),startUpdateOperation=()=>({run:fn=>fn(),close(){}})}){
   if(!registry||typeof registry.listVaults!=='function'||typeof registry.getVault!=='function'||
       typeof resolveUiScope!=='function'||typeof resolveAgentScope!=='function'||typeof humanApproval!=='function'||
       typeof makeReader!=='function'||!isAbsolute(tempRoot)||!isAbsolute(python)||!isAbsolute(upstream)
       ||!Number.isSafeInteger(maxFileBytes)||maxFileBytes<1024||maxFileBytes>128*1024*1024)reject('TRUSTED_CONFIGURATION_REQUIRED')
   const lifetime=new AbortController(),sessions=new Map(),actors=new WeakMap(),jobs=new Set(),tasks=new Set()
+  // Real in-flight retirement/published-receipt work can outlive a request.
+  // Keep it until the original promise settles, including failure.
+  const retiring=new Set(),streams=new Set();let uncertainCleanup=false
+  function trackedCleanup(p){
+    retiring.add(p)
+    void p.then(results=>{if(Array.isArray(results)&&results.some(r=>r?.status==='rejected'))uncertainCleanup=true;retiring.delete(p)},()=>{uncertainCleanup=true;retiring.delete(p)})
+    return p
+  }
   const sharedRevisions=new Map()
   const sharedKey=t=>JSON.stringify([t.scope.principal,t.e.vaultId])
   const markShared=(t,vaultId)=>{if(t.scope.managedTask===true&&vaultId){const key=JSON.stringify([t.scope.principal,vaultId]);sharedRevisions.set(key,(sharedRevisions.get(key)??0)+1)}}
@@ -137,7 +145,7 @@ export function createLiteService({registry,python,upstream,resolveUiScope,resol
   function dropIntake(e){
     const item=intakes.get(e);if(!item)return
     intakes.delete(e);clearTimeout(item.timer);item.abort.abort()
-    if(!item.busy)return item.handle?.dispose()
+    if(!item.busy&&item.handle)return trackedCleanup(Promise.resolve().then(()=>item.handle.dispose()))
   }
   const rawAccepted=t=>rawIntents.get(t.e)===kcScopeStamp(t)
   const needKc=()=>{if(!kcEnabled)reject('FEATURE_NOT_QUALIFIED')}
@@ -189,7 +197,7 @@ export function createLiteService({registry,python,upstream,resolveUiScope,resol
     entry.vaultId=null;entry.docSelection=null;entry.acceptedPipe=null;entry.selectedLabels.clear();entry.focus.clear();entry.citationAttachment=null
     entry.drafts.clear()
     entry.evidence={sequence:0,events:[],nodes:[],edges:[]}
-    return Promise.allSettled([closeReader(entry),dropIntake(entry),fedClose,...entry.commits])
+    return trackedCleanup(Promise.allSettled([closeReader(entry),dropIntake(entry),fedClose,...entry.commits]))
   }
   async function authority(ref,kind,signal){
     if(closed||!ref||typeof ref!=='object'||signal?.aborted)reject('SCOPE_REQUIRED')
@@ -306,7 +314,7 @@ export function createLiteService({registry,python,upstream,resolveUiScope,resol
       // The official hook is non-blocking. Keep the small authorization confirmations
       // in native-result order and never let a stale/revoked callback poison the queue.
       pipe.tail=pipe.tail.then(commit).catch(()=>{}).finally(()=>{pipe.pending--})
-      return pipe.tail
+      return trackedCleanup(pipe.tail)
     })
   }
   const displayCatalog=rows=>rows.map(v=>({id:v.id??v.vaultId,label:v.label}))
@@ -590,11 +598,11 @@ export function createLiteService({registry,python,upstream,resolveUiScope,resol
   async function handoff(t,draftId,draft,instruction){
     if(!requestAgentBuild||!['compile','distill'].includes(draft.kind))return
     const handoffToken={...t,requestSignal:undefined}
-    const task=(async()=>{try{
+    const task=runUpdateAdmitted(async()=>{try{
       await validate(handoffToken);await draftGrant(handoffToken,draft,'compile');draft.handoff='agent-starting';t.e.revision++
       await requestAgentBuild({scope:publicScope(t.scope),internalAuthority:t.scope,draftId,mode:draft.kind,instruction,signal:AbortSignal.any([lifetime.signal,t.scope.signal]),bindAgent:async(agent)=>{const a=await authority(agent,'agent');await validate(handoffToken);await draftGrant(handoffToken,draft,'compile');if(!sameScope(a,t.scope))reject('SCOPE_REVOKED');draft.agent=agent}})
       await validate(handoffToken);draft.handoff='agent-started';t.e.revision++
-    }catch{if(t.e.drafts.get(draftId)===draft){draft.handoff='agent-handoff-failed';t.e.revision++}}})()
+    }catch{if(t.e.drafts.get(draftId)===draft){draft.handoff='agent-handoff-failed';t.e.revision++}}})
     jobs.add(task);void task.finally(()=>jobs.delete(task))
   }
   // Host-only transfer of a user-visible KB selection to a normal, explicitly
@@ -1380,13 +1388,13 @@ export function createLiteService({registry,python,upstream,resolveUiScope,resol
           guard:async()=>{await validate(stable);fullLibrary(stable);return (await vaultOf(stable)).openedSnapshotId===snapshotId},authorizePersistence:authorizer})
         const requestId=randomUUID(),intent={id:requestId,stamp:kcScopeStamp(t),snapshotId,lease,phase:'authoring',agent:null}
         wikiPersistenceIntents.set(t.e,intent)
-        const work=(async()=>{try{
+        const work=runUpdateAdmitted(async()=>{try{
           await validate(stable)
           const current=()=>wikiPersistenceIntents.get(t.e)===intent&&intent.phase==='authoring'
           if(!current())reject('SCOPE_REVOKED')
           await requestAgentBuild({scope:publicScope(t.scope),internalAuthority:t.scope,draftId:requestId,mode:'wikiskill-dossier',instruction:lease.redactedAgentInstruction+'\nUse pair_kb_lite_wikiskill_context to retrieve exact current complete index.md and log.md before appending. Submit the proposed pattern dossier and complete updated index/log using pair_kb_lite_wikiskill_persist with requestId '+requestId+'. The stock evaluator owns the impact ledger; do not propose raw, installed Skill edits, or ledger changes. Do not publish.',signal:AbortSignal.any([lifetime.signal,t.scope.signal]),
             bindAgent:async agent=>{const a=await authority(agent,'agent');await validate(stable);if(!current()||!sameScope(a,t.scope))reject('SCOPE_REVOKED');intent.agent=agent}})
-        }catch{if(wikiPersistenceIntents.get(t.e)===intent&&intent.phase==='authoring')intent.phase='failed'}})()
+        }catch{if(wikiPersistenceIntents.get(t.e)===intent&&intent.phase==='authoring')intent.phase='failed'}})
         jobs.add(work);void work.finally(()=>jobs.delete(work));result={requestId,phase:intent.phase}
       }else if(op==='persistence-status'||op==='persistence-cancel'){
         const intent=wikiPersistenceIntents.get(t.e)
@@ -1991,13 +1999,24 @@ export function createLiteService({registry,python,upstream,resolveUiScope,resol
       }
       if(cite.ref){await rawGrant(t,cite.ref,'agent-evidence');await v.resolveEvidence({...cite.ref,...options(t)})};const view=await v.publishedView(options(t));const refs=await noteRefs(t,v,view);await validate(t,true);if(cite.notePath&&!refs.some(n=>n.path===cite.notePath))reject('NOTE_OUTSIDE_SCOPE');focusView(t,view.snapshotId);focusRecord(t,{mark:'cited',callId:cite.callId,path:cite.notePath,ref:cite.ref,label:cite.label});if(cite.notePath&&cite.ref)focusRecord(t,{mark:'cited',callId:cite.callId,ref:cite.ref,label:cite.label});await validate(t,true);return {accepted:true}
     },
-    async close(){if(closed)return;closed=true;lifetime.abort();const old=[...sessions.values()];sessions.clear();const stopping=Promise.allSettled([...old.map(retire),...jobs,...tasks]);await raceAuth(()=>stopping,AbortSignal.timeout(10000)).catch(()=>reject('LITE_CLOSE_PENDING'))},
+    async close(){if(closed)return;closed=true;lifetime.abort();const old=[...sessions.values()];sessions.clear();const stopping=Promise.allSettled([...old.map(retire),...jobs,...tasks,...retiring]);await raceAuth(()=>stopping,AbortSignal.timeout(10000)).catch(()=>reject('LITE_CLOSE_PENDING'))},
+    updateIdle(){return !uncertainCleanup&&sessions.size===0&&jobs.size===0&&tasks.size===0&&retiring.size===0&&streams.size===0},
     diagnostics(){return {scopes:sessions.size,readers:[...sessions.values()].filter(x=>x.reader).length,agentHandoffs:jobs.size}}
   }
   const exposed={}
   for(const [name,fn] of Object.entries(api)){
-    if(name==='close'||name==='diagnostics'||name==='contextHints'){exposed[name]=fn;continue}
-    exposed[name]=(...args)=>{if(closed)return Promise.reject(new Fault('SCOPE_REQUIRED'));const p=Promise.resolve().then(()=>fn(...args));tasks.add(p);return p.finally(()=>tasks.delete(p))}
+    if(['close','diagnostics','updateIdle'].includes(name)){exposed[name]=fn;continue}
+    if(name==='contextHints'){
+      exposed[name]=async function*(...args){
+        if(closed||!updateAdmission())reject('SCOPE_REQUIRED')
+        const operation=startUpdateOperation(),stream={};streams.add(stream)
+        const source=fn(...args)
+        try{for(;;){const step=await operation.run(()=>source.next());if(step.done)return;yield step.value}}
+        finally{try{await operation.run(()=>source.return())}finally{streams.delete(stream);operation.close()}}
+      }
+      continue
+    }
+    exposed[name]=(...args)=>{if(closed||!updateAdmission())return Promise.reject(new Fault('SCOPE_REQUIRED'));const p=runUpdateAdmitted(()=>Promise.resolve().then(()=>fn(...args)));tasks.add(p);return p.finally(()=>tasks.delete(p))}
   }
   return Object.freeze(exposed)
 }

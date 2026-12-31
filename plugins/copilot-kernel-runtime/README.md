@@ -1,0 +1,2 @@
+# Optional Copilot kernel runtime
+Private source candidate. Standard Cordis bundle, one runtime service only; no Factory, Provider authorization, session owner or tools. It is not part of default product seeds. An eventual user-approved installation must resolve the exact official `@microsoft/copilot-sdk@2.0.16` distribution (not a PAIR-repacked executable). This source includes no official runtime binaries. Actual installation/publisher rights and Windows qualification remain pending; no automatic download or live corporate credentials.

@@ -122,7 +122,97 @@ export async function createRegistry({dataRoot,python,upstream,kcOutputTtlMs,doc
       await ensureAuthorized(opts);return publish()
     })
   }
+  /**
+   * Host-only readback from this actual registry's physical roots. The update
+   * handshake hashes committed pointers/manifests and retained review metadata,
+   * not a fabricated "idle" marker or a duplicate store. Original bodies and
+   * committed snapshots retain their existing manifest contracts; no full
+   * source-file rescan or mutation is necessary to dispose this owner.
+   */
+  async function updateCheckpoint(signal,{afterDisposal=false}={}){
+    if(!(signal instanceof AbortSignal))fail('KC_UPDATE_UNQUALIFIED')
+    const check=async()=>{signal.throwIfAborted();if(!afterDisposal)await ensure();else{await confirmDir(home);await confirmDir(vaults)}}
+    await check()
+    const records=[],hash=createHash('sha256');let entries=0,bytes=0
+    const bounded=()=>{signal.throwIfAborted();if(++entries>12000||bytes>64*1024*1024)fail('KC_UPDATE_UNQUALIFIED')}
+    const add=x=>{bounded();records.push(x)}
+    const list=async path=>{bounded();const pin=await canonicalDir(path);const rows=(await fs.readdir(pin.path,{withFileTypes:true})).sort((a,b)=>a.name.localeCompare(b.name));await confirmDir(pin);if(rows.length+entries>12000)fail('KC_UPDATE_UNQUALIFIED');return rows}
+    const absent=async path=>{try{await fs.lstat(path);fail('KC_UPDATE_RETAINED_RESOURCE')}catch(e){if(e.code!=='ENOENT')throw e}}
+    const file=async(path,label,limit=MAX_META)=>{bounded();const b=await secureRead(path,limit);bytes+=b.length;bounded();add([label,sha256(b)]);return b}
+    const dir=async(path,label)=>{const pin=await canonicalDir(path);add([label,pin.identity]);return pin}
+    const empty=async path=>{if((await list(path)).length)fail('KC_UPDATE_RETAINED_RESOURCE')}
+    const metadata=async(path,label,depth=0)=>{
+      if(depth>8)fail('KC_UPDATE_UNQUALIFIED')
+      await dir(path,label)
+      for(const e of await list(path)){
+        if(e.name==='active.json'||e.name==='write-lock'||e.name.startsWith('.')||/^(?:kc-native-.*(?:prepared|active)|.*\.lock)$/.test(e.name))fail('KC_UPDATE_RETAINED_RESOURCE')
+        if(e.isDirectory()&&!e.isSymbolicLink())await metadata(join(path,e.name),label+'/'+e.name,depth+1)
+        else if(e.isFile()&&!e.isSymbolicLink())await file(join(path,e.name),label+'/'+e.name)
+        else fail('KC_UPDATE_UNQUALIFIED')
+      }
+    }
+    await dir(home.path,'profile');await dir(vaults.path,'vaults')
+    for(const e of await list(vaults.path)){
+      if(!e.isDirectory()||e.isSymbolicLink()||!objectId(e.name))fail('KC_UPDATE_RETAINED_RESOURCE')
+      const vp=join(vaults.path,e.name),label='vaults/'+e.name,pin=await dir(vp,label)
+      for(const n of ['write-lock','kc-writeback.json'])await absent(join(vp,n))
+      await empty(join(vp,'scratch'))
+      const state=await readState(pin)
+      if(state.vaultId!==e.name)fail('STATE_INVALID')
+      const ptr=JSON.parse(await file(join(vp,'CURRENT'),label+'/CURRENT',512))
+      if(ptr.manifestId!==state.manifestId)fail('STATE_CHANGED')
+      const manifest=await file(join(vp,'manifests',ptr.manifestId+'.json'),label+'/manifest')
+      if(sha256(manifest)!==ptr.sha256)fail('STATE_CHANGED')
+      await dir(join(vp,'snapshots',state.snapshotId),label+'/snapshot')
+      await dir(join(vp,'sources'),label+'/sources')
+      const dr=join(vp,'drafts');await dir(dr,label+'/drafts')
+      for(const draft of await list(dr)){
+        if(!draft.isDirectory()||draft.isSymbolicLink()||!objectId(draft.name))fail('KC_UPDATE_RETAINED_RESOURCE')
+        const path=join(dr,draft.name),key=label+'/drafts/'+draft.name
+        await dir(path,key)
+        const d=JSON.parse(await file(join(path,'draft.json'),key+'/draft'))
+        if(d.draftId!==draft.name||d.stageId!==null&&!objectId(d.stageId))fail('STATE_INVALID')
+        if(d.stageId)await dir(join(path,d.stageId),key+'/stage')
+      }
+      // A held native Windows writeback coordinator may use private markers
+      // distinct from POSIX's journal. Unknown root entries are not idle.
+      const vaultNames=new Set(['CURRENT','manifests','sources','snapshots','drafts','scratch'])
+      if((await list(vp)).some(x=>!vaultNames.has(x.name)))fail('KC_UPDATE_RETAINED_RESOURCE')
+      await confirmDir(pin)
+    }
+    for(const e of await list(home.path)){
+      const path=join(home.path,e.name)
+      if(e.name==='vaults')continue
+      if(['kc-share-private','kc-federation-private','kc-wikiskill-private','kc-read-results'].includes(e.name)){await empty(path);continue}
+      // Source projections are owned by the separate exact standard mount
+      // disposer; they are not durable knowledge and are checked by that owner.
+      if(['.standard-kc-cache','.pair-kc-code'].includes(e.name))continue
+      if(e.name==='.kb-lite-binding-admission'){
+        const b=await file(path,e.name,0);if(b.length)fail('KC_UPDATE_RETAINED_RESOURCE')
+        continue
+      }
+      if(['project-preferences','profile-library-adoptions-v1','kc-wikiskill-activation','kc-shared-writeback'].includes(e.name)){await metadata(path,e.name);continue}
+      if(e.name==='managed-workspaces-v1'){
+        await dir(path,e.name)
+        for(const item of await list(path)){
+          if(!item.isDirectory()||item.isSymbolicLink()||!objectId(item.name))fail('KC_UPDATE_UNQUALIFIED')
+          const sub=join(path,item.name),key=e.name+'/'+item.name
+          await dir(sub,key);await file(join(sub,'owner.json'),key+'/owner',8192);await dir(join(sub,'work'),key+'/work')
+          for(const x of await list(sub)){
+            if(['owner.json','work'].includes(x.name))continue
+            if(x.name!=='review-receipts')fail('KC_UPDATE_RETAINED_RESOURCE')
+            await metadata(join(sub,x.name),key+'/review-receipts')
+          }
+        }
+        continue
+      }
+      fail('KC_UPDATE_UNQUALIFIED')
+    }
+    await check();return hash.update(JSON.stringify(records)).digest('hex')
+  }
   return {
+    updateCheckpoint,
+    updateIdle:()=>outputs.updateIdle(),
     async closeKcOutputs(){await outputs.close()},
     async createVault({vaultId=uuid('kb'),label,principal,project,profileOwned=false,template='general-v1',kcCanonical=false,signal,guard,commitBoundary}){
       if(kcCanonical&&typeof guard!=='function')fail('KC_FULL_LIBRARY_GRANT_REQUIRED')

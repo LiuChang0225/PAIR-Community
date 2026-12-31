@@ -1,0 +1,290 @@
+diff --git a/packages/client/ui-settings-models/src/client/PairProviderStatus.tsx b/packages/client/ui-settings-models/src/client/PairProviderStatus.tsx
+--- a/packages/client/ui-settings-models/src/client/PairProviderStatus.tsx
++++ b/packages/client/ui-settings-models/src/client/PairProviderStatus.tsx
+@@ -18,24 +18,40 @@
+   return checks.length || row.derivedCredential?.configured === false ? 'missing' : 'unknown'
+ }
+
+-type AccountState = 'loading' | 'unknown' | 'in' | 'out'
++type AccountState = Awaited<ReturnType<ProviderAccountOperations['status']>>
++export function pairAccountStatusLabel(provider: AccountProvider, status: AccountState): keyof typeof en {
++  if (status.state==='unknown') return status.reason==='timeout'?'pairAzureCliTimeout':status.reason==='network'?'pairAzureCliNetwork':'pairUnknown'
++  if (status.state==='matched') return 'pairAzureAccountMatched'
++  if (status.state==='missing') {
++    if (status.reason==='not-installed') return 'pairAzureCliNotInstalled'
++    if (status.reason==='unsupported-account') return 'pairAzureCliUnsupported'
++    if (status.reason==='account-changed') return 'pairAzureAccountChanged'
++    if (status.reason==='reauth-required'||status.reason==='signed-out') return 'pairAzureReauthRequired'
++    return 'connectionCredentialMissing'
++  }
++  // Legacy responses do not contain a verified model call either.
++  if(provider==='azure') return status.authorized?'connectionConfigured':'pairUnknown'
++  return status.authorized?'copilotSavedAccount':'pairSignedOut'
++}
+ export function PairAccountBadge({ provider, operations, revision, t }: {
+   provider: AccountProvider; operations?: ProviderAccountOperations | undefined; revision: unknown; t: (key: keyof typeof en) => string
+ }) {
+-  const [state, setState] = useState<AccountState>('loading')
++  const [label,setLabel]=useState<keyof typeof en>('pairChecking')
+   useEffect(() => {
+     const capability = operations as (ProviderAccountOperations & { supports?: (id: AccountProvider) => boolean }) | undefined
+-    if (!capability || capability.supports?.(provider) === false) { setState('unknown'); return }
++    if (!capability || capability.supports?.(provider) === false) { setLabel('pairUnknown'); return }
+     const request = new AbortController()
+-    const publish = (s: AccountState) => { if (!request.signal.aborted) setState(s) }
+-    publish('loading')
+-    void capability.status(provider, request.signal).then(
+-      result => publish(result.authorized ? 'in' : 'out'), () => publish('unknown'))
++    const publish = (s:keyof typeof en) => { if (!request.signal.aborted) setLabel(s) }
++    publish('pairChecking')
++    void capability.status(provider, request.signal).then(result=>publish(pairAccountStatusLabel(provider,result)),()=>publish('pairUnknown'))
+     return () => request.abort()
+   }, [provider, operations, revision])
+-  return state === 'loading' || state === 'unknown'
+-    ? <span className={styles['rowTag']}>{t(state === 'loading' ? 'pairChecking' : 'pairUnknown')}</span>
+-    : <span className={styles[state === 'in' ? 'accountStatus' : 'credentialMissing']}>
+-        <span aria-hidden="true" className={[styles['credentialDot'], styles[state === 'in' ? 'credentialDotConfigured' : 'credentialDotMissing']].join(' ')} />{t(state === 'in' ? provider === 'github-copilot' ? 'copilotSavedAccount' : 'accountSignedIn' : 'pairSignedOut')}
+-      </span>
++  // Azure account metadata is deliberately neutral, even when matched.
++  // Only the explicit selected-model connection test can verify inference.
++  if(provider==='azure'||label==='pairChecking'||label==='pairUnknown')
++    return <span className={styles['rowTag']}>{t(label)}</span>
++  const ready=label==='copilotSavedAccount'
++  return <span className={styles[ready?'accountStatus':'credentialMissing']}>
++    <span aria-hidden="true" className={[styles['credentialDot'],styles[ready?'credentialDotConfigured':'credentialDotMissing']].join(' ')} />{t(label)}
++  </span>
+ }
+diff --git a/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx b/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
+--- a/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
++++ b/packages/client/ui-settings-models/src/client/ProviderAccountControl.tsx
+@@ -8,13 +8,13 @@
+ type DeviceNotice={kind:'device';provider:AccountProvider;label:string;url:string;code?:string};
+ type AccountEvent=DeviceNotice|{kind:'outcome';status:'authorized'|'cancelled'|'failed'};
+ type AzureCliAccount={tenantId:string;user:string;subscriptionId?:string};
+-export type AzureCliProbe={kind:'ready';account:AzureCliAccount}|{kind:'not-installed'|'signed-out-or-unavailable'|'unsupported-account'|'unavailable'};
++export type AzureCliProbe={kind:'ready';account:AzureCliAccount}|{kind:'not-installed'|'signed-out-or-unavailable'|'unsupported-account'|'signed-out'|'reauth-required'}|{kind:'unavailable';reason?:'timeout'|'network'};
+ export type CheckProvider=AccountProvider|'qwen-bailian'|'opencode-go';
+-export type ProviderConnectionResult={credential:'configured'|'missing'|'unknown';transport:'reachable'|'unreachable'|'unknown';model:'passed'|'failed'|'not-tested';reason:string;httpStatus?:number;checkedAt:string;elapsedMs:number};
++export type ProviderConnectionResult={credential:'configured'|'missing'|'unknown';transport:'reachable'|'unreachable'|'unknown';model:'passed'|'failed'|'not-tested'|'interrupted';reason:string;authSource?:'azure-cli';httpStatus?:number;checkedAt:string;elapsedMs:number};
+ export type ProviderAccountOperations={
+   checkConnection(provider:CheckProvider,model:string,signal:AbortSignal):Promise<ProviderConnectionResult>;
+   azureCliStatus(provider:'azure',signal:AbortSignal):Promise<AzureCliProbe>;
+-  status(provider:AccountProvider,signal:AbortSignal):Promise<{authorized:boolean}>;
++  status(provider:AccountProvider,signal:AbortSignal):Promise<{authorized:boolean;state?:'matched'|'missing'|'unknown';reason?:'account-matched'|'account-changed'|'not-confirmed'|'not-installed'|'unsupported-account'|'signed-out'|'reauth-required'|'timeout'|'network'|'credential-unavailable'}>;
+   login(provider:AccountProvider,signal:AbortSignal):Promise<AsyncIterable<AccountEvent>>;
+ };
+
+@@ -32,7 +32,7 @@
+   async function refresh(signal:AbortSignal) {
+     try {
+       const result=await operations.status(provider,signal);
+-      if(!signal.aborted){const next=result.authorized?'ready':'signed-out';setStatus(next);return next;}
++      if(!signal.aborted){const next=result.state==='unknown'?'unavailable':result.authorized?'ready':'signed-out';setStatus(next);return next;}
+     }catch{if(!signal.aborted)setStatus('unavailable');}
+     return 'unavailable';
+   }
+@@ -159,8 +159,12 @@
+   const account=result?.kind==='ready'?result.account:undefined;
+   const differentTenant=Boolean(account&&typeof tenant==='string'&&tenant.trim()&&tenant.trim().toLowerCase()!==account.tenantId.toLowerCase());
+   const detectedSelected=sameCliAccount(account,chosen);
+-  const summary:PrimarySummaryKey=busy?'pairChecking':pending?'pairPrimaryPendingAccount':chosen?'copilotSavedAccount':
+-    result?.kind==='signed-out-or-unavailable'?'pairUnknown':'connectionUnconfirmed';
++  const summary:PrimarySummaryKey=busy?'pairChecking':
++    result?.kind==='not-installed'?'pairAzureCliNotInstalled':result?.kind==='unsupported-account'?'pairAzureCliUnsupported':
++    result?.kind==='ready'&&chosen&&!detectedSelected?'pairAzureAccountChanged':
++    result?.kind==='reauth-required'||result?.kind==='signed-out'?'pairAzureReauthRequired':
++    result?.kind==='unavailable'||result?.kind==='signed-out-or-unavailable'?'pairUnknown':
++    pending?'pairPrimaryPendingAccount':detectedSelected?'pairAzureAccountMatched':chosen?'connectionConfigured':'connectionUnconfirmed';
+   useEffect(()=>{onSummary?.(summary)},[onSummary,summary]);
+   return <div className={styles['field']}>
+     <span className={styles['fieldLabel']}>使用本机 Azure CLI 登录会话</span>
+@@ -174,9 +178,10 @@
+       {busy&&<button type="button" className={styles['secondaryButton']} onClick={()=>{request.current?.abort();setCancelled(true);}}>取消检测</button>}</div>
+     {cancelled&&<small role="status">已取消检测。</small>}
+     {result?.kind==='not-installed'&&<p>未找到 Azure CLI。可继续使用 Microsoft Entra 登录，或按公司规定安装 <a href="https://learn.microsoft.com/cli/azure/install-azure-cli" target="_blank" rel="noopener noreferrer">官方 Azure CLI</a>。</p>}
+-    {result?.kind==='signed-out-or-unavailable'&&<p>Azure CLI 已安装，但无法读取当前账号。请在终端检查 <code>az login</code> 后重新检测。</p>}
++    {result?.kind==='signed-out-or-unavailable'&&<p>Azure CLI 暂时无法读取当前账号，请稍后重新检测。</p>}
+     {result?.kind==='unsupported-account'&&<p>当前 Azure CLI 账号不符合此模式的组织租户与用户账号要求，请切换至获授权的组织账号。</p>}
+-    {result?.kind==='unavailable'&&<p>暂时无法读取 Azure CLI，请检查本机 CLI 状态后重试。</p>}
++    {result?.kind==='unavailable'&&<p>{t(result.reason==='timeout'?'pairAzureCliTimeout':result.reason==='network'?'pairAzureCliNetwork':'pairUnknown')}</p>}
++    {(result?.kind==='reauth-required'||result?.kind==='signed-out')&&<p>{t('pairAzureReauthRequired')}</p>}
+     {account&&<div><p>当前账号：{account.user}</p><p>租户 ID：{account.tenantId}</p>
+       {account.subscriptionId&&<p>订阅 ID：{account.subscriptionId}</p>}
+       {differentTenant?<p role="alert">当前 CLI 租户与已配置的租户不同。请在 CLI 中切换到正确租户，或先核对修改 Entra 租户设置。</p>:
+@@ -187,7 +192,7 @@
+ }
+
+ const connectionCopy:Record<string,keyof typeof en>={
+-  passed:'connectionPassed','credential-missing':'connectionCredentialMissing','credential-unavailable':'connectionCredentialUnknown',
++  passed:'connectionPassed','credential-missing':'connectionCredentialMissing','credential-unavailable':'connectionCredentialUnknown','reauth-required':'pairAzureReauthRequired',
+   'model-unavailable':'connectionModelUnavailable',unauthorized:'connectionUnauthorized',forbidden:'connectionForbidden','auth-failed':'connectionAuthFailed',
+   'rate-limited':'connectionRate','quota-exhausted':'connectionQuota','billing-required':'connectionBillingRequired',timeout:'connectionTimeout',network:'connectionNetwork','server-error':'connectionServer',
+   'invalid-request':'connectionInvalid','incomplete-response':'connectionIncomplete',cancelled:'connectionCancelled',busy:'connectionBusy',unsupported:'connectionUnsupported','unknown-error':'connectionUnknown',
+@@ -207,9 +212,12 @@
+   useEffect(()=>{setResults({});setCancelled(false);setActive(false);onCheckBusy?.(false);return()=>{request.current?.abort();request.current=undefined;}},[provider,revision,operations,accountEpoch,onCheckBusy,disabled,blockedReason]);
+   const supported=provider==='github-copilot'||provider==='azure'||provider==='qwen-bailian'||provider==='opencode-go';
+   const result=results[selectedModel];
++  const diagnosticCopy:PrimarySummaryKey=result?.model==='not-tested'&&result.authSource==='azure-cli'&&result.reason==='timeout'?'pairAzureCliTimeout':
++    result?.model==='not-tested'&&result.authSource==='azure-cli'&&result.reason==='network'?'pairAzureCliNetwork':
++    result?connectionCopy[result.reason]??'connectionUnknown':'connectionNotTested';
+   const summary:PrimarySummaryKey=blockedReason||disabled?'connectionNotTested':active?'connectionTesting':
+     cancelled?'connectionCancelled':result?.model==='passed'?'connectionVerified':
+-    result?.model==='failed'?'connectionFailed':'connectionNotTested';
++    result?.model==='failed'?'connectionFailed':result?.model==='interrupted'?'connectionInterrupted':result?diagnosticCopy:'connectionNotTested';
+   useEffect(()=>{onSummary?.(summary)},[onSummary,summary]);
+   if(!supported)return null;
+   async function check(){
+@@ -238,8 +246,8 @@
+       {active&&<button type="button" className={styles['secondaryButton']} onClick={()=>{request.current?.abort();setCancelled(true);}}>{t('cancel')}</button>}</div>
+     {blockedReason&&<small role="status">{blockedReason}</small>}
+     {cancelled&&<small role="status">{t('connectionCancelled')}</small>}
+-    {result&&!cancelled&&!blockedReason&&<div role={result.reason==='passed'?'status':'alert'}><strong className={styles[result.reason==='passed'?'savedNotice':'error']}>{t(connectionCopy[result.reason]??'connectionUnknown')}</strong>
+-      <p>{t('connectionCredential')}: {t(result.credential==='configured'?'connectionConfigured':result.credential==='missing'?'connectionMissing':'connectionUnconfirmed')} · {t('connectionTransport')}: {t(result.transport==='reachable'?'connectionReachable':result.transport==='unreachable'?'connectionUnreachable':'connectionUnconfirmed')} · {t('connectionInference')}: {t(result.model==='passed'?'connectionVerified':result.model==='failed'?'connectionFailed':'connectionNotTested')}</p>
++    {result&&!cancelled&&!blockedReason&&<div role={result.reason==='passed'?'status':'alert'}><strong className={styles[result.reason==='passed'?'savedNotice':'error']}>{t(diagnosticCopy)}</strong>
++      <p>{t('connectionCredential')}: {t(result.credential==='configured'?'connectionConfigured':result.credential==='missing'?'connectionMissing':'connectionUnconfirmed')} · {t('connectionTransport')}: {t(result.transport==='reachable'?'connectionReachable':result.transport==='unreachable'?'connectionUnreachable':'connectionUnconfirmed')} · {t('connectionInference')}: {t(result.model==='passed'?'connectionVerified':result.model==='failed'?'connectionFailed':result.model==='interrupted'?'connectionInterrupted':'connectionNotTested')}</p>
+       {actionHint&&<p>{t(actionHint)}</p>}
+       <small>{result.httpStatus===undefined?'':`HTTP ${result.httpStatus} · `}{result.elapsedMs} ms · {new Date(result.checkedAt).toLocaleString()}</small></div>}
+   </div>;
+diff --git a/packages/client/ui-settings-models/src/client/ProviderEditor.tsx b/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
+--- a/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
++++ b/packages/client/ui-settings-models/src/client/ProviderEditor.tsx
+@@ -30,6 +30,7 @@
+ import { ApiKeyInput } from './ApiKeyInput.tsx'
+ import {ProviderAccountControl,AzureCliAccountControl,ProviderConnectionControl,CopilotAccountPanel} from './ProviderAccountControl.tsx'
+ import type { PrimarySummaryKey } from './ProviderAccountControl.tsx'
++import { pairAccountStatusLabel } from './PairProviderStatus.tsx'
+ import {AzureSetupControl} from './AzureSetupControl.tsx'
+ import type {SetupTicket} from './AzureSetupControl.tsx'
+ import { ModelsGuideLink } from './ModelsGuideLink.tsx'
+@@ -335,7 +336,7 @@
+     if(!pairAzureShared||!props.operations.accounts)return
+     const controller=new AbortController()
+     void props.operations.accounts.status('azure',controller.signal).then(result=>{
+-      if(!controller.signal.aborted)setSavedAzureSummary(result.authorized?'copilotSavedAccount':'pairSignedOut')
++      if(!controller.signal.aborted)setSavedAzureSummary(pairAccountStatusLabel('azure',result))
+     },()=>{if(!controller.signal.aborted)setSavedAzureSummary('connectionUnconfirmed')})
+     return ()=>controller.abort()
+   },[pairAzureShared,props.operations.accounts,namespace.revision])
+diff --git a/packages/client/ui-settings-models/src/client/locales.ts b/packages/client/ui-settings-models/src/client/locales.ts
+--- a/packages/client/ui-settings-models/src/client/locales.ts
++++ b/packages/client/ui-settings-models/src/client/locales.ts
+@@ -23,6 +23,14 @@
+   pairPrimaryAdvanced: 'Advanced',
+   pairSignedOut: "Signed out",
+   pairChecking: "Checking…",
++  pairAzureAccountMatched: "Local CLI account matched",
++  pairAzureAccountChanged: "Local CLI account changed",
++  pairAzureReauthRequired: "Azure CLI sign-in needs renewal",
++  pairAzureCliTimeout: "Azure CLI authentication timed out",
++  pairAzureCliNetwork: "Azure CLI authentication network unavailable",
++  pairAzureCliNotInstalled: "Azure CLI not installed",
++  pairAzureCliUnsupported: "Local CLI account unsupported",
++  connectionInterrupted: "Model verification interrupted",
+   pairUnknown: "Status unknown",
+   pairUnbound: "API key not linked",
+   connectionTitle: "Model connection check",
+@@ -305,6 +313,14 @@
+   pairPrimaryAdvanced: '高级',
+   pairSignedOut: "未登录",
+   pairChecking: "读取中…",
++  pairAzureAccountMatched: "本机 CLI 账号已匹配",
++  pairAzureAccountChanged: "本机 CLI 账号已变化",
++  pairAzureReauthRequired: "Azure CLI 需要重新登录",
++  pairAzureCliTimeout: "Azure CLI 认证超时，请重试",
++  pairAzureCliNetwork: "Azure CLI 认证网络暂不可用",
++  pairAzureCliNotInstalled: "未安装 Azure CLI",
++  pairAzureCliUnsupported: "本机 CLI 账号不符合要求",
++  connectionInterrupted: "模型验证未完成",
+   pairUnknown: "状态未知",
+   pairUnbound: "未关联 API 密钥",
+   connectionTitle: "模型连接检测",
+@@ -584,6 +600,14 @@
+   pairPrimaryAdvanced: '詳細',
+   pairSignedOut: "未ログイン",
+   pairChecking: "確認中…",
++  pairAzureAccountMatched: "ローカル CLI アカウント一致",
++  pairAzureAccountChanged: "ローカル CLI アカウントが変更されました",
++  pairAzureReauthRequired: "Azure CLI への再サインインが必要です",
++  pairAzureCliTimeout: "Azure CLI 認証がタイムアウトしました",
++  pairAzureCliNetwork: "Azure CLI 認証ネットワーク利用不可",
++  pairAzureCliNotInstalled: "Azure CLI 未インストール",
++  pairAzureCliUnsupported: "ローカル CLI アカウントは非対応",
++  connectionInterrupted: "モデル検証が中断されました",
+   pairUnknown: "状態不明",
+   pairUnbound: "API キーが未連携",
+   connectionTitle: "モデル接続テスト",
+@@ -863,6 +887,14 @@
+   pairPrimaryAdvanced: 'Avanzado',
+   pairSignedOut: "Sin sesión",
+   pairChecking: "Comprobando…",
++  pairAzureAccountMatched: "Cuenta CLI local coincidente",
++  pairAzureAccountChanged: "Cuenta CLI local cambiada",
++  pairAzureReauthRequired: "Azure CLI requiere iniciar sesión de nuevo",
++  pairAzureCliTimeout: "Tiempo de autenticación de Azure CLI agotado",
++  pairAzureCliNetwork: "Red de autenticación de Azure CLI no disponible",
++  pairAzureCliNotInstalled: "Azure CLI no instalado",
++  pairAzureCliUnsupported: "Cuenta CLI local no compatible",
++  connectionInterrupted: "Verificación del modelo interrumpida",
+   pairUnknown: "Estado desconocido",
+   pairUnbound: "Clave API sin vincular",
+   connectionTitle: "Prueba de conexión del modelo",
+@@ -1142,6 +1174,14 @@
+   pairPrimaryAdvanced: 'Avancé',
+   pairSignedOut: "Déconnecté",
+   pairChecking: "Vérification…",
++  pairAzureAccountMatched: "Compte CLI local correspondant",
++  pairAzureAccountChanged: "Compte CLI local modifié",
++  pairAzureReauthRequired: "Azure CLI nécessite une nouvelle connexion",
++  pairAzureCliTimeout: "Délai d’authentification Azure CLI dépassé",
++  pairAzureCliNetwork: "Réseau d’authentification Azure CLI indisponible",
++  pairAzureCliNotInstalled: "Azure CLI non installé",
++  pairAzureCliUnsupported: "Compte CLI local non pris en charge",
++  connectionInterrupted: "Vérification du modèle interrompue",
+   pairUnknown: "État inconnu",
+   pairUnbound: "Clé API non liée",
+   connectionTitle: "Test de connexion du modèle",
+@@ -1421,6 +1461,14 @@
+   pairPrimaryAdvanced: 'Erweitert',
+   pairSignedOut: "Abgemeldet",
+   pairChecking: "Wird geprüft…",
++  pairAzureAccountMatched: "Lokales CLI-Konto stimmt überein",
++  pairAzureAccountChanged: "Lokales CLI-Konto geändert",
++  pairAzureReauthRequired: "Azure CLI erfordert erneute Anmeldung",
++  pairAzureCliTimeout: "Azure CLI-Authentifizierung: Zeitüberschreitung",
++  pairAzureCliNetwork: "Azure CLI-Authentifizierungsnetzwerk nicht verfügbar",
++  pairAzureCliNotInstalled: "Azure CLI nicht installiert",
++  pairAzureCliUnsupported: "Lokales CLI-Konto nicht unterstützt",
++  connectionInterrupted: "Modellprüfung unterbrochen",
+   pairUnknown: "Status unbekannt",
+   pairUnbound: "API-Schlüssel nicht verknüpft",
+   connectionTitle: "Modellverbindung prüfen",
+@@ -1700,6 +1748,14 @@
+   pairPrimaryAdvanced: 'Дополнительно',
+   pairSignedOut: "Вход не выполнен",
+   pairChecking: "Проверка…",
++  pairAzureAccountMatched: "Локальная учётная запись CLI совпадает",
++  pairAzureAccountChanged: "Локальная учётная запись CLI изменена",
++  pairAzureReauthRequired: "Требуется повторный вход в Azure CLI",
++  pairAzureCliTimeout: "Истекло время аутентификации Azure CLI",
++  pairAzureCliNetwork: "Сеть аутентификации Azure CLI недоступна",
++  pairAzureCliNotInstalled: "Azure CLI не установлен",
++  pairAzureCliUnsupported: "Локальная учётная запись CLI не поддерживается",
++  connectionInterrupted: "Проверка модели прервана",
+   pairUnknown: "Статус неизвестен",
+   pairUnbound: "Ключ API не привязан",
+   connectionTitle: "Проверка подключения модели",
+@@ -1979,6 +2035,14 @@
+   pairPrimaryAdvanced: 'Avançado',
+   pairSignedOut: "Sessão encerrada",
+   pairChecking: "Verificando…",
++  pairAzureAccountMatched: "Conta CLI local correspondente",
++  pairAzureAccountChanged: "A conta CLI local mudou",
++  pairAzureReauthRequired: "O Azure CLI exige novo início de sessão",
++  pairAzureCliTimeout: "Tempo limite de autenticação do Azure CLI",
++  pairAzureCliNetwork: "Rede de autenticação do Azure CLI indisponível",
++  pairAzureCliNotInstalled: "Azure CLI não instalado",
++  pairAzureCliUnsupported: "Conta CLI local não compatível",
++  connectionInterrupted: "Verificação do modelo interrompida",
+   pairUnknown: "Estado desconhecido",
+   pairUnbound: "Chave de API não vinculada",
+   connectionTitle: "Teste de conexão do modelo",

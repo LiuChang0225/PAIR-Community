@@ -25,9 +25,17 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { PairTurnAgent } from './agent.ts'
+import { createPiOnlyEngineRegistry, type EngineDriver, type EngineSelection } from './engine-registry.ts'
 import { inboxProjectionDefinition, type InboxProjectionState } from './inbox.ts'
 import { DEFAULT_MAX_PARALLEL_TOOL_CALLS } from './constants.ts'
 import type {} from './runtime-context.ts'
+
+// The Factory owns a single internal driver roster. Nothing in the host's
+// public AgentRegistry or plugin contract registers a second Factory.
+const engines = createPiOnlyEngineRegistry(input => new PairTurnAgent(
+  input.loopCtx, input.id, input.agentOptions, input.session,
+  input.projections, input.lastTurn, input.signal,
+))
 
 /** Fiber states that cannot own or serve a new lifecycle. */
 const INACTIVE_STATES: ReadonlySet<FiberState> = new Set([
@@ -128,6 +136,7 @@ function assertAgentOptions(options: AgentOptions): void {
 
 /** Acquired Session resources and composition inputs for one Agent initialization. */
 interface AgentInitializationOptions {
+  readonly engine: EngineSelection
   readonly session: Session
   readonly agentOptions: AgentOptions
   readonly source: SessionStartSource
@@ -214,7 +223,7 @@ export class PairAgentFactory extends Service {
     ownerCtx: Context,
     options: AgentInitializationOptions,
   ): Promise<AgentHandle> {
-    const { session, agentOptions, source, data, setup, signal: callerSignal } = options
+    const { engine, session, agentOptions, source, data, setup, signal: callerSignal } = options
     const id = session.id
     const loopCtx = this.runtime.ctx
 
@@ -228,7 +237,7 @@ export class PairAgentFactory extends Service {
     callerSignal?.addEventListener('abort', onCallerAbort, { once: true })
     this.ownership.signal.addEventListener('abort', onFactoryTeardown, { once: true })
 
-    let machine: PairTurnAgent | undefined
+    let machine: EngineDriver | undefined
     let detachSession: (() => void) | undefined
     let detachAgent: (() => void) | undefined
     let disposing: Promise<void> | undefined
@@ -312,11 +321,10 @@ export class PairAgentFactory extends Service {
         inbox: this.inboxProjectionHandle.readerFor(session),
       }
       unfollowOwner = ownerCtx.effect(function* () {
-        const created = machine = new PairTurnAgent(
-          loopCtx, id, agentOptions, session,
-          projections,
-          lastTurn, abort.signal,
-        )
+        const created = machine = engine.create({
+          loopCtx, id, agentOptions, session, projections,
+          lastTurn, signal: abort.signal,
+        })
         machineReady.resolve()
         // Adopt the scope on its original fiber so it cannot unload before teardown.
         // A loop already unloading during minting owns the provisional scope itself.
@@ -439,14 +447,25 @@ export class PairAgentFactory extends Service {
     const { ctx } = this.runtime
     const { signal, setup, agentOptions = {} } = request
     const resume = request.kind === 'resume'
-    let data: SessionData | undefined = request.kind === 'data' ? request.data : await this.acquireSessionData(ownerCtx, request)
+    // The data arm transfers an already-acquired writer; keep its cleanup
+    // even when future engine admission refuses before preparing the Session.
+    let data: SessionData | undefined = request.kind === 'data' ? request.data : undefined
     try {
+      // Admission precedes any create/resume writer acquisition (resume can
+      // repair persisted state inside open). B1 deliberately uses the existing
+      // Pi-only V4 mode for every path and never admits persisted engine tags.
+      const sessionId = request.kind === 'data' ? request.data.header.id : request.sessionId
+      const engine = engines.selectForWrite(sessionId, { kind: 'legacy-v4-pi-only' })
+      if (request.kind !== 'data') data = await this.acquireSessionData(ownerCtx, request)
+      if (data === undefined) throw new Error('agent lifecycle did not acquire Session data')
+      if (data.header.id !== engine.ownership.sessionId) throw new Error('PAIR_FACTORY_ENGINE_SESSION_MISMATCH')
       if (signal?.aborted) throw creationAborted(data.header.id, signal.reason)
       using preparation = SessionPreparation.create(ctx.sessions.prepare(data, { mode: resume ? 'restore' : 'create' }))
       if (resume) await data.flush()
       const owned = data
       data = undefined // initializeAgent owns rollback and teardown from here.
       return await this.initializeAgent(ownerCtx, {
+        engine,
         session: preparation.session,
         data: owned,
         agentOptions,

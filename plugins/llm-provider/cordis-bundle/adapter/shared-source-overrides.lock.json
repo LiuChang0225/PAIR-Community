@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "sourceRevision": "129d4e84708b28253e81d88b53ae38221a475136",
+  "files": {
+    "provider-connection-test.mjs": {
+      "source": "src/provider-connection-test.mjs",
+      "sha256": "62930ca1453afcde7f7e02f24ac8bd83110672bfbb7bff37f427019a0573f3dd"
+    },
+    "dsh-azure-native.mjs": {
+      "source": "src/dsh-azure-native.mjs",
+      "sha256": "8ea3a6aaa8c66f4451acedc25b651150a97f17a571a95be8e3b417c03fd43fa3"
+    }
+  }
+}

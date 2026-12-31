@@ -20,3 +20,7 @@ node --test packages/host-integration/provider/provider.test.mjs \
 ```
 
 设置 `PAIR_PROVIDER_INPUT_MODE=mirror`、`PAIR_PROVIDER_TEST_UPSTREAM`（从固定公开输入构建的 DSH 工具目录）后可重生成 Host、Models UI；设置对应的 `PAIR_CANONICAL_PACK_VERIFY_STAGE` 可重打实际归档，未提供时这些额外检查会明确标记为跳过。Windows 安装、企业 SSO、MFA、模型实推与候选包是否能公开分发分别验收；源码复现成功不等于已发布。
+
+## Current canonical Community source
+
+The checked-in public mirror is the exact existing reviewed 12-file source set. No other PAIR repository is fetched by the current build. The current public canonical prerequisite is rebuilt from these source inputs, the pinned upstream adapter, and locked dependency islands. Its public MIT source metadata and original upstream notices are preserved. The paired current Models/Provider source packages have a separate exact canonical cohort. Neither this source build nor those package bytes authorize installation, production activation, npm publication, or redistribution of third-party binaries. See [Community scope](../../../docs/architecture/community-enterprise.md).

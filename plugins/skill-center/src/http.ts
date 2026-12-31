@@ -40,7 +40,7 @@ function json(status: number, value: unknown, maximum: number): Response {
 /** Register management endpoints only through Connection's native trust boundary. */
 export function registerHttp(
   ctx: Context, service: PairSkillCenter, limits: Required<Pick<Config, 'maxRequestBytes' | 'maxResultBytes'>>,
-): void {
+): Array<() => Promise<void>> {
   const register = (
     path: string, method: 'GET' | 'POST', run: (req: Request) => Promise<unknown>,
   ) => ctx.connection.fetch.register({
@@ -57,8 +57,10 @@ export function registerHttp(
       }
     },
   })
-  register('state', 'GET', () => service.snapshot())
-  register('applications', 'GET', async () => service.applications())
-  register('action', 'POST', async req => service.action(parseAction(await body(req, limits.maxRequestBytes))))
+  return [
+    register('state', 'GET', () => service.snapshot()),
+    register('applications', 'GET', async () => service.applications()),
+    register('action', 'POST', req => service.httpAction(async () => parseAction(await body(req, limits.maxRequestBytes)))),
+  ]
 }
 

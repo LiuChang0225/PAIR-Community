@@ -9,6 +9,10 @@ import { fileURLToPath } from 'node:url'
 import {parsePort, launchArgs, productLaunchEnvironment} from '../../scripts/pair-web.mjs'
 import {dshCommit, lockSha, factoryDigest, nativeLayers, verifyFactoryPiDependencies, applyLockedPatch, applySettingsVoiceAndLinkRemovalSources} from './composition.mjs'
 import {upstreamLock} from './upstream.mjs'
+import {applyProductPresetIdentitySources,readProductPresetIdentitySources} from '../../packages/host-integration/product-preset-identity/compose.mjs'
+import {applyProductChatStatusSources,readProductChatStatusSources} from '../../packages/host-integration/product-chat-status/compose.mjs'
+import {applyProductSidebarBrandSources,readProductSidebarBrandSources} from '../../packages/host-integration/product-sidebar-brand/compose.mjs'
+import {applyProductShellLayoutSources,readProductShellLayoutSources} from '../../packages/host-integration/product-shell-layout/compose.mjs'
 const base = dirname(fileURLToPath(import.meta.url))
 const root = fileURLToPath(new URL('../../',import.meta.url)), patches = resolve(root,'patches/dsh')
 test('auto port with strict numeric, local-only endpoint',()=>{
@@ -139,13 +143,14 @@ test('native Git-format settings patch cannot be silently skipped in a nested so
 test('pinned Creator product copy keeps all supported locales while branding PAIR', {
   skip: !process.env.PAIR_WEB_TEST_DSH_SOURCE,
 }, async t => {
-  const parent=await mkdtemp(resolve(tmpdir(),'pair-web-creator-copy-'))
+  const parent=await realpath(await mkdtemp(resolve(tmpdir(),'pair-web-creator-copy-')))
   t.after(()=>rm(parent,{recursive:true,force:true}))
   const upstream=process.env.PAIR_WEB_TEST_DSH_SOURCE
   const lock=JSON.parse(await readFile(resolve(patches,'native-ui-and-presets.lock.json'),'utf8'))
+  const {rows}=await readProductPresetIdentitySources()
   const localePath='packages/client/ui-agent-preset/src/client/locales.ts'
   const fromStock=file=>execFileSync('git',['show',dshCommit+':'+file],{cwd:upstream})
-  for(const path of new Set([...Object.keys(lock),localePath])){
+  for(const path of new Set([...Object.keys(lock),...rows.map(row=>row.target)])){
     const dest=resolve(parent,path)
     await mkdir(dirname(dest),{recursive:true})
     await writeFile(dest,fromStock(path))
@@ -160,7 +165,92 @@ test('pinned Creator product copy keeps all supported locales while branding PAI
   })
   assert.equal(expected.filter((line,index)=>line!==stock[index]).length,24,'eight pinned locales, only three Creator-facing keys')
   await applyLockedPatch(parent,resolve(patches,'native-ui-and-presets.patch'),lock)
+  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:true,files:6})
   assert.equal(await readFile(resolve(parent,localePath),'utf8'),expected.join('\n'))
+})
+
+test('direct native preset identity cohort refuses partial application before writes',async t=>{
+  const parent=await realpath(await mkdtemp(resolve(tmpdir(),'pair-preset-identity-')))
+  t.after(()=>rm(parent,{recursive:true,force:true}))
+  const {rows}=await readProductPresetIdentitySources()
+  assert.equal(rows.length,6)
+  const stock=await Promise.all(rows.map(row=>readFile(resolve(root,'vendor/dsh',row.target))))
+  for(const [i,row] of rows.entries()){
+    const dest=resolve(parent,row.target);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,stock[i])
+  }
+  const contents=()=>Promise.all(rows.map(row=>readFile(resolve(parent,row.target))))
+  await writeFile(resolve(parent,rows[0].target),rows[0].body)
+  const mixed=await contents()
+  await assert.rejects(applyProductPresetIdentitySources(parent),/differs from locked input/)
+  assert.deepEqual(await contents(),mixed)
+  await writeFile(resolve(parent,rows[0].target),stock[0])
+  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:true,files:6})
+  assert.deepEqual(await contents(),rows.map(row=>row.body))
+  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:false,files:6})
+  await assert.rejects(applyProductPresetIdentitySources(resolve(root,'vendor/dsh')),/separate physical build tree/)
+})
+
+test('direct native chat status cohort refuses partial application before writes',async t=>{
+  const parent=await realpath(await mkdtemp(resolve(tmpdir(),'pair-chat-status-')))
+  t.after(()=>rm(parent,{recursive:true,force:true}))
+  const {rows}=await readProductChatStatusSources()
+  assert.equal(rows.length,3)
+  const stock=await Promise.all(rows.map(row=>readFile(resolve(root,'vendor/dsh',row.target))))
+  for(const [i,row] of rows.entries()){
+    const dest=resolve(parent,row.target);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,stock[i])
+  }
+  const contents=()=>Promise.all(rows.map(row=>readFile(resolve(parent,row.target))))
+  await writeFile(resolve(parent,rows[0].target),rows[0].body)
+  const mixed=await contents()
+  await assert.rejects(applyProductChatStatusSources(parent),/differs from locked input/)
+  assert.deepEqual(await contents(),mixed)
+  await writeFile(resolve(parent,rows[0].target),stock[0])
+  assert.deepEqual(await applyProductChatStatusSources(parent),{changed:true,files:3})
+  assert.deepEqual(await contents(),rows.map(row=>row.body))
+  assert.deepEqual(await applyProductChatStatusSources(parent),{changed:false,files:3})
+  await assert.rejects(applyProductChatStatusSources(resolve(root,'vendor/dsh')),/separate physical build tree/)
+})
+
+test('direct native sidebar brand cohort refuses partial application before writes',async t=>{
+  const parent=await realpath(await mkdtemp(resolve(tmpdir(),'pair-sidebar-brand-')))
+  t.after(()=>rm(parent,{recursive:true,force:true}))
+  const {rows}=await readProductSidebarBrandSources()
+  assert.equal(rows.length,3)
+  const stock=await Promise.all(rows.map(row=>readFile(resolve(root,'vendor/dsh',row.target))))
+  for(const [i,row] of rows.entries()){
+    const dest=resolve(parent,row.target);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,stock[i])
+  }
+  const contents=()=>Promise.all(rows.map(row=>readFile(resolve(parent,row.target))))
+  await writeFile(resolve(parent,rows[0].target),rows[0].body)
+  const mixed=await contents()
+  await assert.rejects(applyProductSidebarBrandSources(parent),/differs from locked input/)
+  assert.deepEqual(await contents(),mixed)
+  await writeFile(resolve(parent,rows[0].target),stock[0])
+  assert.deepEqual(await applyProductSidebarBrandSources(parent),{changed:true,files:3})
+  assert.deepEqual(await contents(),rows.map(row=>row.body))
+  assert.deepEqual(await applyProductSidebarBrandSources(parent),{changed:false,files:3})
+  await assert.rejects(applyProductSidebarBrandSources(resolve(root,'vendor/dsh')),/separate physical build tree/)
+})
+
+test('direct native shell layout cohort refuses partial application before writes',async t=>{
+  const parent=await realpath(await mkdtemp(resolve(tmpdir(),'pair-shell-layout-')))
+  t.after(()=>rm(parent,{recursive:true,force:true}))
+  const {rows}=await readProductShellLayoutSources()
+  assert.equal(rows.length,4)
+  const stock=await Promise.all(rows.map(row=>readFile(resolve(root,'vendor/dsh',row.target))))
+  for(const [i,row] of rows.entries()){
+    const dest=resolve(parent,row.target);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,stock[i])
+  }
+  const contents=()=>Promise.all(rows.map(row=>readFile(resolve(parent,row.target))))
+  await writeFile(resolve(parent,rows[0].target),rows[0].body)
+  const mixed=await contents()
+  await assert.rejects(applyProductShellLayoutSources(parent),/differs from locked input/)
+  assert.deepEqual(await contents(),mixed)
+  await writeFile(resolve(parent,rows[0].target),stock[0])
+  assert.deepEqual(await applyProductShellLayoutSources(parent),{changed:true,files:4})
+  assert.deepEqual(await contents(),rows.map(row=>row.body))
+  assert.deepEqual(await applyProductShellLayoutSources(parent),{changed:false,files:4})
+  await assert.rejects(applyProductShellLayoutSources(resolve(root,'vendor/dsh')),/separate physical build tree/)
 })
 
 test('RC1 source Web preserves prior scope rather than mounting upstream default CUA',async()=>{

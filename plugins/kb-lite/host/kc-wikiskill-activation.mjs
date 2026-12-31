@@ -467,6 +467,6 @@ export async function createWikiSkillActivation({transactionRoot,FileSystemSkill
       return finish(now,j,changed?'changed':'unchanged',opts)
     }finally{activeCalls.delete(o.active)}
   }
-  return Object.freeze({listTargets:async input=>{const opts=optsFor(input);return (await targets(await authority(opts))).map(targetView)},
+  return Object.freeze({updateIdle:()=>activeCalls.size===0,listTargets:async input=>{const opts=optsFor(input);return (await targets(await authority(opts))).map(targetView)},
     prepare,readVersion,status,history,activate:input=>mutate(input,'activate'),rollback:input=>mutate(input,'rollback'),recover})
 }

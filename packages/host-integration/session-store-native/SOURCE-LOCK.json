@@ -1,0 +1,49 @@
+{
+  "upstreamRevision": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "upstreamLicense": "MIT",
+  "upstreamLicenseSha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+  "files": [
+    {
+      "path": "src/bound-data.ts",
+      "origin": "PAIR-authored",
+      "upstreamSha256": null,
+      "sha256": "a5220429d426bbbd3dfe40975b6c5a77ce0c527b4f106d14d1c21f5f915a250b"
+    },
+    {
+      "path": "src/index.ts",
+      "origin": "vendor/dsh/packages/core/session-store/src/index.ts",
+      "upstreamSha256": "08a993e24c0c7a9c0d57a0c190bd1c856c3f3dc115146daf2b3bbb7d179feb36",
+      "sha256": "c05f114345861334a9ee13677ba8a26efcf0bca6e5a1db0e4823a3e79327145f"
+    },
+    {
+      "path": "src/preparation.ts",
+      "origin": "vendor/dsh/packages/core/session-store/src/preparation.ts",
+      "upstreamSha256": "2ecbf734eeacc2388c23e929fa790308bde8862f0fb44833cb53d7cfd81781d3",
+      "sha256": "2ecbf734eeacc2388c23e929fa790308bde8862f0fb44833cb53d7cfd81781d3"
+    },
+    {
+      "path": "src/request-header.ts",
+      "origin": "vendor/dsh/packages/core/session-store/src/request-header.ts",
+      "upstreamSha256": "8f0bbab7ac2a702235cf43378913db42d4e22636d29549644987b39b41a2ccf0",
+      "sha256": "8f0bbab7ac2a702235cf43378913db42d4e22636d29549644987b39b41a2ccf0"
+    },
+    {
+      "path": "src/surface.ts",
+      "origin": "vendor/dsh/packages/core/session-store/src/surface.ts",
+      "upstreamSha256": "bbd5ad9bb1f37c8a2874b8376332d7cb47ce58af33af99fceb76633964da566c",
+      "sha256": "bbd5ad9bb1f37c8a2874b8376332d7cb47ce58af33af99fceb76633964da566c"
+    },
+    {
+      "path": "src/tool-history.ts",
+      "origin": "vendor/dsh/packages/core/session-store/src/tool-history.ts",
+      "upstreamSha256": "482f2b2ff6235de444709b014691f4680fbabf8b8fd568115aea162940ab65e3",
+      "sha256": "482f2b2ff6235de444709b014691f4680fbabf8b8fd568115aea162940ab65e3"
+    },
+    {
+      "path": "src/validation.ts",
+      "origin": "vendor/dsh/packages/core/session-store/src/validation.ts",
+      "upstreamSha256": "112e750beadde2a6dd1b313746ff58c5d63d3dd55c7ca81938268d0b6c1405f4",
+      "sha256": "112e750beadde2a6dd1b313746ff58c5d63d3dd55c7ca81938268d0b6c1405f4"
+    }
+  ]
+}

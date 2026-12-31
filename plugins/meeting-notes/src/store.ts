@@ -2,8 +2,8 @@
  * @module
  */
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, stat, writeFile, rm } from 'node:fs/promises'
-import { join, isAbsolute } from 'node:path'
+import { mkdir, readdir, readFile, stat, writeFile, rm, open, realpath, lstat } from 'node:fs/promises'
+import { join, isAbsolute, dirname, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { writeFileAtomic, withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import type { Config, MeetingAction, MeetingActionAcknowledgment, MeetingActionId, MeetingActionReceipt, MeetingActionRequest, MeetingHandoff, MeetingId, MeetingRecord, MeetingRequest } from './types.ts'
@@ -41,6 +41,11 @@ export function waveHeader(bytes: number): Buffer {
 export class MeetingStore {
   private readonly records = new Map<MeetingId, MeetingRecord>()
   private queue: Promise<void> = Promise.resolve()
+  // Exactly the committed paths touched by this store lifetime. Never rescan
+  // all historical audio merely to prepare a small plugin update.
+  private readonly updateDirty = new Map<string, string>()
+  private readonly updateDirs = new Set<string>()
+  private updateFault = false
   constructor(private readonly config: Config) {
     if (!isAbsolute(config.dataDir)) throw new MeetingError('invalid')
   }
@@ -122,7 +127,9 @@ export class MeetingStore {
 
   private serialize<T>(operation: () => Promise<T>): Promise<T> {
     const pending = this.queue.then(operation)
-    this.queue = pending.then(() => undefined, () => undefined)
+    this.queue = pending.then(() => undefined, (error: unknown) => {
+      if (!(error instanceof MeetingError) && !(error instanceof MeetingHandoffError) || error instanceof MeetingError && error.code === 'storage' || error instanceof MeetingHandoffError && error.failure.code === 'storage') this.updateFault = true
+    })
     return pending
   }
 
@@ -145,6 +152,7 @@ export class MeetingStore {
         marks: [], notes: '', notesRevision: null, summaryState: 'idle', summarySessionId: null,
         notesSessionId: null, notesModel: null, handoff: { schemaVersion: 1, minutesVersion: 0, actions: [] } }
       await mkdir(join(this.config.dataDir, id), { mode: 0o700 })
+      this.updateDirs.add(join(this.config.dataDir, id)); this.updateDirs.add(this.config.dataDir)
       await this.commit(record)
       return structuredClone(record)
     })
@@ -171,7 +179,10 @@ export class MeetingStore {
   }
 
   private async commit(record: MeetingRecord): Promise<void> {
-    await writeFileAtomic(this.path(record.id), JSON.stringify(record) + '\n', { mode: 0o600, dirMode: 0o700 })
+    const bytes = JSON.stringify(record) + '\n'
+    await writeFileAtomic(this.path(record.id), bytes, { mode: 0o600, dirMode: 0o700 })
+    this.updateDirty.set(this.path(record.id), createHash('sha256').update(bytes).digest('hex'))
+    this.updateDirs.add(this.config.dataDir)
     this.records.set(record.id, record)
   }
 
@@ -323,6 +334,7 @@ export class MeetingStore {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw new MeetingError('storage', error)
         if (createHash('sha256').update(await readFile(file)).digest('hex') !== hash) throw new MeetingError('conflict')
       }
+      this.updateDirty.set(file, hash); this.updateDirs.add(dirname(file))
       record.chunks.push({ sequence, bytes: bytes.byteLength, sha256: hash })
       record.samples += bytes.byteLength / 2; record.revision++
       try { await this.commit(record) } catch (error) { throw new MeetingError('storage', error) }
@@ -340,10 +352,53 @@ export class MeetingStore {
       if (record.phase === 'recording' || record.phase === 'paused' || record.summaryState === 'running' || record.transcription === 'running') throw new MeetingError('conflict')
       await rm(this.path(id)); this.records.delete(id)
       await rm(join(this.config.dataDir, id), { recursive: true })
+      this.updateDirty.delete(this.path(id))
+      for (const chunk of record.chunks) this.updateDirty.delete(this.audioPath(id, chunk.sequence))
+      this.updateDirs.delete(join(this.config.dataDir, id)); this.updateDirs.add(this.config.dataDir)
     })
   }
   /** Join all admitted persistence operations.
    * @returns after all submitted metadata and audio writes settle.
    */
   flush(): Promise<void> { return this.queue }
+
+  /** Only for a fenced, physically owned Mac source qualification. Ordinary
+   * writeFileAtomic/flush alone does not promise fsync crash durability. */
+  async flushForUpdate(signal: AbortSignal): Promise<string> {
+    if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new MeetingError('storage')
+    await this.flush(); signal.throwIfAborted()
+    if (this.updateFault) throw new MeetingError('storage')
+    const root = this.config.dataDir
+    const physical = async (path: string, directory: boolean) => {
+      signal.throwIfAborted()
+      const r = relative(root, path), s = await lstat(path)
+      if ((r === '..' || r.startsWith('../') || isAbsolute(r)) || await realpath(path) !== path || s.isSymbolicLink() || (directory ? !s.isDirectory() : !s.isFile())) throw new MeetingError('storage')
+      return s
+    }
+    const receipt = createHash('sha256')
+    for (const [path, digest] of [...this.updateDirty].sort(([a], [b]) => a.localeCompare(b))) {
+      const before = await physical(path, false), fd = await open(path, 'r')
+      try {
+        const s = await fd.stat()
+        if (s.ino !== before.ino || s.dev !== before.dev || s.nlink !== 1) throw new MeetingError('storage')
+        if (createHash('sha256').update(await fd.readFile()).digest('hex') !== digest) throw new MeetingError('storage')
+        await fd.sync(); signal.throwIfAborted()
+        const after = await physical(path, false)
+        if (after.ino !== before.ino || after.dev !== before.dev || after.size !== before.size || after.mtimeMs !== before.mtimeMs) throw new MeetingError('storage')
+      } finally { await fd.close() }
+      receipt.update(JSON.stringify([relative(root, path), digest]))
+    }
+    // Children before parent; even the empty change case confirms actual
+    // private root. No inference about Windows directory flush support.
+    for (const path of [...new Set([...this.updateDirs, root])].sort((a,b) => b.length-a.length)) {
+      const before = await physical(path, true), fd = await open(path, 'r')
+      try {
+        const s = await fd.stat()
+        if (s.ino !== before.ino || s.dev !== before.dev) throw new MeetingError('storage')
+        await fd.sync(); signal.throwIfAborted()
+      } finally { await fd.close() }
+      receipt.update(JSON.stringify([relative(root, path), 'directory-synced']))
+    }
+    return receipt.digest('hex')
+  }
 }

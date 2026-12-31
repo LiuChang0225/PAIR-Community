@@ -110,21 +110,15 @@ function ownedEnvelope(base,pointer,expected){
  if(pointer)assert.equal(JSON.parse(pointer.bytes).carrierDescriptorSha256,pin.sha256,'Selected carrier descriptor checksum mismatch: matching approved package required')
  return record
 }
-function verifyPointer(base,record,release,carrierVersion,physicalPath,ownership){
- const {identity:communityIdentity,runtimeRootSelection,assertMarker}=ownership
+function verifyPointer(base,record,release,carrierVersion,physicalPath){
  const p=JSON.parse(record.bytes)
- assert(p?.kind===communityIdentity.pointerKind&&p.carrierVersion===carrierVersion,'Use the approved package for the selected installation')
+ assert(p?.kind==='PAIR-selected-runtime'&&p.carrierVersion===carrierVersion,'Use the approved package for the selected installation')
  for(const key of pins)assert.equal(p[key],release[key],'Use the approved package for the selected installation')
  assert(typeof p.runtimeRoot==='string'&&typeof p.runtime==='string'&&isAbsolute(p.runtimeRoot)&&isAbsolute(p.runtime),'Invalid uninstall pointer paths')
  assert(same(resolve(p.runtimeRoot),p.runtimeRoot)&&same(resolve(p.runtime),p.runtime),'Uninstall pointer paths are not canonical')
- // Preserve preflight overlap rejection before any path inspection, even
- // when a foreign path would also fail the Community namespace rule.
- assert(!overlap(p.runtimeRoot,join(base,'data'))&&!same(p.runtime,base)&&!below(p.runtime,base),'Uninstall runtime/profile overlap')
- if(process.platform==='win32')runtimeRootSelection(base,p.runtimeRoot)
  const root=physicalPath(p.runtimeRoot),runtime=physicalPath(p.runtime)
  assert(same(root,p.runtimeRoot)&&same(runtime,p.runtime)&&same(dirname(runtime),root),'Uninstall runtime is not a direct physical version child')
  assert(!overlap(root,join(base,'data'))&&!same(runtime,base)&&!below(runtime,base),'Uninstall runtime/profile overlap')
- assertMarker(join(root,communityIdentity.runtimeMarker),communityIdentity.runtimeKind,base,root)
  const name=basename(runtime),suffix=name.slice(release.version.length)
  assert(name===release.version||name.startsWith(release.version)&&/^-[a-f0-9]{4}$/.test(suffix),'Uninstall runtime is not the selected release version directory')
  physicalDir(root);physicalDir(runtime)
@@ -281,22 +275,15 @@ async function planStable(base,expected,localCarrier,retainStableFiles){
  * - physicalPath performs approved local/NTFS/non-synced ancestor validation,
  *   never creates directories. stop uses normal Stop receipt; lock is the
  *   existing carrier exclusive ownership lock. removeShortcut must verify
- *   target, arguments and working directory before deleting PAIR Community.lnk.
- * - ownership is the verified carrier's frozen exact validators, passed only
- *   after the sealed launcher snapshot (no reverse CLI import).
+ *   target, arguments and working directory before deleting PAIR.lnk.
  * - expectedStableFiles is built from the approved carrier descriptor, not
  *   from current.json. localCarrier is true when the approved uninstall
  *   worker is executing its own installed Node; leave its tools intact.
  * No personal data removal option; original workspaces can be inside profile.
  */
 export async function uninstallLocal({base,confirm,localCarrier=false,release,carrierVersion,expectedStableFiles,
- retainStableFiles=[],stop,lock,physicalPath,removeShortcut,onProgress=()=>{},expectedSelection,ownership}){
+ retainStableFiles=[],stop,lock,physicalPath,removeShortcut,onProgress=()=>{},expectedSelection}){
  assert(confirm===true,'Explicit uninstall confirmation required')
- // Only the exact verified carrier injects its existing owner validators.
- // No reverse import of a CLI awaiting this worker, and no alternate route.
- assert(ownership&&Object.isFrozen(ownership)&&ownership.identity&&Object.isFrozen(ownership.identity)&&typeof ownership.runtimeRootSelection==='function'&&typeof ownership.assertMarker==='function','Exact Community ownership validators required')
- const {identity:communityIdentity,assertMarker}=ownership
- assert(communityIdentity.ownerKind==='PAIR-Community-local-carrier'&&communityIdentity.pointerKind==='PAIR-Community-selected-runtime'&&communityIdentity.runtimeKind==='PAIR-Community-runtime-root'&&communityIdentity.runtimeMarker==='pair-community-runtime-owner.json','Exact Community ownership identity required')
  assert(typeof base==='string'&&isAbsolute(base)&&same(resolve(base),base),'Exact approved local PAIR base required')
  assertPinnedRelease(release)
  assert(typeof carrierVersion==='string'&&carrierVersion.length>0,'Exact approved carrier version required')
@@ -304,8 +291,7 @@ export async function uninstallLocal({base,confirm,localCarrier=false,release,ca
  assert(same(physicalPath(base),base),'Uninstall local base identity mismatch')
  assert(localCarrier||!below(base,realpathSync(process.execPath)),'Cannot remove the running installed Node or launcher tools')
  const baseStat=physicalDir(base),mp=join(base,markerName),marker=readPhysical(mp)
- assert.deepEqual(JSON.parse(marker.bytes),{kind:communityIdentity.ownerKind,schema:1},'Not an owned PAIR carrier base')
- assertMarker(mp,communityIdentity.ownerKind)
+ assert.deepEqual(JSON.parse(marker.bytes),{kind:'PAIR-local-carrier',schema:1},'Not an owned PAIR carrier base')
  const pp=join(base,pointerName),sp=join(base,statusName)
  assertNoPendingRecords(base)
  const original=stat(pp)?readPhysical(pp):null
@@ -319,7 +305,7 @@ export async function uninstallLocal({base,confirm,localCarrier=false,release,ca
    return {uninstalled:true,alreadyUninstalled:true,retainedProfile:true,retainedOldVersions:true,
      removedRuntimeFiles:0,runtimeRemoved:false,retainedRuntimeEntries:0,removedStableFiles:[],retainedStableFiles:[],skippedStableFiles:[],shortcutRemoved:false}
  }
- if(original)verifyPointer(base,original,release,carrierVersion,physicalPath,ownership)
+ if(original)verifyPointer(base,original,release,carrierVersion,physicalPath)
  // A malformed status link must not be used to dispatch a Stop request.
  if(stat(sp))physicalFile(sp)
  await stop(base)
@@ -337,7 +323,7 @@ export async function uninstallLocal({base,confirm,localCarrier=false,release,ca
    let plan=null
    if(current){
      assert.deepEqual(fingerprint(current.stat),fingerprint(original.stat),'Selected installation identity changed')
-     plan=await prepareRuntimeUninstall(verifyPointer(base,current,release,carrierVersion,physicalPath,ownership),onProgress)
+     plan=await prepareRuntimeUninstall(verifyPointer(base,current,release,carrierVersion,physicalPath),onProgress)
    }
    const stable=await planStable(base,expectedStableFiles,localCarrier,retainStableFiles)
    // Preflight complete before any destructive mutation. Selection is

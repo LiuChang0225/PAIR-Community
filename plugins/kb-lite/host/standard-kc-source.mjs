@@ -77,7 +77,11 @@ export async function prepareStandardKcSource({sourceRoot,dataRoot,signal}){
  }
  await walk(sourceRoot);if(seen.size!==165)fail();signal?.throwIfAborted()
  // Stock app's stand-alone regular files run directly: no private cache at all.
- if(!linked)return {root:sourceRoot,copied:false,dispose:async()=>{}}
+ if(!linked){
+  let disposed=false
+  const noOtherProjection=async()=>{const path=join(dataRoot,'.standard-kc-cache');try{const st=await fs.lstat(path);return st.isDirectory()&&!st.isSymbolicLink()&&(await fs.readdir(path)).length===0}catch(e){return e?.code==='ENOENT'}}
+  return {root:sourceRoot,copied:false,dispose:async()=>{disposed=true},updateReady:()=>!disposed&&noOtherProjection(),updateDisposed:()=>disposed&&noOtherProjection()}
+ }
  const cache=join(dataRoot,'.standard-kc-cache');try{await fs.mkdir(cache,{mode:0o700})}catch(e){if(e.code!=='EEXIST')throw e}
  const cs=await fs.lstat(cache);if(!cs.isDirectory()||cs.isSymbolicLink()||await fs.realpath(cache)!==cache||cs.uid!==process.getuid()||(cs.mode&0o077)!==0)fail()
  // A killed Host must not leave published user data at risk. Only previously
@@ -101,6 +105,8 @@ export async function prepareStandardKcSource({sourceRoot,dataRoot,signal}){
    await fs.writeFile(path,out,{flag:'wx',mode:perm})
    const final=await bytes(path,out.length);if(final.links!==1n||!out.equals(final.out))fail()
   }
-  signal?.throwIfAborted();return {root,copied:true,dispose}
+  signal?.throwIfAborted();return {root,copied:true,dispose,
+   updateReady:async()=>{const current=await fs.lstat(box,{bigint:true});const rows=await fs.readdir(cache);return current.dev===creation.dev&&current.ino===creation.ino&&rows.length===1&&join(cache,rows[0])===box},
+   updateDisposed:async()=>{try{await fs.lstat(box);return false}catch(e){return e?.code==='ENOENT'&&(await fs.readdir(cache)).length===0}}}
  }catch(e){await dispose();throw e}
 }

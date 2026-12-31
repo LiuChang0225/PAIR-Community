@@ -1,3 +1,5 @@
+import {AsyncLocalStorage} from 'node:async_hooks'
+import {createHash,randomUUID} from 'node:crypto'
 import {readFile,mkdir} from 'node:fs/promises'
 import {join,isAbsolute} from 'node:path'
 import {canonicalDir,directory} from '../core/common.mjs'
@@ -58,7 +60,7 @@ export async function installNativeLiteBootstrap(ctx,input){
     const {consumeWindowsStandardBootstrap}=await import('./pair-native-plugin.mjs')
     if(!consumeWindowsStandardBootstrap(ctx,input,windowsAdmission))throw new Fault('NATIVE_LITE_CONFIG_REQUIRED')
   }
-  const {authority,dataRoot,python,upstream,platformCapabilities,p1Capabilities,unifiedProfileLibraries=false,defineTool,createUserMessage,externalMcpQualified=false,nativeMaskScanner=null,scopeOf=null,Context=null,FileSystemSkillProvider=null,nativeModuleRoot=null,verifiedSharedRuntime=null,windowsAdmission:mountedAdmission=null,sharedDocumentProcessing=null}=input??{}
+  const {authority,dataRoot,python,upstream,platformCapabilities,p1Capabilities,unifiedProfileLibraries=false,defineTool,createUserMessage,externalMcpQualified=false,nativeMaskScanner=null,scopeOf=null,Context=null,FileSystemSkillProvider=null,nativeModuleRoot=null,verifiedSharedRuntime=null,windowsAdmission:mountedAdmission=null,sharedDocumentProcessing=null,standardLifecycle=null}=input??{}
   const methods=['resolveUiScope','resolveAgentScope','authorizeHumanApproval','humanCapabilities','authorizeSourceRead','currentEligibleAgent','bindCompileAgent']
   if(!authority||methods.some(k=>typeof authority[k]!=='function')||!ctx?.agents||typeof ctx.agents.get!=='function'||typeof defineTool!=='function'||typeof createUserMessage!=='function')throw new Fault('NATIVE_TASK_AUTHORITY_REQUIRED')
   const nativeIngestSkill=await readFile(new URL('../skills/pair-kb-lite-native-ingest/SKILL.md',import.meta.url),'utf8')
@@ -96,7 +98,72 @@ export async function installNativeLiteBootstrap(ctx,input){
   }:null
 
   const projectBindings=p1Capabilities?.projectBinding===true?await createProjectBindingStore({dataRoot,profileStorage}):null
-  const mounts=new Map(),mounting=new Map()
+  const mounts=new Map(),mounting=new Map(),entrants=new Set()
+  // Private exact-owner continuation lineage. New HTTP roots never borrow
+  // another already admitted operation's context. An accepted body and its
+  // real service/bind descendants may complete while a refused fence is held.
+  // Detached callbacks lose admission once their actual operation settles.
+  const continuation=new AsyncLocalStorage()
+  let permit=null,ready=input.updateLifecycleManaged!==true,disposing=false,disposed=false,cleanupFailed=false,closeProof=null
+  const alive=()=>ready&&!disposing&&!own.signal.aborted
+  const rootAdmission=()=>alive()&&!permit
+  const admission=()=>alive()&&(!permit||entrants.has(continuation.getStore()))
+  const claim=(root=false)=>{
+    if(!(root?rootAdmission():admission()))throw new Fault('SCOPE_REQUIRED')
+    const token=Object.freeze({});entrants.add(token)
+    return Object.freeze({run(fn){if(!entrants.has(token))throw new Fault('SCOPE_REQUIRED');return continuation.run(token,fn)},close(){entrants.delete(token)}})
+  }
+  async function runAdmitted(fn,root=false){
+    const operation=claim(root)
+    try{return await operation.run(fn)}finally{operation.close()}
+  }
+  const guardRoute=route=>({...route,async handler(req,res,peer){
+    if(!rootAdmission()){res.writeHead(503,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify({error:'SCOPE_REQUIRED'}));return}
+    return runAdmitted(()=>route.handler(req,res,peer),true)
+  }})
+  const allQuiet=()=>!cleanupFailed&&entrants.size===0&&mounts.size===0&&mounting.size===0&&
+    [authority,service,registry,...[managedWorkspace,nativeCitations,nativeMessageSelection,nativeKc?.directory,nativeKc?.share,nativeKc?.wikiSkill,nativeKc?.federation,nativeKc?.activation].filter(Boolean)].every(x=>x?.updateIdle?.()===true)
+  const proofSha=(epoch,checkpoint,stage)=>createHash('sha256').update(JSON.stringify({epoch,checkpoint,stage})).digest('hex')
+  const updateOwner=Object.freeze({
+    fence(identity){
+      if(!ready||disposing||permit)throw new Fault('KC_UPDATE_UNQUALIFIED')
+      if(!identity())throw new Fault('KC_UPDATE_UNQUALIFIED')
+      let checkpoint=null,revoked=false,draining=false
+      const epoch=randomUUID()
+      const valid=()=>!revoked&&!disposing&&!own.signal.aborted&&permit===issued&&identity()
+      const quiet=()=>valid()&&allQuiet()
+      const issued=Object.freeze({epoch,valid,quiet,
+        async drain(signal){
+          if(!(signal instanceof AbortSignal)||!quiet()||draining)throw new Fault('KC_UPDATE_BUSY')
+          draining=true
+          try{if(standardLifecycle)await standardLifecycle.confirmReady(signal);const state=await registry.updateCheckpoint(signal);signal.throwIfAborted();if(!quiet())throw new Fault('KC_UPDATE_BUSY');checkpoint=state;return proofSha(epoch,state,'durable')}
+          finally{draining=false}
+        },
+        reopen(){
+          if(revoked||disposing||permit!==issued||!identity())throw new Fault('KC_UPDATE_UNQUALIFIED')
+          revoked=true;permit=null
+        },
+        async confirmDisposed(signal){
+          if(!(signal instanceof AbortSignal)||revoked||permit!==issued||!checkpoint||!disposing||!disposed||!closeProof||cleanupFailed||!allQuiet())throw new Fault('KC_UPDATE_UNQUALIFIED')
+          signal.throwIfAborted()
+          // This path never dereferences disposed Cordis scopes or a replaced
+          // service. Read from the same original registry's pinned roots.
+          if(standardLifecycle)await standardLifecycle.confirmDisposed(signal)
+          const state=await registry.updateCheckpoint(signal,{afterDisposal:true})
+          if(state!==checkpoint||!allQuiet()||permit!==issued||!disposed)throw new Fault('KC_UPDATE_STATE_CHANGED')
+          signal.throwIfAborted();return proofSha(epoch,state,'disposed')
+        }})
+      permit=issued;return issued
+    }
+  })
+  const mountLifecycle=Object.freeze({
+    ready(){ready=true},
+    guardRoute,
+    onAgentCreated(agent){if(admission()&&authority.onAgentCreated(agent))return bindActiveAgent(agent)},
+    ownerClosing(){disposing=true;ready=false},
+    ownerClosed(){disposed=true;closeProof=true},
+    ownerFailed(){cleanupFailed=true;ready=false}
+  })
   const hostAlive=()=>!own.signal.aborted&&!nativeStorageUnavailableReason(windowsAdmission)
   const active=(scope,a)=>!!scope&&!scope.signal?.aborted&&hostAlive()&&ctx.agents.get(scope.session)===a
   if(nativeKc?.wikiSkill&&typeof Context==='function'&&typeof FileSystemSkillProvider==='function'&&typeof scopeOf==='function'){
@@ -138,6 +205,7 @@ export async function installNativeLiteBootstrap(ctx,input){
   const nativeCitations=p1Capabilities?.nativeCitation===true&&p1Capabilities?.context===true&&platformCapabilities?.rawRead===true?createNativeCitationCollector(ctx,{resolveAgentScope:agent=>authority.resolveAgentScope(agent),publish:(agent,proof,signal)=>service.recordCitation(agent,proof,signal)}):null
   const nativeMessageSelection=p1Capabilities?.nativeMessageDistill===true&&p1Capabilities?.distill===true&&typeof nativeMaskScanner==='function'?createNativeMessageSelection(ctx,{resolveUiScope:peer=>authority.resolveUiScope(peer),resolveAgentScope:agent=>authority.resolveAgentScope(agent),scan:nativeMaskScanner}):null
   async function bindActiveAgent(agent){
+    return runAdmitted(async()=>{
     const scope=await authority.resolveAgentScope(agent)
     if(!active(scope,agent))throw new Fault('SCOPE_REQUIRED')
     if(!mounts.has(agent)){
@@ -157,8 +225,9 @@ export async function installNativeLiteBootstrap(ctx,input){
       try{return await pending}finally{if(mounting.get(agent)===pending)mounting.delete(agent)}
     }
     return true
+    })
   }
-  service=createLiteService({registry,python,upstream,platformCapabilities,p1Capabilities,projectBindings,externalMcpQualified,nativeKc,unifiedProfileLibraries,managedWorkspace,
+  service=createLiteService({updateAdmission:admission,runUpdateAdmitted:runAdmitted,startUpdateOperation:claim,registry,python,upstream,platformCapabilities,p1Capabilities,projectBindings,externalMcpQualified,nativeKc,unifiedProfileLibraries,managedWorkspace,
     resolveUiScope:async peer=>{const scope=await authority.resolveUiScope(peer);return hostAlive()?scope:null},
     resolveAgentScope:async agent=>{const scope=await authority.resolveAgentScope(agent);return active(scope,agent)||authority.isExternalActor?.(agent,scope)===true?scope:null},
     authorizeNativeSourceTools:({authorityScope,docVersions,signal})=>nativeSourceCapabilities({ctx,authority,scope:authorityScope,active,docVersions,signal}),
@@ -193,7 +262,7 @@ export async function installNativeLiteBootstrap(ctx,input){
         source:{kind:'user'}}))
     }
   })
-  const offOwner=provideLiteService(ctx,service,{defineTool})
+  const offOwner=provideLiteService(ctx,service,{defineTool,updateOwner})
   const offAgent=typeof ctx.on==='function'?ctx.on('agent/disposed',({agent})=>disposeAgent(agent)):null
   const dispose=async()=>{own.abort();nativeKc?.directory.close();await nativeKc?.share?.close();await nativeKc?.wikiSkill?.close();await nativeKc?.federation?.close();for(const a of [...mounts.keys()])disposeAgent(a);nativeMessageSelection?.close();await nativeCitations?.close();await service.close();await registry.closeKcOutputs?.();if(typeof offAgent==='function')offAgent();if(typeof offOwner==='function')offOwner()}
   // Private composition callback for the Windows connector only. Reobserve
@@ -204,5 +273,5 @@ export async function installNativeLiteBootstrap(ctx,input){
     if(await profileStorage.recheck()!==true||await privateRootStorage.verifyPrivateEntry({path:privateRootPin.path,kind:'directory',identity:privateRootPin.identity,signal:own.signal})!==true||!hostAlive())throw new Fault('SCOPE_REVOKED')
     return true
   }:null
-  return Object.freeze({service,bindActiveAgent,disposeAgent,dispose,...(confirmExternalProfile?{confirmExternalProfile}:{})})
+  return Object.freeze({service,bindActiveAgent,disposeAgent,dispose,mountLifecycle,...(confirmExternalProfile?{confirmExternalProfile}:{})})
 }

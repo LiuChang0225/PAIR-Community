@@ -80,13 +80,17 @@ export async function consumeConnectionStream(stream,signal,format='native'){
   throw incomplete();
 }
 /** localCheck is local readiness only; invoke conducts one explicit selected-model test. */
-export async function testProviderConnection({localCheck,invoke,signal,timeoutMs=connectionTestTimeoutMs,onSettled}={}){
+export async function testProviderConnection({localCheck,invoke,signal,timeoutMs=connectionTestTimeoutMs,onSettled,canonicalDiagnostics=false}={}){
   const started=Date.now();let credential='unknown',phase='local';
   const timer=AbortSignal.timeout(timeoutMs),stop=new AbortController();
   const active=AbortSignal.any([timer,stop.signal,...signal?[signal]:[]]);
   const result=(reason,transport='unknown',status)=>connectionResult(reason,{credential,transport,status,started});
   let listener;
-  const cancelled=()=>result(signal?.aborted?'cancelled':'timeout','unknown');
+  // Once the invoke phase starts, a timeout/cancel interrupts the verification
+  // attempt. It neither proves inference reached the server nor means testing
+  // was never attempted. Keep the legacy result shape for older runtimes.
+  const cancelled=()=>connectionResult(signal?.aborted?'cancelled':'timeout',{credential,transport:'unknown',
+    model:canonicalDiagnostics&&phase==='model'?'interrupted':'not-tested',started});
   const abort=new Promise(resolve=>{listener=()=>resolve(cancelled());if(active.aborted)listener();else active.addEventListener('abort',listener,{once:true});});
   const work=(async()=>{
     try{
@@ -102,7 +106,7 @@ export async function testProviderConnection({localCheck,invoke,signal,timeoutMs
       if(tokenDiagnostic){
         credential=tokenDiagnostic==='credential-missing'?'missing':'unknown';
         // Identity-service transport is not model-endpoint transport.
-        return connectionResult(tokenDiagnostic,{credential,model:'not-tested',started});
+        return {...connectionResult(tokenDiagnostic,{credential,model:'not-tested',started}),...canonicalDiagnostics?{authSource:'azure-cli'}:{}};
       }
       const {reason,transport,httpStatus}=classify(error);
       if(phase==='local'){

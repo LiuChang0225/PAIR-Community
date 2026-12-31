@@ -7,9 +7,13 @@ export const inject=['webServer']
 const owners=new WeakMap()
 // The bootstrap obtains its real peer and Agent resolvers from the owning PAIR host.
 // This token carries no browser-supplied configuration.
-export function provideLiteService(ctx,service,{defineTool}={}){
+export function provideLiteService(ctx,service,{defineTool,updateOwner}={}){
   if(!service||ctx.get('pairKbLiteOwner',false)!==undefined)throw Error('LITE_OWNER_ALREADY_PROVIDED')
-  const token=Object.freeze(Object.create(null))
+  const token=Object.create(null)
+  // Only this exact native constructor can mint a permit. It is not a route,
+  // Agent tool or path selector. Legacy standalone KC has a different owner.
+  if(updateOwner)Object.defineProperty(token,'fenceForUpdate',{value:()=>updateOwner.fence(()=>!ctx.fiber.signal.aborted&&ctx.get('pairKbLiteOwner',false)===token&&ctx.get('pairKcOwned',false)===undefined),enumerable:true})
+  Object.freeze(token)
   owners.set(token,{service,defineTool})
   return ctx.provide('pairKbLiteOwner',token)
 }

@@ -9,7 +9,7 @@ const file=name=>readFile(new URL(name,import.meta.url));
 test('canonical bundle mode distinct from standalone/addon names; no automatic row activation',async()=>{
  const pkg=JSON.parse(await file('canonical-package.json'));
  assert.equal(pkg.name,'@pair/llm-provider-canonical');
- assert.equal(pkg.version,'0.4.0-community.1');
+ assert.equal(pkg.version,'0.4.0-community.2');
  assert.deepEqual(pkg.dsh.bundle,{patch:'./cordis.patch.yml'});
  assert.match((await file('canonical-cordis.patch.yml')).toString(),/^#.*\n\[\]\n$/);
  assert.equal(pkg.exports['./native-dsh'],'./native-dsh.mjs');
@@ -19,11 +19,11 @@ test('canonical bundle mode distinct from standalone/addon names; no automatic r
  assert.equal(pkg.dependencies['@deepseek-ai/dsh-llm'],undefined);
  assert.equal(sha(await file('canonical-package.json')),canonicalLock.output['package.json']);
 });
-test('canonical adapter recipe refuses unknown RC2 source before applying deltas',()=>{
- assert.throws(()=>canonicalNativeDelta('not a reviewed RC2 adapter'),/mismatch/);
+test('canonical adapter recipe refuses unknown RC2 source before applying deltas',async()=>{
+ await assert.rejects(()=>canonicalNativeDelta('not a reviewed RC2 adapter'),/mismatch/);
 });
 const sdk=process.env.PAIR_PROVIDER_TEST_UPSTREAM, provider=process.env.PAIR_CANONICAL_TEST_MONOREPO_PROVIDER;
-test('compiled public pinned adapter plus Community monorepo sources reproduce all canonical files', {skip:!sdk||!provider},async()=>{
+test('actual pinned RC2 donor + 929b245 monorepo source reproduce all canonical files', {skip:!sdk||!provider},async()=>{
  const old=join(sdk,'node_modules/@pair/llm-provider');
  const names=['package.json','native-dsh.mjs','dsh-provider-signin.mjs','dsh-azure-native.mjs','qwen-asr.mjs','model-discovery.mjs','provider-connection-test.mjs','provider-account-remotes.mjs','provider-account-wire.mjs','azure-auth.mjs'];
  const legacy=Object.fromEntries(await Promise.all(names.map(async n=>[n,await readFile(join(old,n))])));

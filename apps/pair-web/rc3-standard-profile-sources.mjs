@@ -10,7 +10,7 @@ const dir=fileURLToPath(new URL('./profiles/',import.meta.url))
 const pins=Object.freeze({
  'base/cordis.patch.yml':'e868d1265da58c75183f93bfd43f796002e6444538f678617535aedad384d6e6',
  'base/package.json':'75f9aefbf66bad9e4291b8719f99f42c11bbf0e2653f2673f47f3907df61284d',
- 'product-package.json':'501d7c234cdddf206219b91cb9bf204f0d20aa8ead448a95ed57c20818bd5aef',
+ 'product-package.json':'51e1bb0d47cdf854447ba7b462ac9ece61ae93174d70d67faca892a20e821fd3',
  '10-engineering.patch.yml':'7cc439488c42082ce509df09dfcec16d38c3c665981399caf0ea0ec4907485e3',
  '20-meeting.patch.yml':'f039d9149d3062f1a5ed4c838639dd02ff4be1d750a9e5273293d8b2970209c0',
  '35-document-processing.patch.yml':'e557af6e38e9a406ae28b62291f022f426a25a3ed605701ff7030d4ae8f3c289',
@@ -37,7 +37,7 @@ export function renderRc3StandardProfileSources(inputs=readSource()){
  const product=withoutRetiredFeatureDependencies(JSON.parse(inputs['product-package.json']))
  delete product.dependencies['@pair/llm-provider']
  product.version='0.4.0-rc.3'
- product.dependencies['@pair/brand']='0.2.1-alpha.3'
+ product.dependencies['@pair/brand']='0.2.1-alpha.5'
  for(const name of [...retiredFeatureOwnership.installationDependencies,'@pair/llm-provider','@pair/llm-provider-canonical','@pair/document-processing','@pair/kb-lite'])
   assert(!Object.hasOwn(product.dependencies,name),'superseded installation owner '+name)
  const shared=inputs['35-document-processing.patch.yml'].toString().split('\n- insert:\n')

@@ -1,21 +1,26 @@
 /** Actual Node child + injected FS contradiction. Synthetic paths only. */
 import test, {after} from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, realpath, lstat, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, link, lstat, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, parse, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { applyWorkspacePickerSources } from '../packages/host-integration/workspace-picker/compose.mjs'
+import { applyWorkspaceControllerSources } from '../packages/host-integration/workspace-controller/compose.mjs'
+import { applyWorkspacePreparationSources } from '../packages/host-integration/workspace-preparation/compose.mjs'
 import { applyLockedPatch, nativeLayers } from '../apps/pair-web/composition.mjs'
 // Exercise actual locked DSH overlay (no live source or profile mutation).
 const repo=fileURLToPath(new URL('../',import.meta.url))
 const patch=join(repo,'patches','dsh','workspace-default-preparation.patch')
 const lock=JSON.parse(await readFile(join(repo,'patches','dsh','workspace-default-preparation.lock.json'),'utf8'))
+const controllerDir=join(repo,'packages/host-integration/workspace-controller')
+const controllerLock=JSON.parse(await readFile(join(controllerDir,'source-lock.json'),'utf8'))
 const packagePath='packages/workspace/workspace/src'
 async function copyPristine(root) {
- for(const [path,[before]] of Object.entries(lock)){
+ for(const [path,[before]] of Object.entries({...lock,...Object.fromEntries(Object.entries(controllerLock.files).map(([p,r])=>[p,[r.upstreamBefore]]))})){
    if(before===null)continue
    const dst=join(root,path);await mkdir(dirname(dst),{recursive:true})
    await writeFile(dst,await readFile(join(repo,'vendor','dsh',path)))
@@ -28,7 +33,11 @@ async function copyPristine(root) {
 const checkout=await realpath(await mkdtemp(join(tmpdir(),'pair-workspace-default-patch-')))
 after(()=>rm(checkout,{recursive:true,force:true}))
 await copyPristine(checkout)
+assert.deepEqual(await applyWorkspacePreparationSources(checkout),{changed:true,files:2})
+assert.deepEqual(await applyWorkspaceControllerSources(checkout),{changed:true,files:2})
 await applyLockedPatch(checkout,patch,lock)
+assert.deepEqual(await applyWorkspaceControllerSources(checkout),{changed:false,files:2})
+assert.deepEqual(await applyWorkspacePreparationSources(checkout),{changed:false,files:2})
 await applyLockedPatch(checkout,patch,lock) // already-applied exact source
 const base=join(checkout,packagePath)
 const {prepareDirectory}=await import(pathToFileURL(join(base,'default-directory-worker.mjs')))
@@ -94,19 +103,38 @@ test('abort only a waiting preparation; underlying result may retire without any
  controller.abort();await canceled;gate.resolve('late');await delay(5)
 })
 
-test('new locked files require absence before applying and all outputs match after application',async t=>{
+test('two direct source files exactly reproduce retired locked outputs; unknown or mixed states refuse before writes',async t=>{
  const root=await fixture(t);await copyPristine(root)
- const added=Object.entries(lock).filter(([, [before]])=>before===null)
- assert(added.length>=2)
- const first=join(root,added[0][0])
- await mkdir(dirname(first),{recursive:true});await writeFile(first,'unreviewed source')
- await assert.rejects(applyLockedPatch(root,patch,lock),/differs from its lock/)
+ const sourceDir=join(repo,'packages/host-integration/workspace-preparation')
+ const direct=JSON.parse(await readFile(join(sourceDir,'source-lock.json'),'utf8'))
+ const rows=Object.entries(direct.files)
+ assert.equal(rows.length,2)
+ await assert.rejects(applyWorkspacePreparationSources(join(repo,'vendor/dsh')),/separate physical build tree/)
+ const activePatch=await readFile(patch,'utf8')
+ const first=join(root,rows[0][0]),second=join(root,rows[1][0])
+ for(const [path,row] of rows){
+  assert.equal(row.upstreamBefore,null)
+  assert(!Object.hasOwn(lock,path))
+  assert(!activePatch.includes('diff --git a/'+path))
+  await assert.rejects(lstat(join(repo,'vendor/dsh',path)),e=>e.code==='ENOENT')
+ }
+ await writeFile(first,'unreviewed source')
+ await assert.rejects(applyWorkspacePreparationSources(root),/differs from locked input/)
+ await assert.rejects(lstat(second),e=>e.code==='ENOENT')
  await rm(first)
- await applyLockedPatch(root,patch,lock)
- await writeFile(first,'late drift')
- await assert.rejects(applyLockedPatch(root,patch,lock),/differs from its lock/)
+ await applyWorkspacePreparationSources(root)
+ for(const [path,row] of rows)assert.deepEqual(await readFile(join(root,path)),await readFile(join(sourceDir,row.source)))
+ await rm(second)
+ await assert.rejects(applyWorkspacePreparationSources(root),/differs from locked input/)
+ await assert.rejects(lstat(second),e=>e.code==='ENOENT')
+ await rm(first)
+ const original=dirname(first),alternate=join(root,'alternate-workspace-source')
+ await rm(original,{recursive:true})
+ await mkdir(alternate)
+ await symlink(alternate,original,process.platform==='win32'?'junction':'dir')
+ await assert.rejects(applyWorkspacePreparationSources(root),/target parent must be physical/)
+ await assert.rejects(lstat(second),e=>e.code==='ENOENT')
 })
-
 test('managed final canonical path cannot escape after a previously good probe',async t=>{
  const data=await fixture(t),root=join(data,'workspaces'),candidate=join(root,'default-workspace')
  let reads=0
@@ -185,4 +213,62 @@ test('actual prepared CLI composition preserves normal, explicit, home and timeo
   if(c.profile)assert.equal(await readFile(join(profile,'cordis.patch.yml'),'utf8'),row(c.profile))
   if(c.home)assert.equal(await readFile(join(home,'cordis.patch.yml'),'utf8'),row(c.home))
  }
+})
+
+test('maintained Controller and Remote types replace exactly the former patch outputs, guard mixed or aliased targets',async t=>{
+ const root=await fixture(t);await copyPristine(root)
+ const rows=Object.entries(controllerLock.files)
+ const activePatch=await readFile(patch,'utf8')
+ for(const [path,row] of rows){
+  assert(!Object.hasOwn(lock,path));assert(!activePatch.includes('diff --git a/'+path))
+  assert.deepEqual(await readFile(join(root,path)),await readFile(join(repo,'vendor/dsh',path)))
+ }
+ const first=join(root,rows[0][0]),second=join(root,rows[1][0])
+ const oldFirst=await readFile(first),oldSecond=await readFile(second)
+ await assert.rejects(applyWorkspaceControllerSources(join(repo,'vendor/dsh')),/separate physical build tree/)
+ await writeFile(second,'unknown')
+ await assert.rejects(applyWorkspaceControllerSources(root),/differs from locked input/)
+ assert.deepEqual(await readFile(first),oldFirst)
+ await writeFile(second,oldSecond)
+ const alias=join(root,'alias')
+ await rm(second);await writeFile(alias,oldSecond);await link(alias,second)
+ await assert.rejects(applyWorkspaceControllerSources(root),/not physical/)
+ assert.deepEqual(await readFile(first),oldFirst);assert.deepEqual(await readFile(alias),oldSecond)
+ await rm(second);await writeFile(second,oldSecond)
+ const replacement=await readFile(join(controllerDir,rows[0][1].source))
+ await writeFile(first,replacement)
+ await assert.rejects(applyWorkspaceControllerSources(root),/differs from locked input/)
+ assert.deepEqual(await readFile(second),oldSecond)
+ await writeFile(first,oldFirst)
+ assert.deepEqual(await applyWorkspaceControllerSources(root),{changed:true,files:2})
+ for(const [path,row] of rows) assert.deepEqual(await readFile(join(root,path)),await readFile(join(controllerDir,row.source)))
+ assert.deepEqual(await applyWorkspaceControllerSources(root),{changed:false,files:2})
+})
+
+test('all eight maintained picker UI and tests replace exact former patch outputs as one cohort',async t=>{
+ const root=await fixture(t), dir=join(repo,'packages/host-integration/workspace-picker')
+ const rows=Object.entries(JSON.parse(await readFile(join(dir,'source-lock.json'),'utf8')).files)
+ assert.equal(rows.length,8)
+ await assert.rejects(lstat(join(repo,'patches/dsh/workspace-manual-adoption-feedback.patch')),e=>e.code==='ENOENT')
+ await assert.rejects(lstat(join(repo,'patches/dsh/workspace-manual-adoption-feedback.lock.json')),e=>e.code==='ENOENT')
+ const originals=new Map(), replacements=new Map()
+ for(const [path,row] of rows){
+  originals.set(path,await readFile(join(repo,'vendor/dsh',path)))
+  replacements.set(path,await readFile(join(dir,row.source)))
+  await mkdir(dirname(join(root,path)),{recursive:true});await writeFile(join(root,path),originals.get(path))
+ }
+ const last=rows.at(-1)[0],final=join(root,last)
+ const assertOriginals=async()=>{for(const [p,b] of originals)if(p!==last)assert.deepEqual(await readFile(join(root,p)),b)}
+ await assert.rejects(applyWorkspacePickerSources(join(repo,'vendor/dsh')),/separate physical build tree/)
+ await writeFile(final,'unknown')
+ await assert.rejects(applyWorkspacePickerSources(root),/differs from locked input/);await assertOriginals()
+ await writeFile(final,replacements.get(last))
+ await assert.rejects(applyWorkspacePickerSources(root),/differs from locked input/);await assertOriginals()
+ await rm(final);const alias=join(root,'alias');await writeFile(alias,originals.get(last));await link(alias,final)
+ await assert.rejects(applyWorkspacePickerSources(root),/not physical/);await assertOriginals()
+ assert.deepEqual(await readFile(alias),originals.get(last))
+ await rm(final);await writeFile(final,originals.get(last))
+ assert.deepEqual(await applyWorkspacePickerSources(root),{changed:true,files:8})
+ for(const [p,b] of replacements)assert.deepEqual(await readFile(join(root,p)),b)
+ assert.deepEqual(await applyWorkspacePickerSources(root),{changed:false,files:8})
 })

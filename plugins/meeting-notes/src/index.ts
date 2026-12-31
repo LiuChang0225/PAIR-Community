@@ -1,9 +1,11 @@
 /** Pair recording workflow, persistence, cloud/local recognizers, and logged minutes.
  * @module
  */
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Context, Service, symbols, FiberState } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, lstat, realpath } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-experimental-speech-to-text'
@@ -37,6 +39,17 @@ interface ActiveRecording {
   failure: MeetingError | undefined
 }
 
+// The Cordis host traces service methods through proxies. A module-private
+// WeakMap keyed by the original native owner closes the store bypass without
+// imposing JavaScript private-member receiver constraints on ordinary APIs.
+const stores = new WeakMap<object, MeetingStore>()
+function storeOf(service: MeetingNotes): MeetingStore {
+  const original = (service as MeetingNotes & { [symbols.original]?: MeetingNotes })[symbols.original] ?? service
+  const store=stores.get(original)
+  if (!store) throw new MeetingError('storage')
+  return store
+}
+
 /** One private recording store whose recognizers outlive individual UI panels. */
 export class MeetingNotes extends Service {
   static inject = ['webServer', 'connection', 'credentials', 'agents', 'sessions', 'sessionPersistence', 'agentDefaultModel', 'systemPrompt', 'tools']
@@ -55,7 +68,6 @@ export class MeetingNotes extends Service {
     pollIntervalMs: z.natural().min(100).required(),
   })
   /** Plugin-format persistence shared with the authenticated audio route. */
-  readonly store: MeetingStore
   private readonly active = new Map<MeetingId, ActiveRecording>()
   private readonly operations = new Map<MeetingId, Promise<void>>()
   private admissions: Promise<void> = Promise.resolve()
@@ -64,6 +76,10 @@ export class MeetingNotes extends Service {
   private readonly summaries = new Set<Promise<MeetingView>>()
   private readonly reprocessing = new Map<MeetingId, { controller: AbortController; done: Promise<void> }>()
   private stopping = false
+  private updateEpoch: string | undefined
+  private readonly updateRoots = new Set<Promise<unknown>>()
+  private updateDrained: string | undefined
+  private updateDisposed: boolean = false
   private lockDone: Promise<void> = Promise.resolve()
   private readonly releaseLock = Promise.withResolvers<void>()
 
@@ -76,16 +92,16 @@ export class MeetingNotes extends Service {
     }
     if (config.captureChunkMs * 32 > config.maxChunkBytes || config.maxChunkBytes > config.maxUploadQueueBytes
       || config.localSegmentSeconds > config.maxRecordingSeconds) throw new MeetingError('invalid')
-    this.store = new MeetingStore(config)
+    stores.set(this, new MeetingStore(config))
   }
 
   async [Service.init](): Promise<void> {
     await mkdir(this.config.dataDir, { recursive: true, mode: 0o700 })
     const ready = Promise.withResolvers<void>()
-    this.lockDone = this.store.exclusive(async () => {
-      await this.store.initialize(); ready.resolve()
+    this.lockDone = storeOf(this).exclusive(async () => {
+      await storeOf(this).initialize(); ready.resolve()
       await this.releaseLock.promise
-      await this.store.flush()
+      await storeOf(this).flush()
     })
     void this.lockDone.then(undefined, (error: unknown) => { ready.reject(error) })
     await ready.promise
@@ -95,23 +111,43 @@ export class MeetingNotes extends Service {
       for (const active of this.active.values()) active.startup?.abort(new MeetingError('disposed'))
       const deadline = setTimeout(() => { this.lifetime.abort(new MeetingError('disposed')) }, this.config.requestTimeoutMs)
       try {
+        // The update path already drained every admitted root durably while
+        // keeping admission closed. Do not run ordinary forced recording
+        // finish/cancellation here or manufacture proof from allSettled.
+        if (this.updateDrained !== undefined) {
+          if (this.active.size || this.reprocessing.size || this.summaries.size || this.updateRoots.size) throw new MeetingError('storage')
+          await storeOf(this).flush()
+        } else {
         await this.admissions
         await Promise.allSettled([...this.reprocessing.values()].map(job => job.done))
         await Promise.allSettled([...this.summaries])
-        await Promise.allSettled([...this.active.keys()].map(id => this.finish(id, true)))
+        await Promise.allSettled([...this.active.keys()].map(id => this.finishOwned(id, true)))
         await Promise.allSettled([...this.operations.values()])
+        }
       } finally {
         clearTimeout(deadline)
         this.lifetime.abort(new MeetingError('disposed'))
         this.releaseLock.resolve()
         await this.lockDone
       }
+      if (this.updateDrained !== undefined) this.updateDisposed=true
     })
     installMeetingHttp(this.ctx, this, this.config)
   }
 
   private admitted(): void { if (this.stopping) throw new MeetingError('disposed') }
-  private serialize<T>(id: MeetingId, operation: () => Promise<T>, finalizing = false): Promise<T> {
+  private admitRoot<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.updateEpoch !== undefined) throw new MeetingError('conflict')
+    const work = operation()
+    this.updateRoots.add(work)
+    const forget = (): void => { this.updateRoots.delete(work) }
+    void work.then(forget, forget)
+    return work
+  }
+  private serialize<T>(id: MeetingId, operation: () => Promise<T>): Promise<T> {
+    return this.admitRoot(() => this.serializeOwned(id, operation))
+  }
+  private serializeOwned<T>(id: MeetingId, operation: () => Promise<T>, finalizing = false): Promise<T> {
     const result = (this.operations.get(id) ?? Promise.resolve()).then(() => {
       if (!finalizing) this.admitted()
       return operation()
@@ -120,6 +156,60 @@ export class MeetingNotes extends Service {
     this.operations.set(id, settled)
     void settled.then(() => { if (this.operations.get(id) === settled) this.operations.delete(id) })
     return result
+  }
+
+  /** Detached audio metadata and read-only route address, no store writer. */
+  audioRecord(id: MeetingId): MeetingRecord { return storeOf(this).get(id) }
+  audioPath(id: MeetingId, sequence: number): string { return storeOf(this).audioPath(id, sequence) }
+
+  /** Installation-owned owner capability. This does not authorize a profile
+   * stop, plugin install, or update. Active capture/model/retry is deliberately
+   * not interrupted. The host coordinator decides completeness. */
+  fenceForUpdate(): { readonly epoch: string; valid(): boolean; quiet(): boolean; drain(signal: AbortSignal): Promise<string>; reopen(): void; confirmDisposed(signal: AbortSignal): Promise<string> } {
+    if (this.stopping || this.updateEpoch !== undefined || process.platform !== 'darwin' || process.arch !== 'arm64') throw new MeetingError('conflict')
+    const owner = this.ctx, fiber = owner.fiber, uid = fiber.uid
+    const original = <T extends object>(value: T | undefined): T | undefined => value && ((Reflect.get(value, symbols.original) ?? value) as T)
+    const service = original(this)
+    if (uid === null || fiber.state !== FiberState.ACTIVE || original(owner.get('meetingNotes')) !== service) throw new MeetingError('conflict')
+    const epoch = this.updateEpoch = randomUUID()
+    const admitted = [...this.updateRoots]
+    const blockedAtFence = this.active.size || this.summaries.size || this.reprocessing.size
+    const valid = (): boolean => {
+      if (this.updateEpoch !== epoch || this.stopping || fiber.uid !== uid || fiber.state !== FiberState.ACTIVE) return false
+      try { return original(owner.get('meetingNotes')) === service } catch { return false }
+    }
+    const quiet = (): boolean => valid() && !blockedAtFence && this.active.size === 0 &&
+      this.summaries.size === 0 && this.reprocessing.size === 0 && this.updateRoots.size === 0 && this.operations.size === 0
+    const assertEpoch = () => { if (!valid()) throw new MeetingError('conflict') }
+    const digest = (v: string) => createHash('sha256').update(v).digest('hex')
+    return Object.freeze({
+      epoch, valid, quiet,
+      drain: async (signal: AbortSignal) => {
+        assertEpoch(); signal.throwIfAborted()
+        if (blockedAtFence) throw new MeetingError('conflict')
+        await Promise.all(admitted); signal.throwIfAborted(); assertEpoch()
+        if (this.active.size || this.summaries.size || this.reprocessing.size || this.updateRoots.size || this.operations.size) throw new MeetingError('conflict')
+        const writer = join(this.config.dataDir, 'writer.lock')
+        const before=await lstat(writer)
+        if (!before.isFile() || before.isSymbolicLink() || before.nlink!==1 || await realpath(writer)!==writer || (await readFile(writer, 'utf8')) !== process.pid+'\n') throw new MeetingError('storage')
+        const durable = await storeOf(this).flushForUpdate(signal)
+        signal.throwIfAborted(); assertEpoch()
+        const after=await lstat(writer)
+        if (after.dev!==before.dev||after.ino!==before.ino||after.nlink!==1||(await readFile(writer,'utf8'))!==process.pid+'\n') throw new MeetingError('storage')
+        this.updateDrained=digest(epoch+'|'+durable)
+        return this.updateDrained
+      },
+      reopen: () => { assertEpoch(); this.updateEpoch=undefined; this.updateDrained=undefined },
+      confirmDisposed: async (signal: AbortSignal) => {
+        signal.throwIfAborted()
+        if (this.updateEpoch!==epoch || this.updateDrained===undefined || !this.updateDisposed || !this.stopping) throw new MeetingError('storage')
+        await this.lockDone
+        try { await lstat(join(this.config.dataDir, 'writer.lock')); throw new MeetingError('storage') }
+        catch (error) { if ((error as NodeJS.ErrnoException).code!=='ENOENT') throw error }
+        signal.throwIfAborted()
+        return digest(epoch+'|'+this.updateDrained+'|native-writer-released')
+      },
+    })
   }
 
   /** Read source records and provider readiness without opening a microphone or recognizing audio.
@@ -131,7 +221,7 @@ export class MeetingNotes extends Service {
     const speech = this.ctx.get('speechToText')
     const local = speech?.snapshot().providers.find(provider => provider.id === this.config.localProvider)
     return {
-      records: this.store.summaries(query),
+      records: storeOf(this).summaries(query),
       providers: [{ id: 'bailian', ready: key !== undefined, model: this.config.bailianModel },
         { id: 'local', ready: local !== undefined && ['ready', 'standby'].includes(local.preparation.phase), model: this.config.localProvider }],
       summaryModel: this.ctx.agentDefaultModel.currentSelection(),
@@ -146,7 +236,7 @@ export class MeetingNotes extends Service {
    * @param id - admitted identity.
    * @returns committed detail without private chunk information.
    */
-  get(id: MeetingId): MeetingView { return view(this.store.get(id)) }
+  get(id: MeetingId): MeetingView { return view(storeOf(this).get(id)) }
 
   /** Persist an explicitly reviewed action with exact retained source evidence.
    * @param id - existing inactive recording.
@@ -155,7 +245,7 @@ export class MeetingNotes extends Service {
    */
   retainAction(id: MeetingId, request: MeetingActionRequest): Promise<MeetingAction> {
     this.admitted()
-    return this.serialize(id, () => this.store.retainAction(id, request))
+    return this.serialize(id, () => storeOf(this).retainAction(id, request))
   }
 
   /** Read verified pending actions without acknowledging a personal consumer.
@@ -164,7 +254,7 @@ export class MeetingNotes extends Service {
    */
   exportHandoff(id: MeetingId): MeetingHandoff {
     this.admitted()
-    return this.store.exportHandoff(id)
+    return storeOf(this).exportHandoff(id)
   }
 
   /** Save a consumer's declared durable acceptance; this does not verify the consumer's item store.
@@ -174,7 +264,7 @@ export class MeetingNotes extends Service {
    */
   acknowledgeAction(id: MeetingId, request: MeetingActionAcknowledgment): Promise<MeetingActionReceipt> {
     this.admitted()
-    return this.serialize(id, () => this.store.acknowledgeAction(id, request))
+    return this.serialize(id, () => storeOf(this).acknowledgeAction(id, request))
   }
 
   /** Reconcile a lost acknowledgment response against the current retained action version.
@@ -185,20 +275,20 @@ export class MeetingNotes extends Service {
    */
   getActionReceipt(id: MeetingId, actionId: MeetingActionId, actionVersion: number): MeetingActionReceipt | null {
     this.admitted()
-    return this.store.getActionReceipt(id, actionId, actionVersion)
+    return storeOf(this).getActionReceipt(id, actionId, actionVersion)
   }
 
   private recognitionFailure(id: MeetingId, active: ActiveRecording, error: MeetingError): void {
     if (active.failure) return
     active.failure = error
     active.writes = active.writes.then(async () => {
-      await this.store.change(id, (record) => { record.transcription = 'failed'; record.failure = error.code })
+      await storeOf(this).change(id, (record) => { record.transcription = 'failed'; record.failure = error.code })
     }).catch((cause: unknown) => { this.ctx.logger.warn('Meeting recognition state could not be saved', cause); active.failure = new MeetingError('storage', cause) })
   }
 
   private sentence(id: MeetingId, active: ActiveRecording, offsetMs: number, idOffset: number, sentence: MeetingSentence): void {
     active.writes = active.writes.then(async () => {
-      await this.store.change(id, (record) => {
+      await storeOf(this).change(id, (record) => {
         const next = { ...sentence, id: sentence.id + idOffset, startMs: sentence.startMs + offsetMs, endMs: sentence.endMs + offsetMs }
         const index = record.sentences.findIndex(item => item.id === next.id)
         if (index !== -1 && record.sentences[index]?.final) return
@@ -217,7 +307,7 @@ export class MeetingNotes extends Service {
     id: MeetingId, active: ActiveRecording, replay = false,
     receive?: (sentence: MeetingSentence) => void, signal = this.lifetime.signal,
   ): Promise<void> {
-    const record = this.store.get(id)
+    const record = storeOf(this).get(id)
     const offsetMs = replay ? 0 : record.samples / 16
     const idOffset = replay ? 0 : record.sentences.reduce((max, sentence) => Math.max(max, sentence.id), -1) + 1
     const sentence = receive ?? ((value: MeetingSentence): void => { this.sentence(id, active, offsetMs, idOffset, value) })
@@ -247,16 +337,16 @@ export class MeetingNotes extends Service {
    */
   create(request: MeetingRequest): Promise<MeetingView> {
     this.admitted()
-    const result = this.admissions.then(() => this.serialize(request.id, async () => {
+    const result = this.admitRoot(() => this.admissions.then(() => this.serializeOwned(request.id, async () => {
       this.admitted()
       if (this.active.has(request.id)) return this.get(request.id)
       if (this.active.size) throw new MeetingError('conflict')
-      const record = await this.store.create(request)
+      const record = await storeOf(this).create(request)
       const active: ActiveRecording = { startup: undefined, transcriber: undefined, writes: Promise.resolve(), failure: undefined }
       this.active.set(record.id, active)
       await this.open(record.id, active)
       return this.get(record.id)
-    }))
+    })))
     this.admissions = result.then(() => undefined, () => undefined)
     return result
   }
@@ -272,12 +362,12 @@ export class MeetingNotes extends Service {
     return this.serialize(id, async () => {
       const active = this.active.get(id)
       if (!active) {
-        if (sequence >= this.store.get(id).chunks.length) throw new MeetingError('conflict')
-        await this.store.append(id, sequence, bytes)
+        if (sequence >= storeOf(this).get(id).chunks.length) throw new MeetingError('conflict')
+        await storeOf(this).append(id, sequence, bytes)
         return this.get(id)
       }
       if (active.failure?.code === 'storage') throw active.failure
-      if (await this.store.append(id, sequence, bytes)) {
+      if (await storeOf(this).append(id, sequence, bytes)) {
         try { if (!active.failure) await active.transcriber?.push(bytes) }
         catch (error) { this.recognitionFailure(id, active, error instanceof MeetingError ? error : new MeetingError('transcription', error)) }
       }
@@ -306,15 +396,15 @@ export class MeetingNotes extends Service {
     return this.serialize(id, async () => {
       const active = this.active.get(id)
       if (!active) throw new MeetingError('conflict')
-      if (this.store.get(id).phase === (paused ? 'paused' : 'recording')) return this.get(id)
+      if (storeOf(this).get(id).phase === (paused ? 'paused' : 'recording')) return this.get(id)
       if (paused) await this.drain(active)
-      await this.store.change(id, (record) => {
+      await storeOf(this).change(id, (record) => {
         record.phase = paused ? 'paused' : 'recording'
         if (active.failure) { record.failure = active.failure.code; record.transcription = 'failed' }
       })
       if (!paused) {
         active.failure = undefined
-        await this.store.change(id, (record) => { record.failure = null; record.transcription = 'running' })
+        await storeOf(this).change(id, (record) => { record.failure = null; record.transcription = 'running' })
         await this.open(id, active)
       }
       return this.get(id)
@@ -327,11 +417,14 @@ export class MeetingNotes extends Service {
    * @returns the retained, completed or interrupted record.
    */
   finish(id: MeetingId, interrupted: boolean = false): Promise<MeetingView> {
-    return this.serialize(id, async () => {
+    return this.admitRoot(() => this.finishOwned(id, interrupted))
+  }
+  private finishOwned(id: MeetingId, interrupted: boolean): Promise<MeetingView> {
+    return this.serializeOwned(id, async () => {
       const active = this.active.get(id)
       if (!active) return this.get(id)
       await this.drain(active)
-      await this.store.change(id, (record) => {
+      await storeOf(this).change(id, (record) => {
         record.phase = interrupted ? 'interrupted' : 'completed'
         record.transcription = active.failure ? 'failed' : 'completed'
         record.failure = interrupted ? 'interrupted' : (active.failure?.code ?? null)
@@ -353,7 +446,7 @@ export class MeetingNotes extends Service {
     patch: { title?: string | undefined; sentences?: MeetingSentence[] | undefined; notes?: string | undefined },
   ): Promise<MeetingView> {
     this.admitted()
-    return this.serialize(id, async () => view(await this.store.change(id, (record) => {
+    return this.serialize(id, async () => view(await storeOf(this).change(id, (record) => {
       if (record.revision !== revision || this.active.has(id) || this.reprocessing.has(id) || record.summaryState === 'running') throw new MeetingError('conflict')
       if (patch.title !== undefined) record.title = patch.title
       if (patch.sentences !== undefined) {
@@ -375,7 +468,7 @@ export class MeetingNotes extends Service {
    */
   mark(id: MeetingId, label: string): Promise<MeetingView> {
     this.admitted()
-    return this.serialize(id, async () => view(await this.store.change(id, (record) => {
+    return this.serialize(id, async () => view(await storeOf(this).change(id, (record) => {
       record.marks.push({ timeMs: record.samples / 16, label })
     })))
   }
@@ -387,20 +480,20 @@ export class MeetingNotes extends Service {
   summarize(id: MeetingId): Promise<MeetingView> {
     this.admitted()
     const result = this.serialize(id, async () => {
-      const source = this.store.get(id)
+      const source = storeOf(this).get(id)
       if (this.active.has(id) || this.reprocessing.has(id) || source.summaryState === 'running') throw new MeetingError('conflict')
-      await this.store.change(id, (record) => { record.summaryState = 'running' })
+      await storeOf(this).change(id, (record) => { record.summaryState = 'running' })
       try {
         const generated = await generateMinutes(this.ctx, source, this.config, this.background.signal,
-          async (sessionId) => { await this.store.change(id, (record) => { record.summarySessionId = sessionId }) })
-        await this.store.change(id, (record) => {
+          async (sessionId) => { await storeOf(this).change(id, (record) => { record.summarySessionId = sessionId }) })
+        await storeOf(this).change(id, (record) => {
           record.notes = generated.notes; record.notesRevision = source.transcriptRevision
           record.notesSessionId = generated.sessionId; record.notesModel = generated.model
           record.summaryState = 'completed'
         })
       } catch (error) {
         this.ctx.logger.warn('Meeting minutes generation failed', error)
-        await this.store.change(id, (record) => { record.summaryState = 'failed' })
+        await storeOf(this).change(id, (record) => { record.summaryState = 'failed' })
       }
       return this.get(id)
     })
@@ -417,8 +510,8 @@ export class MeetingNotes extends Service {
     this.admitted()
     return this.serialize(id, async () => {
       if (this.active.has(id)) return this.get(id)
-      if (this.active.size || this.reprocessing.has(id) || this.store.get(id).summaryState === 'running') throw new MeetingError('conflict')
-      await this.store.change(id, (record) => { record.phase = 'recording'; record.transcription = 'running'; record.failure = null })
+      if (this.active.size || this.reprocessing.has(id) || storeOf(this).get(id).summaryState === 'running') throw new MeetingError('conflict')
+      await storeOf(this).change(id, (record) => { record.phase = 'recording'; record.transcription = 'running'; record.failure = null })
       const active: ActiveRecording = { startup: undefined, transcriber: undefined, writes: Promise.resolve(), failure: undefined }
       this.active.set(id, active)
       await this.open(id, active)
@@ -433,9 +526,9 @@ export class MeetingNotes extends Service {
   retryTranscription(id: MeetingId): Promise<MeetingView> {
     this.admitted()
     return this.serialize(id, async () => {
-      const source = this.store.get(id)
+      const source = storeOf(this).get(id)
       if (this.active.has(id) || this.reprocessing.has(id) || source.summaryState === 'running') throw new MeetingError('conflict')
-      await this.store.change(id, (record) => { record.transcription = 'running'; record.failure = null })
+      await storeOf(this).change(id, (record) => { record.transcription = 'running'; record.failure = null })
       const job = { controller: new AbortController(), done: Promise.resolve() }
       this.reprocessing.set(id, job)
       job.done = this.replay(source, job.controller.signal)
@@ -468,19 +561,19 @@ export class MeetingNotes extends Service {
       for (const chunk of source.chunks) {
         signal.throwIfAborted()
         if (active.failure) throw active.failure
-        await active.transcriber?.push(await readFile(this.store.audioPath(source.id, chunk.sequence)))
+        await active.transcriber?.push(await readFile(storeOf(this).audioPath(source.id, chunk.sequence)))
         if (source.provider === 'bailian') await delay(chunk.bytes / 32, undefined, { signal })
       }
       await this.drain(active)
       signal.throwIfAborted()
       if (active.failure) throw active.failure
-      await this.store.change(source.id, (record) => {
+      await storeOf(this).change(source.id, (record) => {
         record.sentences = staged.filter(sentence => sentence.final)
         record.transcriptRevision++; record.transcription = 'completed'; record.failure = null
       })
     } catch (error) {
       this.ctx.logger.warn('Meeting transcription retry failed', error)
-      await this.store.change(source.id, (record) => {
+      await storeOf(this).change(source.id, (record) => {
         record.transcription = 'failed'; record.failure = error instanceof MeetingError ? error.code : 'transcription'
       })
     } finally {
@@ -495,10 +588,12 @@ export class MeetingNotes extends Service {
    * @returns after its recognizer and pending writes settle.
    */
   async cancelTranscription(id: MeetingId): Promise<void> {
-    const job = this.reprocessing.get(id)
-    if (!job) throw new MeetingError('conflict')
-    job.controller.abort()
-    await job.done
+    await this.admitRoot(async () => {
+      const job = this.reprocessing.get(id)
+      if (!job) throw new MeetingError('conflict')
+      job.controller.abort()
+      await job.done
+    })
   }
 
   /** Delete an inactive recording with no outstanding minutes or retry work.
@@ -509,7 +604,7 @@ export class MeetingNotes extends Service {
     this.admitted()
     return this.serialize(id, async () => {
       if (this.active.has(id) || this.reprocessing.has(id)) throw new MeetingError('conflict')
-      await this.store.remove(id)
+      await storeOf(this).remove(id)
     })
   }
 }

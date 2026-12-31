@@ -1,0 +1,56 @@
+{
+  "sourceCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "node": "v24.22.3",
+  "canonicalVersion": "0.4.0-community.2",
+  "canonicalLock": "eda030ccd46126e6318aaa509a0b53271695a93f761c01f6f43fcf93a61545f1",
+  "canonicalArchive": "38740ea8859b34e0bad5379f9fa756dc364dd6a048f429bea6a312d6ad43a1e9",
+  "stock": {
+    "native-dsh.mjs": "f2b014b8b14f325c0804cbe27e19b27ab58c4aa5b4a75edae1057238a29fa3e5",
+    "package.json": "0544521a34a0eb345cd776e4d55c69aeed003546cb74adad39a5503800afae86",
+    "dsh-provider-signin.mjs": "b0c2586635291815e66ca53e97000d42ed3f42fd8e25c007770fe37b812dec5a",
+    "provider-connection-test.mjs": "62930ca1453afcde7f7e02f24ac8bd83110672bfbb7bff37f427019a0573f3dd",
+    "qwen-asr.mjs": "444d0e26c160f99b3212a195254ba0f6854628eade54dc06225bc6d8c3b7ae8f",
+    "model-discovery.mjs": "d83d47f98b312cd9f117716badd059c2fc2d6c1b2e6245c3798c5f2052d03017",
+    "dsh-azure-native.mjs": "8ea3a6aaa8c66f4451acedc25b651150a97f17a571a95be8e3b417c03fd43fa3",
+    "azure-auth.mjs": "32960c59fe70c46142dc2ada61d3f1f8598409eb7db604a86afafc9f539d0b42",
+    "provider-account-remotes.mjs": "770f65701ea2b146b5db783cf5a3ab7a4dbf5a6e0ab0fce469e585e4ae0e6da6",
+    "provider-account-wire.mjs": "256c39e64439967800f64a06240957416bc8548d1a5c8593449eacbc808b6d72",
+    "azure-setup-flow.mjs": "cdafa48bc785ec1843270adc542ebbfed02c433a1041dd07ee195b1e9f425e57",
+    "azure-arm-discovery.mjs": "cede700bc6020a7525253eb45ae421931cd83e6bc2b1937d17d9c85d308a4259",
+    "azure-cli-guided-login.mjs": "df52c2791d06e3919d37e3a004f314d8e3a10671a2494776be6cc7bac2478105",
+    "native-azure-setup-bridge.mjs": "a25a91f95517d23248be2236257db63db0a35e66267a413f3e83c17ac049cf2e",
+    "azure-setup-wire.mjs": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef",
+    "cordis.patch.yml": "8795792c442273f11cf059cf5076db6f9178aa2c98cdb53d78d60c5411d42bfe",
+    "THIRD-PARTY-NOTICES.txt": "47307f125099e3473c8d7f5548c19e99e4c142af2516ae07f7be007d8aacb8ce"
+  },
+  "candidate": {
+    "native-dsh.mjs": "966727b592477560ea35d82dcedadcde9bd6f1f01f679db012018eb65f1132b3",
+    "native-azure-setup-bridge.mjs": "d22b19c77d8ec41e427e3a58f5b6a04d1db2406712d2e5a9d63c81bc9b008b90",
+    "azure-setup-flow.mjs": "afdc602a5f75da06853eeb33a373c55c285a31f1f0d427206481ac2d752fd080",
+    "azure-cli-guided-login.mjs": "3656b39e9064d0ec31dda92e2505af600defaae92bf4bc248cd8dc58f17d0d14",
+    "dsh-provider-signin.mjs": "14bc99c0f5cceb26fec5a5ee5ce8005e9453991645526233f42bfca283154c5d"
+  },
+  "patch": "fc2f248d9d974b147a5827d7c945cdd5b12cc689deeed6ebad2f2d3dd79727d0",
+  "piPins": {
+    "node_modules/@earendil-works/pi-ai/dist/utils/event-stream.js": "fe0d774b75db25ff0149d4267884bc4fd34db82d53c26843758d0eda2467ce65",
+    "node_modules/@earendil-works/pi-ai/dist/api/openai-completions.lazy.js": "a3d37d272ed600ddae2a9b05884e1c11c65487c1d8aa30d0b19ba571ffc7ea76",
+    "node_modules/@earendil-works/pi-ai/dist/api/openai-responses.lazy.js": "ff6755b78f76a83ab50aee5603eb8f5efd8b9608be449a535847d49c0be0f0ca",
+    "node_modules/@earendil-works/pi-ai/dist/api/openai-responses.js": "14abe6fe44bc6b40268c44c6d7372ae46bb23662db95be8b28d3d0cb905636dd",
+    "node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js": "b6ea6be516096191b0f7f3ae8e64727370a3262a4f9f0152fc20cfe979788d0c"
+  },
+  "stockRepo": "d6be8870d021f923112372e8e31cfca6a8913e0c",
+  "stockTests": {
+    "plugins/llm-provider/test/dsh-provider-signin.test.mjs": "853bf41c6ca9dd8838a72ad853a607f490d6141b10ad37533785860321872ef4",
+    "plugins/llm-provider/test/qwen-asr.test.mjs": "b6641a23eee1f7e25b83cf84d369532a2b0e7caed7b5affac62e84dd4e402119",
+    "plugins/llm-provider/test/native-azure-setup-bridge.test.mjs": "04a5594872f5ee6a164ca41b57a7bfcca8b827defed3df48e5011196dccf88c6",
+    "plugins/llm-provider/test/dsh-azure-cli.test.mjs": "e896ecd7bf5393f581c6e72e5b4f8d804806f0a192ed60c30650ffb6efefe91f",
+    "plugins/llm-provider/test/provider-connection-test.test.mjs": "6b101aaca56d058aea546b1cba8cf1b3c301c9bac33f0bb31fa008ec416844b6",
+    "plugins/llm-provider/test/azure-cli-guided-login.test.mjs": "13de6b50f1b47b84f51a9349df679387347aefaff4787810e7511fb400162dde",
+    "plugins/llm-provider/test/azure-shared-setup-flow.test.mjs": "fd0445b2f96d7ccc58da14fbf34178500193d4f17f79adb515aaa5ce105e9d7c",
+    "plugins/llm-provider/test/azure-cli-170.test.mjs": "12a9b48e12a91c13025624518f4f4013f76c5a4c15fe8dbe5450a66e270b04c0",
+    "packages/host-integration/provider/canonical-auth-170.test.mjs": "ecebebffb727be019d0f383cff87edb5cf8eb31cd924b3be9127fec267a6a4e4"
+  },
+  "payloadLock": "4f7b9bd7458eff3073a48ae36b23393f3a4d107c1844e0c9584ac3cb72f01f22",
+  "payloadMembers": 18424,
+  "payloadBytes": 113702457
+}

@@ -62,6 +62,8 @@ export async function apply(ctx,config){
   if(!config||config.personalMode!==true||![config.dataRoot,config.upstream,config.nativeModuleRoot].every(x=>typeof x==='string'&&isAbsolute(x)))throw Error('NATIVE_LITE_CONFIG_REQUIRED')
   if(process.platform==='win32'&&(config.sharedDocumentRuntime!==true||config.profileOwnerId!=='local-profile-owner'||
     !matchesWindowsNativeProduct(windowsAdmission,{dataRoot:config.dataRoot,nativeModuleRoot:config.nativeModuleRoot,upstream:config.upstream})))throw Error('NATIVE_LITE_CONFIG_REQUIRED')
+  const {consumeStandardLifecycle}=await import('./standard-plugin.mjs')
+  const standardLifecycle=consumeStandardLifecycle(ctx,config)
   if(config.sharedDocumentRuntime===true){
     if(config.python!==undefined)throw Error('NATIVE_LITE_CONFIG_REQUIRED')
     // The ordinary product Loader row injects both shared services into
@@ -75,15 +77,15 @@ export async function apply(ctx,config){
     // Recheck the *final* resolution before mounting, even through the legacy
     // baked-in profile. A valid historical 1.4.6 receipt is not KC 1.4.7 parity.
     if(!supportsKc147(verified))throw Error('KC_SHARED_DOCUMENT_TOOLBOX_INCOMPATIBLE')
-    await mount(scope,{...config,python:verified.pythonPath},processing,verified,windowsAdmission)
+    await mount(scope,{...config,python:verified.pythonPath},processing,verified,windowsAdmission,standardLifecycle)
     return
   }
   // Explicit isolated developer configurations remain supported; the sealed
   // native product never supplies a plugin-owned interpreter or uses this path.
   if(typeof config.python!=='string'||!isAbsolute(config.python))throw Error('NATIVE_LITE_CONFIG_REQUIRED')
-  await mount(ctx,config,null)
+  await mount(ctx,config,null,null,null,standardLifecycle)
 }
-async function mount(ctx,config,sharedDocumentProcessing,verifiedSharedRuntime=null,windowsAdmission=null){
+async function mount(ctx,config,sharedDocumentProcessing,verifiedSharedRuntime=null,windowsAdmission=null,standardLifecycle=null){
   if(process.platform==='win32'&&(!sharedDocumentProcessing||!matchesWindowsNativeProduct(windowsAdmission,{...config,verifiedSharedRuntime})))throw Error('NATIVE_LITE_CONFIG_REQUIRED')
   const require=createRequire(join(config.nativeModuleRoot,'package.json'))
   if(require('@deepseek-ai/cordis/package.json').version!=='4.3.0'||require('@deepseek-ai/dsh-tools/package.json').version!=='0.4.0-rc.1'||require('@deepseek-ai/dsh-llm/package.json').version!=='0.4.0-rc.1')throw Error('NATIVE_LITE_VERSION_REQUIRED')
@@ -124,7 +126,7 @@ async function mount(ctx,config,sharedDocumentProcessing,verifiedSharedRuntime=n
   })
   const nativeMaskScanner=(config.p1Capabilities?.nativeMessageDistill===true||config.p1Capabilities?.kcParity===true)?await loadQualifiedNativeMaskScanner(config.nativeModuleRoot):null
   if(process.platform==='win32'&&config.p1Capabilities?.kcParity===true&&typeof nativeMaskScanner!=='function')throw Error('KC_WIKISKILL_SCANNER_UNAVAILABLE')
-  const input={authority,defineTool,createUserMessage,unifiedProfileLibraries:config.unifiedProfileLibraries===true,nativeMaskScanner,scopeOf,Context,FileSystemSkillProvider,dataRoot:config.dataRoot,python:config.python,upstream:config.upstream,nativeModuleRoot:config.nativeModuleRoot,verifiedSharedRuntime,windowsAdmission,sharedDocumentProcessing,platformCapabilities:config.platformCapabilities??{},p1Capabilities:config.p1Capabilities??{},externalMcpQualified}
+  const input={updateLifecycleManaged:true,standardLifecycle,authority,defineTool,createUserMessage,unifiedProfileLibraries:config.unifiedProfileLibraries===true,nativeMaskScanner,scopeOf,Context,FileSystemSkillProvider,dataRoot:config.dataRoot,python:config.python,upstream:config.upstream,nativeModuleRoot:config.nativeModuleRoot,verifiedSharedRuntime,windowsAdmission,sharedDocumentProcessing,platformCapabilities:config.platformCapabilities??{},p1Capabilities:config.p1Capabilities??{},externalMcpQualified}
   if(windowsAdmission?.standardOwners)registeredBootstrap.set(input,{ctx,admission:windowsAdmission,signal:ctx.fiber.signal})
   boot=await installNativeLiteBootstrap(ctx,input)
   // Both existing protected routes belong to the actual owning fiber.
@@ -133,15 +135,22 @@ async function mount(ctx,config,sharedDocumentProcessing,verifiedSharedRuntime=n
   let disposeAuthority,disposeLibrary,off,closing
   function close(){
     return closing??=(async()=>{
-      off?.();disposeLibrary?.();disposeAuthority?.()
-      try{await authority.close()}finally{await boot.dispose()}
+      boot.mountLifecycle.ownerClosing()
+      try{
+        off?.();disposeLibrary?.();disposeAuthority?.()
+        let result
+        try{result=await authority.close()}finally{await boot.dispose()}
+        if(result?.cleanupOk!==true)throw Error('LITE_CLOSE_PENDING')
+        boot.mountLifecycle.ownerClosed()
+      }catch(e){boot.mountLifecycle.ownerFailed();throw e}
     })()
   }
   try{
     ctx.fiber.signal.throwIfAborted()
-    disposeAuthority=ctx.webServer.register(createNativeAuthorityRoute(authority,()=>ctx.webServer.getOrigin(),{onBindAgent:boot.bindActiveAgent,externalService:boot.service}))
-    disposeLibrary=ctx.webServer.register(createLiteRoute(boot.service,()=>ctx.webServer.getOrigin(),{resolveActor:config.unifiedProfileLibraries===true?(peer,headers)=>authority.actorForRequest(peer,headers):null}))
-    off=ctx.on('agent/created',async({agent})=>{if(authority.onAgentCreated(agent))await boot.bindActiveAgent(agent)})
+    disposeAuthority=ctx.webServer.register(boot.mountLifecycle.guardRoute(createNativeAuthorityRoute(authority,()=>ctx.webServer.getOrigin(),{onBindAgent:boot.bindActiveAgent,externalService:boot.service})))
+    disposeLibrary=ctx.webServer.register(boot.mountLifecycle.guardRoute(createLiteRoute(boot.service,()=>ctx.webServer.getOrigin(),{resolveActor:config.unifiedProfileLibraries===true?(peer,headers)=>authority.actorForRequest(peer,headers):null})))
+    off=ctx.on('agent/created',({agent})=>boot.mountLifecycle.onAgentCreated(agent))
     ctx.effect(()=>close,'PAIR KB Lite native local owner composition')
+    boot.mountLifecycle.ready()
   }catch(error){await close();throw error}
 }

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "upstreamCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "upstreamTree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+  "historicalPatchSha256": "f91adffd9059210a75cec6fe354d1386ea120331595ce09a89280a3def4d4b20",
+  "historicalLockSha256": "4274e4c2171f17bc3817e36449e3ef52ed36cf31bbd4a34adb992e2f3d33a8a2",
+  "files": {
+    "packages/client/ui-primitives/src/client/markdown/MarkdownText.tsx": {
+      "source": "src/client/markdown/MarkdownText.tsx",
+      "upstreamBefore": "9c8d9106ffbbdee23767620c3dee9303fe3b7ca438aca48a1f30ef7c9d55ccbc",
+      "sha256": "e34e82a777c8f8e00f5174311561218d6609123e232ef70ea93df92eb01b5900"
+    },
+    "packages/client/ui-primitives/src/client/markdown/render.tsx": {
+      "source": "src/client/markdown/render.tsx",
+      "upstreamBefore": "525f6202197faa0887c311b67a4946edf9a0a672946045bd74183f9ba90a0fc0",
+      "sha256": "cfcba944d3bc2674865c3efa1c15564056ea4fbac1c7772ac19035d11db47c87"
+    },
+    "packages/client/ui-primitives/src/client/index.ts": {
+      "source": "src/client/index.ts",
+      "upstreamBefore": "47fc3dae8b06225cc4f670dd57cc138edeffe04db619d157e4c03e6ea8b08dc0",
+      "sha256": "99a6742127b5313ef5d14df1cf8448ca3e29a41a8fa78aa1786c0404183ad702"
+    }
+  }
+}

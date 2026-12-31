@@ -5,7 +5,7 @@ import { readFile, writeFile, lstat, realpath, mkdir, readdir } from 'node:fs/pr
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
-import { join } from 'node:path'
+import { join, dirname, isAbsolute } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { factoryDigest, verifyFactoryPiDependencies } from './composition.mjs'
 import { renderRc3StandardProfileSources } from './rc3-standard-profile-sources.mjs'
@@ -82,4 +82,30 @@ export async function verifyRc3CoreReady({upstream,work,allowCanonicalStage=fals
  const layers=join(work,'rc3-profile-layers');assert.deepEqual((await readdir(layers)).sort(),Object.keys(plan.runtimeLayers).sort())
  for(const [name,value] of Object.entries(plan.runtimeLayers))assert.equal(await readFile(join(layers,name),'utf8'),value)
  return cli
+}
+
+// Prospective v2 source lane, after the original frozen SDK build. Not
+// invoked by the current five-package RC3 builder or shipped launcher.
+export async function stageModelsNativeOwnerCandidate({upstream,work}){
+  assert(isAbsolute(upstream)&&await realpath(upstream)===upstream)
+  assert(isAbsolute(work)&&await realpath(work)===work)
+  assert.equal(upstream,join(work,'upstream'))
+  for(const root of [work,upstream,dirname(work)])for(const marker of ['carrier.json','runtime.manifest.json','runtime-manifest.json','pair-runtime-prototype.json'])
+    assert(!existsSync(join(root,marker)),'sealed runtime is not a source workspace')
+  assert(existsSync(join(upstream,'pnpm-workspace.yaml'))&&existsSync(join(upstream,'apps/cli/src/args.ts')))
+  assert((await lstat(join(upstream,'apps/cli/lib/bin.js'))).isFile(),'prepare native SDK before owner handoff')
+  const rows=join(upstream,'packages/bundle/web-app/cordis.patch.yml'),manifest=join(upstream,'packages/bundle/web-app/package.json')
+  for(const p of [rows,manifest]){
+    const st=await lstat(p)
+    assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1,'native owner source must be an ordinary single-link file')
+    assert.equal(await realpath(p),p)
+  }
+  const beforeRows=await readFile(rows),beforeManifest=await readFile(manifest)
+  const {renderNativeModelsOwner}=await import('../../plugins/llm-provider/models-ui-native/source-contract.mjs')
+  const next=renderNativeModelsOwner({webAppRows:beforeRows,webAppManifest:beforeManifest,phase:'composed'})
+  const targetManifest=Buffer.from(JSON.stringify(next.webAppManifest,null,2)+'\n')
+  // Only stopped external source clone may change here; no live profile.
+  await writeFile(rows,next.webAppRows);await writeFile(manifest,targetManifest)
+  return Object.freeze({stableId:next.stableId,oldOwner:next.oldOwner,newOwner:next.newOwner,
+    priorRowsSha256:sha(beforeRows),priorManifestSha256:sha(beforeManifest),rowsSha256:sha(next.webAppRows),manifestSha256:sha(targetManifest),kind:'source-candidate-not-packaged'})
 }

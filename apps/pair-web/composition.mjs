@@ -8,13 +8,26 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { upstreamLock } from './upstream.mjs'
+import { applyWorkspaceControllerSources } from '../../packages/host-integration/workspace-controller/compose.mjs'
+import { applyProductPresetIdentitySources } from '../../packages/host-integration/product-preset-identity/compose.mjs'
+import { applyProductChatStatusSources } from '../../packages/host-integration/product-chat-status/compose.mjs'
+import { applyProductSidebarBrandSources } from '../../packages/host-integration/product-sidebar-brand/compose.mjs'
+import { applyProductShellLayoutSources } from '../../packages/host-integration/product-shell-layout/compose.mjs'
+import { applyMarkdownDocumentSources } from '../../packages/host-integration/markdown-document/compose.mjs'
+import { applyWorkspacePickerSources } from '../../packages/host-integration/workspace-picker/compose.mjs'
+import { applyWorkspacePreparationSources } from '../../packages/host-integration/workspace-preparation/compose.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url)), root = fileURLToPath(new URL('../../', import.meta.url)), patches = join(root,'patches/dsh'), factoryRoot = join(root,'packages/agent-factory')
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
 const json = async file => JSON.parse(await readFile(file, 'utf8'))
+// Explicit developer source mode only; ordinary signed/package composition remains pinned.
+export async function composeGeneralProviderSourceProfile(options) {
+  const {composeGeneralProviderSourceProfile:compose}=await import('./native-general-source-profile.mjs')
+  return compose(options)
+}
 export const dshCommit = upstreamLock.commit
 export const lockSha = upstreamLock.pnpmLockSha256
-export const factoryDigest = platform => platform === 'win32' ? 'cae3f370be0a4b7d334434047a4db421ccf6e841042d62ee77dc8f927e7a1921' : 'e6b8f84006cb1d2a3892bb0c8f21d268c933872a7210b6aad3b28ff10e3bb3c5'
+export const factoryDigest = platform => platform === 'win32' ? '08f491e1935546e6ed3618a6854f0ac10826f26646fe5cb30bb3704df8b04297' : '510296546a48cf50f8351f373289ee27ed96114e98a0fae392d869eb2c51433c'
 export const nativeLayers = Object.freeze(['apps/pair-web/profiles/product.patch.yml','apps/pair-web/profiles/10-engineering.patch.yml','apps/pair-web/profiles/20-meeting.patch.yml','apps/pair-web/profiles/30-settings.patch.yml'])
 
 export function run(exe, args, options = {}) {
@@ -32,20 +45,25 @@ export async function applyNativeSources({upstream}) {
   // Git invocations report exit 0 when they skip all patches under a parent repo.
   await applyLockedPatch(upstream,join(patches,'native-ui-and-presets.patch'),
     await json(join(patches,'native-ui-and-presets.lock.json')))
+  await applyProductPresetIdentitySources(upstream)
+  await applyProductChatStatusSources(upstream)
+  await applyProductSidebarBrandSources(upstream)
+  await applyProductShellLayoutSources(upstream)
   await applySettingsVoiceAndLinkRemovalSources(upstream,join(patches,'settings-trim.patch'))
   // RC1 native Windows picker IPC: terminal outcomes alone close the channel.
   await applyLockedPatch(upstream,join(patches,'win32-picker-ipc.patch'),
     await json(join(patches,'win32-picker-ipc.lock.json')))
-  // First-use task directory preparation never owns Registry mutation I/O.
+  // Direct PAIR-owned preparation implementation; retained upstream hooks bind
+  // the existing Registry/controller/SessionStore contracts without renaming.
+  await applyWorkspacePreparationSources(upstream)
+  await applyWorkspaceControllerSources(upstream)
   await applyLockedPatch(upstream,join(patches,'workspace-default-preparation.patch'),
     await json(join(patches,'workspace-default-preparation.lock.json')))
   // Manual directory adoption reports pending/uncertain outcomes without
   // automatically duplicating a request or selecting a stale result.
-  await applyLockedPatch(upstream,join(patches,'workspace-manual-adoption-feedback.patch'),
-    await json(join(patches,'workspace-manual-adoption-feedback.lock.json')))
+  await applyWorkspacePickerSources(upstream)
   // Optional settled-document presentation hook; ordinary chat and streaming retain the stock renderer.
-  await applyLockedPatch(upstream,join(patches,'markdown-document-adapter.patch'),
-    await json(join(patches,'markdown-document-adapter.lock.json')))
+  await applyMarkdownDocumentSources(upstream)
   // Keep Inspector virtual module metadata producer-portable.
   await applyLockedPatch(upstream,join(patches,'inspector-css-path.patch'),
     await json(join(patches,'inspector-css-path.lock.json')))
@@ -150,9 +168,8 @@ export async function verifyFactoryPiDependencies({upstream}) {
   assert.equal(receipt.piAgentCoreSource,'145f6b3a1f9239e82e587ad60a17290227ae1b55')
   assert.equal(receipt.factorySha256,factoryDigest(process.platform))
 }
-export async function buildFactory({upstream}) {
+export async function prepareFactoryBuildDependencies({upstream}) {
   const parent = join(upstream,'.pair-build-deps')
-  const factory = join(upstream,'.pair-factory')
   await mkdir(parent,{recursive:true})
   const deps = {}
   for (const name of ['pi','esbuild']) {
@@ -161,13 +178,39 @@ export async function buildFactory({upstream}) {
       await copyFile(join(factoryRoot,'build-deps',name,n), join(target,n))
     await run(process.execPath,[npmCli(),'ci','--ignore-scripts','--no-audit','--no-fund','--include=optional'],{cwd:target})
   }
+  return deps
+}
+// Original stock native dependency graph, one physical package per identity.
+export async function linkBuiltNativeDependencies({upstream,packageDir,dependencies,pi,additionalPackages={}}){
+  const packages=new Map(Object.entries(additionalPackages))
+  for (const cat of await readdir(join(upstream,'packages'),{withFileTypes:true})) {
+    if (!cat.isDirectory()) continue
+    const dir = join(upstream,'packages',cat.name)
+    for (const pkg of await readdir(dir,{withFileTypes:true})) {
+      if (!pkg.isDirectory()) continue
+      const path = join(dir,pkg.name), p = join(path,'package.json')
+      if (existsSync(p)) packages.set((await json(p)).name,path)
+    }
+  }
+  for (const name of ['cordis','schemastery']) packages.set('@deepseek-ai/'+name,join(upstream,'vendor',name))
+  if(pi)packages.set('@earendil-works/pi-ai',join(pi,'node_modules/@earendil-works/pi-ai'))
+  packages.set('@deepseek-ai/node-addon-system',join(upstream,'native/system/packages/entry'))
+  packages.set('zod',join(upstream,'node_modules/zod'))
+  for (const [name,version] of Object.entries(dependencies)) {
+    const dest = packages.get(name); assert(dest,'Missing factory dependency '+name)
+    const {version:found} = await json(join(dest,'package.json')); assert.equal(found,version,'Factory dependency '+name)
+    await linkDir(dest,join(packageDir,'node_modules',name))
+  }
+}
+export async function buildFactory({upstream}) {
+  const factory=join(upstream,'.pair-factory'),deps=await prepareFactoryBuildDependencies({upstream})
   await run(process.execPath,[join(factoryRoot,'build-factory.mjs'),'--compiler-dir',deps.esbuild,'--pi-dir',deps.pi,
     ...(process.platform === 'win32' ? [] : ['--variant','mac-web-20261215']),'--out',factory])
   assert.equal(hash(await readFile(join(factory,'index.mjs'))),factoryDigest(process.platform))
   // Factory and Provider use separate Pi 1.12 roots; stock DSH Pi AI remains 1.11.
   // Build using source workspace modules; never borrow node_modules from a deployed product.
   const manifestPath = join(factory,'package.json')
-  const manifest = await json(manifestPath), packages = new Map()
+  const manifest = await json(manifestPath)
   // The Factory retains its independently pinned and verified Pi 1.12 package graph.
   // Its reviewed host ABI binds to the exact RC1 Cordis/Schemastery tuple.
   // The independently generated per-platform Factory output pins remain separate from this external dependency tuple.
@@ -179,23 +222,7 @@ export async function buildFactory({upstream}) {
     if (name.startsWith('@deepseek-ai/dsh-')) manifest.dependencies[name] = upstreamLock.packageVersion
     if (Object.hasOwn(versions,name)) manifest.dependencies[name] = versions[name]
   }
-  for (const cat of await readdir(join(upstream,'packages'),{withFileTypes:true})) {
-    if (!cat.isDirectory()) continue
-    const dir = join(upstream,'packages',cat.name)
-    for (const pkg of await readdir(dir,{withFileTypes:true})) {
-      if (!pkg.isDirectory()) continue
-      const path = join(dir,pkg.name), p = join(path,'package.json')
-      if (existsSync(p)) packages.set((await json(p)).name,path)
-    }
-  }
-  for (const name of ['cordis','schemastery']) packages.set('@deepseek-ai/'+name,join(upstream,'vendor',name))
-  packages.set('@earendil-works/pi-ai', join(deps.pi,'node_modules/@earendil-works/pi-ai'))
-  packages.set('zod',join(upstream,'node_modules/zod'))
-  for (const [name,version] of Object.entries(manifest.dependencies)) {
-    const dest = packages.get(name); assert(dest,'Missing factory dependency '+name)
-    const {version:found} = await json(join(dest,'package.json')); assert.equal(found,version,'Factory dependency '+name)
-    await linkDir(dest,join(factory,'node_modules',name))
-  }
+  await linkBuiltNativeDependencies({upstream,packageDir:factory,dependencies:manifest.dependencies,pi:deps.pi})
   await writeFile(manifestPath, JSON.stringify(manifest,null,2)+'\n')
   await linkDir(factory,join(upstream,'node_modules/@pair/agent-factory'))
   await verifyFactoryPiDependencies({upstream})
