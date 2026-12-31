@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { upstreamLock, verifyUpstreamInputs } from '../../../apps/pair-web/upstream.mjs'
 import { stageClosure } from '../skill-center/closure.mjs'
 import { canonicalProductVersions } from '../../../apps/pair-web/canonical-product-cohort.mjs'
+import {verifyCanonicalNativeClientPreset} from '../../../packages/host-integration/canonical-native-sources/compose.mjs'
 
 const root=realpathSync(fileURLToPath(new URL('../../../',import.meta.url)))
 const host=upstreamLock.packageVersion
@@ -190,7 +191,9 @@ export async function packFeaturePlugins({upstream,nativeBuild,outDir}){
   validateStageMarker(marker,commit);const selection=featureSourceSelection(marker);verifyGitInputs(commit,selection.trees)
   const origin=json(physicalFile(join(upstream,'.pair-upstream-origin.json')))
   assert.equal(origin.source,'vendored-git-tree');assert.equal(origin.commit,upstreamLock.commit);assert.equal(origin.tree,upstreamLock.tree);assert.equal(origin.lock,upstreamLock.pnpmLockSha256)
-  const verifiedLock=await verifyFeatureWorkspaceLock({upstream,marker});assert.equal(shaFile(physicalFile(join(upstream,'packages/client/tsdown.client.ts'))),presetDigest)
+  const verifiedLock=await verifyFeatureWorkspaceLock({upstream,marker})
+  if(verifiedLock)assert.equal((await verifyCanonicalNativeClientPreset({upstream})).originalSha256,presetDigest)
+  else assert.equal(shaFile(physicalFile(join(upstream,'packages/client/tsdown.client.ts'))),presetDigest)
   const store=physicalDir(join(upstream,'node_modules','.pnpm'))
   const builds=Object.fromEntries(Object.keys(layouts).map(key=>{const built=physicalDir(join(nativeBuild,key));return [key,{built,...verifySourceBuild({upstream,built,marker,key,store})}]}))
   // All source/compiler pins validated before creating the new staging directory.

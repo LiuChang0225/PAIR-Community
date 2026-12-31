@@ -8,11 +8,11 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
 import {canonicalNativeSourcePlan,applyCanonicalNativeProductSources,renderCanonicalWorkspaceLock} from './compose.mjs'
 test('normal canonical source plan locks exact original paths and refuses partial unknown inputs',async()=>{
- const plan=await canonicalNativeSourcePlan();assert.equal(plan.length,242)
+ const plan=await canonicalNativeSourcePlan();assert.equal(plan.length,243)
  const upstream=await realpath(await mkdtemp(join(tmpdir(),'pair-source-plan-')))
  try{
   for(const row of plan){const p=join(upstream,row.target);await mkdir(dirname(p),{recursive:true});await writeFile(p,row.input,{flag:'wx'})}
-  assert.deepEqual(await applyCanonicalNativeProductSources({upstream}),{sourceFiles:242,applied:false,scope:'canonical-native-source-not-activation'})
+  assert.deepEqual(await applyCanonicalNativeProductSources({upstream}),{sourceFiles:243,applied:false,scope:'canonical-native-source-not-activation'})
   const bad=join(upstream,plan.at(-1).target);await writeFile(bad,'unknown')
   await assert.rejects(applyCanonicalNativeProductSources({upstream}),/ordinary native source input differs/)
   assert.equal(await readFile(bad,'utf8'),'unknown')

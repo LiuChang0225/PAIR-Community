@@ -22,7 +22,7 @@ export async function canonicalNativeSourcePlan(){
  assert.equal(lock.schema,1);assert.equal(lock.upstreamRevision,'a27af8b2726eccfcbdbffc1c79b5100248bb81bc')
  const seen=new Set(),plan=[]
  for(const row of lock.files){
-  assert(ownPath(row.target)&&(/^(?:packages\/[^/]+\/[^/]+|apps\/cli|vendor\/(?:cordis|loader))\/src\//.test(row.target)||['tsconfig.base.json','packages/core/session-store/tsconfig.json','packages/workspace/workspace/package.json','packages/core/session-store/package.json','packages/api/session-controller/package.json','packages/api/session-controller/tsconfig.host.json','packages/api/session-controller/tsconfig.client.json','packages/client/modules/tsconfig.host.json','packages/api/workspace-files/tsconfig.host.json','packages/api/remote-access/tsconfig.host.json','packages/client/file-upload/tsconfig.host.json','packages/api/job-controller/tsconfig.host.json','packages/api/terminal-controller/tsconfig.host.json','packages/client/hmr/tsconfig.host.json','packages/client/ui-connector-account/tsconfig.host.json','packages/client/ui-session-status/tsconfig.host.json','packages/interaction/action-cards/tsconfig.json','packages/extensions/plugin-recommendations/tsconfig.json','packages/client/ui-conversation/package.json','packages/client/ui-settings-models/tests/apply.client.spec.ts'].includes(row.target)))
+  assert(ownPath(row.target)&&(/^(?:packages\/[^/]+\/[^/]+|apps\/cli|vendor\/(?:cordis|loader))\/src\//.test(row.target)||['tsconfig.base.json','packages/core/session-store/tsconfig.json','packages/workspace/workspace/package.json','packages/core/session-store/package.json','packages/api/session-controller/package.json','packages/api/session-controller/tsconfig.host.json','packages/api/session-controller/tsconfig.client.json','packages/client/modules/tsconfig.host.json','packages/api/workspace-files/tsconfig.host.json','packages/api/remote-access/tsconfig.host.json','packages/client/file-upload/tsconfig.host.json','packages/api/job-controller/tsconfig.host.json','packages/api/terminal-controller/tsconfig.host.json','packages/client/hmr/tsconfig.host.json','packages/client/ui-connector-account/tsconfig.host.json','packages/client/ui-session-status/tsconfig.host.json','packages/interaction/action-cards/tsconfig.json','packages/extensions/plugin-recommendations/tsconfig.json','packages/client/ui-conversation/package.json','packages/client/ui-settings-models/tests/apply.client.spec.ts','packages/client/tsdown.client.ts'].includes(row.target)))
   assert(ownPath(row.source)&&row.source.startsWith('packages/host-integration/'))
   assert(!seen.has(row.target));seen.add(row.target)
   assert(row.before===null||digest(row.before));assert(digest(row.after))
@@ -30,6 +30,15 @@ export async function canonicalNativeSourcePlan(){
   plan.push({...row,input})
  }
  return Object.freeze(plan)
+}
+/** The canonical compiler extends the reviewed original preset by one
+ * opt-in portable namespace hook. Legacy builds retain the original pin. */
+export async function verifyCanonicalNativeClientPreset({upstream}){
+ const target='packages/client/tsdown.client.ts'
+ const row=(await canonicalNativeSourcePlan()).find(row=>row.target===target)
+ assert(row&&row.before===sha(await bytes(join(root,'vendor/dsh',target))),'original native client preset differs')
+ assert.deepEqual(await bytes(join(upstream,target)),row.input,'canonical native client preset differs')
+ return Object.freeze({originalSha256:row.before,canonicalSha256:row.after})
 }
 export async function applyCanonicalNativeProductSources({upstream}){
  assert(isAbsolute(upstream));assert.equal(await realpath(upstream),upstream)

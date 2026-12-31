@@ -8,7 +8,22 @@ import {join,dirname,relative,isAbsolute,resolve,basename,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {readNativeModelsSources,repoRoot,modelsUiName,sha} from './source-contract.mjs'
 import {standardArchiveMemberRosterBytes} from '../../../apps/pair-web/standard-archive-roster.mjs'
-import {verifyCanonicalWorkspaceLock} from '../../../packages/host-integration/canonical-native-sources/compose.mjs'
+import {canonicalModelsPairPins} from '../../../apps/pair-web/canonical-product-cohort.mjs'
+import {verifyCanonicalWorkspaceLock,verifyCanonicalNativeClientPreset} from '../../../packages/host-integration/canonical-native-sources/compose.mjs'
+// Exact alpha.20 native stylesheet identities from the approved portable
+// artifact. The logical paths, not the build-machine location, select the
+// original Lightning CSS namespaces. No generated JS or CSS is rewritten.
+const portableModelsCssNamespaces=Object.freeze({
+ 'src/client/ModelsSection.module.css':'zYoETG',
+ 'src/client/OnboardingModal.module.css':'ZKY9La',
+ 'src/client/DeepSeekOnboardingDialog.module.css':'zvGMyG',
+ 'src/client/WelcomeNotice.module.css':'Uc-ZXq',
+})
+const approvedPortableModelsOutputs=Object.freeze({
+ 'lib/index.js':'b343efb48c5443f30915417829682cb5bf1292b86fd1a709317fcd8fe21e8eec',
+ 'lib/client.js':'312e206796ab29e6e54423ba6ce820173858790e6d23ec4fb9e1ac73d331f495',
+ 'lib/client.js.map':'2108408f98b5ac0cfaaa5ea5efb43f705beb415c36071a35e8b28d91cbd16374',
+})
 const json=path=>JSON.parse(readFileSync(path,'utf8'))
 const inside=(a,b)=>{const r=relative(a,b);return r!==''&&!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep)}
 function exactDir(p){
@@ -20,13 +35,15 @@ function exactDir(p){
  * separately bound by the owning source build marker. */
 export async function verifyNativeModelsSdkLock({upstream,canonicalWorkspaceLock}){
  const {lock}=readNativeModelsSources()
- assert.equal(sha(readFileSync(join(upstream,'packages/client/tsdown.client.ts'))),lock.build.nativeClientPresetSha256,'native SDK pin drift')
  if(canonicalWorkspaceLock!==undefined){
+  const preset=await verifyCanonicalNativeClientPreset({upstream})
+  assert.equal(preset.originalSha256,lock.build.nativeClientPresetSha256,'original native SDK preset pin drift')
   const verified=await verifyCanonicalWorkspaceLock({upstream})
   assert.equal(verified.originalSha256,lock.build.pnpmLockSha256,'original native SDK lock pin drift')
   assert.deepEqual(verified,canonicalWorkspaceLock,'canonical native SDK build marker lock differs')
   return verified
  }
+ assert.equal(sha(readFileSync(join(upstream,'packages/client/tsdown.client.ts'))),lock.build.nativeClientPresetSha256,'native SDK pin drift')
  assert.equal(sha(readFileSync(join(upstream,'pnpm-lock.yaml'))),lock.build.pnpmLockSha256,'native SDK pin drift')
 }
 export async function buildNativeModelsCandidate({upstream,out,canonicalWorkspaceLock}){
@@ -74,8 +91,10 @@ export async function buildNativeModelsCandidate({upstream,out,canonicalWorkspac
  const config={...tsconfig,extends:join(upstream,'tsconfig.base.client.json'),references,compilerOptions:{...tsconfig.compilerOptions,tsBuildInfoFile:join(out,'models.tsbuildinfo')}}
  writeFileSync(join(stage,'tsconfig.json'),JSON.stringify(config,null,2)+'\n',{flag:'wx'})
  const conf=join(out,'tsdown.models.mts')
+ if(verifiedLock)assert.deepEqual(Object.keys(source).filter(p=>p.endsWith('.module.css')).sort(),Object.keys(portableModelsCssNamespaces).sort(),'portable Models stylesheet roster differs')
+ const cssOptions=verifiedLock?','+JSON.stringify({cssModuleNamespaces:portableModelsCssNamespaces}):''
  writeFileSync(conf,'import { clientBundle } from '+JSON.stringify(pathToFileURL(join(upstream,'packages/client/tsdown.client.ts')).href)+';\n'+
-  'const p='+JSON.stringify(stage)+';\nexport default () => {const [host,client]=clientBundle(p,["src/index.ts"])({env:{}}); return ['+
+  'const p='+JSON.stringify(stage)+';\nexport default () => {const [host,client]=clientBundle(p,["src/index.ts"]'+cssOptions+')({env:{}}); return ['+
   '{...host,cwd:p,entry:[p+"/src/index.ts"],target:"node24.22.3",tsconfig:'+JSON.stringify(join(upstream,'tsconfig.base.json'))+'},'+
   '{...client,cwd:p,tsconfig:'+JSON.stringify(join(upstream,'tsconfig.base.client.json'))+'}]};\n',{flag:'wx'})
  const logs=[]
@@ -116,6 +135,11 @@ export async function buildNativeModelsCandidate({upstream,out,canonicalWorkspac
  assert(fuzzysortLicense,'expected mapped library not found')
  writeFileSync(join(stage,'lib/client.js.map'),JSON.stringify(map))
  writeFileSync(join(stage,'FUZZYSORT-LICENSE.txt'),fuzzysortLicense,{flag:'wx'})
+ if(verifiedLock){
+  const actual=Object.fromEntries(Object.keys(approvedPortableModelsOutputs).map(file=>[file,sha(readFileSync(join(stage,file)))]))
+  console.log('Canonical Models native output pins',JSON.stringify(actual))
+  assert.deepEqual(actual,approvedPortableModelsOutputs,'portable Models native output differs')
+ }
  const pack=join(out,'pack');mkdirSync(pack)
  // Explicit distributable stage; no node_modules, source build cache or
  // personal paths. Source roster and attribution accompany native runtime.
@@ -128,6 +152,11 @@ export async function buildNativeModelsCandidate({upstream,out,canonicalWorkspac
  const archive=join(out,packed.filename),bytes=readFileSync(archive),archiveSha256=sha(bytes)
  const roster=standardArchiveMemberRosterBytes({archiveBytes:bytes,expectedName:manifest.name,expectedVersion:manifest.version,expectedArchiveSha256:archiveSha256})
  writeFileSync(join(out,'members.json'),roster,{flag:'wx'})
+ if(verifiedLock){
+  const members=JSON.parse(roster)
+  console.log('Canonical Models archive pins',JSON.stringify({archiveSha256,bytes:bytes.length,memberCount:members.memberCount,files:members.files}))
+  assert.equal(archiveSha256,canonicalModelsPairPins[modelsUiName],'portable Models archive differs')
+ }
  const receipt={kind:'maintained-source-native-models-candidate-not-production-admitted',name:manifest.name,version:manifest.version,archive:basename(archive),archiveSha256,bytes:bytes.length,memberCount:JSON.parse(roster).memberCount,memberRosterSha256:sha(roster),sourceRosterSha256:sha(source['SOURCE-ROSTER.json']),clientSha256:sha(readFileSync(join(pack,'lib/client.js'))),hostSha256:sha(readFileSync(join(pack,'lib/index.js'))),canonicalBackend:lock.canonical,sourceBuild:true,nativeBundle:true,typecheck:true,productQualified:false,...(verifiedLock?{canonicalWorkspaceLockSha256:verifiedLock.canonicalSha256}:{})}
  writeFileSync(join(out,'receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx'});return receipt
 }

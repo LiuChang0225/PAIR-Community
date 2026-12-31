@@ -996,6 +996,16 @@
       }
     },
     {
+      "target": "packages/client/tsdown.client.ts",
+      "before": "9f2e41956a302d21caa81fe11bff590f0ab9a69ca18c60c36c061114367fa481",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/client/tsdown.client.ts",
+      "after": "07d1f90286a562f5fb0561249c676bb1ff14d1b72ce78780f09e2e30619574d7",
+      "origin": {
+        "owner": "canonical-native-client-preset",
+        "purpose": "opt-in portable actual CSS module compiler namespace; default unchanged"
+      }
+    },
+    {
       "target": "packages/client/ui-action-cards/src/client/locales.ts",
       "before": "e1fc9bc913a75973d40cd55a6c225c292b98233aa4013ebca6c00c0f91026028",
       "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-action-cards/src/client/locales.ts",

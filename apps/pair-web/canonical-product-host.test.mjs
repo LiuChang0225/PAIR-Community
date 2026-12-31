@@ -107,6 +107,8 @@ test('both downstream source packers require the exact canonical lock receipt wi
   await put(rel,await readFile(new URL('vendor/dsh/'+rel,source)))
  await models({upstream});await feature({upstream,marker:{}})
  const plan=await canonicalNativeSourcePlan()
+ const preset=plan.find(r=>r.target==='packages/client/tsdown.client.ts')
+ await put(preset.target,preset.input)
  for(const target of ['packages/api/session-controller/package.json','packages/client/ui-conversation/package.json','packages/core/session-store/package.json'])
   await put(target,plan.find(r=>r.target===target).input)
  const authorityRoot='.pair-host-core/session-authority',authority=new URL('packages/host-integration/session-authority/',source)
@@ -139,6 +141,9 @@ test('both downstream source packers require the exact canonical lock receipt wi
  assert.deepEqual(await models({upstream,canonicalWorkspaceLock}),canonicalWorkspaceLock)
  await assert.rejects(models({upstream}),/native SDK pin drift/)
  await assert.rejects(feature({upstream,marker:{}}),/does not match/)
+ await put(preset.target,Buffer.concat([preset.input,Buffer.from('\n')]))
+ await assert.rejects(models({upstream,canonicalWorkspaceLock}),/canonical native client preset differs/)
+ await put(preset.target,preset.input)
  const wrong={...canonicalWorkspaceLock,canonicalSha256:'0'.repeat(64)}
  await assert.rejects(models({upstream,canonicalWorkspaceLock:wrong}),/marker lock differs/)
  if(['darwin','win32'].includes(process.platform))await assert.rejects(feature({upstream,marker:{...marker,canonicalWorkspaceLock:wrong}}),/marker lock differs/)

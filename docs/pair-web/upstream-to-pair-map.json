@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "77052774980e6de5c0e5ba62e01eb90a8ab277d143332a397dff02209ed0129a",
+    "sha256": "497cf0d387a34fadfad03c5f6bd7a288c04db1969769b40d83e5595b5759aea0",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -543,6 +543,12 @@
         "source": "packages/host-integration/canonical-native-sources/src/packages/client/remote-connection/src/remote-sessions.ts",
         "upstreamBeforeSha256": "81097eeca7248e1ed2effad870a93ac0cd8968cac354b2344088244130bb5b53",
         "currentSha256": "943c292ab1786cc1e36f800d4f1be05ade34f7f6ad8ffb69137b73f71a5913cf"
+      },
+      {
+        "target": "packages/client/tsdown.client.ts",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/client/tsdown.client.ts",
+        "upstreamBeforeSha256": "9f2e41956a302d21caa81fe11bff590f0ab9a69ca18c60c36c061114367fa481",
+        "currentSha256": "07d1f90286a562f5fb0561249c676bb1ff14d1b72ce78780f09e2e30619574d7"
       },
       {
         "target": "packages/client/ui-action-cards/src/client/locales.ts",
@@ -1567,15 +1573,15 @@
     },
     {
       "path": "apps/pair-web/build-plugins.mjs",
-      "sha256": "cc3ef371d1e9b25cfce70f993aa666012cb1cbec824aaf3aa378405b3be6a837"
+      "sha256": "987cec3dc5a74e4956e2468d255db8aad7eae77ab9e855450f45cda6b67a34ae"
     },
     {
       "path": "packages/host-integration/canonical-native-sources/compose.mjs",
-      "sha256": "e6d46cb16a7de9aa9f1bfc8ffc6f02b5081ddcd9b66499cde773ddda7146f3fa"
+      "sha256": "36787f5be859d0736fcf71f23b27ebee94669aee397ddf8d0727a550662cc712"
     },
     {
       "path": "packages/host-integration/canonical-native-sources/compose.test.mjs",
-      "sha256": "3283e7243efd7f6472313ccac938be131a3152a16114e844f75286b21de92f35"
+      "sha256": "a71439ffc46cd1d6c16d89dc3f42d4bd3ae76724f0b9fd7ba7c806792b95586c"
     },
     {
       "path": "packages/host-integration/session-authority/package.json",
@@ -1599,15 +1605,15 @@
     },
     {
       "path": "apps/pair-web/canonical-product-host.test.mjs",
-      "sha256": "61523ca4873c9c986d7b1f4a475cdfa8489049139c5e0d6a859b86e36e57ff52"
+      "sha256": "f6df93e73e87a6d807c546b5d104ccf100e68a86291c05af1bc585929d69e1ed"
     },
     {
       "path": "distribution/cordis/rc3-feature-plugins/build-rc3.mjs",
-      "sha256": "3b17f383e324e472cb4519c99787d1e31fd7ca7c2923cc302cba6012b7d5f0fa"
+      "sha256": "b5acb331a205047b981b108a20bfde5812a1671308af5dcf85ec3dd1ce5f4124"
     },
     {
       "path": "plugins/llm-provider/models-ui-native/build-native.mjs",
-      "sha256": "319538134ed842ef3a5568d74c1fdced01902cc4e50337fc9a15260cc164b3a5"
+      "sha256": "064e71b0679343b9503745f8fd8a68394d26d25f09afb6da88fb373cab1619e6"
     }
   ]
 }
