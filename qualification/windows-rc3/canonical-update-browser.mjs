@@ -7,7 +7,22 @@ import {join} from 'node:path'
 
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x)
-const sendEndpoints=new Set(['session/send','session/sendMessage','session/followup','session/submitProviderPreviewText'])
+// Native Pi uses session/prompt, and the alternate source session uses
+// session/submitText. Count admission attempts at transport irrespective of
+// success; primary byte equality alone misses a refused/replayed prompt.
+const sendEndpoints=new Set(['session/prompt','session/submitText','session/send','session/sendMessage','session/followup','session/submitProviderPreviewText'])
+export function isNativeSendEndpoint(endpoint){
+ return typeof endpoint==='string'&&sendEndpoints.has(endpoint.startsWith('/api/')?endpoint.slice('/api/'.length):endpoint)
+}
+export function createNativeSendObserver(){
+ let count=0
+ const observe=(...endpoints)=>{if(!endpoints.some(isNativeSendEndpoint))return false;count++;return true}
+ return Object.freeze({
+  http(path){return typeof path==='string'&&path.startsWith('/api/')&&observe(path)},
+  frame(frame){return observe(frame?.endpoint,frame?.method)},
+  count:()=>count
+ })
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 export async function until(f,ms,label){
  const end=performance.now()+ms
@@ -79,11 +94,11 @@ async function openContext({chromium,browserExe,userData,url}){
   args:['--disable-background-networking','--disable-sync','--disk-cache-size=1048576','--media-cache-size=1048576'],
   viewport:{width:1440,height:900},locale:'en-US',serviceWorkers:'block'})
  const p=ctx.pages()[0]??await ctx.newPage();p.setDefaultTimeout(60000)
- const events=[],snapshots=new Map();let remote=0,sends=0,physical=0,navigations=0
+ const events=[],snapshots=new Map(),sendObserver=createNativeSendObserver();let remote=0,physical=0,navigations=0
  await ctx.route('**/*',r=>{
   const u=new URL(r.request().url())
   if(u.origin===origin||['data:','blob:','about:'].includes(u.protocol)){
-   if(sendEndpoints.has(u.pathname.slice('/api/'.length))&&u.pathname.startsWith('/api/'))sends++
+   if(sendObserver.http(u.pathname))return r.abort()
    return r.continue()
   }
   remote++;return r.abort()
@@ -94,7 +109,7 @@ async function openContext({chromium,browserExe,userData,url}){
   const u=new URL(s.url())
   if(u.origin!==origin.replace('http:','ws:')||u.pathname!=='/api/remote.mux'){remote++;return}
   const epoch=++physical
-  s.on('framesent',e=>{try{const f=JSON.parse(e.payload);if(sendEndpoints.has(f.endpoint)||sendEndpoints.has(f.method))sends++}catch{}})
+  s.on('framesent',e=>{try{sendObserver.frame(JSON.parse(e.payload))}catch{}})
   s.on('framereceived',e=>{try{const f=JSON.parse(e.payload);if(f.type==='item'&&f.value?.type==='snapshot'&&uuid(f.value.header?.id))snapshots.set(f.value.header.id,epoch)}catch{}})
  })
  p.on('response',r=>{
@@ -102,8 +117,8 @@ async function openContext({chromium,browserExe,userData,url}){
   if(u.origin!==origin||!u.pathname.startsWith('/api/pair-enterprise-update-qualification/')||!r.ok())return
   void r.json().then(value=>{assert(events.length<2048);events.push(observedPanelValue(u.pathname,value))}).catch(()=>{})
  })
- const stats=()=>({remote,sends,physical,navigations})
- return {ctx,p,origin,events,snapshots,stats,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sends,0,'Unexpected model send/replay')}}
+ const stats=()=>({remote,sends:sendObserver.count(),physical,navigations})
+ return {ctx,p,origin,events,snapshots,stats,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
 }
 async function openNative(view,url){
  const p=view.p

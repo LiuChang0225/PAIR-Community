@@ -28,7 +28,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -59,4 +59,22 @@ test('browser observation never retains raw grant or bootstrap URL, cold draft s
  assert(!/grant|secret|token=|rawBody/.test(JSON.stringify(observed)))
  assert.equal(sameOriginDraftScope('http://127.0.0.1:1111','http://127.0.0.1:1111'),'same-origin-required')
  assert.equal(sameOriginDraftScope('http://127.0.0.1:1111','http://127.0.0.1:2222'),'unverified-different-origin')
+})
+
+test('ordinary Pi and alternate native send attempts are forbidden before any persistence or result',()=>{
+ const observer=createNativeSendObserver()
+ for(const endpoint of ['session/prompt','session/submitText','session/send','session/sendMessage','session/followup','session/submitProviderPreviewText']){
+  assert(isNativeSendEndpoint(endpoint),'native mux attempt must be counted')
+  assert(isNativeSendEndpoint('/api/'+endpoint),'native HTTP attempt must be counted before a response')
+  assert(observer.frame({type:'open',endpoint}))
+  assert(observer.http('/api/'+endpoint),'actual HTTP observer must count and refuse immediately')
+ }
+ // No reply, persistence, or successful inference event has occurred.
+ assert.equal(observer.count(),12)
+ assert(observer.frame({type:'client-request',method:'session/prompt'}))
+ assert(!observer.frame({type:'open',endpoint:'session/list'}))
+ assert(!observer.http('/api/session/rename'))
+ assert.equal(observer.count(),13)
+ for(const endpoint of ['session/rename','session/create','session/list','session/historyProviderPreviewText','/api/pair-meetings/edit'])assert(!isNativeSendEndpoint(endpoint))
+ assert(!isNativeSendEndpoint(undefined))
 })
