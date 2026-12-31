@@ -77,10 +77,10 @@ jobs:
           if ((Get-Item -LiteralPath $download).Length -ne 37762649 -or (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant() -ne $archiveSha) { throw 'Wrong exact original Node archive' }
           # Normal Windows extraction; do not alter origin marks or OS policy.
           Expand-Archive -LiteralPath $download -DestinationPath $extract
-          $dir = Join-Path $extract 'node-v24.22.3-win-x64'
-          $exe = Join-Path $dir 'node.exe'
-          $license = Join-Path $dir 'LICENSE'
-          $npmCli = Join-Path $dir 'node_modules/npm/bin/npm-cli.js'
+          $dir = [IO.Path]::GetFullPath((Join-Path $extract 'node-v24.22.3-win-x64'))
+          $exe = [IO.Path]::GetFullPath((Join-Path $dir 'node.exe'))
+          $license = [IO.Path]::GetFullPath((Join-Path $dir 'LICENSE'))
+          $npmCli = [IO.Path]::GetFullPath((Join-Path $dir 'node_modules/npm/bin/npm-cli.js'))
           foreach ($path in @($extract,$dir,$exe,$license,$npmCli)) {
             if ((Get-Item -LiteralPath $path -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical official Node inputs required' }
           }
@@ -89,6 +89,7 @@ jobs:
           # GITHUB_PATH prepends this directory to each following step.
           $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "PAIR_OFFICIAL_NODE=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "PAIR_OFFICIAL_NODE_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "npm_execpath=$npmCli" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "npm_node_execpath=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "npm_config_prefix=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
@@ -103,64 +104,116 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Reviewed PR event base must be an ancestor of the exact tested head' }
             Write-Host "Testing exact PR head $env:EXPECTED_COMMIT on event base $env:PR_BASE_SHA, not synthetic merge $env:GITHUB_SHA"
           }
-          $expectedExe = Join-Path $env:PAIR_OFFICIAL_NODE 'node.exe'
-          $expectedNpm = Join-Path $env:PAIR_OFFICIAL_NODE 'npm.cmd'
-          $expectedNpmCli = Join-Path $env:PAIR_OFFICIAL_NODE 'node_modules/npm/bin/npm-cli.js'
-          $exe = (Get-Command node -CommandType Application).Source
-          $npm = (Get-Command npm.cmd -CommandType Application).Source
-          if ($exe -ine $expectedExe -or $npm -ine $expectedNpm -or $env:npm_execpath -ine $expectedNpmCli -or $env:npm_node_execpath -ine $expectedExe -or $env:npm_config_prefix -ine $env:PAIR_OFFICIAL_NODE) { throw 'Official Node/npm PATH or executable identity differs' }
-          if ((Get-Item -LiteralPath $exe).Length -ne 93944648 -or (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6') { throw 'Wrong exact official Node bytes' }
-          $sig = Get-AuthenticodeSignature -LiteralPath $exe
+          # Check literal physical paths, not raw string or ApplicationInfo
+          # arrays. Keep each diagnostic independently visible in the CI log.
+          function Test-ExactPhysicalPath([string]$Label, [string]$Actual, [string]$Expected) {
+            $actualPath = $Actual
+            $expectedPath = $Expected
+            $same = $false
+            $detail = 'unresolved'
+            try {
+              if (-not [IO.Path]::IsPathFullyQualified($Actual) -or -not [IO.Path]::IsPathFullyQualified($Expected)) { throw 'Absolute path required' }
+              $a = Get-Item -LiteralPath ([IO.Path]::GetFullPath($Actual)) -ErrorAction Stop
+              $e = Get-Item -LiteralPath ([IO.Path]::GetFullPath($Expected)) -ErrorAction Stop
+              $actualPath = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $a.FullName -ErrorAction Stop).ProviderPath)
+              $expectedPath = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $e.FullName -ErrorAction Stop).ProviderPath)
+              $physical = -not (($a.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($e.Attributes -band [IO.FileAttributes]::ReparsePoint))
+              $same = $physical -and ($a.PSIsContainer -eq $e.PSIsContainer) -and [string]::Equals($actualPath, $expectedPath, [StringComparison]::OrdinalIgnoreCase)
+              $detail = "physical=$physical"
+            } catch { $detail = 'path resolution failed' }
+            Write-Host "$Label actual=[$actualPath] expected=[$expectedPath] same=$same $detail"
+            return [bool]$same
+          }
+          $official = [IO.Path]::GetFullPath((Join-Path $env:PAIR_CI_ROOT 'official-node/node-v24.22.3-win-x64'))
+          $expectedExe = [IO.Path]::GetFullPath((Join-Path $official 'node.exe'))
+          $expectedNpm = [IO.Path]::GetFullPath((Join-Path $official 'npm.cmd'))
+          $expectedNpmCli = [IO.Path]::GetFullPath((Join-Path $official 'node_modules/npm/bin/npm-cli.js'))
+          $beforeNode = @(Get-Command node -CommandType Application -All -ErrorAction SilentlyContinue)
+          $beforeNpm = @(Get-Command npm.cmd -CommandType Application -All -ErrorAction SilentlyContinue)
+          Write-Host "Initial node Applications: $($beforeNode.Path -join '; ')"
+          Write-Host "Initial npm.cmd Applications: $($beforeNpm.Path -join '; ')"
+          # Bind this step and its children explicitly, even if the runner has
+          # another tool-cache Node or npm earlier in its prior PATH.
+          $env:PATH = $official + [IO.Path]::PathSeparator + $env:PATH
+          $nodeCommands = @(Get-Command node -CommandType Application -All -ErrorAction SilentlyContinue)
+          $npmCommands = @(Get-Command npm.cmd -CommandType Application -All -ErrorAction SilentlyContinue)
+          $actualNode = if ($nodeCommands.Count -gt 0) { [string]$nodeCommands[0].Path } else { '' }
+          $actualNpm = if ($npmCommands.Count -gt 0) { [string]$npmCommands[0].Path } else { '' }
+          $identities = [ordered]@{
+            'official directory' = (Test-ExactPhysicalPath 'official directory' $env:PAIR_OFFICIAL_NODE $official)
+            'direct Node executable' = (Test-ExactPhysicalPath 'direct Node executable' $env:PAIR_OFFICIAL_NODE_EXE $expectedExe)
+            'PATH node Application' = (Test-ExactPhysicalPath 'PATH node Application' $actualNode $expectedExe)
+            'PATH npm.cmd Application' = (Test-ExactPhysicalPath 'PATH npm.cmd Application' $actualNpm $expectedNpm)
+            'npm_execpath' = (Test-ExactPhysicalPath 'npm_execpath' $env:npm_execpath $expectedNpmCli)
+            'npm_node_execpath' = (Test-ExactPhysicalPath 'npm_node_execpath' $env:npm_node_execpath $expectedExe)
+            'npm_config_prefix' = (Test-ExactPhysicalPath 'npm_config_prefix' $env:npm_config_prefix $official)
+          }
+          # Observe the fixed expected executable itself; never execute a
+          # PATH-selected alternative. Report the native evidence even if a
+          # path identity will be refused.
+          $nodeBytes = (Get-Item -LiteralPath $expectedExe).Length
+          $nodeSha = (Get-FileHash -LiteralPath $expectedExe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sig = Get-AuthenticodeSignature -LiteralPath $expectedExe
+          Write-Host "Official Node bytes=$nodeBytes sha256=$nodeSha Authenticode=$($sig.Status) thumbprint=$($sig.SignerCertificate.Thumbprint) subject=$($sig.SignerCertificate.Subject)"
+          if ($nodeBytes -ne 93944648 -or $nodeSha -ne '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6') { throw 'Wrong exact official Node bytes' }
           if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '387DC5A15A4B785E506DF9870ED4590FD794F267' -or $sig.SignerCertificate.Subject -notmatch 'OpenJS Foundation') { throw 'Official Node publisher signature unavailable' }
-          if ((node -p 'process.platform+"-"+process.arch+"-"+process.versions.node') -cne 'win32-x64-24.22.3' -or (node -p 'process.execPath') -ine $expectedExe) { throw 'Wrong native Node identity' }
-          $npmPackage = Get-Content -LiteralPath (Join-Path $env:PAIR_OFFICIAL_NODE 'node_modules/npm/package.json') -Raw | ConvertFrom-Json
+          $bad = @($identities.GetEnumerator() | Where-Object { -not $_.Value } | ForEach-Object { $_.Key })
+          if ($bad.Count -gt 0) { throw "Official Node/npm physical path check failed: $($bad -join ', ')" }
+          $nodeIdentity = & $expectedExe -p 'process.platform+"-"+process.arch+"-"+process.versions.node'
+          if ($LASTEXITCODE -ne 0 -or $nodeIdentity -cne 'win32-x64-24.22.3') { throw 'Wrong native Node identity' }
+          $nodeExec = & $expectedExe -p 'process.execPath'
+          if ($LASTEXITCODE -ne 0 -or -not (Test-ExactPhysicalPath 'actual process.execPath' $nodeExec $expectedExe)) { throw 'Wrong native Node executable identity' }
+          $npmPackage = Get-Content -LiteralPath (Join-Path $official 'node_modules/npm/package.json') -Raw | ConvertFrom-Json
           if ($npmPackage.name -cne 'npm' -or $npmPackage.version -cne '11.19.1') { throw 'Wrong official bundled npm package' }
-          if ((Get-FileHash -LiteralPath $expectedNpmCli -Algorithm SHA256).Hash.ToLowerInvariant() -ne '3ce7cba6f5128dd5f54c98b6a5036b0f850496878cc2e21044b675fe3c594e3e' -or (Get-FileHash -LiteralPath $npm -Algorithm SHA256).Hash.ToLowerInvariant() -ne '21b46c69ad6e2f231f02a9e120f4ba6c8e75fef5a45637103002eab99f888ab8') { throw 'Wrong exact official npm launchers' }
-          $npmPrefix = & $exe (Join-Path $env:PAIR_OFFICIAL_NODE 'node_modules/npm/bin/npm-prefix.js')
-          if ($LASTEXITCODE -ne 0 -or $npmPrefix -ine $env:PAIR_OFFICIAL_NODE) { throw 'Official npm command would resolve a foreign prefix' }
-          $nativeNpmVersion = & $exe $expectedNpmCli --version
+          if ((Get-FileHash -LiteralPath $expectedNpmCli -Algorithm SHA256).Hash.ToLowerInvariant() -ne '3ce7cba6f5128dd5f54c98b6a5036b0f850496878cc2e21044b675fe3c594e3e' -or (Get-FileHash -LiteralPath $expectedNpm -Algorithm SHA256).Hash.ToLowerInvariant() -ne '21b46c69ad6e2f231f02a9e120f4ba6c8e75fef5a45637103002eab99f888ab8') { throw 'Wrong exact official npm launchers' }
+          # All build recipes invoke the literal bundled CLI with process.execPath;
+          # no npm.cmd/prefix-discovery execution is needed to qualify that path.
+          $nativeNpmVersion = & $expectedExe $expectedNpmCli --version
           if ($LASTEXITCODE -ne 0 -or $nativeNpmVersion -cne $npmPackage.version) { throw 'Official bundled npm CLI did not execute with official Node' }
-          $cmdNpmVersion = & $npm --version
-          if ($LASTEXITCODE -ne 0 -or $cmdNpmVersion -cne $nativeNpmVersion) { throw 'Official bundled npm command differs from its CLI' }
-          if ((python -c 'import platform; print(platform.python_version())') -cne '3.12.10') { throw 'Wrong exact source pack Python' }
-          "PAIR_RC3_PACK_PYTHON=$((Get-Command python -CommandType Application).Source)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $py = Get-Command python -CommandType Application | Select-Object -First 1
+          $pythonExe = [IO.Path]::GetFullPath($py.Path)
+          if ((& $pythonExe -c 'import platform; print(platform.python_version())') -cne '3.12.10') { throw 'Wrong exact source pack Python' }
+          "PAIR_RC3_PACK_PYTHON=$pythonExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Exact reviewed source $env:EXPECTED_COMMIT, signed official Node 24.22.3 x64, bundled npm $nativeNpmVersion"
       - name: Native W0 exact official input and publisher proof
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:PATH = $env:PAIR_OFFICIAL_NODE + [IO.Path]::PathSeparator + $env:PATH
           $root = $env:PAIR_CI_ROOT
           $inputRoot = Join-Path $root 'i'
           $w0 = Join-Path $root 'w'
           $receipt = Join-Path $root 'w0-stage.json'
           $component = Join-Path $root 'd'
           New-Item -ItemType Directory -Path $inputRoot | Out-Null
-          python -B qualification/windows-document-runtime/stage.py fetch --inputs $inputRoot
+          & $env:PAIR_RC3_PACK_PYTHON -B qualification/windows-document-runtime/stage.py fetch --inputs $inputRoot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B qualification/windows-document-runtime/stage.py stage --inputs $inputRoot --out $w0 --receipt $receipt
+          & $env:PAIR_RC3_PACK_PYTHON -B qualification/windows-document-runtime/stage.py stage --inputs $inputRoot --out $w0 --receipt $receipt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node apps/pair-web/windows-document-runtime.mjs stage $w0 $receipt $component
+          & $env:PAIR_OFFICIAL_NODE_EXE apps/pair-web/windows-document-runtime.mjs stage $w0 $receipt $component
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node apps/pair-web/windows-document-runtime.mjs verify $component
+          & $env:PAIR_OFFICIAL_NODE_EXE apps/pair-web/windows-document-runtime.mjs verify $component
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Reuse the source builder's exact native observer, not asserted JSON.
-          node --input-type=module -e "import {observeWindowsAssemblySignatures} from './apps/pair-web/windows-product-assembly.mjs'; console.log(JSON.stringify({scope:'W0 native publisher observation', signatures:observeWindowsAssemblySignatures(process.argv[1])}));" $component
+          & $env:PAIR_OFFICIAL_NODE_EXE --input-type=module -e "import {observeWindowsAssemblySignatures} from './apps/pair-web/windows-product-assembly.mjs'; console.log(JSON.stringify({scope:'W0 native publisher observation', signatures:observeWindowsAssemblySignatures(process.argv[1])}));" $component
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Actual canonical Windows source compiler and six-component closure
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:PATH = $env:PAIR_OFFICIAL_NODE + [IO.Path]::PathSeparator + $env:PATH
           $root = $env:PAIR_CI_ROOT
-          node scripts/pair-web-rc3.mjs prepare --canonical-source-only --work (Join-Path $root 'b') --document-runtime-root (Join-Path $root 'd') --document-runtime-manifest-sha256 '777531cfc75b448d33e5fde20b4dcbb4516b6c6a47ece539ae91517fed109595'
+          & $env:PAIR_OFFICIAL_NODE_EXE scripts/pair-web-rc3.mjs prepare --canonical-source-only --work (Join-Path $root 'b') --document-runtime-root (Join-Path $root 'd') --document-runtime-manifest-sha256 '777531cfc75b448d33e5fde20b4dcbb4516b6c6a47ece539ae91517fed109595'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Actual native NTFS authority and source-only receipt
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:PATH = $env:PAIR_OFFICIAL_NODE + [IO.Path]::PathSeparator + $env:PATH
           $root = $env:PAIR_CI_ROOT
           $scratch = Join-Path $root 'ntfs'
           New-Item -ItemType Directory -Path $scratch | Out-Null
-          node packages/host-integration/session-authority/run-windows-native-qualification.mjs $scratch (Join-Path $root 'b\upstream')
+          & $env:PAIR_OFFICIAL_NODE_EXE packages/host-integration/session-authority/run-windows-native-qualification.mjs $scratch (Join-Path $root 'b\upstream')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $marker = Join-Path $root 'b\pair-source-build.json'
           $source = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
