@@ -1649,7 +1649,7 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-publication.mjs",
-      "sha256": "82f40b4bd89f147508786d62453303223f720a0e3b21e2abcd2d2e63042da9ac"
+      "sha256": "ee215d2ec32e528f41893c818e0c19fc4568ad8e7c2e4db10015861229a60b9b"
     },
     {
       "path": "distribution/enterprise-update/intent-journal.mjs",

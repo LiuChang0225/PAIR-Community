@@ -13,7 +13,7 @@ import {createRequire} from 'node:module'
 import {win32 as path,join as localJoin,basename as localBasename} from 'node:path'
 import {release as osRelease} from 'node:os'
 import {fileURLToPath} from 'node:url'
-import {lstatSync,fstatSync,realpathSync,readdirSync,readFileSync,openSync,writeFileSync,fsyncSync,closeSync} from 'node:fs'
+import {lstatSync,fstatSync,realpathSync,readdirSync,readFileSync,openSync,writeFileSync,fsyncSync,closeSync,mkdirSync} from 'node:fs'
 import {readUpdatePhysical,updatePhysicalDirectory} from './local-source.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const fail=(code,win32Error)=>{const e=Object.assign(Error(code),{code});if(Number.isInteger(win32Error)&&win32Error>=0&&win32Error<=0xffffffff)e.win32Error=win32Error;throw e}
@@ -96,7 +96,7 @@ const productWriters=new WeakMap()
 export function requireWindowsUpdatePublication(writer,profileRoot){
  nativePlatform()
  const authority=productWriters.get(writer)
- check(authority?.profileRoot===profileRoot,'PAIR_UPDATE_WIN_OWNER_REQUIRED')
+ check(authority?.profileRoot===profileRoot&&authority.revision!==true,'PAIR_UPDATE_WIN_OWNER_REQUIRED')
  authority.assertOwnerHeld()
  return writer
 }
@@ -281,7 +281,7 @@ function makeWriter(k,profileRoot,assertOwnerHeld){
 /** Actual product resolver: same original native JSONL package's Koffi,
  * not ambient or a second dependency tree. Launcher/Carrier ownership and
  * actual ordinary storage observer are required by the caller before use. */
-export function createWindowsUpdateMetadataPublication({runtimeRoot,base,manifestSha256,assertOwnerHeld}){
+function resolveWindowsUpdateNative({runtimeRoot,base,manifestSha256,assertOwnerHeld}){
  nativePlatform();check(ordinary(runtimeRoot)&&ordinary(base)&&hex(manifestSha256)&&typeof assertOwnerHeld==='function','PAIR_UPDATE_WIN_OWNER_REQUIRED')
  assertOwnerHeld();updatePhysicalDirectory(runtimeRoot);updatePhysicalDirectory(base)
  const rel='distribution/enterprise-update/windows-update-publication.mjs',program=path.join(runtimeRoot,...rel.split('/'))
@@ -296,7 +296,11 @@ export function createWindowsUpdateMetadataPublication({runtimeRoot,base,manifes
  const nativeRelative=path.relative(runtimeRoot,realpathSync(nativePackage))
  check(ordinary(nativePackage)&&nativeRelative!==''&&nativeRelative!=='..'&&!nativeRelative.startsWith('..\\')&&!path.isAbsolute(nativeRelative),'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
  const profileRoot=path.join(base,'data','profile');updatePhysicalDirectory(profileRoot);assertOwnerHeld()
- const writer=makeWriter(api(createRequire(nativePackage)),profileRoot,assertOwnerHeld)
+ return {k:api(createRequire(nativePackage)),profileRoot}
+}
+export function createWindowsUpdateMetadataPublication(options){
+ const {assertOwnerHeld}=options,{k,profileRoot}=resolveWindowsUpdateNative(options)
+ const writer=makeWriter(k,profileRoot,assertOwnerHeld)
  productWriters.set(writer,Object.freeze({profileRoot,assertOwnerHeld}))
  return writer
 }
@@ -312,4 +316,253 @@ export function createWindowsUpdateMetadataProbe({assertOwnerHeld}){
  check(req.resolve('koffi')===js&&req.resolve('@koromix/koffi-win32-x64')===entry,'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
  for(const member of [js,entry,native])check(realpathSync(member)===member&&lstatSync(member).isFile()&&!lstatSync(member).isSymbolicLink()&&lstatSync(member).nlink===1,'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
  return makeWriter(api(req),profileRoot,assertOwnerHeld)
+}
+
+// Windows updater metadata V2: one strictly ordered immutable ledger of both
+// raw roles. SHA(raw) remains the existing wire/CAS digest; the separate
+// revision digest chains the combined snapshot. No namespace power-loss or
+// deliberate whole-storage rollback guarantee. No automatic repair or GC.
+export const windowsUpdateRevisionDirectory='.pair-update-metadata-v2'
+const revisionLimit=64, revisionByteLimit=3*1024*1024, revisionTotalLimit=16*1024*1024
+const revisionMarker='publication.pending.json', revisionOrigin='origin.json'
+const rbytes=x=>Buffer.from(JSON.stringify(x))
+const rkeys=(object,keys)=>object&&typeof object==='object'&&!Array.isArray(object)&&Object.keys(object).sort().join('|')===keys.slice().sort().join('|')
+const rname=(n,kind)=>'revision-'+String(n).padStart(4,'0')+'-'+kind+'.json'
+const revisionName=n=>n===revisionOrigin||n===revisionMarker||/^revision-00(?:0[1-9]|[1-5][0-9]|6[0-4])-(?:pending|commit)\.json$/.test(n)
+const rparse=bytes=>{check(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=revisionByteLimit,'PAIR_UPDATE_WIN_REVISION_INVALID');let value
+ try{value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch{fail('PAIR_UPDATE_WIN_REVISION_INVALID')}
+ check(rbytes(value).equals(bytes),'PAIR_UPDATE_WIN_REVISION_INVALID');return value}
+const rawRole=encoded=>{check(typeof encoded==='string','PAIR_UPDATE_WIN_REVISION_INVALID');const b=Buffer.from(encoded,'base64')
+ check(b.length>0&&b.length<=1024*1024&&b.toString('base64')===encoded,'PAIR_UPDATE_WIN_REVISION_INVALID');return b}
+const rawDigest=b=>b===null?null:sha(b)
+const highKeys=['productId','channel','platform','arch','sequence','channelSha256','releaseSha256']
+function highValue(raw){
+ const v=rparse(raw);check(rkeys(v,highKeys)&&['productId','channel','platform','arch'].every(k=>typeof v[k]==='string')&&
+  v.platform==='win32'&&v.arch==='x64'&&Number.isSafeInteger(v.sequence)&&v.sequence>0&&hex(v.channelSha256)&&hex(v.releaseSha256),'PAIR_UPDATE_WIN_REVISION_INVALID')
+ return v
+}
+function highAdvance(old,next){
+ const a=highValue(old),b=highValue(next)
+ check(['productId','channel','platform','arch'].every(k=>a[k]===b[k])&&b.sequence>a.sequence,'PAIR_UPDATE_ROLLBACK')
+}
+function intentBound(raw,high){
+ const v=rparse(raw),h=highValue(high)
+ check(v?.schema===2&&v.kind==='PAIR-startup-candidate-qualification'&&v.target?.sequence===h.sequence&&v.target?.releaseSha256===h.releaseSha256,'PAIR_UPDATE_WIN_REVISION_INVALID')
+}
+// I/O is an internal native transaction boundary in the product. The pure
+// control is separately testable and never registered as owner authority.
+export function createWindowsUpdateRevisionLedger(io,{originDigest,genesisHighWaterSha256},{freshAdmission=false}={}){
+ check(hex(originDigest)&&hex(genesisHighWaterSha256)&&typeof freshAdmission==='boolean','PAIR_UPDATE_WIN_REVISION_ORIGIN')
+ const origin=rbytes({schema:'pair-update-metadata-origin/v2',originDigest,genesisHighWaterSha256})
+ let poisoned=false
+ const owned=()=>check(!poisoned,'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+ const read=(tx,leaf)=>{check(revisionName(leaf),'PAIR_UPDATE_WIN_REVISION_INVALID');const x=tx.read(leaf);check(Buffer.isBuffer(x.raw),'PAIR_UPDATE_WIN_REVISION_INVALID');return x}
+ function scan(tx,allowMarker){
+  const entries=tx.list().sort(),expected=[revisionOrigin]
+  check(entries.length<=2*revisionLimit+2&&new Set(entries).size===entries.length,'PAIR_UPDATE_WIN_REVISION_INVALID')
+  check(!entries.some(n=>n.startsWith('.pair-revision-')),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+  check(entries.includes(revisionOrigin),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+  const first=read(tx,revisionOrigin);check(first.raw.equals(origin),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+  if(allowMarker){check(entries.includes(revisionMarker),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+   const current=read(tx,revisionMarker);check(sameRevisionWitness(current,allowMarker),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN');expected.push(revisionMarker)}
+  else check(!entries.includes(revisionMarker),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+  let snapshot=null,total=first.raw.length
+  const observed=[revisionOrigin],revisionWitnesses=[first]
+  for(let n=1;n<=revisionLimit;n++){
+   const p=rname(n,'pending'),c=rname(n,'commit')
+   if(!entries.includes(p)&&!entries.includes(c))break
+   check(entries.includes(p)&&entries.includes(c),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+   const pending=read(tx,p),committed=read(tx,c),v=rparse(committed.raw),prior=snapshot?.revisionDigest??null
+   total+=pending.raw.length+committed.raw.length;check(total<=revisionTotalLimit,'PAIR_UPDATE_WIN_REVISION_LIMIT')
+   check(rkeys(v,['schema','generation','predecessor','role','highWater','intent'])&&v.schema==='pair-update-metadata-revision/v2'&&v.generation===n&&v.predecessor===prior,'PAIR_UPDATE_WIN_REVISION_INVALID')
+   const high=rawRole(v.highWater),intent=v.intent===null?null:rawRole(v.intent)
+   highValue(high)
+   if(n===1)check(v.role==='genesis'&&intent===null&&sha(high)===genesisHighWaterSha256,'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+   else if(v.role==='high-water'){check(intent===null&&snapshot.intent===null,'PAIR_UPDATE_WIN_REVISION_INVALID');highAdvance(snapshot.highWater,high)}
+   else if(v.role==='intent'){check(high.equals(snapshot.highWater)&&intent!==null,'PAIR_UPDATE_WIN_REVISION_INVALID');intentBound(intent,high);check(rawDigest(intent)!==rawDigest(snapshot.intent),'PAIR_UPDATE_WIN_REVISION_INVALID')}
+   else fail('PAIR_UPDATE_WIN_REVISION_INVALID')
+   const revisionDigest=sha(committed.raw)
+   check(pending.raw.equals(rbytes({schema:'pair-update-metadata-pending/v2',generation:n,predecessor:prior,revisionDigest})),'PAIR_UPDATE_WIN_REVISION_INVALID')
+   snapshot={generation:n,revisionDigest,highWater:high,intent}
+   expected.push(p,c);observed.push(p,c);revisionWitnesses.push(pending,committed)
+  }
+  check(snapshot!==null,'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+  check(entries.join('|')===expected.sort().join('|')&&tx.list().sort().join('|')===entries.join('|'),'PAIR_UPDATE_WIN_REVISION_INVALID')
+  return {...snapshot,observed,revisionWitnesses,total}
+ }
+ function sameRevisionWitness(a,b){
+  return a.raw.equals(b.raw)&&a.security===b.security&&a.identity.id===b.identity.id&&a.identity.volume===b.identity.volume&&a.identity.size===b.identity.size
+ }
+ function snapshotStamp(s){return sha(rbytes(s.observed.map((name,i)=>{const w=s.revisionWitnesses[i];return {name,identity:w.identity,security:w.security,digest:sha(w.raw)}})))}
+ function snapshotResult(s){return Object.freeze({generation:s.generation,revisionDigest:s.revisionDigest,snapshotStamp:snapshotStamp(s),
+   highWater:Buffer.from(s.highWater),intent:s.intent===null?null:Buffer.from(s.intent),observed:Object.freeze(s.observed.slice())})}
+ function append(tx,prior,role,high,intent){
+  const n=(prior?.generation??0)+1,predecessor=prior?.revisionDigest??null
+  check(n<=revisionLimit,'PAIR_UPDATE_WIN_REVISION_LIMIT')
+  const commit=rbytes({schema:'pair-update-metadata-revision/v2',generation:n,predecessor,role,highWater:high.toString('base64'),intent:intent===null?null:intent.toString('base64')})
+  const pending=rbytes({schema:'pair-update-metadata-pending/v2',generation:n,predecessor,revisionDigest:sha(commit)})
+  check(commit.length<=revisionByteLimit&&(prior?.total??origin.length)+commit.length+pending.length<=revisionTotalLimit,'PAIR_UPDATE_WIN_REVISION_LIMIT')
+  let entered=false
+  try{
+   entered=true
+   const marker=tx.create(revisionMarker,rbytes({schema:'pair-update-metadata-publication/v2',generation:n,predecessor,revisionDigest:sha(commit)}))
+   tx.create(rname(n,'pending'),pending);tx.create(rname(n,'commit'),commit)
+   // Independent physical reopen by each tx.read; marker remains present.
+   const staged=scan(tx,marker)
+   check(staged.generation===n&&staged.revisionDigest===sha(commit)&&staged.highWater.equals(high)&&rawDigest(staged.intent)===rawDigest(intent),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
+   if(prior)check(prior.revisionWitnesses.every((w,i)=>sameRevisionWitness(w,staged.revisionWitnesses[i])),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
+   // Retirement is the sole commit point. Only exact marker may disappear;
+   // immutable history and prior content/ACL/identity remain untouched.
+   tx.retireMarker(marker)
+   const final=scan(tx)
+   check(final.revisionDigest===staged.revisionDigest&&final.revisionWitnesses.every((w,i)=>sameRevisionWitness(w,staged.revisionWitnesses[i])),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
+   return snapshotResult(final)
+  }catch(e){if(entered){poisoned=true;throw Object.assign(Error('PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'),{code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',phase:'revision-publication',causeCode:e?.code??'unknown',...Number.isInteger(e?.win32Error)?{win32Error:e.win32Error}:{}})}throw e}
+ }
+ return Object.freeze({
+  inspect(meter){owned();return io.transaction(tx=>snapshotResult(scan(tx)),meter)},
+  // Explicit caller admission only. Missing origin after admission is never
+  // initialization. Actual owner must separately consume its fresh permit.
+  admitFresh(highWater,meter){owned();check(freshAdmission&&Buffer.isBuffer(highWater)&&sha(highWater)===genesisHighWaterSha256,'PAIR_UPDATE_WIN_REVISION_ORIGIN');highValue(highWater);freshAdmission=false
+   return io.transaction(tx=>{check(tx.list().length===0,'PAIR_UPDATE_WIN_REVISION_ORIGIN');try{tx.create(revisionOrigin,origin);return append(tx,null,'genesis',highWater,null)}catch(e){poisoned=true;throw e}},meter)},
+  publish(role,bytes,expected,expectedSnapshot,meter){owned();check(['high-water','intent'].includes(role)&&Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=1024*1024&&(expected===null||hex(expected))&&hex(expectedSnapshot),'PAIR_UPDATE_WIN_METADATA')
+   return io.transaction(tx=>{
+    const prior=scan(tx),old=role==='high-water'?prior.highWater:prior.intent
+    check(rawDigest(old)===expected&&snapshotStamp(prior)===expectedSnapshot,'PAIR_UPDATE_STARTUP_CONFLICT')
+    if(old?.equals(bytes))return Object.freeze({digest:sha(bytes),snapshot:snapshotResult(prior)})
+    if(role==='high-water'){check(prior.intent===null,'PAIR_UPDATE_STARTUP_CONFLICT');highAdvance(prior.highWater,bytes)}else intentBound(bytes,prior.highWater)
+    const snapshot=append(tx,prior,role,role==='high-water'?bytes:prior.highWater,role==='intent'?bytes:prior.intent)
+    return Object.freeze({digest:sha(bytes),snapshot})
+   },meter)
+  }
+ })
+}
+
+// Native I/O for the fixed V2 directory, with the same physical and ACL
+// observers as the original private metadata writer. No new lock, no
+// replacement and no removal of any immutable generation.
+function makeWindowsRevisionIO(k,profileRoot,assertOwnerHeld){
+ const parent=path.join(profileRoot,windowsUpdateRevisionDirectory)
+ const write=k.koffi.load('kernel32.dll').func('__stdcall','WriteFile','int',['intptr','void*','uint32','void*','void*'])
+ let poisoned=false
+ const owned=()=>{check(!poisoned,'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN');assertOwnerHeld()}
+ const io={initializeDirectory(){return io.transaction(null,undefined,true)},
+ transaction(operation,meter,initialize=false){
+  owned();const target=initialize?profileRoot:parent;updatePhysicalDirectory(target)
+  const handles=[],parents=[]
+  const open=(p,desired,share,extra=0)=>{const h=k.open(extended(p),desired>>>0,share,null,3,(NO_FOLLOW|extra)>>>0,0)
+   if(invalid(h))fail('PAIR_UPDATE_WIN_NATIVE_OPEN',k.error());handles.push(h);return h}
+  const close=h=>{const i=handles.lastIndexOf(h);check(i>=0,'PAIR_UPDATE_WIN_CLOSE_UNKNOWN');handles.splice(i,1);if(!k.close(h))fail('PAIR_UPDATE_WIN_CLOSE_UNKNOWN',k.error())}
+  const verify=()=>{owned();for(const p of parents)check(same(observe(k,p.handle,p.path,true),p.identity)&&acl(k,p.handle)===p.security,'PAIR_UPDATE_WIN_IDENTITY_CHANGED')}
+  try{
+   let current=target.slice(0,3)
+   for(const segment of ['',...target.slice(3).split('\\')]){
+    if(segment)current=path.join(current,segment)
+    const handle=open(current,ACCESS_READ,current===target?READ_SHARE|WRITE_SHARE:READ_SHARE,DIRECTORY),identity=observe(k,handle,current,true)
+    if(parents.length)check(identity.volume===parents[0].identity.volume)
+    parents.push({path:current,handle,identity,security:acl(k,handle)})
+   }
+   const volumeName=Buffer.alloc(128)
+   check(k.drive(parent.slice(0,3))===3&&k.volume(parents[0].handle,null,0,null,null,null,volumeName,64)&&volumeName.toString('utf16le').split('\0')[0]==='NTFS','PAIR_UPDATE_WIN_VOLUME')
+   if(initialize){
+    verify();check(absent(parent),'PAIR_UPDATE_WIN_REVISION_ORIGIN');mkdirSync(parent,{mode:0o700});updatePhysicalDirectory(parent)
+    const created=open(parent,ACCESS_READ,READ_SHARE|WRITE_SHARE,DIRECTORY),identity=observe(k,created,parent,true),security=acl(k,created)
+    check(identity.volume===parents[0].identity.volume,'PAIR_UPDATE_WIN_VOLUME');verify()
+    check(same(observe(k,created,parent,true),identity)&&acl(k,created)===security,'PAIR_UPDATE_WIN_IDENTITY_CHANGED');return
+   }
+   const file=(leaf,h)=>{const p=path.join(parent,leaf),before=observe(k,h,p,false),security=acl(k,h),raw=readUpdatePhysical(parent,leaf,revisionByteLimit,undefined,meter),after=observe(k,h,p,false)
+    check(same(before,after)&&before.size===after.size&&BigInt(raw.length)===BigInt(after.size)&&acl(k,h)===security&&after.volume===parents[0].identity.volume,'PAIR_UPDATE_WIN_IDENTITY_CHANGED');return {identity:after,security,raw}}
+   let originSecurity
+   const read=leaf=>{check(revisionName(leaf),'PAIR_UPDATE_WIN_REVISION_INVALID')
+    const h=open(path.join(parent,leaf),ACCESS_READ,READ_SHARE)
+    try{const x=file(leaf,h)
+     if(leaf===revisionOrigin){if(originSecurity!==undefined)check(originSecurity===x.security,'PAIR_UPDATE_WIN_ACL_CHANGED');originSecurity=x.security}
+     else check(originSecurity!==undefined&&x.security===originSecurity,'PAIR_UPDATE_WIN_ACL_CHANGED')
+     return x
+    }finally{close(h)}}
+   const create=(leaf,bytes)=>{check(revisionName(leaf)&&Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=revisionByteLimit,'PAIR_UPDATE_WIN_METADATA')
+    const destination=path.join(parent,leaf),stageLeaf='.pair-revision-'+randomUUID()+'.partial',stage=path.join(parent,stageLeaf)
+    check(absent(destination)&&absent(stage),'PAIR_UPDATE_STARTUP_CONFLICT')
+    if(leaf!==revisionOrigin)read(revisionOrigin);else check(readdirSync(parent).length===0,'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+    const fd=openSync(stage,'wx',0o600);let initial
+    try{initial=fstatSync(fd,{bigint:true});check(initial.isFile()&&initial.nlink===1n&&initial.ino>0n&&initial.size===0n&&sameNode(initial,lstatSync(stage,{bigint:true})))}finally{closeSync(fd)}
+    const h=open(stage,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH)
+    check(sameNode(initial,lstatSync(stage,{bigint:true})))
+    const empty=observe(k,h,stage,false),security=acl(k,h)
+    check(empty.size==='0'&&empty.volume===parents[0].identity.volume&&(leaf===revisionOrigin||security===originSecurity),'PAIR_UPDATE_WIN_ACL_CHANGED')
+    const count=Buffer.alloc(4)
+    if(!write(h,bytes,bytes.length,count,null))fail('PAIR_UPDATE_WIN_NATIVE_PUBLICATION',k.error())
+    check(count.readUInt32LE(0)===bytes.length,'PAIR_UPDATE_WIN_NATIVE_PUBLICATION')
+    if(!k.flush(h))fail('PAIR_UPDATE_WIN_FILE_FLUSH',k.error())
+    const prepared=file(stageLeaf,h);check(same(prepared.identity,empty)&&prepared.security===security&&prepared.raw.equals(bytes),'PAIR_UPDATE_WIN_STAGE_CHANGED');close(h)
+    verify();check(absent(destination),'PAIR_UPDATE_STARTUP_CONFLICT')
+    if(!k.move(extended(stage),extended(destination),8))fail('PAIR_UPDATE_WIN_NATIVE_PUBLICATION',k.error())
+    const finalHandle=open(destination,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH),final=file(leaf,finalHandle)
+    check(same(final.identity,prepared.identity)&&final.security===security&&final.raw.equals(bytes)&&absent(stage),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
+    if(!k.flush(finalHandle))fail('PAIR_UPDATE_WIN_FILE_FLUSH',k.error())
+    close(finalHandle)
+    const fresh=read(leaf);check(same(fresh.identity,final.identity)&&fresh.security===security&&fresh.raw.equals(bytes),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
+    return fresh
+   }
+   const retireMarker=expected=>{
+    verify();const p=path.join(parent,revisionMarker),h=open(p,(ACCESS_READ|DELETE)>>>0,READ_SHARE|DELETE_SHARE),current=file(revisionMarker,h)
+    check(same(current.identity,expected.identity)&&current.identity.size===expected.identity.size&&current.security===expected.security&&current.raw.equals(expected.raw)&&current.security===originSecurity,'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+    // Exactly one transient marker is retired, by its original observed
+    // native file identity. No other path can enter this branch.
+    const disposition=Buffer.from([1]);if(!k.setInfo(h,4,disposition,disposition.length))fail('PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',k.error())
+    close(h);check(absent(p),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN');verify()
+   }
+   verify();const result=operation({list:()=>readdirSync(parent),read,create,retireMarker});verify();return result
+  }finally{let failed=false;for(const h of [...handles].reverse())try{close(h)}catch{failed=true}if(failed){poisoned=true;fail('PAIR_UPDATE_WIN_CLOSE_UNKNOWN')}}
+ }}
+ return Object.freeze(io)
+}
+
+// Source boundary only until the original Carrier and all of its readers
+// are wired to V2 together. No V2 fallback from a V1 path. The actual
+// admission descriptor and original owner's single-use fresh capability
+// are supplied by the existing Carrier boundary, not by this primitive.
+function rejectLegacyRevisionMetadata(profileRoot){
+ rejectWindowsUpdateMetadataResidue(profileRoot)
+ check(absent(path.join(profileRoot,'high-water.json'))&&absent(path.join(profileRoot,'.enterprise-update-qualification','intent.json')),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+}
+export function requireWindowsUpdateRevisionPublication(writer,profileRoot){
+ nativePlatform()
+ const authority=productWriters.get(writer)
+ check(authority?.profileRoot===profileRoot&&authority.revision===true,'PAIR_UPDATE_WIN_OWNER_REQUIRED')
+ authority.assertOwnerHeld()
+ return writer
+}
+export function createWindowsUpdateRevisionPublication(options,{originDigest,genesisHighWaterSha256,consumeFreshAdmission}){
+ // The original actual runtime manifest and selected source pin still
+ // resolve the one sealed Koffi package. No caller-provided raw native API.
+ const {k,profileRoot}=resolveWindowsUpdateNative(options),{assertOwnerHeld}=options
+ rejectLegacyRevisionMetadata(profileRoot)
+ check(consumeFreshAdmission===undefined||typeof consumeFreshAdmission==='function','PAIR_UPDATE_WIN_REVISION_ORIGIN')
+ const checkOwner=()=>{assertOwnerHeld();rejectLegacyRevisionMetadata(profileRoot)}
+ const io=makeWindowsRevisionIO(k,profileRoot,checkOwner)
+ const ledger=createWindowsUpdateRevisionLedger(io,{originDigest,genesisHighWaterSha256},{freshAdmission:consumeFreshAdmission!==undefined})
+ let admitted=false
+ const stage=makeWriter(k,profileRoot,checkOwner).confirmStagedGeneration
+ const writer=Object.freeze({
+  inspect(meter){checkOwner();return ledger.inspect(meter)},
+  admitFresh(highWater,meter){
+   checkOwner();check(!admitted&&consumeFreshAdmission!==undefined&&absent(path.join(profileRoot,windowsUpdateRevisionDirectory)),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+   // Original held owner consumes a separate explicit one-use admission,
+   // never a flag or inferred missing storage. No automatic recovery.
+   admitted=true;consumeFreshAdmission();checkOwner()
+   io.initializeDirectory();return ledger.admitFresh(highWater,meter)
+  },
+  publish(role,bytes,expected,expectedSnapshot,meter){checkOwner();return ledger.publish(role,bytes,expected,expectedSnapshot,meter)},
+  confirmStagedGeneration(generation,verified,highWater){
+   const prior=ledger.inspect();check(prior.highWater.equals(rbytes(highWater)),'PAIR_UPDATE_HIGHWATER_REQUIRED')
+   check(prior.intent!==null,'PAIR_UPDATE_WIN_REVISION_INVALID')
+   const intent=rparse(prior.intent);check(intent.phase==='preparing'&&intent.generation===generation,'PAIR_UPDATE_WIN_REVISION_INVALID')
+   const result=stage(generation,verified,highWater)
+   check(ledger.inspect().snapshotStamp===prior.snapshotStamp,'PAIR_UPDATE_STARTUP_CONFLICT')
+   return result
+  }
+ })
+ productWriters.set(writer,Object.freeze({profileRoot,assertOwnerHeld:checkOwner,revision:true}))
+ return writer
 }
