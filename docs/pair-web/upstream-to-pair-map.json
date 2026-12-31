@@ -1646,6 +1646,10 @@
     {
       "path": "qualification/windows-rc3/source-build-receipt.mjs",
       "sha256": "523cef06554e9b02e3a502b96b618f7412d20431468eaa0ace23f5d1d4e3b001"
+    },
+    {
+      "path": "distribution/enterprise-update/windows-update-publication.mjs",
+      "sha256": "dd6656116c01011e8d3ab65c02a9b6d05049c80fbd7bc35be4c0d9d0169ad14d"
     }
   ]
 }
