@@ -169,3 +169,11 @@ test('Win live staging and panel require the actual sealed native writer, never 
   assert.deepEqual(readdirSync(profileRoot),[])
  }
 })
+
+test('native owner panel advertises qualified handoff consistently on exact staged prepare response',()=>{
+ const source=readFileSync(new URL('./native-panel/index.mjs',import.meta.url),'utf8')
+ assert.match(source,/const panelReadout=state=>\(\{\.\.\.state,\.\.\.\(handoff&&\(!windows\|\|windowsNativeUpdateRootMatches\(scope,winOwner\.scope\)\)\?\{plannedHandoffQualification:true\}:\{\}\)\}\)/)
+ assert.match(source,/reply\(res,200,panelReadout\(active\.status\(\)\)\)/)
+ for(const call of ['notice\\(\\)','prepareDetected\\(args\\.releaseIdentity\\)','check\\(\\)','prepare\\(args\\.planId\\)'])
+  assert.match(source,new RegExp('reply\\(res,200,panelReadout\\(active\\.'+call+'\\)\\)'))
+})

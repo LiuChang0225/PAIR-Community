@@ -1,6 +1,7 @@
 /** Explicit qualification patch only; native host authentication, no Agent tool. */
 import {createUpdatePanelController} from '../update-panel-controller.mjs'
 import {createPlannedClientHandoff} from '../planned-client-handoff.mjs'
+import {windowsNativeUpdateRootMatches} from '../native-admission.mjs'
 import {selectColdCanonicalMeetingQualification,verifyCanonicalCurrentReady} from '../startup-update.mjs'
 import {readUpdatePhysical} from '../local-source.mjs'
 import {dirname} from 'node:path'
@@ -25,6 +26,9 @@ export function apply(ctx,config){
  const enabled=windows?!winOwner.selected:!config.currentReady&&config.plannedHandoffQualification===true&&process.env.PAIR_M15_QUALIFICATION==='1'
  function mount(scope){
  const handoff=enabled?createPlannedClientHandoff(scope,controller):undefined
+ // All owner-visible stage readouts (including one-click Prepare) carry
+ // the same actual handoff capability as Status. This is not a stop grant.
+ const panelReadout=state=>({...state,...(handoff&&(!windows||windowsNativeUpdateRootMatches(scope,winOwner.scope))?{plannedHandoffQualification:true}:{})})
  let currentController
  const getController=()=>{
   if(controller)return controller
@@ -99,7 +103,7 @@ export function apply(ctx,config){
   const path=req.url
   let active
   try{active=controller??await getController()}catch{return reply(res,409,{phase:'blocked',reason:'installed-closure-unconfirmed',installAuthorized:false,restartEligible:false})}
-  if(req.method==='GET'&&path===prefix+'/status')return reply(res,200,{...active.status(),...(handoff?{plannedHandoffQualification:true}:{})})
+  if(req.method==='GET'&&path===prefix+'/status')return reply(res,200,panelReadout(active.status()))
   if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['x-pair-update']!=='1'||req.headers['content-type']!=='application/json')return reply(res,403,{error:'same-origin-required'})
   try{const args=JSON.parse(await input(req,handoff?512:256));if(!args||typeof args!=='object'||Array.isArray(args))throw Error('invalid')
    if(path===prefix+'/handoff-successor-status'&&successorEnabled&&exact(args,['attemptId','stageGeneration','releaseIdentity'])){
@@ -115,10 +119,10 @@ export function apply(ctx,config){
    }
    if(handoff&&path===prefix+'/handoff-status'&&Object.keys(args).length===1&&typeof args.attemptId==='string')return reply(res,200,handoff.status(peer,args))
    if(handoff&&path===prefix+'/handoff-cancel'&&Object.keys(args).length===1&&typeof args.attemptId==='string')return reply(res,200,handoff.cancelArmed(peer,args))
-   if(path===prefix+'/notice'&&Object.keys(args).length===0)return reply(res,200,active.notice())
-   if(path===prefix+'/prepare-detected'&&Object.keys(args).length===1&&typeof args.releaseIdentity==='string'&&/^[a-f0-9]{64}$/.test(args.releaseIdentity))return reply(res,200,active.prepareDetected(args.releaseIdentity))
-   if(path===prefix+'/check'&&Object.keys(args).length===0)return reply(res,200,active.check())
-   if(path===prefix+'/prepare'&&Object.keys(args).length===1&&typeof args.planId==='string'&&/^[a-f0-9]{64}$/.test(args.planId))return reply(res,200,active.prepare(args.planId))
+   if(path===prefix+'/notice'&&Object.keys(args).length===0)return reply(res,200,panelReadout(active.notice()))
+   if(path===prefix+'/prepare-detected'&&Object.keys(args).length===1&&typeof args.releaseIdentity==='string'&&/^[a-f0-9]{64}$/.test(args.releaseIdentity))return reply(res,200,panelReadout(active.prepareDetected(args.releaseIdentity)))
+   if(path===prefix+'/check'&&Object.keys(args).length===0)return reply(res,200,panelReadout(active.check()))
+   if(path===prefix+'/prepare'&&Object.keys(args).length===1&&typeof args.planId==='string'&&/^[a-f0-9]{64}$/.test(args.planId))return reply(res,200,panelReadout(active.prepare(args.planId)))
    return reply(res,400,{error:'invalid-action'})
   }catch{return reply(res,400,{error:'invalid-request'})}
  }})

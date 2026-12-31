@@ -1513,7 +1513,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
-      "sha256": "56fba26e5f7939bf62311614b5fe47e76bc5cf369f34cb6e7cdf33280a6a3ba8"
+      "sha256": "36dacffe9554f37935b170ef339a7a26ca71a3c6d38ba943fe463a88a5bd52c6"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/index.ts",
