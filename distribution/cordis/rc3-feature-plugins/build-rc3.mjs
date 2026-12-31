@@ -25,9 +25,13 @@ const sourceTrees={
  'distribution/cordis/skill-center':'5a8b78a04216d306f603caacb1dc2d1cb45033fe',
  'apps/pair-web/profiles/20-meeting.patch.yml':'6548b041b5ef900e7206f8dc3b518158ff657fa7',
 }
-// Reviewed M3a Meeting owner source (ff0209cf) plus the same permit valid/quiet contract; .pair.5 was a separately
-// qualified historical update artifact. Never reconstruct .pair.4 from these bytes.
-const canonicalMeetingSourceTree='fc00810989e8d02e908053e616301df4147ff13a'
+// Current reviewed Meeting native Windows owner (c4eb99cc), retaining the
+// original Darwin/ordinary owner. Never reconstruct historical .pair.4
+// from these bytes; the new canonical native build derives its archive.
+
+const canonicalMeetingSourceTree='2e0b74256e5882eedc4798a079902fad74e02eb0'
+const canonicalMeetingWorker=Object.freeze({path:'assets/windows-meeting-update.py',sha256:'59163d99b0b10ec5c21bab27fb31f6ec8b4e73544c8cd9008fefde730a245b8d'})
+const hasCanonicalMeetingWorker=(key,version)=>key==='meeting-notes'&&version===canonicalProductVersions['@pair/meeting-notes']
 const canonicalSkillSourceTree='453cda11e254dbd59519b4ff2ffd518e4f8cbbe0'
 export function featureSourceSelection(marker){
   if(marker?.product!=='PAIR-Web-canonical/native-source-only')return {trees:sourceTrees,versions:{'meeting-notes':expectedVersion,'skill-center':expectedVersion}}
@@ -114,7 +118,10 @@ function verifySourceBuild({upstream,built,marker,key,store}){
  const inlineLicense=physicalFile(join(inlineRoot,inline.source));assert.equal(shaFile(inlineLicense),inline.sha256,'Bundled browser license drift: '+inline.name)
  return {source,original,compiled,outputSHA,peers,inlineLicense}
 }
-function manifestFor(key,original,peers,version){const spec=layouts[key],files=['lib/index.js','lib/client.js',spec.icon,'cordis.patch.yml','locale/*.json','notices','README.md','LICENSE'];if(key==='meeting-notes')files.push('assets/capture-worklet.js');else files.push('index.mjs','artwork','content');
+export function manifestFor(key,original,peers,version){const spec=layouts[key],files=['lib/index.js','lib/client.js',spec.icon,'cordis.patch.yml','locale/*.json','notices','README.md','LICENSE'];if(key==='meeting-notes'){
+  files.push('assets/capture-worklet.js')
+  if(hasCanonicalMeetingWorker(key,version))files.push(canonicalMeetingWorker.path)
+ }else files.push('index.mjs','artwork','content');
  return {name:original.name,version,private:true,type:'module',description:original.description,license:original.license,repository:original.repository,icon:'./'+spec.icon,main:spec.main,
    exports:{'.':spec.main,'./client':'./lib/client.js','./package.json':'./package.json','./cordis.patch.yml':'./cordis.patch.yml','./locale/*.json':'./locale/*.json'},
    engines:{dsh:host},dsh:{...original.dsh,bundle:{patch:'./cordis.patch.yml'}},files,peerDependencies:peers,peerDependenciesMeta:Object.fromEntries(Object.keys(peers).map(k=>[k,{optional:true}])),dependencies:spec.roots,bundledDependencies:Object.keys(spec.roots)}
@@ -131,6 +138,14 @@ function stagePayload({key,out,built,store,source,original,peers,inlineLicense,v
   copy(recipe,out,spec.icon);copy(recipe,out,'README.md');copyTree(source,out,'locale')
   if(key==='meeting-notes'){
     copyTree(source,out,'assets');copyTree(source,out,'notices');copyAs(join(source,'notices/PAIR-LICENSE'),out,'LICENSE')
+    if(hasCanonicalMeetingWorker(key,version)){
+      // The stage's existing exact source tree and actual compiled marker
+      // already bind the host. Ensure the generated manifest carries the
+      // worker whose bytes the mounted owner explicitly expects.
+      assert(pkg.files.includes(canonicalMeetingWorker.path))
+      assert.equal(shaFile(physicalFile(join(out,canonicalMeetingWorker.path))),canonicalMeetingWorker.sha256)
+      assert(readFileSync(physicalFile(join(out,'lib/index.js')),'utf8').includes(canonicalMeetingWorker.sha256),'Canonical Meeting host worker pin missing')
+    }
     copyAs(join(root,'apps/pair-web/profiles/20-meeting.patch.yml'),out,'cordis.patch.yml')
   }else{
     copy(recipe,out,'index.mjs');copy(recipe,out,'cordis.patch.yml');copyTree(source,out,'content')

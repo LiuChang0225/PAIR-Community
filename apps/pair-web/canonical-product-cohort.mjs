@@ -9,12 +9,12 @@ import {renderRc3StandardProfileSources} from './rc3-standard-profile-sources.mj
 import {inspectStandardArchiveMembers} from './standard-archive-roster.mjs'
 import {canonicalLock} from '../../packages/host-integration/provider/canonical-runtime.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
-export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.20','0.1.5','0.1.0-rc.8','0.4.0-rc.1-pair.11','0.4.0-rc.1-pair.7','0.4.0-alpha.20'][i]])))
+export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.20','0.1.6','0.1.0-rc.9','0.4.0-rc.1-pair.12','0.4.0-rc.1-pair.7','0.4.0-alpha.20'][i]])))
 export const canonicalModelsPairPins=Object.freeze({
  '@pair/llm-provider-canonical':'526d5cec1b741972d8518bf6862d5b31d81705edf80ad36e5747be75d2fcc6f6',
  '@pair/llm-provider-models-ui':'bd1d17c93b4f3ead690ac88cbaa446cd4da3cfb868b81dc4546eee3bcc0af990',
 })
-export const canonicalPortableSeedPins=Object.freeze({...canonicalModelsPairPins,'@pair/document-processing':'8e5cef4fd04453e2be30759d3cd4ee93c3faff37a5e16eb2380d4266eae8c428','@pair/kb-lite':'890ba8c769c965c115251c109c29a0161dc8099f699713de7a64ef525a5db9f2'})
+export const canonicalPortableSeedPins=Object.freeze({...canonicalModelsPairPins,'@pair/document-processing':'6642c83ce5fce0b353397398d67992facea8dda5b170e2c3ed69b8b6a011c6dd','@pair/kb-lite':'8a89e7e5bb8f85626050036d7a2ed6b6441c8c9da3d85a05fddb1352bf994047'})
 const [backend,,,,,ui]=modelsSeedOrder
 const wireNames=Object.freeze({providerAccount:'provider-account-wire.mjs',azureSetup:'azure-setup-wire.mjs'})
 const wire=Object.freeze(Object.fromEntries(Object.entries(wireNames).map(([id,file])=>[id,canonicalLock.output[file]])))
