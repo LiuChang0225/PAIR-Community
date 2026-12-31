@@ -15,6 +15,22 @@ const armFailures=new WeakMap()
 const armFailureCodes=new Set(['PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_BLANK_OWNER_UNCONFIRMED','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
 export function qualificationHandoffArmDiagnostic(error){return error&&typeof error==='object'?armFailures.get(error):undefined}
 function armRefusal(phase){const response=refuse();armFailures.set(response,Object.freeze({phase,code:'refused'}));return response}
+// Pure UI projection only. The private mounted caller below separately owns
+// the inherited Windows scope and exact original stop binding; these helpers
+// cannot obtain that row or mint stop/retry authority.
+export function canArmPlannedCarrierAttempt(row,windows){
+ return !row||['refused','reopened'].includes(row.phase)&&!(windows&&row.carrierRequested===true)
+}
+export function projectCarrierLiveRefusal(row,binding,attemptId,reason){
+ if(!row||row.carrierRequested!==true||row.carrierLiveRefusal||row.grant.attemptId!==attemptId||
+   row.grant.stageGeneration!==binding?.generation||row.grant.releaseIdentity!==binding?.releaseSha256||!['unsupported-participant','admission-drain-failed'].includes(reason))return undefined
+ if(!row.carrierClaimed){
+  if(row.phase!=='carrier-authorized'||reason!=='unsupported-participant')return undefined
+  return {phase:'refused',ended:false,carrierLiveRefusal:reason}
+ }
+ if(row.phase==='refused'&&row.ended===false||row.phase==='reopened'&&row.ended===true)return {phase:row.phase,ended:row.ended,carrierLiveRefusal:reason}
+ return undefined
+}
 export function createPlannedClientHandoff(ctx,controller){
  const profile=orig(ctx.get('profileContext')),gateway=orig(ctx.get('typertGateway')),web=orig(ctx.get('webServer'))
  if(!profile||!gateway||!web||typeof gateway.observePlannedUpdateClient!=='function')throw Error('PAIR_PLANNED_UPDATE_NATIVE_OWNER_UNAVAILABLE')
@@ -36,7 +52,7 @@ export function createPlannedClientHandoff(ctx,controller){
  function arm(peer,{clientId,stageGeneration,releaseIdentity}){
   let phase='owner-input'
   try{
-  if(active&&!['refused','reopened'].includes(active.phase))return armRefusal('active-attempt')
+  if(!canArmPlannedCarrierAttempt(active,process.platform==='win32'))return armRefusal('active-attempt')
   if(!sameProfile()||!peer||peer.principal.kind!=='owner'||!uuid(clientId)||!uuid(stageGeneration)||typeof releaseIdentity!=='string'||!/^[a-f0-9]{64}$/.test(releaseIdentity))return armRefusal(phase)
   phase='native-client'
   const binding=gateway.observePlannedUpdateClient(orig(peer),clientId,process.env.PAIR_M19_QUALIFICATION==='1',process.env.PAIR_M21_TRANSPORT_QUALIFICATION==='1'&&process.env.PAIR_M19_JOINT_QUALIFICATION==='1')
@@ -49,7 +65,8 @@ export function createPlannedClientHandoff(ctx,controller){
   const productOwners=carrierFirst?captureNativeProductUpdateOwners(nativeCtx,originalSymbol):undefined
   phase='business-owners'
   const jointBusiness=process.env.PAIR_M19_JOINT_QUALIFICATION==='1'?capturePlannedNativeBusinessQualification(nativeCtx,originalSymbol,productOwners,binding.omittedObservers):undefined
-  active={peer:orig(peer),grant,binding,jointBusiness,phase:'armed',deadline:performance.now()+20000,...(productOwners?{productOwners}:{})}
+  const armedAt=performance.now()
+  active={peer:orig(peer),grant,binding,jointBusiness,phase:'armed',armedAt,deadline:armedAt+20000,...(productOwners?{productOwners}:{})}
   return publicState(active)
   }catch(error){try{if(error&&typeof error==='object'){const code=error.code??error.message;armFailures.set(error,Object.freeze({phase,code:armFailureCodes.has(code)?code:'unclassified'}))}}catch{/* preserve original throw */}throw error}
  }
@@ -69,7 +86,7 @@ export function createPlannedClientHandoff(ctx,controller){
      // The original signed owner request is now ready, but no native gate,
      // source END, or physical close starts in the panel. Only the inherited
      // Carrier fence can begin the attempt under its original deadline.
-     row.phase='carrier-authorized'
+     row.phase='carrier-authorized';row.carrierRequested=true
      process.send({type:'pair-runtime-update-ready',generation:row.grant.stageGeneration,releaseSha256:row.grant.releaseIdentity,attemptId:row.grant.attemptId})
      return
     }
@@ -88,8 +105,16 @@ export function createPlannedClientHandoff(ctx,controller){
  // authenticated inherited Carrier stop binding; never a public HTTP action.
  function claimNativeCarrierParticipant(carrierBinding,callerRoot,canonicalScope){
   const row=active,root=orig(nativeCtx.fiber)
-  if(!carrierFirst||orig(callerRoot?.fiber)!==root||orig(callerRoot.get('profileContext'))!==profile||orig(callerRoot.get('loader'))!==orig(nativeCtx.get('loader'))||root.uid!==0||!row||row.phase!=='carrier-authorized'||row.carrierClaimed||!ownerMatches(row,row.peer)||!row.binding.valid()||!stageMatches(row.grant)||row.binding.carrierFinal!==true||!row.jointBusiness||!row.productOwners||performance.now()>=row.deadline)return undefined
-  if(carrierBinding.generation!==row.grant.stageGeneration||carrierBinding.releaseSha256!==row.grant.releaseIdentity)return undefined
+  // Fixed private qualification observation only. It cannot extend the arm
+  // window, repair a stale binding or replace the canonical owner proof.
+  const claimObservation=phase=>{
+   if(process.platform!=='win32'||!carrierFirst||!row?.carrierRequested||row.claimObserved)return
+   row.claimObserved=true
+   try{process.send({type:'pair-runtime-update-handoff-claim',phase,elapsedMs:Math.round(performance.now()-row.armedAt)},()=>{})}catch{/* observation only */}
+  }
+  if(!carrierFirst||orig(callerRoot?.fiber)!==root||orig(callerRoot.get('profileContext'))!==profile||orig(callerRoot.get('loader'))!==orig(nativeCtx.get('loader'))||root.uid!==0||!row||row.phase!=='carrier-authorized'||row.carrierClaimed||!ownerMatches(row,row.peer)||!row.binding.valid()||!stageMatches(row.grant)||row.binding.carrierFinal!==true||!row.jointBusiness||!row.productOwners){claimObservation('owner-refused');return undefined}
+  if(performance.now()>=row.deadline){claimObservation('expired');return undefined}
+  if(carrierBinding.generation!==row.grant.stageGeneration||carrierBinding.releaseSha256!==row.grant.releaseIdentity){claimObservation('owner-refused');return undefined}
   // Current normal profile mounts exactly one additional in-memory native
   // picker entry through its original configured auto owner. Capture its
   // actual generated entry/fiber; never admit an arbitrary dynamic root.
@@ -113,7 +138,7 @@ export function createPlannedClientHandoff(ctx,controller){
     if(rootEntries.length!==2||!pickerEntry||pickerEntry===include||pickerEntry.options?.name!=='@deepseek-ai/dsh-host-directory-picker-native'||Object.keys(pickerEntry.options).sort().join('|')!=='id|name'||orig(pickerEntry.parent)!==orig(loader.root)||orig(loader.store[pickerEntry.options.id])!==pickerEntry||orig(pickerEntry.fiber?.ctx.fiber)!==pickerFiber||orig(pickerFiber?.entry)!==pickerEntry||witness.fiberUid!==pickerFiber.uid)return false
     // Actual provider has one native consumer. Its admitted physical child
     // lifetime belongs to the existing launcher profile use ledger.
-    if(!picker||typeof picker.nativeUpdateOwnerMatches!=='function'||!picker.nativeUpdateOwnerMatches(profile,pickerFiber)||picker.capability().kind!=='native'||pickerRows.length!==1||orig(pickerRows[0].value)!==picker||orig(pickerRows[0].ctx.fiber)!==pickerFiber||pickerRows[0].dependents.size!==1||![...pickerRows[0].dependents].some(f=>orig(f)===controllerFiber)||!controller||!controllerRoot||orig(controllerFiber?.entry)!==controllerEntry||!belongsToController()||controllerRows.length!==1||orig(controllerRows[0].value)!==controller||orig(controllerRows[0].ctx.fiber)!==controllerFiber||controllerRows[0].dependents.size!==0)return false
+    if(!picker||typeof picker.nativeUpdateOwnerMatches!=='function'||!picker.nativeUpdateOwnerMatches(profile,pickerFiber,canonicalScope.kind==='pair-canonical-windows-root-qualification'?'win32':'darwin')||picker.capability().kind!=='native'||pickerRows.length!==1||orig(pickerRows[0].value)!==picker||orig(pickerRows[0].ctx.fiber)!==pickerFiber||pickerRows[0].dependents.size!==1||![...pickerRows[0].dependents].some(f=>orig(f)===controllerFiber)||!controller||!controllerRoot||orig(controllerFiber?.entry)!==controllerEntry||!belongsToController()||controllerRows.length!==1||orig(controllerRows[0].value)!==controller||orig(controllerRows[0].ctx.fiber)!==controllerFiber||controllerRows[0].dependents.size!==0)return false
     if(!autoFiber.getEffects().some(effect=>effect.label==='directory-picker-auto: backend entry'))return false
     if(!pickerScope)pickerScope={autoFiber,witness,pickerEntry,pickerFiber,picker,controllerFiber,controller,pickerRow:pickerRows[0],controllerRow:controllerRows[0]}
     else if(pickerScope.autoFiber!==autoFiber||pickerScope.witness!==witness||pickerScope.pickerEntry!==pickerEntry||pickerScope.pickerFiber!==pickerFiber||pickerScope.picker!==picker||pickerScope.controllerFiber!==controllerFiber||pickerScope.controller!==controller||pickerScope.pickerRow!==pickerRows[0]||pickerScope.controllerRow!==controllerRows[0])return false
@@ -124,8 +149,8 @@ export function createPlannedClientHandoff(ctx,controller){
    }catch{return false}
   }
   const canonicalValid=()=>(canonicalScope?.kind==='pair-canonical-mac-root-qualification'&&process.platform==='darwin'||canonicalScope?.kind==='pair-canonical-windows-root-qualification'&&windowsNativeUpdateRootMatches(nativeCtx,canonicalScope))&&canonicalScope.profileDir===profile.dir&&typeof canonicalScope.verify==='function'&&canonicalScope.verify(nativeCtx,carrierBinding)===true&&configuredRosterMatches()
-  if(canonicalScope?!canonicalValid():createHash('sha256').update(readFileSync(join(profile.dir,'package.json'))).digest('hex')!==carrierBinding.priorProfileStamp)return undefined
-  row.carrierClaimed=true
+  if(canonicalScope?!canonicalValid():createHash('sha256').update(readFileSync(join(profile.dir,'package.json'))).digest('hex')!==carrierBinding.priorProfileStamp){claimObservation('canonical-scope-refused');return undefined}
+  row.carrierClaimed=true;claimObservation('accepted')
   const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],carrierFinal:row.binding.carrierFinal===true,omittedObservers:row.binding.omittedObservers??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}
   let entered=false,settled=false,prepared,result,rootWitness,rootTerminal,disposalEvidence
   // Private qualification evidence only: preserve original native witness
@@ -186,6 +211,16 @@ export function createPlannedClientHandoff(ctx,controller){
    }})
   }})
  }
+ // Only the original inherited Carrier's positively observed reversible
+ // refusal can resolve an unclaimed starting row. Claimed rows must already
+ // have completed their own native reopen; this cannot synthesize an END.
+ function confirmCarrierLiveRefusal(callerRoot,binding,attemptId,reason,canonicalScope){
+  const row=active
+  if(process.platform!=='win32'||!carrierFirst||orig(callerRoot?.fiber)!==orig(nativeCtx.fiber)||!windowsNativeUpdateRootMatches(callerRoot,canonicalScope)||!row||!ownerMatches(row,row.peer))return false
+  const projected=projectCarrierLiveRefusal(row,binding,attemptId,reason)
+  if(!projected)return false
+  Object.assign(row,projected);return true
+ }
  function status(peer,{attemptId}){
   return ownerMatches(active,peer)&&active.grant.attemptId===attemptId?publicState(active):refuse()
  }
@@ -224,5 +259,5 @@ export function createPlannedClientHandoff(ctx,controller){
   const pending=row.finalAuth;row.finalAuth=undefined
   try{return await pending.finish()}catch(error){return {phase:'unknown',reason:String(error?.message??'final-auth-unconfirmed'),restartEligible:false,stopAuthorized:false,installAuthorized:false}}
  }
- return {arm,start,status,cancelArmed,observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant}
+ return {arm,start,status,cancelArmed,observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant,confirmCarrierLiveRefusal}
 }

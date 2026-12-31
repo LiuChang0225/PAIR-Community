@@ -11,7 +11,7 @@ import {isCanonicalWindowsQualification} from './release-contract.mjs'
 import {readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline} from './local-source.mjs'
 import {createWindowsUpdateRevisionPublication,inspectWindowsUpdateRevisionSnapshot,windowsUpdateRevisionDirectory,windowsUpdateAdmissionLeaf} from './windows-update-publication.mjs'
 import {inspectCanonicalWindowsLiveStage,inspectCanonicalWindowsColdCandidate} from './startup-update.mjs'
-import {bindWindowsNativeUpdateRoot,resolveNativeProfileUpdateParticipant} from './native-admission.mjs'
+import {bindWindowsNativeUpdateRoot,resolveNativeProfileUpdateParticipant,windowsNativeUpdateRootMatches} from './native-admission.mjs'
 import {ownedUpdateProfileHook} from './owned-profile-hook.mjs'
 import {createUpdatePanelController} from './update-panel-controller.mjs'
 import {assertCanonicalFreshSeedCompatibility,modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
@@ -329,6 +329,15 @@ export async function prepareWindowsChildUpdate({runtime,work,manifestSha256,aut
    adopted={ctx:orig(ctx),root:orig(ctx.fiber),loader:orig(ctx.get('loader')),profile:orig(ctx.get('profileContext'))}
    bindWindowsNativeUpdateRoot(ctx,scope,b.writer)
    if(authorization.selectedUpdate)return
+   const receiveLiveRefusal=m=>{
+    if(m?.type!=='pair-runtime-update-carrier-refused')return
+    try{
+     if(!stopBinding||!exact(m,['type','binding','attemptId','reason'])||!equal(m.binding,stopBinding)||!uuid(m.attemptId)||!['unsupported-participant','admission-drain-failed'].includes(m.reason)||!windowsNativeUpdateRootMatches(ctx,scope))return
+     const handoff=orig(ctx.get('pairPlannedUpdateQualification'))
+     if(handoff?.confirmCarrierLiveRefusal(ctx,stopBinding,m.attemptId,m.reason,scope)===true)process.removeListener('message',receiveLiveRefusal)
+    }catch{/* no positive result from unknown or replaced owner */}
+   }
+   process.on('message',receiveLiveRefusal)
    const receive=m=>{
     if(m?.type!=='pair-runtime-update-prepare-binding')return
     try{

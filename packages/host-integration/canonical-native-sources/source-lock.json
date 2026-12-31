@@ -1809,7 +1809,7 @@
       "target": "packages/host/directory-picker-native/src/index.ts",
       "before": "4822f87c0b2548f74adab7dde779d1a0efe6d34d4329a44d1af540fcce6a3425",
       "source": "packages/host-integration/canonical-native-sources/src/packages/host/directory-picker-native/src/index.ts",
-      "after": "9f2175068f67ea1210772613602c5ecbe2a0a86ea4213e24c39f053b5f01b307",
+      "after": "495ad19bf58b924050fbcce965a7df8c4b491c754df4e11d1cc28efcedba3a94",
       "origin": {
         "acceptedLane": "M27-directory-picker-candidate",
         "owner": "@deepseek-ai/dsh-host-directory-picker-native",

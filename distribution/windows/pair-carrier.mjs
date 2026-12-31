@@ -941,7 +941,7 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
  const observer=observeOwnedUpdateStop({child,ended,binding,assertOwnerHeld:owner,participantId:'pair-native-profile',deadlineMs,qualificationLease:lease})
  await prepareCurrentChild({binding,deadlineMs,successor});owner()
  await new Promise((resolve,reject)=>child.send({type:'pair-runtime-update-successor-arm',...successor},error=>error?reject(error):resolve()))
- owner();observer.request()
+ owner();observer.request();if(windows)try{checkpoint('handoff-stop-requested')}catch{/* observation only */}
  const expires=performance.now()+deadlineMs
  while(true){const state=observer.state()
   if(state.refusal?.kind==='blocked'&&state.refusal.irreversible===false&&state.hostObservedLive&&!state.invalid)return Object.freeze({kind:'canonical-source-update-refused-live',child,ended,receipt:observer.finishLiveRefusal(),installAuthorized:false})
@@ -1115,6 +1115,10 @@ async function start(base,options){
        return
      }
      if(ready){
+       if(updateAuthority?.updateRequest&&message?.type==='pair-runtime-update-handoff-claim'&&!stopSent&&process.connected&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&
+         ['owner-refused','expired','canonical-scope-refused','accepted'].includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000){
+         try{process.send({type:'pair-carrier-update-handoff-claim',phase:message.phase,elapsedMs:message.elapsedMs},()=>{})}catch{/* observation only */}
+       }
        if(updateAuthority&&message?.type==='pair-runtime-update-ready'&&!updateAuthority.updateRequest&&!stopSent){
          unlock.assertHeld();updateAuthority.updateRequest=Object.freeze({...message});updateRequestResolve(updateAuthority.updateRequest)
        }
@@ -1138,14 +1142,16 @@ async function start(base,options){
    if(updateOwner){
      const observed=await Promise.race([updateRequest,ended.then(()=>null)])
      if(observed&&!stopSent){
+       const handoffAt=performance.now(),handoffPhase=(phase)=>{if(process.connected)try{process.send({type:'pair-carrier-update-handoff-stage',phase,elapsedMs:Math.round(performance.now()-handoffAt)},()=>{})}catch{/* observation only */}}
+       handoffPhase('request-observed')
        // Real authenticated panel arm requested over this exact original child.
        const {createWindowsStoppedAdapters,canonicalWindowsProfileStamp}=await import(pathToFileURL(join(runtime,'distribution','enterprise-update','windows-update-owner.mjs')).href)
-       const live=updateOwner.live(observed.generation,observed.releaseSha256)
-       const adapters=await createWindowsStoppedAdapters(updateOwner,live)
+       const live=updateOwner.live(observed.generation,observed.releaseSha256);handoffPhase('live-stage-verified')
+       const adapters=await createWindowsStoppedAdapters(updateOwner,live);handoffPhase('adapters-prepared')
        const binding={runNonce:nonce,manifestSha256:c.manifestSha256,generation:live.generation,releaseSha256:live.releaseSha256,priorProfileStamp:canonicalWindowsProfileStamp(updateOwner.profileRoot)}
        const prepareCurrentChild=({binding,deadlineMs})=>new Promise((resolve,reject)=>{
          const timer=setTimeout(()=>finish(Error('PAIR_CANONICAL_UPDATE_BIND_TIMEOUT')),5000)
-         const receive=m=>{if(m?.type!=='pair-runtime-update-binding-ready')return;try{assert.deepEqual(m.binding,binding);finish()}catch(e){finish(e)}}
+         const receive=m=>{if(m?.type!=='pair-runtime-update-binding-ready')return;try{assert.deepEqual(m.binding,binding);handoffPhase('binding-ready');finish()}catch(e){finish(e)}}
          const finish=e=>{clearTimeout(timer);child.removeListener('message',receive);e?reject(e):resolve()}
          child.on('message',receive);child.send({type:'pair-runtime-update-prepare-binding',binding,deadlineMs},e=>{if(e)finish(e)})
        })
@@ -1197,8 +1203,17 @@ async function start(base,options){
           stageInput:updateOwner.stageInput(),priorCatalogManifestSha256:live.priorCatalogManifestSha256,targetCatalogManifestSha256:live.targetCatalogManifestSha256,
           windowsPublication:updateOwner.writer,carrierBase:base,catalogRoot:runtime,catalogManifestSha256:c.manifestSha256},
          prepareBinding:()=>binding,prepareCurrentChild,startCold,...adapters,observedRequest:observed,
-         checkpoint:phase=>machineLog('PAIR_UPDATE_STAGE='+phase),requestDeadlineMs:300000,deadlineMs:120000})
-       if(result.kind==='canonical-source-update-refused-live'){updateUnconfirmed=false;if(process.connected)process.send({type:'pair-carrier-update-refused',reason:result.receipt.reason})}
+         checkpoint:phase=>{machineLog('PAIR_UPDATE_STAGE='+phase);if(phase==='handoff-stop-requested')handoffPhase(phase)},requestDeadlineMs:300000,deadlineMs:120000})
+       if(result.kind==='canonical-source-update-refused-live'){
+         updateUnconfirmed=false
+         // This exact live refusal was consumed by the original stop observer.
+         // It is not a stop receipt or retry authority. Inform the same old
+         // child, then the fixture; a lost delivery does not fabricate UI state.
+         const reason=result.receipt.reason
+         handoffPhase('live-refused')
+         if(child.connected)try{child.send({type:'pair-runtime-update-carrier-refused',binding,attemptId:observed.attemptId,reason},()=>{})}catch{/* known parent refusal, UI delivery unconfirmed */}
+         if(process.connected)process.send({type:'pair-carrier-update-refused',reason})
+       }
        else if(result.kind==='canonical-source-restarted-qualification'){
          updateUnconfirmed=false;assert(child===result.child&&ended===result.ended)
          if(process.connected)process.send({type:'pair-carrier-update-complete',phase:result.journal.phase,source:c.pair,intentDigest:result.intentDigest,installAuthorized:false})

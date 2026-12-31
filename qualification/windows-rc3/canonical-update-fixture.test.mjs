@@ -31,7 +31,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,classifyVisiblePlannedStatus} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -230,4 +230,39 @@ test('native panel refuses known unavailable pre-arm without requests or guessed
   await source.beginHandoff(data)
   assert.equal(source.getSnapshot().planned,expected);assert.equal(requests,count);source.dispose()
  }
+})
+
+
+test('original Carrier reversible refusal ends the pending fixture promptly and retains closed safe stages only',()=>{
+ const observer=createCarrierUpdateHandoffObservation();observer.result()
+ assert(observer.accept({type:'pair-carrier-update-handoff-stage',phase:'request-observed',elapsedMs:0}))
+ assert(observer.accept({type:'pair-carrier-update-handoff-stage',phase:'binding-ready',elapsedMs:1200}))
+ assert(!observer.accept({type:'pair-carrier-update-handoff-stage',phase:'binding-ready',elapsedMs:1300}))
+ assert(!observer.accept({type:'pair-carrier-update-handoff-stage',phase:'unknown-private',elapsedMs:1400}))
+ assert(!observer.accept({type:'pair-carrier-update-refused',reason:'native-dispose-unconfirmed'}));observer.result()
+ assert(!observer.accept({type:'pair-carrier-update-refused',reason:'unsupported-participant',raw:'SECRET'}));observer.result()
+ assert(observer.accept({type:'pair-carrier-update-handoff-claim',phase:'expired',elapsedMs:20001}));assert(!observer.accept({type:'pair-carrier-update-handoff-claim',phase:'accepted',elapsedMs:20002}))
+ assert(observer.accept({type:'pair-carrier-update-refused',reason:'unsupported-participant'}))
+ assert.throws(()=>observer.result(),/Native Carrier reversible refusal: unsupported-participant/)
+ assert(!observer.accept({type:'pair-carrier-update-refused',reason:'admission-drain-failed'}))
+ assert.deepEqual(observer.snapshot(),{stages:[{phase:'request-observed',elapsedMs:0},{phase:'binding-ready',elapsedMs:1200}],claim:{phase:'expired',elapsedMs:20001},refusal:'unsupported-participant'})
+})
+
+
+test('only exact original reversible Carrier refusal may project unclaimed or genuinely reopened state; consumed Windows attempt cannot retry',async()=>{
+ const {projectCarrierLiveRefusal,canArmPlannedCarrierAttempt}=await import('../../distribution/enterprise-update/planned-client-handoff.mjs')
+ const grant={attemptId:randomUUID(),stageGeneration:randomUUID(),releaseIdentity:'a'.repeat(64)},binding={generation:grant.stageGeneration,releaseSha256:grant.releaseIdentity}
+ const original={phase:'carrier-authorized',carrierRequested:true,grant}
+ assert(!canArmPlannedCarrierAttempt(original,true))
+ assert.equal(projectCarrierLiveRefusal(original,binding,randomUUID(),'unsupported-participant'),undefined)
+ assert.equal(projectCarrierLiveRefusal(original,{...binding,releaseSha256:'b'.repeat(64)},grant.attemptId,'unsupported-participant'),undefined)
+ assert.equal(projectCarrierLiveRefusal(original,binding,grant.attemptId,'admission-drain-failed'),undefined)
+ const projected=projectCarrierLiveRefusal(original,binding,grant.attemptId,'unsupported-participant')
+ assert.deepEqual(projected,{phase:'refused',ended:false,carrierLiveRefusal:'unsupported-participant'});assert(!canArmPlannedCarrierAttempt({...original,...projected},true))
+ assert.equal(projectCarrierLiveRefusal({...original,...projected},binding,grant.attemptId,'unsupported-participant'),undefined)
+ const reopened={...original,carrierClaimed:true,phase:'reopened',ended:true}
+ assert.deepEqual(projectCarrierLiveRefusal(reopened,binding,grant.attemptId,'admission-drain-failed'),{phase:'reopened',ended:true,carrierLiveRefusal:'admission-drain-failed'})
+ for(const phase of ['unknown','starting','terminal'])assert.equal(projectCarrierLiveRefusal({...reopened,phase},binding,grant.attemptId,'admission-drain-failed'),undefined)
+ assert.equal(projectCarrierLiveRefusal(reopened,binding,grant.attemptId,'native-dispose-unconfirmed'),undefined)
+ assert(!canArmPlannedCarrierAttempt(reopened,true));assert(canArmPlannedCarrierAttempt(reopened,false))
 })

@@ -33,6 +33,26 @@ export async function until(f,ms,label){
  do{const x=await f();if(x)return x;await sleep(80)}while(performance.now()<end)
  throw Error('Native browser deadline: '+label)
 }
+// Closed read-only observation of the existing original Carrier IPC.
+// A real reversible refusal is terminal for this one attempt, not an eight
+// minute missing-completion timeout and never an install/change receipt.
+const carrierHandoffStages=['request-observed','live-stage-verified','adapters-prepared','binding-ready','handoff-stop-requested','live-refused']
+const carrierRefusalReasons=['unsupported-participant','admission-drain-failed']
+export function createCarrierUpdateHandoffObservation(){
+ const stages=[];let refusal,claim
+ return Object.freeze({
+  accept(message){
+   if(message?.type==='pair-carrier-update-handoff-stage'&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&carrierHandoffStages.includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000&&stages.length<carrierHandoffStages.length&&!stages.some(x=>x.phase===message.phase)&&(!stages.length||message.elapsedMs>=stages.at(-1).elapsedMs)){
+    stages.push({phase:message.phase,elapsedMs:message.elapsedMs});return true
+   }
+   if(message?.type==='pair-carrier-update-handoff-claim'&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&['owner-refused','expired','canonical-scope-refused','accepted'].includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000&&claim===undefined){claim={phase:message.phase,elapsedMs:message.elapsedMs};return true}
+   if(message?.type==='pair-carrier-update-refused'&&Object.keys(message).sort().join('|')==='reason|type'&&carrierRefusalReasons.includes(message.reason)&&refusal===undefined){refusal=message.reason;return true}
+   return false
+  },
+  result(){if(refusal)throw Error('Native Carrier reversible refusal: '+refusal)},
+  snapshot(){return {stages:stages.slice(),claim:claim??null,refusal:refusal??null}}
+ })
+}
 export const sameOriginDraftScope=(original,current)=>original===current?'same-origin-required':'unverified-different-origin'
 const physicalBytes=(p,limit)=>{
  const s=lstatSync(p);assert(s.isFile()&&!s.isSymbolicLink()&&realpathSync(p)===p&&s.size<=limit)

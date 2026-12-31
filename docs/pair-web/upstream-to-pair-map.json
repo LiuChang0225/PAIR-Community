@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "850540aecfcc691f9dbc5628b257d873c341c8a8831360ca9debc07db0b81eab",
+    "sha256": "663d680219b624383fcad358e011ce676cd895e8cb21139c349bf071e697d582",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -974,7 +974,7 @@
         "target": "packages/host/directory-picker-native/src/index.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/directory-picker-native/src/index.ts",
         "upstreamBeforeSha256": "4822f87c0b2548f74adab7dde779d1a0efe6d34d4329a44d1af540fcce6a3425",
-        "currentSha256": "9f2175068f67ea1210772613602c5ecbe2a0a86ea4213e24c39f053b5f01b307"
+        "currentSha256": "495ad19bf58b924050fbcce965a7df8c4b491c754df4e11d1cc28efcedba3a94"
       },
       {
         "target": "packages/host/webserver/src/index.ts",
@@ -1509,7 +1509,7 @@
     },
     {
       "path": "distribution/enterprise-update/planned-client-handoff.mjs",
-      "sha256": "33e5138d25c6df4e462ee4548b7d030aeca6fcb551f7d8ce896b5b2b494ebc8b"
+      "sha256": "914256e5ea60383bba5eee54b5f1b4cad5ebd45c823a37df6e8324ba659756b1"
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "0893bc0cc453dda66c7d0ea06b32ea729f951bd7b7f425dd4eab94cfbb644ba8"
+      "sha256": "abc4d30322de4c48af75bef1ba8c7630b50befca585389bfa23b4c3d51913dd6"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
@@ -1657,7 +1657,7 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-owner.mjs",
-      "sha256": "b7effbf1136bc9877b6fa0c30af9db7f6f8220e9ee6adede6130a98b51f4ca3c"
+      "sha256": "6462ac021bd7a5bde17feac8b8328b40f5cec07147b514a93489ace48457bdb2"
     },
     {
       "path": "plugins/meeting-notes/package.json",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "e8831ed7ae76a0b8858e63a33f4473be6dd136104f05849d1c4ec27ba7f858b6"
+      "sha256": "5d039e8e24f88724a79bced721454accaa05cdec8c37e142a9b3319d6145dbec"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",
@@ -1705,7 +1705,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
-      "sha256": "58a5d8650fd7d411c064827a8c83ed66868baeaf81a5f8d087d0042d0dcb7a66"
+      "sha256": "bd91888d0d216d43d9204d92eacd5a0a858a2690fcb5c91777705e0a7000ff04"
     }
   ]
 }

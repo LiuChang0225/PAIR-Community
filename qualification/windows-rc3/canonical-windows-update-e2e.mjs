@@ -8,7 +8,7 @@ import {existsSync,lstatSync,readFileSync,realpathSync,writeFileSync} from 'node
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {qualificationSlot,prepareHostedUpdateFixture} from './canonical-update-fixture.mjs'
-import {runNativeUpdateBrowser,verifyNativeColdBrowser,until} from './canonical-update-browser.mjs'
+import {runNativeUpdateBrowser,verifyNativeColdBrowser,until,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
 import {createStartupObserver,currentExitReceipt,observeStartupExitReceipt} from './startup-observer.mjs'
 
 const [work]=process.argv.slice(2)
@@ -71,7 +71,7 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
  const env={...process.env,PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE:'1'}
  delete env.PAIR_CANONICAL_WINDOWS_UPDATE_ADMIT_FIRST
  if(firstAdmission)env.PAIR_CANONICAL_WINDOWS_UPDATE_ADMIT_FIRST='1'
- const observer=createStartupObserver(marker=>console.log('PAIR native update startup marker '+JSON.stringify(marker)))
+ const observer=createStartupObserver(marker=>console.log('PAIR native update startup marker '+JSON.stringify(marker))),handoff=createCarrierUpdateHandoffObservation()
  const child=fork(entry,['start','--base',slot.base,'--no-open','--diagnostics'],{execPath:node,env,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
  child.stdout.on('data',b=>observer.push('stdout',b));child.stderr.on('data',b=>observer.push('stderr',b))
  let outcome=null,primaryError=false,phase='readiness',ready,completions=[]
@@ -81,7 +81,7 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
  const died=ended.then(async()=>{await deadline(closed,2000,'child stdio closure').catch(()=>{});throw Error('Native Carrier exited unexpectedly')})
  // Attach observation before any await. No direct invocation of Carrier's
  // update event; only the native panel on the actual authenticated page can.
- child.on('message',m=>{if(m?.type==='pair-carrier-update-complete')completions.push({phase:m.phase,source:m.source,intentDigest:m.intentDigest,installAuthorized:m.installAuthorized})})
+ child.on('message',m=>{if(handoff.accept(m))console.log('PAIR native Carrier handoff '+JSON.stringify(handoff.snapshot()));if(m?.type==='pair-carrier-update-complete')completions.push({phase:m.phase,source:m.source,intentDigest:m.intentDigest,installAuthorized:m.installAuthorized})})
  const firstReady=new Promise(ok=>child.on('message',m=>{if(m?.type==='pair-carrier-ready')ok(m.url)}))
  try{
   ready=await deadline(Promise.race([firstReady,died]),23*60_000,'Native Carrier readiness deadline')
@@ -89,7 +89,7 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
   const initial=json(p.status);assert.equal(initial.pid,child.pid);assert.equal(initial.pair,fixture.source);assert.equal(initial.state,'ready')
   phase='native-browser'
   const waitUpdateComplete=async()=>{
-   const x=await Promise.race([died,until(()=>{if(outcome)throw Error('Native Carrier exited');return completions[0]},8*60_000,'Carrier native successor terminal')])
+   const x=await Promise.race([died,until(()=>{if(outcome)throw Error('Native Carrier exited');handoff.result();return completions[0]},8*60_000,'Carrier native successor terminal')])
    assert.equal(completions.length,1);assert.equal(x.source,fixture.source);assert.equal(x.phase,fixture.scenario==='rollback'?'rolled-back':'ready');assert.equal(x.installAuthorized,false);assert(digest(x.intentDigest))
    assert.equal(x.intentDigest,sha(fixture.metadata().intent))
    return x
@@ -100,9 +100,9 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
  }catch(e){
   primaryError=true
   const observed=currentExitReceipt(prior,observeStartupExitReceipt(p.exit))
-  console.error('PAIR native update failure '+JSON.stringify(observer.snapshot({phase:ready?'ready':'readiness-frame',elapsedMs:Math.round(performance.now()-begin),childExit:outcome,...observed})))
+  console.error('PAIR native update failure '+JSON.stringify(observer.snapshot({phase:ready?'ready':'readiness-frame',elapsedMs:Math.round(performance.now()-begin),childExit:outcome,...observed,carrierHandoff:handoff.snapshot()})))
   // No sensitive browser URL, response bodies or exception objects in CI log.
-  throw Error('Native update fixture failed at '+phase,{cause:typeof e?.message==='string'&&e.message.startsWith('Native browser deadline: ')?e.message:undefined})
+  throw Error('Native update fixture failed at '+phase,{cause:typeof e?.message==='string'&&(e.message.startsWith('Native browser deadline: ')||['Native Carrier reversible refusal: unsupported-participant','Native Carrier reversible refusal: admission-drain-failed'].includes(e.message))?e.message:undefined})
  }finally{
   try{
    if(ready)assert(child.exitCode===null&&child.signalCode===null,'Original Carrier ownership lost')
