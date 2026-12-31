@@ -40,6 +40,11 @@ function api(req,probeDiagnostic=false){
  check(pkg.name==='koffi'&&pkg.version==='3.1.1','PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
  const koffi=req('koffi'),kernel=koffi.load('kernel32.dll'),adv=koffi.load('advapi32.dll')
  const k=(n,t,a)=>kernel.func('__stdcall',n,t,a),a=(n,t,args)=>adv.func('__stdcall',n,t,args)
+ let diagnostic={}
+ if(probeDiagnostic)try{diagnostic={
+  probeAclInfo:a('GetAclInformation','int',['void*','void*','uint32','int']),
+  probeGetAce:a('GetAce','int',['void*','uint32','void*'])
+ }}catch{/* Optional introspection unavailable; original native guard stays active. */}
  return {
   koffi,open:k('CreateFileW','intptr',['str16','uint32','uint32','void*','uint32','uint32','intptr']),
   close:k('CloseHandle','int',['intptr']),info:k('GetFileInformationByHandleEx','int',['intptr','int','void*','uint32']),
@@ -53,10 +58,7 @@ function api(req,probeDiagnostic=false){
   security:a('GetSecurityInfo','uint32',['intptr','int','uint32','void*','void*','void*','void*','void*']),
   sidLength:a('GetLengthSid','uint32',['void*']),
   control:a('GetSecurityDescriptorControl','int',['void*','void*','void*']),
-  ...(probeDiagnostic?{
-   probeAclInfo:a('GetAclInformation','int',['void*','void*','uint32','int']),
-   probeGetAce:a('GetAce','int',['void*','uint32','void*'])
-  }:{})
+  ...diagnostic
  }
 }
 const ACCESS_READ=0x80000000,ACCESS_WRITE=0xc0000000,DELETE=0x00010000,READ_SHARE=1,WRITE_SHARE=2,DELETE_SHARE=4
@@ -95,7 +97,7 @@ function acl(k,h,probeCapture){
   const identity=Buffer.concat([Buffer.from(k.koffi.decode(sid,'uint8_t',sidLen)),Buffer.from(k.koffi.decode(access,'uint8_t',aclLen)),ctrl])
   // The original fingerprint remains authoritative. Diagnostic-only
   // observations use the very same returned descriptor before LocalFree.
-  if(probeCapture)try{probeCapture(probeAclParts(k,access,identity.subarray(0,sidLen),identity.subarray(sidLen,sidLen+aclLen),ctrl.readUInt16LE(0),revision.readUInt32LE(0)))}catch{probeCapture(null)}
+  if(probeCapture)try{probeCapture(probeAclParts(k,access,identity.subarray(0,sidLen),identity.subarray(sidLen,sidLen+aclLen),ctrl.readUInt16LE(0),revision.readUInt32LE(0)))}catch{try{probeCapture(null)}catch{}}
   return sha(identity)
  }finally{if(pointerPresent(k.free(descriptor)))fail('PAIR_UPDATE_WIN_ACL_CLOSE')}
 }
