@@ -1489,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/standard-profile-boot.mjs",
-      "sha256": "953239cfd9d41c87ad5a433b94260ea0b383a27d0160d6fd3eabef367faa51d7"
+      "sha256": "ec13c9c3e8f1ba7d7a1dc0526fff2dd9d566710d8fa2c478b4d48d17924fc3fa"
     },
     {
       "path": "packages/agent-factory/build-canonical-factory.mjs",

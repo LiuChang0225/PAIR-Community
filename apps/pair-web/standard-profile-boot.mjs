@@ -114,6 +114,26 @@ export async function qualifyStandardNativeOwner({row,selected,profileDir,full=t
  signal.throwIfAborted()
  return Object.freeze({name:row.name,version:row.version,packageDir:selected.packageDir,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256})
 }
+// pnpm 11.28.5's pinned cmd-extension selects the first PATHEXT entry
+// case-insensitively equal to '.CMD', then writes its stored spelling to each
+// Windows bin shim. Our reviewed physical roster is exact and uses '.cmd'.
+// Normalize that ONE case-insensitive extension in the ordinary, host-owned
+// offline seed child environment, not in the parent or user's Windows config.
+// All other extensions, search precedence and environment settings stay
+// unchanged. No installed files are changed or admitted by this helper.
+export function standardSeedManagerEnvironment(managerEnv={},parentEnv=process.env){
+ const env={...managerEnv,npm_config_offline:'true',npm_config_ignore_scripts:'true'}
+ // Windows' env names are case-insensitive. Child-process duplicate keys are
+ // sorted lexically and the first wins; keep the original effective spelling
+ // rather than introducing a competing key after the native service merge.
+ const names=[...new Set([...Object.keys(parentEnv),...Object.keys(managerEnv)])].filter(name=>name.toUpperCase()==='PATHEXT').sort()
+ const key=names[0]
+ if(key!==undefined){
+  const value=Object.hasOwn(managerEnv,key)?managerEnv[key]:parentEnv[key]
+  if(typeof value==='string')env[key]=value.split(';').map(ext=>ext.toUpperCase()==='.CMD'?'.cmd':ext).join(';')
+ }
+ return env
+}
 export async function prepareStandardProfileBoot(options){
  let checkpoint='PAIR_RC3_CHECKPOINT_PATH'
  try{return await boot(options,stage=>{checkpoint=stage})}
@@ -201,6 +221,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
  }
  const resolver=createStandardNativeResolver({profileDir,profileRoot,installAnchor,loadProfileDirectory,createRuntimeResolution,PluginPackages,Context,signal,mark})
  const {refresh,findSelected}=resolver
+ const seedManagerEnvironment=standardSeedManagerEnvironment(packageManager.env)
  let persistentSeed=null,managedReference=null
  const persistentArchives=async()=>{mark('PAIR_RC3_CHECKPOINT_SEED_CACHE');return persistentSeed??=await seed.stagePersistentSeedArchives({profileRoot,verified,observeWindowsPath})}
  const runNativeReferenceAdd=async({home,profileDir:ref,archivePaths})=>{
@@ -209,7 +230,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
   const referenceSignal=AbortSignal.any([signal,AbortSignal.timeout(300000)])
   const result=await runPluginCommand({profile:'web',dir:ref,home,cwd:home,installAnchor},
    ['add',...archivePaths,'--offline','--ignore-scripts'],
-   {...packageManager,env:{...packageManager.env,DSH_HOME:home,npm_config_offline:'true',npm_config_ignore_scripts:'true'},
+   {...packageManager,env:{...seedManagerEnvironment,DSH_HOME:home},
     execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,signal:referenceSignal})
   referenceSignal.throwIfAborted();return result
  }
@@ -250,7 +271,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
       mark('PAIR_RC3_CHECKPOINT_NATIVE_ADD')
       const result=await runPluginCommand({profile:'web',dir:profileDir,home:profileRoot,cwd,installAnchor},
        ['add',...archives,'--offline','--ignore-scripts'],
-       {...packageManager,env:{...packageManager.env,DSH_HOME:profileRoot,npm_config_offline:'true',npm_config_ignore_scripts:'true'},
+       {...packageManager,env:{...seedManagerEnvironment,DSH_HOME:profileRoot},
        execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,signal})
       signal.throwIfAborted()
       if(result.exitCode!==0)fail('PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED') // do not log user profile or package-manager output
