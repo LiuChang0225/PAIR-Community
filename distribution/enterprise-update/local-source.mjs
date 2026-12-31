@@ -4,7 +4,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {constants,closeSync,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readSync,readdirSync,realpathSync,renameSync,rmdirSync,unlinkSync,writeFileSync} from 'node:fs'
 import {dirname,isAbsolute,join,relative,sep} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
-import {standardSeedOrder,modelsSeedOrder,verifyStandardSeedArchives} from '../../apps/pair-web/standard-profile-seeds.mjs'
+import {standardSeedOrder,modelsSeedOrder,verifyStandardSeedArchives,verifyStandardSeedCatalog} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
 import {authenticatePublisherPredecessor,observeUpdateChannel,planReleaseUpdate,isAnyMacSourceQualification,isCanonicalSixQualification,isCanonicalWindowsQualification} from './release-contract.mjs'
 
@@ -51,7 +51,7 @@ function rosterChecked(bytes,component){
  let roster;try{roster=standardArchiveMemberRosterBytes({archiveBytes:bytes,expectedName:component.id,expectedVersion:component.version,expectedArchiveSha256:component.artifact.sha256})}catch{fail('PAIR_UPDATE_LOCAL_ROSTER')}
  check(sha(roster)===component.manifestSha256,'PAIR_UPDATE_LOCAL_ROSTER')
 }
-function catalogRows({catalogRoot,catalogManifestSha256,release}){
+function catalogRows({catalogRoot,catalogManifestSha256,release,rostersOnly=false}){
  check(hex(catalogManifestSha256),'PAIR_UPDATE_CATALOG');const raw=readPhysical(catalogRoot,'pair-runtime-prototype.json',SEAL);check(sha(raw)===catalogManifestSha256,'PAIR_UPDATE_LOCAL_PIN')
  const m=parse(raw,'PAIR_UPDATE_CATALOG'),platform=isAnyMacSourceQualification(release)?'darwin-arm64':'win32-x64',schema=isCanonicalSixQualification(release)?2:1,order=schema===2?modelsSeedOrder:standardSeedOrder;check(m?.platform===platform.split('-')[0]&&m.arch===platform.split('-')[1]&&m.node==='24.22.3'&&typeof m.pair==='string'&&/^[a-f0-9]{40}$/.test(m.pair),'PAIR_UPDATE_CATALOG')
  if(isCanonicalWindowsQualification(release)){
@@ -60,7 +60,7 @@ function catalogRows({catalogRoot,catalogManifestSha256,release}){
   check(m.schema===1&&m.kind==='PAIR-Web-Pi-runtime-prototype'&&m.platformScope==='win32-x64-canonical-standard-profile-candidate'&&m.releaseQualified===false&&m.pair===release.host.sourceRevision&&catalogManifestSha256===release.host.manifestSha256,'PAIR_UPDATE_CATALOG')
  }else if(schema===2)check(m.releaseQualified===false&&m.productionActivation===false,'PAIR_UPDATE_CATALOG')
  const c=m.profileStandardBundles;check(c?.schema===schema&&c.catalog==='pair-standard-seeds/catalog.json'&&hex(c.catalogSha256)&&Array.isArray(c.packages)&&c.packages.length===order.length,'PAIR_UPDATE_CATALOG')
- let verified;try{verified=verifyStandardSeedArchives({runtimeRoot:catalogRoot,outerManifest:m,platform,schema})}catch{fail('PAIR_UPDATE_CATALOG')}
+ let verified;try{verified=(rostersOnly?verifyStandardSeedCatalog:verifyStandardSeedArchives)({runtimeRoot:catalogRoot,outerManifest:m,platform,schema})}catch{fail('PAIR_UPDATE_CATALOG')}
  check(verified.catalogSha256===c.catalogSha256&&Array.isArray(release.components)&&release.components.length===order.length,'PAIR_UPDATE_CATALOG')
  const byId=new Map(release.components.map(p=>[p.id,p]));check(byId.size===order.length,'PAIR_UPDATE_CATALOG')
  if(schema===2)check(isDeepStrictEqual(c.modelsPair,verified.modelsPair),'PAIR_UPDATE_CATALOG')
@@ -168,4 +168,13 @@ export function verifyCanonicalWindowsSelectedCandidate(input){
  check(prior.length===modelsSeedOrder.length&&prior.every((row,i)=>row.id===modelsSeedOrder[i]),'PAIR_UPDATE_COMPONENT_SET')
  const next=changed[0],target=prior.map(row=>row.id===next.id?Object.freeze({id:next.id,version:next.version,bytes:next.bytes,archiveSha256:next.artifactSha256,memberRosterSha256:next.memberRosterSha256}):row)
  return Object.freeze({kind:'pair-canonical-windows-signed-component-candidate',source:verified.source,releaseSha256:verified.releaseSha256,priorRows:Object.freeze(prior),targetRows:Object.freeze(target),installAuthorized:false,nativeReady:false})
+}
+
+// The sealed, unchanged host catalog is authoritative for all six baseline
+// owner identities. Cold selection needs original catalog and roster pins,
+// not a new whole-host archive read. This remains read-only metadata proof;
+// the original Windows native observer must verify actual selected owners.
+export function verifyCanonicalWindowsBaseline({catalogRoot,catalogManifestSha256,installed}){
+ check(isCanonicalWindowsQualification(installed),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
+ return catalogRows({catalogRoot,catalogManifestSha256,release:installed,rostersOnly:true})
 }

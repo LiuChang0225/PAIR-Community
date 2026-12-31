@@ -104,6 +104,15 @@ export async function verifyCanonicalSourceBuild({source,build,receipt}){
  assert.equal(plan.length,marker.canonicalNativeSources.sourceFiles)
  for(const row of plan)assert.equal(sha(physical(join(upstream,row.target))),row.after)
  assert.deepEqual(await verifyCanonicalWorkspaceLock({upstream}),marker.canonicalWorkspaceLock)
+ const panelSource=join(source,'distribution/enterprise-update/native-panel'),panelBuild=join(build,'canonical-update-panel')
+ const panel={packageSha256:sha(physical(join(panelBuild,'package.json'))),hostSha256:sha(physical(join(panelBuild,'index.mjs'))),
+   clientSha256:sha(physical(join(panelBuild,'lib/client.js')))}
+ assert.deepEqual(panel,marker.canonicalUpdatePanel)
+ assert.equal(panel.packageSha256,sha(physical(join(panelSource,'package.json'))));assert.equal(panel.hostSha256,sha(physical(join(panelSource,'index.mjs'))))
+ for(const name of ['index.ts','update-source.ts','panel.module.css'])
+   assert.equal(sha(physical(join(panelBuild,'src/client',name))),sha(physical(join(panelSource,'src/client',name))))
+ const panelClient=physical(join(panelBuild,'lib/client.js')).toString('utf8')
+ assert(panelClient.includes('window.__ModuleLoader__.load(')&&panelClient.includes('@pair/enterprise-update-qualification'))
  const factorySha256=sha(physical(join(upstream,'.pair-factory/index.mjs')))
  assert.equal(factorySha256,marker.canonicalHost.factorySha256)
  const nativeReceipt=physical(receipt),ev=JSON.parse(nativeReceipt),transcript=physical(join(dirname(receipt),'native-ntfs.tap'))

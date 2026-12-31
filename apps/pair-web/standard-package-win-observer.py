@@ -135,6 +135,18 @@ def observe(req):
         receipt = target.parent == receipt_dir and bool(re.fullmatch(r"owner-[1-9][0-9]{0,9}\.json(?:\.next)?", target.name))
         need(target in allowed or receipt)
         api = native.Api()
+    elif mode == "update-private":
+        need(set(req) == {"mode", "profileRoot", "target", "members"} and len(members) == 1)
+        update = profile / ".enterprise-update-qualification"
+        need(target in (profile / "high-water.json", update) or update in target.parents)
+        if update in target.parents:
+            tail = target.relative_to(update).parts
+            if tail not in (("intent.json",),):
+                need(bool(re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", tail[0])))
+                need(tail[1:] in ((), ("channel.json",), ("objects",), ("objects", "sha256")) or
+                     (len(tail) == 4 and tail[1:3] == ("objects", "sha256") and
+                      bool(re.fullmatch(r"[0-9a-f]{64}\.(?:json|tgz)", tail[3]))))
+        api = native.Api()
     elif mode == "managed-private-root":
         need(set(req) == {"mode", "profileRoot", "target", "members"} and len(members) == 1)
         need(target in (profile, profile / "pair-document-processing", profile / "pair-kb-lite"))
@@ -157,6 +169,8 @@ def observe(req):
         need(expected[target][0] == ("file" if target.suffix == ".tgz" else "directory"))
     if mode in ("profile-meta", "shim-reference"):
         need(expected[target][0] == ("file" if target.suffix in (".json", ".yml", ".yaml", ".next") else "directory"))
+    if mode == "update-private":
+        need(expected[target][0] == ("file" if target.suffix in (".json", ".tgz") else "directory"))
     directories = {p for p, (kind, _) in expected.items() if kind == "directory"}
     for entry in expected:
         if entry != target:

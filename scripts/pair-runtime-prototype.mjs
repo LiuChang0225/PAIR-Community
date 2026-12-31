@@ -136,6 +136,17 @@ export function nativeComponentStartupInventory(m,{nativeLite=false,documentRunt
 const rc3SeedNames=Object.freeze(['@pair/llm-provider-canonical','@pair/document-processing','@pair/kb-lite','@pair/meeting-notes','@pair/skill-center'])
 const rc3RetiredNames=['@pair/llm-provider',...rc3SeedNames]
 const rc3Helpers=Object.freeze(["standard-profile-seeds.mjs", "standard-profile-authority.mjs", "standard-archive-roster.mjs", "standard-profile-boot.mjs", "windows-verifier/standard-package-win-observer.py", "windows-verifier/win_private_storage.py", "windows-verifier/win_selected_notes.py"].map(x=>'pair-standard-profile/'+x))
+// Canonical schema2 keeps the real source ESM layout for the existing
+// enterprise-update program. Legacy schema1 retains its original layout.
+// Only the original installed Carrier owns the mutable stop-receipt map;
+// no Carrier module is copied into the runtime.
+const canonicalProfileHelpers=Object.freeze(rc3Helpers.map(n=>n.endsWith('.mjs')?n.replace('pair-standard-profile/','apps/pair-web/'):n))
+const canonicalUpdatePrograms=Object.freeze([
+ 'release-contract.mjs','local-source.mjs','intent-journal.mjs','startup-update.mjs','owned-profile-hook.mjs',
+ 'native-admission.mjs','planned-client-handoff.mjs','update-panel-controller.mjs',
+ 'native-panel/index.mjs','native-panel/package.json','native-panel/lib/client.js'
+].map(n=>'distribution/enterprise-update/'+n))
+const profileHelperFiles=canonical=>canonical?[...canonicalProfileHelpers,...canonicalUpdatePrograms]:rc3Helpers
 const rc3SeedCatalog='pair-standard-seeds/catalog.json'
 const rc3Scope='win32-x64-rc3-standard-profile-candidate'
 const canonicalScope='win32-x64-canonical-standard-profile-candidate'
@@ -184,6 +195,15 @@ export function standardProfileStartupInventory(m) {
  assert(![...Object.keys(m.files),...Object.keys(m.links),...Object.values(m.links)].some(p=>rc3OldLayers.some(n=>p.endsWith('/'+n))||retiredNames(canonical).some(n=>p.endsWith('/node_modules/'+n)||p.includes('/node_modules/'+n+'/')||p.includes('/.pair-plugins/'+n.slice(6)+'/'))),'Superseded installation owner or legacy fixed layer in RC3 physical inventory')
  return {files,aliases:[]}
 }
+export function standardProfileProgramInventory(m){
+ assert(isStandardScope(m.platformScope),'Unexpected standard-profile program scope')
+ const helpers=profileHelperFiles(m.platformScope===canonicalScope)
+ const helperPath=x=>['pair-standard-profile','apps/pair-web','distribution/enterprise-update','distribution/windows'].some(root=>x===root||x.startsWith(root+'/'))
+ assert.deepEqual(Object.keys(m.files).filter(helperPath).sort(),[...helpers].sort(),'Unexpected sealed standard-profile helper or update program')
+ assert(!Object.entries(m.links).some(([a,b])=>[a,b].some(helperPath)),'Standard profile helper must be physical')
+ assertStartupFilePins(m,helpers)
+ return helpers
+}
 export function startupInventory(m){
  const alias='upstream/node_modules/pnpm',target=m.links?.[alias]
  windowsPath(target)
@@ -191,9 +211,8 @@ export function startupInventory(m){
  if(isStandardScope(m.platformScope)){
    assert(verifyWindowsDocumentOuterManifest(m))
    const seed=standardProfileStartupInventory(m)
-   assert.deepEqual(Object.keys(m.files).filter(x=>x.startsWith('pair-standard-profile/')).sort(),[...rc3Helpers].sort(),'Unexpected sealed standard-profile helper')
-   assert(!Object.entries(m.links).some(([a,b])=>[a,b].some(x=>x==='pair-standard-profile'||x.startsWith('pair-standard-profile/'))),'Standard profile helper must be physical')
-   const files=['pair-runtime-prototype.mjs',cliPath,target+'/bin/pnpm.cjs',...seed.files,...rc3Helpers,winDocManifest,winDocRoot+'runtime.json','release-info/windows-rc3-signed-components.json',...(m.platformScope===canonicalScope?[nativeCandidateReceipt,nativeCandidateTranscript]:[])]
+   const helpers=standardProfileProgramInventory(m)
+   const files=['pair-runtime-prototype.mjs',cliPath,target+'/bin/pnpm.cjs',...seed.files,...helpers,winDocManifest,winDocRoot+'runtime.json','release-info/windows-rc3-signed-components.json',...(m.platformScope===canonicalScope?[nativeCandidateReceipt,nativeCandidateTranscript]:[])]
    assertStartupFilePins(m,files);assert.equal(new Set(files).size,files.length)
    return {files,alias:{name:alias,target},total:files.length+1}
  }
@@ -777,7 +796,7 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
  if(windows){
    // Read metadata only before any output is created. Native pnpm already
    // uses its Windows 60-char virtual-store names; do not change OS policy.
-   const paths=new Set([manifestName,'pair-runtime-prototype.mjs',...(rc3?[...sourceId.seedFiles,...rc3Helpers]:overlays.map(x=>integration+'/'+x))])
+   const paths=new Set([manifestName,'pair-runtime-prototype.mjs',...(rc3?[...sourceId.seedFiles,...profileHelperFiles(canonical)]:overlays.map(x=>integration+'/'+x))])
    const collect=(root,dir,prefix)=>{for(const n of readdirSync(dir)){
      if(n==='node_modules'||n==='.git')continue
      const p=join(dir,n),name=prefix+'/'+rel(root,p),st=lstatSync(p)
@@ -856,8 +875,16 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
  // Copy explicit PAIR launcher layers; optional bundled skill baseline and
  // engineering content are retained by package-own copy, not npm files lists.
  if(rc3){
-   for(const n of rc3Helpers){
-     const short=n.slice('pair-standard-profile/'.length),name=short.split('/').at(-1),src=short.startsWith('windows-verifier/')?join(source,name==='standard-package-win-observer.py'?'apps/pair-web':'plugins/kb-lite/runtime',name):join(source,'apps/pair-web',short)
+   for(const n of profileHelperFiles(canonical)){
+     let src
+     if(canonicalUpdatePrograms.includes(n)){
+       const prefix='distribution/enterprise-update/native-panel/'
+       src=n.startsWith(prefix)?join(build,'canonical-update-panel',n.slice(prefix.length)):join(source,n)
+     }else if(n.startsWith('apps/pair-web/'))src=join(source,n)
+     else{
+       const short=n.slice('pair-standard-profile/'.length),name=short.split('/').at(-1)
+       src=short.startsWith('windows-verifier/')?join(source,name==='standard-package-win-observer.py'?'apps/pair-web':'plugins/kb-lite/runtime',name):join(source,'apps/pair-web',short)
+     }
      copyRegular(src,join(out,n))
    }
    for(const n of sourceId.seedFiles){
@@ -941,7 +968,7 @@ async function materialize({source,build,out,receipt,derivedSource,inspectorFocu
  // Verify mandatory release-only and language/worker assets retained.
  const requiredAssets=[
  cliPath,'upstream/apps/web/dist/index.html','upstream/packages/bundle/web-app/pair-skill-baseline/pair-bundled-skills',
- ...(rc3?[...sourceId.seedFiles,...rc3Helpers]:['upstream/.pair-plugins/skill-center/content','upstream/.pair-plugins/meeting-notes/assets/capture-worklet.js']),'upstream/.pair-factory/index.mjs','upstream/.pair-factory/PI-AGENT-CORE-LICENSE',
+ ...(rc3?[...sourceId.seedFiles,...profileHelperFiles(canonical)]:['upstream/.pair-plugins/skill-center/content','upstream/.pair-plugins/meeting-notes/assets/capture-worklet.js']),'upstream/.pair-factory/index.mjs','upstream/.pair-factory/PI-AGENT-CORE-LICENSE',
  'upstream/packages/bundle/base/cordis.patch.yml','upstream/packages/bundle/sdk-minimal/cordis.patch.yml',
  'upstream/packages/workspace/workspace/src/default-directory-worker.mjs',
  'upstream/packages/workspace/workspace/lib/index.js',
@@ -1411,7 +1438,7 @@ async function bootVerified({runtime,work,port,manifestSha256,openBrowser=false,
    process.chdir(cwd)
    let standardOwners=null
    if(standardProfile){
-     const helper='pair-standard-profile/standard-profile-boot.mjs'
+     const helper=(standardProfileManifest.platformScope===canonicalScope?'apps/pair-web/':'pair-standard-profile/')+'standard-profile-boot.mjs'
      assertStartupFilePins(standardProfileManifest,[helper])
      requireBootOwner(process,manifestSha256)
      // Native manager is called as the authorized, verified same-process

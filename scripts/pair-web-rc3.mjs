@@ -14,7 +14,7 @@ import { applyNativeSources, buildFactory, prepareFactoryBuildDependencies } fro
 import { prepareModelsUI } from '../packages/host-integration/prepare-models-ui.mjs'
 import { prepareRc3ModelsUI } from '../packages/host-integration/prepare-rc3-models-ui.mjs'
 import { buildCanonicalProvider, verifyNativeProviderStage } from '../packages/host-integration/build-provider.mjs'
-import { buildPlugins } from '../apps/pair-web/build-plugins.mjs'
+import { buildPlugins,buildCanonicalUpdatePanelClient } from '../apps/pair-web/build-plugins.mjs'
 import { verifyWindowsAssemblyDocument } from '../apps/pair-web/windows-product-assembly.mjs'
 import { stageRc3ProfileLayers, wireRc3Core, verifyRc3CoreReady, rc3SourceProduct, stageModelsNativeOwnerCandidate } from '../apps/pair-web/rc3-source-composition.mjs'
 import {stageCanonicalProductHost,stageCanonicalNativeHostPackages,stageCanonicalFactoryContract,canonicalProductHostPlan,verifyCanonicalNativePackageBuild} from '../apps/pair-web/canonical-product-host.mjs'
@@ -93,6 +93,7 @@ async function prepare({work,componentRoot,manifestSha256,canonicalSourceOnly=fa
   return {indexSha256:sha(await readFile(join(stage,'lib/index.js'))),clientSha256:sha(await readFile(join(stage,'lib/client.js')))}
  }
  state.featureNativeBuild={meetingNotes:await output('@pair/meeting-notes'),skillCenter:await output('@pair/skill-center')}
+ if(canonicalSourceOnly)state.canonicalUpdatePanel=await buildCanonicalUpdatePanelClient({root,upstream,outDir:join(work,'canonical-update-panel')})
  if(!canonicalSourceOnly){await wireRc3Core({upstream})
  await verifyRc3CoreReady({upstream,work,allowCanonicalStage:true})}
  state.status='staged-components';await save()

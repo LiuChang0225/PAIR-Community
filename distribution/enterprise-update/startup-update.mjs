@@ -4,11 +4,11 @@
 import {mkdirSync,readdirSync,openSync,writeFileSync,closeSync,fsyncSync} from 'node:fs'
 import {join,dirname} from 'node:path'
 import {isDeepStrictEqual as equal} from 'node:util'
-import {authenticatePublisherPredecessor,planReleaseUpdate,isMacSourceQualification,isAnyMacSourceQualification,isCanonicalMacSourceQualification} from './release-contract.mjs'
-import {stageLocalPluginObjects,verifyLocalPluginObjects,readUpdatePhysical,updatePhysicalDirectory} from './local-source.mjs'
+import {authenticatePublisherPredecessor,planReleaseUpdate,isMacSourceQualification,isAnyMacSourceQualification,isCanonicalMacSourceQualification,isCanonicalWindowsQualification} from './release-contract.mjs'
+import {stageLocalPluginObjects,verifyLocalPluginObjects,readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline} from './local-source.mjs'
 import {readIntent,replaceIntent,syncIntentDirectory,intentAbsent,digestIntent} from './intent-journal.mjs'
-import {readStandardArchiveMemberRoster} from '../../apps/pair-web/standard-archive-roster.mjs'
-import {modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
+import {readStandardArchiveMemberRoster,standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {modelsSeedOrder,modelsSeedJournal,assertCanonicalFreshSeedCompatibility} from '../../apps/pair-web/standard-profile-seeds.mjs'
 const check=(v,code)=>{if(!v)throw Object.assign(Error(code),{code})}
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===keys.sort().join('|')
@@ -368,4 +368,81 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
   if(actual.preservedStamp!==selection.preservedStamp||actual.metadataStamp!==selection.selectedMetadataStamp||actual.profileStamp!==selection.selectedProfileStamp)return block(now,'native-health-closure-changed')
   return replace(stateRoot,now,selection.phase==='rollback-verified'?'rolled-back':'ready')
  },{waitMs:1000})).v
+}
+
+// A selected-catalog identity is not a replacement outer runtime manifest.
+// The unchanged host seal and original v2 seed catalog remain separately
+// pinned. Only the signed component selection has a different digest.
+const windowsSelectedCatalog=(hostManifestSha256,seedCatalogSha256,rows)=>digestIntent(Buffer.from(JSON.stringify({
+ kind:'pair-canonical-windows-selected-catalog',hostManifestSha256,seedCatalogSha256,rows
+})))
+
+/** Read-only successor candidate for the original native Windows boot
+ * verifier. The parent must independently hold the actual Carrier lease and
+ * verify the exact terminal digest; no journal can mint native mutation
+ * authority. This helper does not inspect or authorize installed owner bytes.
+ * It preserves the original seed journal and never invokes the manager. */
+export function inspectCanonicalWindowsColdCandidate({
+ catalogRoot,catalogManifestSha256,profileDir,stateRoot,highWaterPath,stageInput,expectedIntentDigest,phase
+}){
+ check(isCanonicalWindowsQualification(stageInput?.installed)&&isCanonicalWindowsQualification(stageInput?.trust)&&
+   hex(expectedIntentDigest)&&['native-verified','rollback-verified','ready','rolled-back'].includes(phase),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
+ const home=dirname(dirname(profileDir))
+ check(profileDir===join(home,'profiles','web')&&stateRoot===join(home,'.enterprise-update-qualification')&&highWaterPath===join(home,'high-water.json'),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
+ updatePhysicalDirectory(profileDir)
+ const baseline=verifyCanonicalWindowsBaseline({catalogRoot,catalogManifestSha256,installed:stageInput.installed})
+ const seedBytes=readUpdatePhysical(profileDir,modelsSeedJournal,1024*1024)
+ const seedJournal=assertCanonicalFreshSeedCompatibility({profileDir,verified:baseline})
+ check(seedJournal!==null&&equal(JSON.parse(seedBytes),seedJournal)&&equal(seedJournal.fullOwners.map(row=>row.name),modelsSeedOrder),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
+ updatePhysicalDirectory(stateRoot)
+ const r=read(stateRoot),a=r?.v.attempt,uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x)
+ check(r?.digest===expectedIntentDigest&&r.v.phase===phase&&exact(a,['generation','kind','binding','closure','priorCatalogManifestSha256','targetCatalogManifestSha256','preservedStamp','priorMetadataStamp','selectedMetadataStamp','selectedProfileStamp','stopAuthorized','installAuthorized'])&&a.kind==='owned-canonical-source-stop'&&
+   exact(a.binding,['runNonce','manifestSha256','generation','releaseSha256','priorProfileStamp'])&&uuid(a.binding.runNonce)&&
+   exact(a.closure,['kind','participantId','epoch','drainSha256','disposalSha256'])&&uuid(a.closure.epoch)&&uuid(r.v.generation)&&
+   a.generation===r.v.generation&&a.binding?.generation===r.v.generation&&a.binding?.releaseSha256===r.v.target.releaseSha256&&
+   a.binding?.manifestSha256===catalogManifestSha256&&hex(a.binding?.priorProfileStamp)&&
+   a.closure?.kind==='disposed'&&a.closure.participantId==='pair-native-profile'&&hex(a.closure.drainSha256)&&hex(a.closure.disposalSha256)&&
+   hex(a.priorMetadataStamp)&&hex(a.selectedMetadataStamp)&&hex(a.selectedProfileStamp)&&hex(a.preservedStamp)&&
+   a.stopAuthorized===true&&a.installAuthorized===false,'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
+ const rollback=phase==='rollback-verified'||phase==='rolled-back',historical=phase==='ready'||phase==='rolled-back'
+ check(r.v.reason===(rollback?'native-manager-restored-prior':null),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
+ const high=JSON.parse(readUpdatePhysical(dirname(highWaterPath),'high-water.json',1024*1024))
+ check(equal(high,stageInput.highWater),'PAIR_UPDATE_HIGHWATER_REQUIRED')
+ const stage=join(stateRoot,r.v.generation)
+ const verified=historical?verifyCanonicalHistoricalStage(stateRoot,r.v.generation,stageInput):verifyLocalPluginObjects({...stageInput,sourceRoot:stage,nowMs:Date.now()})
+ check(equal(r.v.source,projection(stageInput.installed))&&equal(r.v.target,projection(high))&&
+   equal(r.v.verified,verified)&&verified.releaseSha256===high.releaseSha256,'PAIR_CANONICAL_STOPPED_STAGE')
+ const prior=stageInput.installed.components.map(canonicalRow),change=verified.verifiedChanged[0]
+ check(equal(prior.map(row=>row.id),modelsSeedOrder)&&verified.verifiedChanged.length===1&&
+   exact(change,['id','version','bytes','artifactSha256','memberRosterSha256'])&&change.id===canonicalMeeting.id,'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
+ const targetRow={id:change.id,version:change.version,bytes:change.bytes,archiveSha256:change.artifactSha256,memberRosterSha256:change.memberRosterSha256}
+ const target=prior.map(row=>row.id===change.id?targetRow:row)
+ const priorCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,prior)
+ const targetCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,target)
+ check(a.priorCatalogManifestSha256===priorCatalog&&a.targetCatalogManifestSha256===targetCatalog&&priorCatalog!==targetCatalog,'PAIR_CANONICAL_STOPPED_CATALOG')
+ // Derive the changed roster from the authenticated exact archive itself,
+ // rather than trust new row JSON from the owner or an unpinned path.
+ const bytes=readUpdatePhysical(stage,'objects/sha256/'+targetRow.archiveSha256+'.tgz',96*1024*1024,{sha256:targetRow.archiveSha256,bytes:targetRow.bytes})
+ const rosterBytes=standardArchiveMemberRosterBytes({archiveBytes:bytes,expectedName:targetRow.id,expectedVersion:targetRow.version,expectedArchiveSha256:targetRow.archiveSha256})
+ check(digestIntent(rosterBytes)===targetRow.memberRosterSha256,'PAIR_UPDATE_LOCAL_ROSTER')
+ const memberCount=JSON.parse(rosterBytes).memberCount,roster=readStandardArchiveMemberRoster({rosterBytes,expectedName:targetRow.id,expectedVersion:targetRow.version,
+   expectedArchiveSha256:targetRow.archiveSha256,expectedRosterSha256:targetRow.memberRosterSha256,expectedMemberCount:memberCount})
+ const selected=rollback?baseline.packages:baseline.packages.map(row=>row.name===targetRow.id?Object.freeze({
+   name:targetRow.id,version:targetRow.version,bytes:targetRow.bytes,sha256:targetRow.archiveSha256,memberRosterSha256:targetRow.memberRosterSha256,memberCount,roster,
+   path:join(stage,'objects','sha256',targetRow.archiveSha256+'.tgz')}):row)
+ check(read(stateRoot)?.digest===r.digest&&equal(readUpdatePhysical(profileDir,modelsSeedJournal,1024*1024),seedBytes)&&equal(assertCanonicalFreshSeedCompatibility({profileDir,verified:baseline}),seedJournal),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
+ return Object.freeze({kind:'pair-canonical-windows-cold-candidate',phase,generation:r.v.generation,intentDigest:r.digest,
+   releaseSha256:verified.releaseSha256,priorCatalogManifestSha256:priorCatalog,targetCatalogManifestSha256:targetCatalog,
+   selectedCatalogSha256:rollback?priorCatalog:targetCatalog,seedCatalogSha256:baseline.catalogSha256,
+   rows:Object.freeze((rollback?prior:target).map(Object.freeze)),originalSeedSha256:digestIntent(seedBytes),packages:Object.freeze(selected),selectedProfileStamp:a.selectedProfileStamp,
+   selectedMetadataStamp:a.selectedMetadataStamp,preservedStamp:a.preservedStamp,
+   // The native observer separately proves these exact known generation
+   // paths, not arbitrary user-supplied metadata or an unbounded directory.
+   observedPaths:Object.freeze([
+     {path:highWaterPath,kind:'file'},{path:stateRoot,kind:'directory'},{path:join(stateRoot,'intent.json'),kind:'file'},
+     {path:stage,kind:'directory'},{path:join(stage,'channel.json'),kind:'file'},{path:join(stage,'objects'),kind:'directory'},
+     {path:join(stage,'objects','sha256'),kind:'directory'},
+     {path:join(stage,'objects','sha256',verified.releaseSha256+'.json'),kind:'file'},
+     {path:join(stage,'objects','sha256',targetRow.archiveSha256+'.tgz'),kind:'file'}
+   ].map(Object.freeze)),nativeReady:false,installAuthorized:false,productionQualified:false})
 }

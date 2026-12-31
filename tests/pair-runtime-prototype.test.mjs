@@ -429,3 +429,26 @@ test('source development binds the explicit full sealed runtime and exact nested
  fixtureMember(t,'release-info/test-drift','new manifest changes');t.save()
  await assert.rejects(verifySourceDocumentRuntime({...admitted,work}),/verified complete packaged PAIR runtime/)
 })
+
+test('canonical sealed updater resolves exact source layout and legacy helper inventory remains closed',async()=>{
+ const {standardProfileProgramInventory}=await import(pathToFileURL(script).href)
+ const f={size:3,sha256:hash('abc')}
+ const js=['standard-profile-seeds.mjs','standard-profile-authority.mjs','standard-archive-roster.mjs','standard-profile-boot.mjs']
+ const python=['standard-package-win-observer.py','win_private_storage.py','win_selected_notes.py'].map(n=>'pair-standard-profile/windows-verifier/'+n)
+ const programs=['release-contract.mjs','local-source.mjs','intent-journal.mjs','startup-update.mjs','owned-profile-hook.mjs','native-admission.mjs','planned-client-handoff.mjs','update-panel-controller.mjs','native-panel/index.mjs','native-panel/package.json','native-panel/lib/client.js'].map(n=>'distribution/enterprise-update/'+n)
+ for(const canonical of [false,true]){
+  const expected=[...js.map(n=>(canonical?'apps/pair-web/':'pair-standard-profile/')+n),...python,...(canonical?programs:[])]
+  const manifest={platformScope:canonical?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate',
+   files:Object.fromEntries(expected.map(n=>[n,f])),links:{}}
+  assert.deepEqual(standardProfileProgramInventory(manifest),expected)
+  assert.equal(expected.length,canonical?18:7)
+  for(const mutate of [m=>delete m.files[expected[0]],m=>m.files['distribution/enterprise-update/untracked.mjs']=f,
+   m=>m.files['distribution/windows/pair-carrier.mjs']=f,
+   m=>m.links['foreign']=expected[0]]){
+   const changed=structuredClone(manifest);mutate(changed)
+   // A copied runtime Carrier would have a second mutable receipt map; it
+   // must never be accepted by the canonical sealed update layout.
+   assert.throws(()=>standardProfileProgramInventory(changed))
+  }
+ }
+})

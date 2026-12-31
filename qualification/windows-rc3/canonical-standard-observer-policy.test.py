@@ -15,8 +15,8 @@ policy = next(x for x in tree.body if isinstance(x, ast.Assign) and any(isinstan
 need = next(x for x in tree.body if isinstance(x, ast.FunctionDef) and x.name == "need")
 # Only actual in-source path policy before native.Api()/ProgramApi() allocation.
 prefixes = {}
-for mode, expression in [("profile-meta", "mode == 'profile-meta'"), ("package", "mode in ('package', 'reference-package')")]:
-    branch = next(x for x in ast.walk(observe) if isinstance(x, ast.If) and ast.unparse(x.test) == expression)
+for mode, expression in [("profile-meta", "mode == 'profile-meta'"), ("package", "mode in ('package', 'reference-package')"), ("update-private", "mode == 'update-private'")]:
+    branch = next(x for x in ast.walk(observe) if isinstance(x, ast.If) and ast.unparse(x.test) == expression and ast.unparse(x.body[-1]).startswith("api = "))
     assert ast.unparse(branch.body[-1]).startswith("api = ")
     prefixes[mode] = compile(ast.Module(body=[policy, need, *branch.body[:-1]], type_ignores=[]), str(source), "exec")
 profile = PureWindowsPath(r"C:\PAIR-QA\fixture\data\profile")
@@ -29,7 +29,7 @@ def allowed(mode, target, name=None, directory=active):
     env = dict(profile=profile, target=target, req=req, members=req["members"], mode=mode, re=re,
                PureWindowsPath=PureWindowsPath, checked_path=PureWindowsPath)
     try:
-        exec(prefixes["profile-meta" if mode == "profile-meta" else "package"], env)
+        exec(prefixes[mode if mode in ("profile-meta", "update-private") else "package"], env)
         return True
     except ValueError:
         return False
@@ -60,3 +60,18 @@ assert not allowed("package", active.parent / "foreign" / "node_modules" / PureW
 ref = profile / "pair-standard-shim-reference" / "run-Ab12Cd" / "profiles" / "web"
 assert not allowed("reference-package", ref / "node_modules" / PureWindowsPath(name), name, ref)
 print("actual closed observer source policy: v1/v2 exact controls and six package identities; foreign path/name/reference denied; native Windows ACL not exercised")
+
+update = profile / ".enterprise-update-qualification"
+stage = update / "12345678-1234-1234-1234-123456789abc"
+objects = stage / "objects" / "sha256"
+for path in (profile / "high-water.json", update, update / "intent.json", stage,
+             stage / "channel.json", stage / "objects", objects,
+             objects / ("a" * 64 + ".tgz"), objects / ("b" * 64 + ".json")):
+    assert allowed("update-private", path), path
+    assert not allowed("profile-meta", path), path
+for path in (profile, profile / "other.json", update / "data.json", update / "invalid-id",
+             stage / "foreign.json", stage / "objects" / "bad.json", objects / "foreign.tgz",
+             objects / ("A" * 64 + ".tgz"), objects / ("a" * 64 + ".exe"),
+             objects / ("a" * 64 + ".tgz") / "extra"):
+    assert not allowed("update-private", path), path
+print("canonical update-private path policy only: exact current generation and digest-addressed metadata/archive, no arbitrary profile paths")

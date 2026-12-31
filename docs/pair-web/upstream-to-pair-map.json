@@ -1489,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/standard-profile-boot.mjs",
-      "sha256": "ec13c9c3e8f1ba7d7a1dc0526fff2dd9d566710d8fa2c478b4d48d17924fc3fa"
+      "sha256": "841d95606f7a7a59abe3ebaffd9dd884840e592a942fd241e586c76ea0a33636"
     },
     {
       "path": "packages/agent-factory/build-canonical-factory.mjs",
@@ -1513,7 +1513,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
-      "sha256": "ec3c2aad3b3c9cce5cec2b42c05b1410549a2610e7541fad8aed670ff96057f5"
+      "sha256": "63e78332d30ffb89759bd075f862b1470dc4980f4909f79628f167096cad4f31"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/index.ts",
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "distribution/enterprise-update/startup-update.mjs",
-      "sha256": "dd24063cefda3624e1a791c1a09e529e2e0f5c09edb8c6a8113a8e706e1ed13f"
+      "sha256": "36b82b81491a5938be50d1ec809adda46ed493a43df29e8fed2d54e48ee5eb70"
     },
     {
       "path": "distribution/enterprise-update/update-panel-controller.mjs",
@@ -1541,15 +1541,15 @@
     },
     {
       "path": "distribution/enterprise-update/local-source.mjs",
-      "sha256": "da4363e7cc248c1946d1f7c3a2b0625c00acea35ecd32bfcf5709917a8981782"
+      "sha256": "82ad9fdf99e8b0ee910e56dc3cc28cf956c2276b8dabed249b3a6246bc239a47"
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "11a11d76c993919feb335fe8ab9ea6c4435137798cde7b7c3648152a00333604"
+      "sha256": "667d0bcd0bac224b6ebfbbbb8d8f1ea36832b24b882b758192ad321f6c885496"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
-      "sha256": "6f2897bf46a0bdddc8e1c1fdd3e2d992976086d10c621b05f55a4d3d1e738ef5"
+      "sha256": "6f52d2e4373f569faa3f21a1af5e71e3a412d35e1d6492216169898b8523c024"
     },
     {
       "path": "qualification/windows-rc3/pack-standard-cohort.mjs",
@@ -1589,7 +1589,7 @@
     },
     {
       "path": "apps/pair-web/build-plugins.mjs",
-      "sha256": "987cec3dc5a74e4956e2468d255db8aad7eae77ab9e855450f45cda6b67a34ae"
+      "sha256": "5b8cfcc8e956ebbcdefd78e50326ea3ee1cb79ee9d2862ee6b3a266345c56ec4"
     },
     {
       "path": "packages/host-integration/canonical-native-sources/compose.mjs",
@@ -1630,6 +1630,22 @@
     {
       "path": "plugins/llm-provider/models-ui-native/build-native.mjs",
       "sha256": "064e71b0679343b9503745f8fd8a68394d26d25f09afb6da88fb373cab1619e6"
+    },
+    {
+      "path": "apps/pair-web/standard-archive-roster.mjs",
+      "sha256": "c83479993ad102134242c00d525fdf6628fe2c261891f8abdc46060e00a9a18b"
+    },
+    {
+      "path": "apps/pair-web/standard-package-win-observer.py",
+      "sha256": "d833b1884361c36925c1501f78b32b36a811d9fea389b4138486d364b1b8b44d"
+    },
+    {
+      "path": "scripts/pair-runtime-prototype.mjs",
+      "sha256": "fea5b3fc4edf3b1d229f2ba8b6685865fdee7d1b6c8281839847e91267ef4aff"
+    },
+    {
+      "path": "qualification/windows-rc3/source-build-receipt.mjs",
+      "sha256": "523cef06554e9b02e3a502b96b618f7412d20431468eaa0ace23f5d1d4e3b001"
     }
   ]
 }

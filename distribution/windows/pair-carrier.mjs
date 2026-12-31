@@ -411,7 +411,7 @@ export function validateInstallReceipt(record,manifest,pins){
 // core carriers retain their original eight. The host's actual progress must
 // match this generated count, not a user option or mutable local setting.
 const launchPreflightEntries=release.launchPreflightEntries??8
-assert(isStandardProfile?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
+assert(release.profileMode==='standard-profile-v2'?launchPreflightEntries===43:release.profileMode==='standard-profile-v1'?Number.isSafeInteger(launchPreflightEntries)&&launchPreflightEntries>=20&&launchPreflightEntries<=40:release.profileMode===undefined&&[8,20].includes(launchPreflightEntries),'Unexpected sealed startup inventory')
 function current(base,requireRelease=true,{createData=true}={}){
  const p=join(base,pointer)
  assert(exists(p)?.isFile()&&!exists(p).isSymbolicLink(),'PAIR is not installed. Run Setup.bat first.')

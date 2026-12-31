@@ -4,7 +4,12 @@ import {createPlannedClientHandoff} from '../planned-client-handoff.mjs'
 import {selectColdCanonicalMeetingQualification,verifyCanonicalCurrentReady} from '../startup-update.mjs'
 import {readUpdatePhysical} from '../local-source.mjs'
 import {dirname} from 'node:path'
-import {canonicalPriorProfileStamp,inspectCanonicalUpdateInstalledSix,createCanonicalInstalledPreferenceWitness} from '../../../apps/pair-web/canonical-source-profile.mjs'
+// The historical Mac source-profile implementation is intentionally not
+// included in a sealed Windows runtime. The native Windows owner supplies
+// its own verified installed-profile evidence through the same panel.
+const {canonicalPriorProfileStamp,inspectCanonicalUpdateInstalledSix,createCanonicalInstalledPreferenceWitness} =
+ process.platform==='darwin'?await import('../../../apps/pair-web/canonical-source-profile.mjs'):{}
+
 const prefix='/api/pair-enterprise-update-qualification'
 export const inject=['webServer']
 const reply=(res,status,value)=>{const encoded=JSON.stringify(value);res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Length':Buffer.byteLength(encoded)});res.end(encoded)}

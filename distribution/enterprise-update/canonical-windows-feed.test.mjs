@@ -87,3 +87,51 @@ test('canonical exact six layout, dependency edges, source baseline and fresh hi
  assert.throws(()=>verifyCanonicalWindowsSelectedCandidate({...seen,nowMs:nowMs+60001}),{code:'PAIR_UPDATE_TIME'})
  assert.throws(()=>verifyCanonicalWindowsSelectedCandidate({...seen,highWater:{...seen.highWater,sequence:3}}),{code:'PAIR_UPDATE_ROLLBACK'})
 })
+
+for(const expired of [false,true])test('signed Windows '+(expired?'historical expired':'fresh')+' cold candidate binds exact original seed and host without claiming native authority',async t=>{
+ const {inspectCanonicalWindowsColdCandidate}=await import('./startup-update.mjs')
+ const f=fixture(t),now=Date.now()-(expired?120000:0)
+ f.publish({nowMs:now,issuedAt:now-10000,expiresAt:now+60000})
+ const obs=observeLocalPluginChannel({sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater,nowMs:now})
+ const stageInput={trust:f.trust,installed:f.installed,highWater:obs.proposedHighWater}
+ const home=join(f.catalogRoot,'profile'),profileDir=join(home,'profiles','web'),stateRoot=join(home,'.enterprise-update-qualification'),highWaterPath=join(home,'high-water.json')
+ const generation='12345678-1234-1234-1234-123456789abc',stageRoot=join(stateRoot,generation)
+ mkdirSync(profileDir,{recursive:true});mkdirSync(stageRoot,{recursive:true})
+ const stage=stageLocalPluginObjects({...stageInput,sourceRoot:f.publisherRoot,nowMs:now},stageRoot)
+ const selected=verifyCanonicalWindowsSelectedCandidate({...stageInput,sourceRoot:stageRoot,nowMs:now})
+ const manifest=JSON.parse(f.seal),seedCatalogSha256=manifest.profileStandardBundles.catalogSha256,hostManifestSha256=sha(f.seal)
+ const catalogDigest=rows=>sha(Buffer.from(JSON.stringify({kind:'pair-canonical-windows-selected-catalog',hostManifestSha256,seedCatalogSha256,rows})))
+ const seed={schema:2,kind:'canonical-fresh-schema2',state:'done',cohort:'fixture',catalogSha256:seedCatalogSha256,modelsPair:manifest.profileStandardBundles.modelsPair,
+  fullOwners:manifest.profileStandardBundles.packages.map(row=>({name:row.name,version:row.version,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256}))}
+ const seedPath=join(profileDir,'pair-standard-seeds-v2.json'),seedBytes=Buffer.from(JSON.stringify(seed))
+ writeFileSync(seedPath,seedBytes);writeFileSync(highWaterPath,JSON.stringify(stageInput.highWater))
+ // This is a synthetically constructed journal for read-only selection
+ // validation, NOT a real stop receipt, native installation or authority.
+ const attempt={generation,kind:'owned-canonical-source-stop',binding:{generation,runNonce:'12345678-1234-1234-1234-123456789abd',releaseSha256:stage.releaseSha256,manifestSha256:hostManifestSha256,priorProfileStamp:sha('prior')},
+  closure:{kind:'disposed',participantId:'pair-native-profile',epoch:'12345678-1234-1234-1234-123456789abe',drainSha256:sha('drain'),disposalSha256:sha('dispose')},
+  priorCatalogManifestSha256:catalogDigest(selected.priorRows),targetCatalogManifestSha256:catalogDigest(selected.targetRows),
+  preservedStamp:sha('data'),priorMetadataStamp:sha('meta'),selectedMetadataStamp:sha('selected meta'),selectedProfileStamp:sha('profile'),stopAuthorized:true,installAuthorized:false}
+ const journal={schema:2,kind:'PAIR-startup-candidate-qualification',phase:expired?'ready':'native-verified',generation,attempt,
+  source:stage.source,target:{sequence:obs.proposedHighWater.sequence,releaseSha256:stage.releaseSha256},verified:stage,reason:null}
+ const input={catalogRoot:f.catalogRoot,catalogManifestSha256:hostManifestSha256,profileDir,stateRoot,highWaterPath,stageInput}
+ const path=join(stateRoot,'intent.json')
+ const select=(record=journal,overrides={})=>{const raw=Buffer.from(JSON.stringify(record));writeFileSync(path,raw);return inspectCanonicalWindowsColdCandidate({...input,expectedIntentDigest:sha(raw),phase:record.phase,...overrides})}
+ const candidate=select()
+ assert.equal(candidate.kind,'pair-canonical-windows-cold-candidate');assert.equal(candidate.nativeReady,false);assert.equal(candidate.installAuthorized,false)
+ assert.deepEqual(candidate.rows,selected.targetRows);assert.equal(candidate.packages.find(r=>r.name===f.targetId).version,'0.1.1')
+ assert.equal(candidate.originalSeedSha256,sha(seedBytes));assert.deepEqual(readFileSync(seedPath),seedBytes)
+ const rollback=select({...journal,phase:expired?'rolled-back':'rollback-verified',reason:'native-manager-restored-prior'})
+ assert.deepEqual(rollback.rows,selected.priorRows)
+ if(expired)assert.throws(()=>select({...journal,phase:'native-verified'}),{code:'PAIR_UPDATE_TIME'})
+ for(const record of [{...journal,phase:'live-staged'},{...journal,attempt:{...attempt,binding:{...attempt.binding,manifestSha256:sha('foreign')}}},
+  {...journal,attempt:{...attempt,targetCatalogManifestSha256:sha('wrong target')}},{...journal,attempt:{...attempt,installAuthorized:true}},
+  {...journal,attempt:{...attempt,closure:{...attempt.closure,kind:'unknown'}}}])assert.throws(()=>select(record))
+ assert.throws(()=>select(journal,{expectedIntentDigest:sha('foreign intent')}))
+ assert.throws(()=>select(journal,{highWaterPath:join(stateRoot,'high-water.json')}))
+ writeFileSync(seedPath,JSON.stringify({...seed,fullOwners:seed.fullOwners.filter(r=>r.name!==modelsSeedOrder[0])}))
+ assert.throws(()=>select());writeFileSync(seedPath,seedBytes)
+ const changedArchive=join(stageRoot,'objects','sha256',sha(f.targetBytes)+'.tgz')
+ const changedBytes=Buffer.from(f.targetBytes);changedBytes[0]^=1;writeFileSync(changedArchive,changedBytes)
+ assert.throws(()=>select(),{code:'PAIR_UPDATE_LOCAL_PIN'})
+ assert.deepEqual(readFileSync(seedPath),seedBytes)
+})

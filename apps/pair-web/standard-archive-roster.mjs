@@ -377,7 +377,8 @@ export function createWindowsStandardObserver({runtimeRoot,profileRoot,pythonPat
    if(root!==profileRoot||!['directory','file'].includes(kind)||typeof path!=='string'||!isAbsolute(path))fail('wrong Windows profile storage')
    const cache=join(profileRoot,'pair-standard-archives')
    const selectedMode=mode??(path===cache||physicalInside(cache,path)?'archive-cache':'profile-meta')
-   if(!['archive-cache','profile-meta','managed-private-root','shim-reference'].includes(selectedMode))fail('unknown Windows observation mode')
+   if(selectedMode==='update-private'&&outerManifest?.platformScope!=='win32-x64-canonical-standard-profile-candidate')fail('canonical update observer unavailable')
+   if(!['archive-cache','profile-meta','managed-private-root','shim-reference','update-private'].includes(selectedMode))fail('unknown Windows observation mode')
    return run({mode:selectedMode,profileRoot,target:path},[{path,kind}])
   },
   async observeWindowsReferenceCleanup({referenceHome,entries}){

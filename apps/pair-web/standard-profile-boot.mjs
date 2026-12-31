@@ -142,7 +142,7 @@ export async function prepareStandardProfileBoot(options){
   fail(profileCheckpointCode(error,checkpoint))
  }
 }
-async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRuntimeManifestSha256,packageManager,cwd,signal,onStage=()=>{}},mark){
+async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRuntimeManifestSha256,packageManager,cwd,signal,onStage=()=>{},selectedUpdate},mark){
  assert(process.platform==='win32'&&process.arch==='x64'&&process.connected===true)
  assert(pin(manifestSha256)&&pin(documentRuntimeManifestSha256)&&signal instanceof AbortSignal)
  const schema=manifest.platformScope==='win32-x64-canonical-standard-profile-candidate'?2:1
@@ -218,6 +218,33 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
  mark('PAIR_RC3_CHECKPOINT_PROFILE_STORAGE')
  for(const path of [manifestPath,patchPath,join(profileDir,'pnpm-workspace.yaml')]){
   await physical(path);await observeWindowsPath({profileRoot,path,kind:'file',mode:'profile-meta'})
+ }
+ // The ordinary sealed host never trusts a profile-supplied package row.
+ // Only the original inherited owner may request a selected update; the
+ // exact pinned program must reauthenticate the signed durable generation
+ // and its original seed before this existing native resolver activates it.
+ // No selected update input is supported for schema 1 or initial seed.
+ let selectedCandidate=null,readSelectedCandidate
+ if(selectedUpdate!==undefined){
+   if(schema!==2||initial||!selectedUpdate||Object.keys(selectedUpdate).sort().join('|')!=='expectedIntentDigest|phase|stageInput')fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
+   const program='distribution/enterprise-update/startup-update.mjs'
+   const approved=manifest.files?.[program],path=join(runtimeRoot,...program.split('/'))
+   if(!approved||!pin(approved.sha256)||!Number.isSafeInteger(approved.size)||approved.size<=0)fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
+   const stat=await physical(path)
+   const bytes=await readFile(path)
+   if(stat.nlink!==1||stat.size!==approved.size||bytes.length!==approved.size||digest(bytes)!==approved.sha256)fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
+   // The caller is the admitted launcher, not a UI or profile input. The
+   // runtime's exact startup inventory additionally binds the transitive
+   // program closure before any native import.
+   const {inspectCanonicalWindowsColdCandidate}=await import(pathToFileURL(path).href)
+   readSelectedCandidate=()=>inspectCanonicalWindowsColdCandidate({catalogRoot:runtimeRoot,catalogManifestSha256:manifestSha256,profileDir,
+     stateRoot:join(profileRoot,'.enterprise-update-qualification'),highWaterPath:join(profileRoot,'high-water.json'),
+     stageInput:selectedUpdate.stageInput,expectedIntentDigest:selectedUpdate.expectedIntentDigest,phase:selectedUpdate.phase})
+   selectedCandidate=readSelectedCandidate()
+   for(const item of selectedCandidate.observedPaths)await observeWindowsPath({profileRoot,...item,mode:'update-private'})
+   if(selectedCandidate.seedCatalogSha256!==verified.catalogSha256||selectedCandidate.installAuthorized!==false||selectedCandidate.nativeReady!==false)
+     fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
+   await observeWindowsPath({profileRoot,path:journalPath,kind:'file',mode:'profile-meta'})
  }
  const resolver=createStandardNativeResolver({profileDir,profileRoot,installAnchor,loadProfileDirectory,createRuntimeResolution,PluginPackages,Context,signal,mark})
  const {refresh,findSelected}=resolver
@@ -298,18 +325,23 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
       if(managedReference){mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE');await managedReference.dispose();managedReference=null}
       mark('PAIR_RC3_CHECKPOINT_SEED_TRANSITION');return verified.packages.filter(row=>fullAtSeed.has(row.name)).map(row=>({name:row.name,version:row.version,archiveSha256:row.sha256,memberRosterSha256:row.memberRosterSha256}))
     }})
+  // Original seed transition runs against immutable original six. Only
+  // subsequent native resolution uses the signed selected row; no seed
+  // rerun, replacement catalog or version-only exception is possible.
+  if(selectedCandidate&&transition.action!=='already-done')fail('PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED')
   const fullOwners=new Set(transition.fullOwners.map(x=>x.name))
+  const selectedPackages=selectedCandidate?.packages??verified.packages
   notify('verify');await refresh();await assertCanonicalOwnerResolution()
   const standardOwners={},  packageReceipts=[]
-  for(const row of verified.packages){
+  for(const row of selectedPackages){
     const selected=await findSelected(row.name)
     if(!selected||!selected.enabled){
-      if(required.has(row.name))fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
+      if(selectedCandidate||required.has(row.name))fail('PAIR_RC3_CANONICAL_REQUIRED_REPAIR')
       packageReceipts.push({name:row.name,version:selected?.version??null,scope:selected?'profile':'absent',enabled:false,archiveSha256:selected?.version===row.version?row.sha256:null,memberRosterSha256:null,verification:'not-active'})
       continue // preserved optional removal/disabled state, not resurrected
     }
     const privileged=['@pair/document-processing','@pair/kb-lite'].includes(row.name)
-    const full=privileged||(schema===2&&row.name==='@pair/llm-provider-models-ui')||!fullOwners.has(row.name)
+    const full=privileged||(selectedCandidate&&row.name==='@pair/meeting-notes')||(schema===2&&row.name==='@pair/llm-provider-models-ui')||!fullOwners.has(row.name)
     // Newly enabled ordinary owner without exact full proof may undergo full
     // verification; the two known managed-bin packages require a qualified
     // first seed/explicit version repair rather than attempting a daily
@@ -327,10 +359,20 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
     }
   }
   signal.throwIfAborted()
+  if(selectedCandidate){
+    // Same physical selected proof at both ends of actual native owner
+    // verification; an updated source/journal cannot change the activation.
+    for(const item of selectedCandidate.observedPaths)await observeWindowsPath({profileRoot,...item,mode:'update-private'})
+    const final=readSelectedCandidate()
+    if(final.intentDigest!==selectedCandidate.intentDigest||final.selectedCatalogSha256!==selectedCandidate.selectedCatalogSha256||
+       final.originalSeedSha256!==selectedCandidate.originalSeedSha256)fail('PAIR_RC3_PROFILE_METADATA_CHANGED')
+  }
   if(managedReference){mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE');await managedReference.dispose();managedReference=null}
   const ownerReceipt=Object.freeze({
     schema,stage:'profile-resolved-before-native-activation',pid:process.pid,manifestSha256,
     catalogSha256:verified.catalogSha256,packages:Object.freeze(packageReceipts.map(Object.freeze)),noInstallationFallback:true,
+    ...(selectedCandidate?{selectedCatalogSha256:selectedCandidate.selectedCatalogSha256,originalSeedSha256:selectedCandidate.originalSeedSha256,
+      updateIntentDigest:selectedCandidate.intentDigest}:{})
   })
   mark('PAIR_RC3_CHECKPOINT_OWNER_RECEIPT')
   await publishOwnerReceipt({profileRoot,receipt:ownerReceipt,observeWindowsPath})

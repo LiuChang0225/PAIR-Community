@@ -206,3 +206,34 @@ export async function buildPlugins({root, upstream, outDir, expose=true, only, r
   }
   return {byName,contentRoot:join(dest,'skill-center','content')}
 }
+
+// The isolated update panel uses the identical stock native browser compiler.
+// Its host source is separately sealed as an original ESM module, so only
+// compile the native client face; do not generate a second host implementation.
+export async function buildCanonicalUpdatePanelClient({root,upstream,outDir}){
+ await verifyCanonicalWorkspaceLock({upstream})
+ const preset=await verifyCanonicalNativeClientPreset({upstream})
+ if(preset.originalSha256!==DSH_CLIENT_PRESET)throw Error('Incorrect original native client ABI')
+ const source=join(root,'distribution/enterprise-update/native-panel'),out=resolve(outDir)
+ if(!isAbsolute(outDir)||existsSync(out))throw Error('Fresh native qualification panel build required')
+ const r=relative(upstream,out);if(r===''||(!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep)))throw Error('Qualification panel build must be outside upstream')
+ copyTree(source,out)
+ const manifest=readJSON(join(out,'package.json'))
+ if(manifest.name!=='@pair/enterprise-update-qualification'||manifest.private!==true)throw Error('Unexpected qualification panel identity')
+ const index=discoverWorkspace(upstream),owned=join(out,'node_modules')
+ for(const [name,version] of Object.entries(manifest.peerDependencies)){
+   const target=index.get(name)??realDependency(upstream,name,version)
+   if(readJSON(join(target,'package.json')).version!==version)throw Error('Qualification panel dependency drift')
+   alias(join(owned,name),target)
+ }
+ const conf=join(out,'tsdown.pair.mts')
+ writeFileSync(conf,'import { clientBundle } from '+JSON.stringify(pathToFileURL(join(upstream,'packages/client/tsdown.client.ts')).href)+';\n'+
+   'import { resolve } from "node:path";\n'+
+   'const x='+JSON.stringify(out)+'; const u='+JSON.stringify(upstream)+';\n'+
+   'export default () => { const c=clientBundle(x,["index.mjs"],{cssModuleNamespaces:{"src/client/panel.module.css":"pUpdat"}})({env:{}}).at(-1); return {...c,cwd:x,tsconfig:resolve(u,"tsconfig.base.client.json")} };\n')
+ const tsdown=join(upstream,'node_modules','tsdown','dist','run.mjs')
+ execFileSync(process.execPath,[tsdown,'--config',conf],{cwd:out,stdio:'inherit'})
+ const client=join(out,'lib/client.js'),text=readFileSync(client,'utf8')
+ if(!text.includes('window.__ModuleLoader__.load(')||!text.includes(manifest.name))throw Error('Wrong native qualification browser ABI')
+ return Object.freeze({packageSha256:sha(join(out,'package.json')),hostSha256:sha(join(out,'index.mjs')),clientSha256:sha(client)})
+}
