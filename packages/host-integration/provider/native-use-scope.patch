@@ -1,0 +1,391 @@
+--- a/native-dsh.mjs
++++ b/native-dsh.mjs
+@@ -57,7 +57,7 @@
+ import { homedir } from "node:os";
+ import { access } from "node:fs/promises";
+ import { resolve } from "node:path";
+-import { Service } from "@deepseek-ai/cordis";
++import { Service, symbols } from "@deepseek-ai/cordis";
+ //#region lib/types/replay.js
+ /**
+ * Durable pi-ai replay metadata and assistant-history reconstruction.
+@@ -2167,6 +2167,7 @@
+ 		return this.current().profiles.get(provider)?.retryPolicy;
+ 	}
+ 	listModels(provider) {
++        const leaveNative = this.config.beginNativeUse?.();
+ 		return Promise.resolve().then(async () => {
+ 			const snapshot = this.current();
+ 			const profile = this.profileOf(snapshot, provider);
+@@ -2186,13 +2187,14 @@
+ 				name: model.name,
+ 				inputModalities: [...model.input]
+ 			}));
+-		});
++		}).finally(() => leaveNative?.());
+ 	}
+ 	resolveModel(provider, model, _signal) {
++        const leaveNative = this.config.beginNativeUse?.();
+ 		return Promise.resolve().then(() => {
+ 			const snapshot = this.current();
+ 			return this.modelInfo(snapshot, provider, model);
+-		});
++		}).finally(() => leaveNative?.());
+ 	}
+ 	modelInfo(snapshot, provider, model) {
+ 		const profile = this.profileOf(snapshot, provider);
+@@ -2211,16 +2213,21 @@
+ 		};
+ 	}
+ 	prepareCall(provider, model, _signal) {
+-		const snapshot = this.current();
+-		return Promise.resolve({
+-			model: this.modelInfo(snapshot, provider, model),
+-			stream: (options) => this.streamWithSnapshot(options, snapshot)
+-		});
+-	}
+-	stream(options) {
+-		return this.streamWithSnapshot(options, this.current());
+-	}
++        const leaveNative = this.config.beginNativeUse?.();
++        try {
++            const snapshot = this.current();
++            return Promise.resolve({
++                model: this.modelInfo(snapshot, provider, model),
++                stream: (options) => { this.config.assertNativeUse?.(); return this.streamWithSnapshot(options, snapshot); }
++            });
++        } finally { leaveNative?.(); }
++    }
++    stream(options) {
++        this.config.assertNativeUse?.();
++        return this.streamWithSnapshot(options, this.current());
++    }
+ 	async *streamWithSnapshot(options, snapshot) {
++        const leaveNative = this.config.beginNativeUse?.();
+ 		const env_1 = {
+ 			stack: [],
+ 			error: void 0,
+@@ -2275,7 +2282,7 @@
+ 					});
+ 				});
+ 				let lastResponse;
+-				const iterator = toStreamChunks(snapshot.models.streamSimple(model, context, {
++				const providerEvents = snapshot.models.streamSimple(model, context, {
+ 					...profileOptions(profile, reasoning, apiKey),
+ 					onResponse: (response) => {
+ 						lastResponse = response;
+@@ -2286,7 +2293,11 @@
+ 					...options.sessionId === void 0 ? {} : { sessionId: String(options.sessionId) },
+ 					signal: watchdog.signal,
+ 					headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders)
+-				}), model.contextWindow, options.signal, model.id, digest, () => lastResponse)[Symbol.asyncIterator]();
++				});
++                // Pi AssistantMessageEventStream.result is actual original provider
++                // done/error, not just the converted consumer generator return.
++                this.config.trackNativeUse?.(providerEvents.result());
++                const iterator = toStreamChunks(providerEvents, model.contextWindow, options.signal, model.id, digest, () => lastResponse)[Symbol.asyncIterator]();
+ 				let exhausted = false;
+ 				try {
+ 					while (true) {
+@@ -2301,7 +2312,9 @@
+ 					if (!exhausted) {
+ 						consumer.abort("pi-ai stream consumer stopped");
+ 						/* v8 ignore next -- the detached drain only rejects while unwinding an abandoned stream. */
+-						iterator.return(void 0).catch(() => {});
++						const drained = iterator.return(void 0).catch(() => {});
++                        // Preserve original prompt cancellation while owning actual detached drain.
++                        this.config.trackNativeUse?.(drained);
+ 					}
+ 				}
+ 			} catch (error) {
+@@ -2315,7 +2328,7 @@
+ 			env_1.error = e_1;
+ 			env_1.hasError = true;
+ 		} finally {
+-			__disposeResources(env_1);
++            try { __disposeResources(env_1); } finally { leaveNative?.(); }
+ 		}
+ 	}
+ };
+@@ -3199,8 +3212,12 @@
+ 	* only when they changed. A throw rejects the change that produced them and must leave the previously
+ 	* published routes applied.
+ 	*/
+-	constructor(owner, publish) {
++	constructor(owner, publish, nativeUse, nativeSetupQuiet) {
+ 		super(owner, "piAiProviders");
++        this.nativeUse = nativeUse; this.nativeSetupQuiet = nativeSetupQuiet;
++        this.updateOwnerContext = owner;
++        this.updateOwnerFiber = owner.fiber;
++        this.updateTopology = 0;
+ 		this.owner = owner;
+ 		this.publish = publish;
+ 		owner.on("app-boot/config-reload", () => {
+@@ -3212,7 +3229,21 @@
+ 			}
+ 		});
+ 	}
+-	register(provider, profile) {
++	fenceForUpdate() {
++        if (this.updateFence !== void 0) throw Error("PAIR_CANONICAL_PROVIDER_UPDATE_FENCED");
++        const token = Symbol(), fiber = this.updateOwnerFiber, uid = fiber.uid, topology = this.updateTopology;
++        this.updateFence = token;
++        const release = this.nativeUse?.hold();
++        const valid = () => {
++            const mounted = this.updateOwnerContext.get("piAiProviders");
++            return this.updateFence === token && uid != null && fiber.uid === uid && fiber.state === 2 &&
++                mounted !== void 0 && (Reflect.get(mounted, symbols.original) ?? mounted) === (Reflect.get(this, symbols.original) ?? this);
++        };
++        return { valid, quiet: () => valid() && topology === this.updateTopology && this.nativeUse?.quiet() === true && this.nativeSetupQuiet?.() === true,
++          reopen: () => { if (!valid()) throw Error("PAIR_CANONICAL_PROVIDER_OWNER_INVALIDATED"); this.updateFence = void 0; release?.(); } };
++    }
++    register(provider, profile) {
++        this.nativeUse?.assertOpen();
+ 		const caller = this.ctx;
+ 		const row = caller.fiber.entry?.options.id;
+ 		const routeOf = (next) => ({
+@@ -3238,11 +3269,13 @@
+ 			yield () => {
+ 				registration = void 0;
+ 				this.registrations.delete(added);
++                this.updateTopology++;
+ 				if (this.owner.fiber.state === 2) this.commit();
+ 			};
+ 		}.bind(this), "piAiProviders.register()");
+-		const handle = (() => void dispose());
++		const handle = (() => { this.nativeUse?.assertOpen(); return void dispose(); });
+ 		handle.replace = (next) => {
++            this.nativeUse?.assertOpen();
+ 			if (registration === void 0) throw new Error("llm-pi-ai: a withdrawn provider registration cannot replace its profile");
+ 			const current = registration;
+ 			const previous = current.route;
+@@ -3274,6 +3307,7 @@
+ 			side.set(registration.provider, registration.route);
+ 		}
+ 		if (sameRoutes(before, this.published.before) && sameRoutes(after, this.published.after)) return;
++        this.updateTopology++;
+ 		const previous = this.published;
+ 		this.published = {
+ 			before,
+@@ -3342,6 +3376,23 @@
+ }
+ /** Register one generic pi-ai adapter for the routes of its dict and of the provider rows. */
+ function apply(ctx, config) {
++    const mountedProfile = ctx.get("profileContext");
++    const rawProfile = mountedProfile == null ? void 0 : (Reflect.get(mountedProfile, symbols.original) ?? mountedProfile);
++    const nativeUse = rawProfile === void 0 ? void 0 : Reflect.getOwnPropertyDescriptor(rawProfile, Symbol.for("@pair/native-profile-credential-request-use/v1"))?.value;
++    const nativeOwnerFiber = ctx.fiber;
++    let providerRegistry, nativeSetupQuiet = () => false;
++    const assertNativeUse = () => {
++        if (nativeUse === void 0) return;
++        nativeUse.assertOpen();
++        const current = ctx.get("piAiProviders");
++        if (providerRegistry !== void 0 && (nativeOwnerFiber.state !== 2 || current === void 0 ||
++           (Reflect.get(current, symbols.original) ?? current) !== (Reflect.get(providerRegistry, symbols.original) ?? providerRegistry))) {
++            throw Error("PAIR_CANONICAL_PROVIDER_OWNER_INVALIDATED");
++        }
++    };
++    const beginNativeUse = () => { assertNativeUse(); return nativeUse?.enter(); };
++    const runNativeUse = async work => { const leave = beginNativeUse(); try { return await work(); } finally { leave?.(); } };
++    const streamNativeUse = async function* (work) { const leave = beginNativeUse(); try { yield* work(); } finally { leave?.(); } };
+ 	ctx.inject(["settings"], (child) => {
+ 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
+ 	});
+@@ -3444,14 +3495,16 @@
+   ctx.on("credentials/reference-updated", pairAsrInvalidate);
+   ctx.on("dispose", () => {pairAsrInvalidate();pairAsrLifetime.abort()});
+   ctx.provide("pairQwenAsr", {
+-    status: signal => pairAsr.status(signal === undefined ? pairAsrLifetime.signal : AbortSignal.any([signal,pairAsrLifetime.signal])),
+-    transcribe: (input,signal) => pairAsr.transcribe(input,AbortSignal.any([signal,pairAsrLifetime.signal])),
++    status: signal => runNativeUse(() => pairAsr.status(signal === undefined ? pairAsrLifetime.signal : AbortSignal.any([signal,pairAsrLifetime.signal]))),
++    transcribe: (input,signal) => runNativeUse(() => pairAsr.transcribe(input,AbortSignal.any([signal,pairAsrLifetime.signal]))),
+   });
+   const auth = {
+ 		credentials: credentialStoreFrom(ctx),
+ 		authContext: authContextFrom(ctx)
+ 	};
+ 	const adapter = new PiAiAdapter({
++        beginNativeUse, assertNativeUse,
++        trackNativeUse: value => nativeUse?.track(value),
+ 		profiles,
+ 		resolveApiKey,
+     azureCliCatalogAvailable: async profile => undefined,
+@@ -3497,11 +3550,12 @@
+     });
+     const accountLifetime = new AbortController();
+     const pairConnectionChecks = new Set();
+-    const pairAzureSetup = nativeAzureSetupBridge({settings: () => ctx.get("settings"),settingsNs,tokenManager:azureSso,signal:accountLifetime.signal});
+-    authorized.provide("pairNativeAzureSetup",pairAzureSetup);
+-    authorized.on("dispose",()=>pairAzureSetup.clear());
++    const pairAzureSetup = nativeAzureSetupBridge({settings: () => ctx.get("settings"),settingsNs,tokenManager:azureSso,signal:accountLifetime.signal,trackNativeUse:value=>nativeUse?.track(value)});
++    nativeSetupQuiet = () => pairAzureSetup.quietForUpdate();
++    authorized.on("dispose",()=>{nativeSetupQuiet=()=>false;pairAzureSetup.clear()});
+     authorized.on("dispose", () => accountLifetime.abort());
+-    registerProviderAccountRemotes(authorized, nativeProviderSignin({
++    const pairSignin = nativeProviderSignin({
++      trackNativeUse:value=>nativeUse?.track(value),
+       begin: request => authorized.authorization.begin(request),
+       keyFor: recordKeyFor,
+       allowPublicCopilotHost() {
+@@ -3523,7 +3577,18 @@
+         try { await azureSso.getSaved(identity, signal); return true; }
+         catch { signal.throwIfAborted(); return false; }
+       }
+-    }), signal => azureCli.probe(signal,{typed:true}), async (provider, model, signal) => {
++    });
++    const scopedSetup = {};
++    for (const name of ["probe","confirm","resources","deployments","stage","commit","cancel"]) scopedSetup[name] = (...args) => runNativeUse(() => pairAzureSetup[name](...args));
++    scopedSetup.login = (...args) => streamNativeUse(() => pairAzureSetup.login(...args));
++    scopedSetup.clear = () => { const leave=beginNativeUse(); try { return pairAzureSetup.clear() } finally { leave?.() } };
++    authorized.provide("pairNativeAzureSetup",scopedSetup);
++    registerProviderAccountRemotes(authorized, {
++      status: (...args) => runNativeUse(() => pairSignin.status(...args)),
++      login: (...args) => streamNativeUse(() => pairSignin.login(...args))
++    }, signal => runNativeUse(() => azureCli.probe(signal,{typed:true})), async (provider, model, signal) => {
++      const leave = beginNativeUse();
++      try {
+       const active = AbortSignal.any([signal, accountLifetime.signal]);
+       if (!pairNativeRoutes.has(provider) || typeof model !== "string" || !model.trim() || model.length > 256) return connectionResult("model-unavailable");
+       if (pairConnectionChecks.has(provider)) return connectionResult("busy");
+@@ -3533,7 +3598,8 @@
+       const copilotGrant = async () => publicCopilotConnectionGrant(config.providers.get()["github-copilot"]?.githubCopilot?.host,
+         await ctx.get("credentials")?.readRecord(recordKeyFor("github-copilot")));
+       pairConnectionChecks.add(provider);
+-      return testProviderConnection({ signal:active, canonicalDiagnostics:true, onSettled:()=>pairConnectionChecks.delete(provider),
++      const leaveUnderlying = nativeUse?.retain();
++      return await testProviderConnection({ signal:active, canonicalDiagnostics:true, onSettled:()=>{pairConnectionChecks.delete(provider);leaveUnderlying?.();},
+         localCheck:async checkSignal=>{
+           if (provider === "azure" && selected.azureSso?.authMode === "azure-cli")
+             try { await azureCli.assertConfirmed(selected.azureSso, checkSignal); return "configured"; } catch(error) { checkSignal.throwIfAborted(); throw azureCliHostFailure(error,LlmError); }
+@@ -3553,7 +3619,8 @@
+           await consumeConnectionStream(call.stream({provider,model,signal:checkSignal,maxTokens:256,
+             messages:[{role:"user",content:[{type:"text",text:connectionTestPrompt}]}]}), checkSignal);
+         }});
+-    }, pairAzureSetup);
++      } finally { leave?.(); }
++    }, scopedSetup);
+ 	});
+ 	let directory;
+ 	let directoryFacts;
+@@ -3576,7 +3643,7 @@
+       resolveApiKey: () => resolveApiKey(provider, profile)
+ 		};
+ 	};
+-	ctx.llm.registerModelDiscovery(settingsNs, (request, signal) => {
++	ctx.llm.registerModelDiscovery(settingsNs, (request, signal) => runNativeUse(() => {
+   if (!pairNativeRoutes.has(request.provider)) throw new LlmError("Unsupported PAIR model provider", "INVALID_REQUEST");
+   if (request.provider === "azure") {
+     throw Error("Azure: deployment discovery needs the exact resource group/account and ARM read permission. Enter the deployed name manually; resource models are not deployments.");
+@@ -3593,7 +3660,7 @@
+   return discoverModels({
+ 		...request,
+ 		...signal === void 0 ? {} : { signal }
+-	}, () => pairQwenDiscoveryProfile(request, storedDiscoveryProfile(request.provider))); });
++	}, () => pairQwenDiscoveryProfile(request, storedDiscoveryProfile(request.provider))); }));
+ 	let registration;
+ 	let registeredFacts;
+ 	const ensureRegistrationFacts = () => {
+@@ -3619,7 +3686,7 @@
+ 			ctx.logger.error(error);
+ 		}
+ 	});
+-	new PiAiProviderRegistry(ctx, (next) => {
++	providerRegistry = new PiAiProviderRegistry(ctx, (next) => {
+ 		const previous = rows;
+ 		rows = next;
+ 		try {
+@@ -3631,7 +3698,7 @@
+ 			ensureDirectory();
+ 			throw error;
+ 		}
+-	});
++	}, nativeUse, () => nativeSetupQuiet());
+ }
+ //#endregion
+ export { Config, PiAiAdapter, apply, inject, name, supportedProtocols };
+--- a/native-azure-setup-bridge.mjs
++++ b/native-azure-setup-bridge.mjs
+@@ -7,13 +7,14 @@
+  const m=error?.message;
+  return typeof m==='string'&&/^PAIR_AZURE_(?:SETUP|ARM)_[A-Z_]{1,64}$/.test(m)?m:'PAIR_AZURE_SETUP_UNAVAILABLE';
+ }
+-export function nativeAzureSetupBridge({settings,settingsNs,tokenManager,flow=new AzureSetupFlow(),signal:lifetime}){
++export function nativeAzureSetupBridge({settings,settingsNs,tokenManager,trackNativeUse,flow=new AzureSetupFlow({trackNativeUse}),signal:lifetime}){
+  const active=signal=>lifetime?AbortSignal.any([lifetime,signal]):signal;
+  const descriptor=()=>settings()?.describe({redactSecrets:true}).find(r=>r.ns===settingsNs);
+  const proxy=name=>(...args)=>flow[name](...args);
+  return {
+   probe:proxy('probe'),login:proxy('login'),confirm:proxy('confirm'),resources:proxy('resources'),
+   deployments:proxy('deployments'),stage:proxy('stage'),cancel:proxy('cancel'),clear:proxy('clear'),
++  quietForUpdate:()=>typeof flow.quietForUpdate==='function'&&flow.quietForUpdate()===true,
+   async commit(ticket,expectedRevision,models,owner,requestSignal){
+    const signal=active(requestSignal);
+    let attempted=false,mutated=false;
+--- a/azure-setup-flow.mjs
++++ b/azure-setup-flow.mjs
+@@ -58,9 +58,10 @@
+   return {credential,serialize:sdk.serializeAuthenticationRecord};
+ }
+ export class AzureSetupFlow {
+-  constructor({cli=new AzureCliAuth(),cliLogin=new AzureCliGuidedLogin({auth:cli}),arm=new AzureArmReader(),entra=defaultEntra,ttlMs=15*60*1000}={}){
+-    this.cli=cli;this.cliLogin=cliLogin;this.arm=arm;this.entra=entra;this.ttlMs=ttlMs;this.drafts=new Map();this.active=new Set();this.lifetime=new AbortController();
+-  }
++  constructor({trackNativeUse,cli=new AzureCliAuth(),cliLogin=new AzureCliGuidedLogin({auth:cli,trackNativeUse}),arm=new AzureArmReader(),entra=defaultEntra,ttlMs=15*60*1000}={}){
++    this.trackNativeUse=trackNativeUse;this.cli=cli;this.cliLogin=cliLogin;this.arm=arm;this.entra=entra;this.ttlMs=ttlMs;this.drafts=new Map();this.active=new Set();this.lifetime=new AbortController();
++  }
++  quietForUpdate(){const now=Date.now();return this.active.size===0&&![...this.drafts.values()].some(row=>row.consuming||row.expires>now)}
+   prune(){for(const [key,value] of this.drafts)if(value.expires<=Date.now()&&!value.consuming)this.drafts.delete(key)}
+   add(owner,data){
+     this.lifetime.signal.throwIfAborted();this.prune();for(const [key,value] of this.drafts)if(value.owner===owner){if(value.consuming)throw fail('BUSY');this.drafts.delete(key);}
+@@ -122,6 +123,7 @@
+       signal.throwIfAborted();const session=this.add(owner,{request,account,home:inference.account.home,inference:inference.token,authenticationRecord:record,management:management?.token,discoveryError});
+       notify({kind:'candidate',session,account});return {kind:'outcome',status:'authorized'};
+     })().then(r=>{result=r},e=>{result={kind:'outcome',status:signal.aborted?'cancelled':'failed',reason:reasonOf(e)}}).finally(()=>{done=true;wake.resolve()});
++    this.trackNativeUse?.(task);
+     const onAbort=()=>wake.resolve();signal.addEventListener('abort',onAbort,{once:true});
+     try{
+       yield {kind:'progress',method:request.loginMode};
+--- a/azure-cli-guided-login.mjs
++++ b/azure-cli-guided-login.mjs
+@@ -112,8 +112,8 @@
+ }
+ 
+ export class AzureCliGuidedLogin {
+-  constructor({auth=new AzureCliAuth(),runner=runAzureCliLogin,timeoutMs=timeout}={}){
+-    this.auth=auth;this.runner=runner;this.timeoutMs=timeoutMs;this.active=false;
++  constructor({auth=new AzureCliAuth(),runner=runAzureCliLogin,timeoutMs=timeout,trackNativeUse}={}){
++    this.auth=auth;this.runner=runner;this.timeoutMs=timeoutMs;this.active=false;this.trackNativeUse=trackNativeUse;
+   }
+   async *login(method,request){
+     if(!methods.has(method)){yield {kind:'outcome',status:'failed',reason:'unavailable'};return;}
+@@ -146,6 +146,7 @@
+         }
+         return reply;
+       }).then(reply=>{result=reply;notify();},()=>{result={status:'failed',reason:'unknown-login-result'};notify();});
++      this.trackNativeUse?.(task);
+       yield {kind:'waiting',method};
+       while(!signal.aborted){
+         if(pending){const event=pending;pending=undefined;yield event;continue;}
+--- a/dsh-provider-signin.mjs
++++ b/dsh-provider-signin.mjs
+@@ -8,7 +8,7 @@
+ };
+ const labels = { 'github-copilot': 'GitHub Copilot', azure: 'Azure OpenAI' };
+ 
+-export function nativeProviderSignin({begin, keyFor, status, copilotDeviceHost, allowPublicCopilotHost, signal: lifetime}) {
++export function nativeProviderSignin({begin, keyFor, status, copilotDeviceHost, allowPublicCopilotHost, signal: lifetime, trackNativeUse}) {
+   const enterprise = typeof copilotDeviceHost === 'string' &&
+     /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ghe\.com$/u.test(copilotDeviceHost)
+     ? `https://${copilotDeviceHost}/login/device` : undefined;
+@@ -71,9 +71,10 @@
+       };
+       signal.addEventListener('abort',wake,{once:true});
+       try {
+-        void Promise.resolve().then(() => begin({key:keyFor(selected),method:'oauth',interaction,signal}))
++        const task = Promise.resolve().then(() => begin({key:keyFor(selected),method:'oauth',interaction,signal}))
+           .then((value) => {result=value?.status==='authorized'?'authorized':'cancelled';wake();},
+             () => {result=signal.aborted?'cancelled':'failed';wake();});
++        trackNativeUse?.(task);
+         while (!signal.aborted) {
+           if(pending){const next=pending;pending=undefined;yield next;continue;}
+           if(result){yield {kind:'outcome',status:result};return;}

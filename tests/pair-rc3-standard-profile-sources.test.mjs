@@ -12,7 +12,7 @@ test('reviewable candidate source composition changes only canonical row and ret
  assert.deepEqual(next.baseSource,base)
  for(const n of ['@pair/llm-provider','@pair/skill-center','@pair/meeting-notes'])delete product.dependencies[n]
  product.version='0.4.0-rc.3'
- product.dependencies['@pair/brand']='0.2.1-alpha.3'
+ product.dependencies['@pair/brand']='0.2.1-alpha.5'
  assert.deepEqual(next.productSource,product)
  assert.deepEqual(next.retainedInstallationBuilds,['brand','workflow-history'])
  assert.equal(next.runtimeLayers['product.patch.yml'],read('product.patch.yml').toString())

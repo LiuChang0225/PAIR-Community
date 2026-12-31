@@ -46,7 +46,9 @@ async function verifiedSlice(row,field,offset,maxBytes,guard,observe){
 }
 export function createNativeDocumentSessions({processor,resultsRoot,currentAgent,signal:ownerSignal,observePrivate=null}={}){
  if(typeof processor?.process!=='function'||typeof currentAgent!=='function'||typeof resultsRoot!=='string')bad('DOCUMENT_PROCESSOR_UNAVAILABLE')
- const life=new AbortController(),rows=new Map(),running=new Map(),jobs=new Set();let rootPromise,disposed=false,reserved=0
+ const life=new AbortController(),rows=new Map(),running=new Map(),jobs=new Set();let rootPromise,disposed=false,reserved=0,closing,cleanupFailed=false,retaining=false
+ const track=p=>{jobs.add(p);void p.then(()=>jobs.delete(p),()=>jobs.delete(p));return p}
+ const cleanup=p=>{void p.catch(()=>{cleanupFailed=true});return track(p)}
  const root=()=>rootPromise??=pinDir(resultsRoot)
  const current=(agent,signal)=>{if(disposed||life.signal.aborted||signal?.aborted||!agent?.session?.id||currentAgent(agent.session.id)!==agent)bad('SCOPE_REVOKED')}
  // Cordis services are scope-traced proxies (a fresh ctx.get() can return
@@ -77,11 +79,11 @@ export function createNativeDocumentSessions({processor,resultsRoot,currentAgent
   if(row.removal)return row.removal
   if(rows.get(row.agent)===row)rows.delete(row.agent)
   row.abort.abort();clearTimeout(row.timer)
-  row.removal=(async()=>{if(observePrivate)await retirePrivateFlat(row.pin,new Set(row.fields.map(f=>f.field)),checkDir,observePrivate);else{await checkDir(row.pin);await fs.rm(row.pin.path,{recursive:true,force:true})}})()
-  jobs.add(row.removal);row.removal.then(()=>jobs.delete(row.removal),()=>jobs.delete(row.removal))
+  row.removal=(async()=>{if(retaining)return;if(observePrivate)await retirePrivateFlat(row.pin,new Set(row.fields.map(f=>f.field)),checkDir,observePrivate);else{await checkDir(row.pin);await fs.rm(row.pin.path,{recursive:true,force:true})}})()
+  cleanup(row.removal)
   return row.removal
  }
- async function revokeAgent(agent){
+ async function revokeInternal(agent){
   const active=running.get(agent);active?.abort()
   const row=rows.get(agent);if(row)await retire(row)
  }
@@ -140,11 +142,11 @@ export function createNativeDocumentSessions({processor,resultsRoot,currentAgent
    rows.set(agent,row);reserved-=reservation;reservation=0;row.timer=setTimeout(()=>void retire(row).catch(()=>{}),Math.max(0,expiry-Date.now()));row.timer.unref?.()
    return descriptor(row)
   }catch(e){
-   if(row)await retire(row).catch(()=>{});else if(pin){if(observePrivate)await retirePrivateFlat(pin,written,checkDir,observePrivate);else{await checkDir(pin);await fs.rm(pin.path,{recursive:true,force:true})}}
+   if(row)await retire(row).catch(()=>{});else if(pin&&!retaining){try{if(observePrivate)await retirePrivateFlat(pin,written,checkDir,observePrivate);else{await checkDir(pin);await fs.rm(pin.path,{recursive:true,force:true})}}catch(error){cleanupFailed=true;throw error}}
    throw e
   }finally{reserved-=reservation;if(running.get(agent)===active)running.delete(agent)}
  }
- function extract(args,exec){const p=extractInternal(args,exec);jobs.add(p);p.then(()=>jobs.delete(p),()=>jobs.delete(p));return p}
+ function extract(args,exec){return track(extractInternal(args,exec))}
  function getField(row,args){const field=row.fields.find(x=>x.field===args.field);if(!field||!digest(args.expectedSha256)||field.sha256!==args.expectedSha256)bad('DOCUMENT_ARTIFACT_CHANGED');return field}
  async function page(args,exec){
   const {row,guard}=await liveRow(args,exec),field=getField(row,args)
@@ -171,9 +173,16 @@ export function createNativeDocumentSessions({processor,resultsRoot,currentAgent
    image:{attachmentId:saved.attachmentId,mediaType:saved.mediaType,bytes:saved.bytes,width:saved.width,height:saved.height,...(saved.originalDimensions?{originalDimensions:saved.originalDimensions}:{})}}
  }
  async function close(args,exec){const {row}=await liveRow(args,exec);await retire(row);return {disposed:true}}
- async function dispose(){if(disposed)return;disposed=true;life.abort();for(const a of running.values())a.abort();await Promise.allSettled([...rows.values()].map(retire));await Promise.allSettled([...jobs]);ownerSignal?.removeEventListener('abort',abort)}
+ function dispose({retain=false}={}){
+  if(closing)return closing
+  retaining=retain
+  const done=Promise.withResolvers();closing=done.promise;disposed=true;life.abort()
+  for(const a of running.values())a.abort()
+  void (async()=>{await Promise.allSettled([...rows.values()].map(retire));while(jobs.size)await Promise.allSettled([...jobs]);ownerSignal?.removeEventListener('abort',abort)})().then(done.resolve,done.reject)
+  return closing
+ }
  const abort=()=>void dispose();ownerSignal?.addEventListener('abort',abort,{once:true});if(ownerSignal?.aborted)abort()
- return Object.freeze({extract,page,image,close,revokeAgent,dispose})
+ return Object.freeze({extract,page:(...args)=>track(page(...args)),image:(...args)=>track(image(...args)),close:(...args)=>track(close(...args)),revokeAgent:agent=>track(revokeInternal(agent)),dispose,quietForUpdate:()=>!disposed&&!cleanupFailed&&jobs.size===0&&running.size===0&&rows.size===0&&reserved===0,disposedForUpdate:()=>disposed&&!cleanupFailed&&jobs.size===0&&running.size===0&&rows.size===0&&reserved===0})
 }
 
 // Stock tool-document activation pattern; actual native successful Skill
@@ -208,6 +217,6 @@ export function registerNativeDocumentTools(ctx,{defineTool,AgentToolRegistry,se
   parameters:fields,output:{schema:{type:'json'},render:(_a,v)=>{const {image,...meta}=v;return [{type:'text',text:JSON.stringify(meta)},{type:'image',attachment:image}]}},execute:(args,exec)=>sessions.image(args,exec)})
  reg({name:'pair_document_result_close',description:'Release your current private temporary document extraction result. Original document remains unchanged.',parameters:{receiptId:{type:'string',required:true}},output:{schema:{type:'json'},render},execute:(args,exec)=>sessions.close(args,exec)})
  const included=ctx.tools.include(registry);if(typeof included!=='function')bad('DOCUMENT_PROCESSOR_UNAVAILABLE');offs.push(included)
- return ()=>{for(const off of offs.reverse())off?.()}
+ return async()=>{for(const off of offs.reverse())await off?.()}
  }catch(e){for(const off of offs.reverse())off?.();throw e}
 }

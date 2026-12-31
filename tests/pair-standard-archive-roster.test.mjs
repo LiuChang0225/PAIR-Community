@@ -76,28 +76,3 @@ test('native Windows shim normalization replaces exact verified profile spelling
  assert.throws(()=>normalizedManagedWindowsShim(Buffer.from('bad'),'D:\\weird%root\\profiles\\web'),/unsupported/)
  assert.throws(()=>normalizedManagedWindowsShim(Buffer.from('node\0bad'),a),/invalid/)
 })
-
-test('closed package diagnostics preserve integrity rejection and identify the bounded phase',async t=>{
- const f=fixture(t,{members:[{name:'package/core/index.js',data:'export {}'}]})
- const path=join(f.packageDir,'core/index.js')
- await assert.rejects(f.check({roster:{...f.roster,memberCount:999}}),{code:'PAIR_RC3_CLOSURE_KB_ROSTER_REJECTED'})
- await assert.rejects(f.check({profileDir:join(f.root,'PRIVATE-MISSING')}),{code:'PAIR_RC3_CLOSURE_KB_PROFILE_ROOT_IO_MISSING'})
- if(process.platform==='win32')return // no simulated native observer or admission
- assert.equal((await f.check()).memberCount,3)
- writeFileSync(path,'altered!!')
- await assert.rejects(f.check(),{code:'PAIR_RC3_CLOSURE_KB_TREE_SCAN_CONTENT_IDENTITY'})
- writeFileSync(path,'changed')
- await assert.rejects(f.check(),{code:'PAIR_RC3_CLOSURE_KB_TREE_SCAN_TYPE_SIZE'})
- rmSync(path)
- await assert.rejects(f.check(),{code:'PAIR_RC3_CLOSURE_KB_TREE_SCAN_MISSING_MEMBER'})
- writeFileSync(path,'export {}');mkdirSync(join(f.packageDir,'secret-extra-directory'))
- await assert.rejects(f.check(),{code:'PAIR_RC3_CLOSURE_KB_TREE_SCAN_UNEXPECTED_DIR'})
- rmSync(join(f.packageDir,'secret-extra-directory'),{recursive:true});writeFileSync(join(f.packageDir,'secret-extra-file'),'x')
- await assert.rejects(f.check(),{code:'PAIR_RC3_CLOSURE_KB_TREE_SCAN_UNEXPECTED_FILE'})
-})
-test('managed shim layout failure remains closed before any native reference comparison',async t=>{
- const f=fixture(t,{name:'@pair/llm-provider-canonical',members:[{name:'package/node_modules/@earendil-works/pi-ai/dist/cli.js',data:'export {}'}]})
- await assert.rejects(f.check(),{code:'PAIR_RC3_CLOSURE_PROVIDER_SHIMS_BEFORE_IO_MISSING'})
- mkdirSync(join(f.packageDir,'node_modules','.bin'))
- await assert.rejects(f.check(),{code:'PAIR_RC3_CLOSURE_PROVIDER_SHIMS_BEFORE_SHIM_SHAPE'})
-})

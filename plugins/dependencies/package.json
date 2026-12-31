@@ -5,6 +5,5 @@
   "description": "Build-only dependency for the native meeting client. Other packages come from the pinned DSH workspace lock.",
   "dependencies": {
     "idb-keyval": "6.3.0"
-  },
-  "license": "MIT"
+  }
 }

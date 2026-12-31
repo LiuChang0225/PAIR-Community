@@ -8,11 +8,53 @@ import { pathToFileURL } from 'node:url'
 import { drivePairTurn } from './factory/src/drive.mjs'
 import { bindNativeToolStep } from './factory/src/native-tool-step.mjs'
 import { createPairPiToolRound } from './factory/src/pair-pi-tool-round.ts'
+import { createPiOnlyEngineRegistry } from './factory/src/engine-registry.ts'
 const pi = await realpath(process.env.PAIR_FACTORY_TEST_PI ?? new URL('./build-deps/pi', import.meta.url))
 for (const name of ['pi-agent-core','pi-ai','pi-schema']) {
   assert.equal(JSON.parse(await readFile(join(pi,'node_modules','@earendil-works',name,'package.json'),'utf8')).version,'1.12.0')
 }
 const {runAgentLoop, runAgentLoopContinue}=await import(pathToFileURL(join(pi,'node_modules/@earendil-works/pi-agent-core/dist/index.js')))
+test('B1 Pi-only registry selects immutable session-local ownership and preserves constructor input', () => {
+  const seen = []
+  const registry = createPiOnlyEngineRegistry(input => { seen.push(input); return { id: input.id } })
+  assert(Object.isFrozen(registry))
+  const legacy = { kind: 'legacy-v4-pi-only' }
+  const a = registry.selectForWrite('a', legacy)
+  const b = registry.selectForWrite('b', legacy)
+  assert.deepEqual(a.ownership,{ sessionId:'a',engineId:'pi',engineContractVersion:1 })
+  assert.deepEqual(b.ownership,{ sessionId:'b',engineId:'pi',engineContractVersion:1 })
+  assert(Object.isFrozen(a))
+  assert(Object.isFrozen(a.ownership))
+  assert.notEqual(a.ownership,b.ownership)
+  assert.throws(()=>{a.ownership.sessionId='b'},TypeError)
+  assert.throws(()=>{a.ownership.engineId='copilot-sdk'},TypeError)
+  assert.throws(()=>a.create({id:'b',session:{id:'b'}}),/PAIR_FACTORY_ENGINE_SESSION_MISMATCH/)
+  assert.throws(()=>a.create({id:'a',session:{id:'b'}}),/PAIR_FACTORY_ENGINE_SESSION_MISMATCH/)
+  assert.equal(seen.length,0)
+  const input={id:'a',session:{id:'a'},signal:new AbortController().signal}
+  assert.deepEqual(a.create(input),{id:'a'})
+  assert.equal(seen[0],input)
+  assert.equal(registry.selectForWrite('a',legacy).ownership.engineId,'pi')
+})
+test('B1 refuses every persisted engine binding; no second engine may reach writer acquisition', async () => {
+  let acquisitions=0, constructors=0
+  const registry=createPiOnlyEngineRegistry(()=>{constructors++;throw new Error('unexpected engine construction')})
+  // Mirror the actual startAgent order: admission before create/resume opens
+  // a writer. These are synthetic admission cases, not a V4/V5 storage proof.
+  const prewrite = async admission => {
+    const selected=registry.selectForWrite('a',admission)
+    acquisitions++
+    return selected
+  }
+  const tag = (engineId,engineContractVersion,sessionId='a')=>({sessionId,engineId,engineContractVersion})
+  for(const binding of [tag('pi',1),tag('copilot-sdk',1),tag('pi',2),tag('pi',1,'other'),undefined,null,{}]){
+    await assert.rejects(prewrite({kind:'persisted-engine-binding',binding}),/PAIR_FACTORY_PERSISTED_ENGINE_BINDING_NOT_ENABLED/)
+  }
+  assert.equal(acquisitions,0)
+  assert.equal(constructors,0)
+  assert.equal((await prewrite({kind:'legacy-v4-pi-only'})).ownership.engineId,'pi')
+  assert.equal(acquisitions,1)
+})
 const model={id:'offline-fixture',name:'offline-fixture',provider:'openai',api:'openai-completions',baseUrl:'http://127.0.0.1:1'}
 const user = content => ({role:'user',content:[{type:'text',text:content}],timestamp:1})
 const call = (id,args={value:id},name='lookup') => ({type:'toolCall',id,name,arguments:args})

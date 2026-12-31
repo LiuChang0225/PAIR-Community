@@ -1,0 +1,213 @@
+/** Same existing verified stage controller + exact native profile/client.
+ * Explicit isolated source-only handoff; no new durable journal or install
+ * authority. The qualification supervisor may authorize NEW subscriptions
+ * on the same healthy live Host after actual finite old source terminals. */
+import {randomUUID,createHash} from 'node:crypto'
+import {readFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {beginNativePlannedSessionUiHandoff,capturePlannedNativeBusinessQualification,captureNativeProductUpdateOwners} from './native-admission.mjs'
+const originalSymbol=Symbol.for('cordis.original'),orig=x=>x?.[originalSymbol]??x
+const refuse=()=>({phase:'refused',restartEligible:false,installAuthorized:false})
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)
+export function createPlannedClientHandoff(ctx,controller){
+ const profile=orig(ctx.get('profileContext')),gateway=orig(ctx.get('typertGateway')),web=orig(ctx.get('webServer'))
+ if(!profile||!gateway||!web||typeof gateway.observePlannedUpdateClient!=='function')throw Error('PAIR_PLANNED_UPDATE_NATIVE_OWNER_UNAVAILABLE')
+ // The public panel remains the same authorized owner until its exact final
+ // response. Native update teardown must then live on the already existing
+ // original profile root rather than read services through the retired UI fiber.
+ const nativeCtx=process.env.PAIR_M25_NATIVE_ROOT_QUALIFICATION==='1'?ctx[Symbol.for('cordis.root')]:ctx
+ if(!nativeCtx||process.env.PAIR_M25_NATIVE_ROOT_QUALIFICATION==='1'&&
+    (orig(nativeCtx.fiber).uid!==0||orig(nativeCtx.get('profileContext'))!==profile||orig(nativeCtx.get('loader'))!==orig(ctx.get('loader'))||
+     orig(nativeCtx.get('typertGateway'))!==gateway||orig(nativeCtx.get('webServer'))!==web))throw Error('PAIR_PLANNED_UPDATE_ROOT_OWNER_UNAVAILABLE')
+
+ const deferCarrier=process.env.PAIR_M26_DEFER_CARRIER_QUALIFICATION==='1'&&process.env.PAIR_M26_FINAL_BUSINESS_QUALIFICATION==='1'
+ const carrierFirst=process.env.PAIR_M27_CARRIER_FIRST_QUALIFICATION==='1'&&process.env.PAIR_M26_FINAL_BUSINESS_QUALIFICATION==='1'&&process.connected
+ const profileId=randomUUID(),sameProfile=()=>orig(ctx.get('profileContext'))===profile&&orig(ctx.get('typertGateway'))===gateway&&orig(ctx.get('webServer'))===web
+ let active
+ const ownerMatches=(row,peer)=>row&&row.peer===orig(peer)&&!row.peer.signal.aborted&&sameProfile()
+ const stageMatches=grant=>{const stage=controller.status();return stage.phase==='staged'&&stage.stageVerified===true&&stage.generation===grant.stageGeneration&&stage.releaseIdentity===grant.releaseIdentity&&stage.installAuthorized===false&&stage.restartEligible===false}
+ const publicState=row=>({phase:row.phase==='carrier-prepared'?'terminal':row.phase==='carrier-authorized'?'starting':row.phase,...(row.phase==='carrier-prepared'?{awaitingCarrierOwner:true}:{}),grant:row.grant,...(row.ended===undefined?{}:{ended:row.ended}),...(row.phase==='terminal'&&typeof row.sealFinalReadControl==='function'&&!row.finalReadControlSealed?{finalReadEligible:true}:{}),restartEligible:false,installAuthorized:false})
+ function arm(peer,{clientId,stageGeneration,releaseIdentity}){
+  if(active&&!['refused','reopened'].includes(active.phase))return refuse()
+  if(!sameProfile()||!peer||peer.principal.kind!=='owner'||!uuid(clientId)||!uuid(stageGeneration)||typeof releaseIdentity!=='string'||!/^[a-f0-9]{64}$/.test(releaseIdentity))return refuse()
+  const binding=gateway.observePlannedUpdateClient(orig(peer),clientId,process.env.PAIR_M19_QUALIFICATION==='1',process.env.PAIR_M21_TRANSPORT_QUALIFICATION==='1'&&process.env.PAIR_M19_JOINT_QUALIFICATION==='1')
+  const grant=Object.freeze({attemptId:randomUUID(),profileId,stageGeneration,releaseIdentity,clientId,streams:binding.streams})
+  if(!binding.valid()||!stageMatches(grant))return refuse()
+  const productOwners=carrierFirst?captureNativeProductUpdateOwners(nativeCtx,originalSymbol):undefined
+  const jointBusiness=process.env.PAIR_M19_JOINT_QUALIFICATION==='1'?capturePlannedNativeBusinessQualification(nativeCtx,originalSymbol,productOwners):undefined
+  active={peer:orig(peer),grant,binding,jointBusiness,phase:'armed',deadline:performance.now()+20000,...(productOwners?{productOwners}:{})}
+  return publicState(active)
+ }
+ function start(peer,{attemptId}){
+  const row=active
+  if(!ownerMatches(row,peer)||row.grant.attemptId!==attemptId||row.phase!=='armed'||performance.now()>=row.deadline||!row.binding.valid()||!stageMatches(row.grant))return {state:refuse()}
+  row.phase='starting'
+  let invoked=false
+  return {state:publicState(row),afterResponse:()=>{
+   if(invoked)return;invoked=true
+   // The accepted authenticated start HTTP request is still a native input
+   // obligation until its response handler actually finishes.
+   void (async()=>{
+    while(web.inputActive!==0){if(active!==row||row.phase!=='starting'||!sameProfile()||performance.now()>=row.deadline){row.phase='refused';return}await new Promise(resolve=>setTimeout(resolve,5))}
+    if(active!==row||row.phase!=='starting'||!ownerMatches(row,row.peer)||!row.binding.valid()||!stageMatches(row.grant)||performance.now()>=row.deadline){row.phase='refused';return}
+    if(carrierFirst){
+     // The original signed owner request is now ready, but no native gate,
+     // source END, or physical close starts in the panel. Only the inherited
+     // Carrier fence can begin the attempt under its original deadline.
+     row.phase='carrier-authorized'
+     process.send({type:'pair-runtime-update-ready',generation:row.grant.stageGeneration,releaseSha256:row.grant.releaseIdentity,attemptId:row.grant.attemptId})
+     return
+    }
+    const expected=row.jointBusiness?.expected??Object.fromEntries(['webServer','typertGateway','pluginManager','configEditor','hmr','loader','workspaceController','workspaceRegistry','storageDomain','deviceHub','sessionController'].map(name=>[name,orig(ctx.get(name))]))
+    const result=await beginNativePlannedSessionUiHandoff({ctx:nativeCtx,expected,originalSymbol,qualificationOnly:true,timeoutMs:Math.max(1,Math.floor(row.deadline-performance.now())),jointBusiness:row.jointBusiness,planned:{grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}}).prepare({deferBusiness:deferCarrier})
+    row.receipt=result.receipt
+    if(result.ownedPreparation){row.ownedPreparation=result.ownedPreparation;row.ended=true;row.phase='carrier-prepared';return}
+    if(result.receipt.kind==='retired-native-session-ui-followers-qualification'){
+     row.reopen=result.reopen;row.sealFinalReadControl=result.sealFinalReadControl;row.ended=true;row.phase=process.env.PAIR_M21_TRANSPORT_QUALIFICATION==='1'&&result.receipt.jointBusiness?.kind==='unknown-grouped-native-business'?'unknown':'terminal'
+    }else if(result.receipt.reopened===true){row.ended=false;row.phase='refused'}
+    else row.phase='unknown'
+   })().catch(()=>{row.phase='unknown'})
+  }}
+ }
+ // Called only by the original native profile resolver handling the already
+ // authenticated inherited Carrier stop binding; never a public HTTP action.
+ function claimNativeCarrierParticipant(carrierBinding,callerRoot,canonicalScope){
+  const row=active,root=orig(nativeCtx.fiber)
+  if(!carrierFirst||orig(callerRoot?.fiber)!==root||orig(callerRoot.get('profileContext'))!==profile||orig(callerRoot.get('loader'))!==orig(nativeCtx.get('loader'))||root.uid!==0||!row||row.phase!=='carrier-authorized'||row.carrierClaimed||!ownerMatches(row,row.peer)||!row.binding.valid()||!stageMatches(row.grant)||row.grant.streams.length!==12||!row.jointBusiness||!row.productOwners||performance.now()>=row.deadline)return undefined
+  if(carrierBinding.generation!==row.grant.stageGeneration||carrierBinding.releaseSha256!==row.grant.releaseIdentity)return undefined
+  // Current normal profile mounts exactly one additional in-memory native
+  // picker entry through its original configured auto owner. Capture its
+  // actual generated entry/fiber; never admit an arbitrary dynamic root.
+  let pickerScope
+  const configuredRosterMatches=()=>{
+   try{
+    const loader=orig(nativeCtx.get('loader')),include=orig(loader.resolve('include')),tree=orig(include.subtree),group=orig(tree.root)
+    if(orig(loader.store.include)!==include||orig(include.parent)!==orig(loader.root)||include.options.name!=='cordis:include'||include.options.disabled===true||orig(tree.ctx.fiber.entry)!==include||orig(group.tree)!==tree)return false
+    const expected=canonicalScope.configuredEntryRoster,rows=group.data
+    if(!Array.isArray(expected)||!Array.isArray(rows)||rows.length!==expected.length||new Set(rows.map(x=>x.id)).size!==rows.length)return false
+    const top=Object.values(tree.store).filter(entry=>orig(entry.parent)===group)
+    if(top.length!==rows.length)return false
+    const auto=orig(tree.store['directory-picker']),autoFiber=orig(auto?.fiber?.ctx.fiber),witness=autoFiber&&Object.getOwnPropertyDescriptor(autoFiber,Symbol.for('@pair/native-directory-picker-root/v1'))?.value
+    const rootEntries=Object.entries(loader.store)
+    if(!auto||auto.options.name!=='@deepseek-ai/dsh-host-directory-picker-auto'||auto.options.disabled===true||orig(auto.parent)!==group||orig(autoFiber?.entry)!==auto||!witness||witness.owner!==autoFiber||witness.ownerUid!==autoFiber.uid||typeof witness.valid!=='function'||!witness.valid())return false
+    const pickerEntry=orig(witness.entry),pickerFiber=orig(witness.fiber?.ctx.fiber),picker=orig(nativeCtx.get('directoryPicker')),controller=orig(nativeCtx.get('directoryPickerController'))
+    const controllerEntry=orig(tree.store['workspace-controller']),controllerRoot=orig(controllerEntry?.fiber?.ctx.fiber)
+    const implementations=Reflect.ownKeys(orig(nativeCtx.reflect).store).map(key=>orig(nativeCtx.reflect).store[key])
+    const pickerRows=implementations.filter(row=>row.name==='directoryPicker'),controllerRows=implementations.filter(row=>row.name==='directoryPickerController'),controllerFiber=orig(controllerRows[0]?.ctx.fiber)
+    const belongsToController=()=>{const seen=new Set();for(let fiber=controllerFiber;fiber&&!seen.has(fiber);fiber=orig(fiber.parent?.fiber)){if(fiber===controllerRoot)return true;if(fiber.uid===0)return false;seen.add(fiber)}return false}
+    if(rootEntries.length!==2||!pickerEntry||pickerEntry===include||pickerEntry.options?.name!=='@deepseek-ai/dsh-host-directory-picker-native'||Object.keys(pickerEntry.options).sort().join('|')!=='id|name'||orig(pickerEntry.parent)!==orig(loader.root)||orig(loader.store[pickerEntry.options.id])!==pickerEntry||orig(pickerEntry.fiber?.ctx.fiber)!==pickerFiber||orig(pickerFiber?.entry)!==pickerEntry||witness.fiberUid!==pickerFiber.uid)return false
+    // Actual provider has one native consumer. Its admitted physical child
+    // lifetime belongs to the existing launcher profile use ledger.
+    if(!picker||typeof picker.nativeUpdateOwnerMatches!=='function'||!picker.nativeUpdateOwnerMatches(profile,pickerFiber)||picker.capability().kind!=='native'||pickerRows.length!==1||orig(pickerRows[0].value)!==picker||orig(pickerRows[0].ctx.fiber)!==pickerFiber||pickerRows[0].dependents.size!==1||![...pickerRows[0].dependents].some(f=>orig(f)===controllerFiber)||!controller||!controllerRoot||orig(controllerFiber?.entry)!==controllerEntry||!belongsToController()||controllerRows.length!==1||orig(controllerRows[0].value)!==controller||orig(controllerRows[0].ctx.fiber)!==controllerFiber||controllerRows[0].dependents.size!==0)return false
+    if(!autoFiber.getEffects().some(effect=>effect.label==='directory-picker-auto: backend entry'))return false
+    if(!pickerScope)pickerScope={autoFiber,witness,pickerEntry,pickerFiber,picker,controllerFiber,controller,pickerRow:pickerRows[0],controllerRow:controllerRows[0]}
+    else if(pickerScope.autoFiber!==autoFiber||pickerScope.witness!==witness||pickerScope.pickerEntry!==pickerEntry||pickerScope.pickerFiber!==pickerFiber||pickerScope.picker!==picker||pickerScope.controllerFiber!==controllerFiber||pickerScope.controller!==controller||pickerScope.pickerRow!==pickerRows[0]||pickerScope.controllerRow!==controllerRows[0])return false
+    return rows.every((row,i)=>{
+     const entry=orig(tree.store[row.id]),wanted=expected[i]
+     return entry&&orig(entry.parent)===group&&entry.options===row&&wanted?.id===row.id&&wanted.name===row.name&&wanted.disabled===(row.disabled===true)
+    })
+   }catch{return false}
+  }
+  const canonicalValid=()=>canonicalScope?.kind==='pair-canonical-mac-root-qualification'&&canonicalScope.profileDir===profile.dir&&typeof canonicalScope.verify==='function'&&canonicalScope.verify(nativeCtx,carrierBinding)===true&&configuredRosterMatches()
+  if(canonicalScope?!canonicalValid():createHash('sha256').update(readFileSync(join(profile.dir,'package.json'))).digest('hex')!==carrierBinding.priorProfileStamp)return undefined
+  row.carrierClaimed=true
+  const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}
+  let entered=false,settled=false,prepared,result,rootWitness,rootTerminal,disposalEvidence
+  // Private qualification evidence only: preserve original native witness
+  // result before translating an unknown native closure to the public refusal.
+  // No readiness input, public route, retry or second lifecycle authority.
+  const nativeRootFacts=()=>{try{return {uid:root.uid,state:root.state,runtimeNull:root.runtime===null,runnerEpoch:root._runner.epoch,provisions:root.provisions.size,disposables:root._disposables.length,nativeOperations:root._updateNativeOperations,registryLiveFibers:[...nativeCtx.registry.values()].reduce((n,r)=>n+r.fibers.size,0)}}catch{return {observation:'native-root-facts-unavailable'}}}
+  const rootCloseDiagnostic={closeEntered:false,ownerCloseEntered:false,ownerCloseSettled:false,confirmationEntered:false}
+  row.rootCloseDiagnostic=rootCloseDiagnostic
+  const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
+  const requireBudget=signal=>{signal.throwIfAborted();if(performance.now()>=row.deadline)throw Error('PAIR_CARRIER_UPDATE_DEADLINE')}
+  const waitFinal=(promise,signal)=>{requireBudget(signal);return new Promise((resolve,reject)=>{const abort=()=>reject(signal.reason);signal.addEventListener('abort',abort,{once:true});void promise.then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort))})}
+  return Object.freeze({id:'pair-native-profile',fence(deadlineAt){
+   if(entered||active!==row||row.phase!=='carrier-authorized'||!Number.isFinite(deadlineAt)||deadlineAt<=performance.now()||!planned.valid()||!stageMatches(row.grant))throw Error('PAIR_CARRIER_ADMISSION_CHANGED')
+   entered=true;row.deadline=deadlineAt;row.phase='starting'
+   const begin=beginNativePlannedSessionUiHandoff({ctx:nativeCtx,expected:row.jointBusiness.expected,originalSymbol,qualificationOnly:true,timeoutMs:Math.min(30000,Math.max(1,Math.floor(deadlineAt-performance.now()))),deadlineAt,jointBusiness:row.jointBusiness,planned,productOwners:row.productOwners})
+   return Object.freeze({epoch,async drain(signal){
+    signal.throwIfAborted();try{result=await begin.prepare({deferBusiness:true,signal});row.receipt=result.receipt;prepared=result.ownedPreparation;settled=true;signal.throwIfAborted()}catch(error){settled=true;throw error}
+    if(!prepared||!prepared.valid())throw Error('PAIR_CARRIER_BUSINESS_PREPARATION_UNCONFIRMED')
+    // The launcher-only scope validates actual canonical source/profile bytes
+    // and mounted roster; it cannot substitute for native held owner gates.
+    if(!canonicalValid())throw Error('PAIR_COMPLETE_NATIVE_ROOT_ADMISSION_UNQUALIFIED')
+    rootWitness=prepared.prepareRootWitness(canonicalValid);requireBudget(signal)
+    if(!rootWitness.valid()||!prepared.valid())throw Error('PAIR_NATIVE_ROOT_PREPARATION_CHANGED')
+    return hash({binding:carrierBinding,epoch,grant:row.grant,preparation:result.receipt.jointBusiness})
+   },reopen(){
+    if(!settled)throw Error('PAIR_CARRIER_PREPARATION_STILL_PENDING')
+    if(rootWitness&&!rootWitness.reopen())throw Error('PAIR_CARRIER_ROOT_PREPARATION_STALE')
+    if(prepared){if(prepared.reopen()!==true)throw Error('PAIR_CARRIER_REOPEN_UNCONFIRMED');row.ended=true;row.phase='reopened'}
+    else if(result?.reopen){if(result.reopen()!==true)throw Error('PAIR_CARRIER_REOPEN_UNCONFIRMED');row.ended=true;row.phase='reopened'}
+    else if(result?.receipt.reopened===true){row.ended=false;row.phase='refused'}
+    else throw Error('PAIR_CARRIER_REOPEN_UNCONFIRMED')
+   },async closeThroughOriginalOwner(close,signal){
+    requireBudget(signal);if(!rootWitness?.valid()||!prepared?.valid()||!canonicalValid())throw Error('PAIR_NATIVE_ROOT_PREPARATION_CHANGED')
+    rootCloseDiagnostic.closeEntered=true;rootCloseDiagnostic.beforeNativeRootClose=nativeRootFacts()
+    const terminal=await rootWitness.closeThroughOriginalOwner(async()=>{
+     // One parent witness observes all original selected/remaining effects.
+     // No panel-owned physical commit or re-acquisition exists in this route.
+     const completed=await prepared.commit(signal);requireBudget(signal)
+     if(completed.receipt.jointBusiness?.kind!=='retired-joined-native-selection-qualification'||completed.productRetired?.length!==4||typeof completed.sealFinalReadControl!=='function')throw Error('PAIR_CARRIER_NAMED_RETIREMENT_UNCONFIRMED')
+     row.receipt=completed.receipt;row.sealFinalReadControl=completed.sealFinalReadControl;row.finalAuthReady=Promise.withResolvers();row.ended=true;row.phase='terminal'
+     const pending=await waitFinal(row.finalAuthReady.promise,signal);requireBudget(signal);row.finalAuth=undefined
+     const final=await pending.finish();requireBudget(signal)
+     if(!final.actualNaturalNamedPeerRetired||!final.actualNativeHttpListenerClosed||!final.actualCompatibilityPeerClosed||!Array.isArray(final.actualNativeTransportRootsClosed)||final.actualNativeTransportRootsClosed.length!==4)throw Error('PAIR_CARRIER_FINAL_TRANSPORT_UNCONFIRMED')
+     disposalEvidence={selected:completed.receipt.jointBusiness,productRetired:completed.productRetired,final};rootCloseDiagnostic.disposalEvidence=disposalEvidence;requireBudget(signal)
+     rootCloseDiagnostic.ownerCloseEntered=true
+     try{await close();rootCloseDiagnostic.ownerCloseSettled=true}catch(error){
+      try{rootCloseDiagnostic.ownerCloseError={name:error instanceof Error?error.name:'non-error',...typeof error?.code==='string'&&/^[A-Z0-9_:-]{1,100}$/.test(error.code)?{code:error.code}:{},...typeof error?.message==='string'&&/^PAIR_[A-Z0-9_-]{1,120}$/.test(error.message)?{message:error.message}:{}}}catch{rootCloseDiagnostic.ownerCloseError={name:'unavailable'}}
+      throw error
+     }finally{rootCloseDiagnostic.afterOwnerClose=nativeRootFacts()}
+     requireBudget(signal)
+    })
+    rootCloseDiagnostic.originalNativeWitnessTerminal=terminal;rootCloseDiagnostic.afterNativeWitness=nativeRootFacts();rootCloseDiagnostic.deadlineRemainingMs=row.deadline-performance.now();requireBudget(signal)
+    if(terminal.kind!=='closed-native-named-fiber-qualification'||!terminal.actualOwnedRootTerminal||root.uid!==null||root.provisions.size!==0||[...nativeCtx.registry.values()].some(runtime=>runtime.fibers.size>0))throw Error('PAIR_NATIVE_OWNED_ROOT_TERMINAL_UNCONFIRMED')
+    rootTerminal=terminal
+   },async confirmDisposed(signal){
+    rootCloseDiagnostic.confirmationEntered=true;requireBudget(signal);if(!rootTerminal||!disposalEvidence||root.uid!==null||root.provisions.size!==0||[...nativeCtx.registry.values()].some(runtime=>runtime.fibers.size>0))throw Error('PAIR_NATIVE_ROOT_TERMINAL_UNCONFIRMED')
+    const digest=hash({binding:carrierBinding,epoch,rootTerminal,...disposalEvidence});requireBudget(signal);rootCloseDiagnostic.confirmationDigest=digest;return digest
+   }})
+  }})
+ }
+ function status(peer,{attemptId}){
+  return ownerMatches(active,peer)&&active.grant.attemptId===attemptId?publicState(active):refuse()
+ }
+ function cancelArmed(peer,{attemptId}){
+  const row=active
+  if(!ownerMatches(row,peer)||row.grant.attemptId!==attemptId||row.phase!=='armed')return refuse()
+  row.phase='refused';row.ended=false;return publicState(row)
+ }
+ // Native supervisor qualification seat only. No ordinary public route can
+ // claim stopped authority or force a source whose original closure is unknown.
+ function observeQualification(){return active&&{...publicState(active),receipt:active.receipt,...(active.rootCloseDiagnostic?{nativeRootCloseDiagnostic:active.rootCloseDiagnostic}:{}),...(active.carrierClaimed?{carrierOwned:true}:{}),...(active.phase==='carrier-authorized'?{nativePhase:'carrier-authorized'}:{}),...(active.ownedPreparation?{nativePhase:'carrier-prepared',sameHeldCarrierPreparationValid:active.ownedPreparation.valid(),carrierDeadline:active.ownedPreparation.deadline}: {})}}
+ function cancelTerminalQualification(attemptId){
+  const row=active
+  if(!ownerMatches(row,row?.peer)||row.grant.attemptId!==attemptId||!['terminal','carrier-prepared'].includes(row.phase)||!(row.reopen||row.ownedPreparation)||!row.binding.reopenedScope()||!stageMatches(row.grant))return refuse()
+  if(row.ownedPreparation){if(row.ownedPreparation.reopen()!==true)return refuse();row.ownedPreparation=undefined}
+  else if(row.reopen()!==true)return refuse()
+  row.phase='reopened';return publicState(row)
+ }
+ // Explicit isolated supervisor continuation only, after the actual final
+ // status response settled. Do not conflate sealed status with root stop.
+ function sealTerminalReadControlQualification(peer,attemptId,req,res){
+  const row=active
+  if(process.env.PAIR_M23_FINAL_AUTH_QUALIFICATION!=='1'||!ownerMatches(row,row?.peer)||
+   row.grant.attemptId!==attemptId||!ownerMatches(row,peer)||row.phase!=='terminal'||typeof row.sealFinalReadControl!=='function'||
+   row.finalReadControlSealed||!stageMatches(row.grant)||performance.now()>=row.deadline)return false
+  const finalAuth=row.sealFinalReadControl(req,res)
+  if(!finalAuth||typeof finalAuth.finish!=='function')return false
+  row.finalReadControlSealed=true;row.finalAuth=finalAuth
+  if(row.carrierClaimed)row.finalAuthReady?.resolve(finalAuth)
+  return true
+ }
+ async function finishTerminalFinalAuthQualification(attemptId){
+  const row=active
+  if(process.env.PAIR_M23_FINAL_AUTH_QUALIFICATION!=='1'||!sameProfile()||row?.grant.attemptId!==attemptId||
+   row.phase!=='terminal'||row.carrierClaimed||!row.finalReadControlSealed||!row.finalAuth||!stageMatches(row.grant)||performance.now()>=row.deadline)return refuse()
+  const pending=row.finalAuth;row.finalAuth=undefined
+  try{return await pending.finish()}catch(error){return {phase:'unknown',reason:String(error?.message??'final-auth-unconfirmed'),restartEligible:false,stopAuthorized:false,installAuthorized:false}}
+ }
+ return {arm,start,status,cancelArmed,observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant}
+}

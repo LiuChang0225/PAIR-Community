@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { execFile, execFileSync, fork, spawn } from 'node:child_process'
+import { ChildProcess, execFile, execFileSync, fork, spawn } from 'node:child_process'
 import { createServer } from 'node:net'
 import { dirname, isAbsolute, join, resolve, relative, sep, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,54 +11,6 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createInterface } from 'node:readline'
 
 const here=dirname(fileURLToPath(import.meta.url))
-// Community has its own installation/data ownership. A historical PAIR marker,
-// descriptor or pointer is not a Community owner and must never be adopted.
-export const communityIdentity=Object.freeze({
- baseName:'PAIR-C',shortcutName:'PAIR Community.lnk',ownerKind:'PAIR-Community-local-carrier',
- descriptorKind:'PAIR-Community-Windows-one-click-carrier',pointerKind:'PAIR-Community-selected-runtime',
- runtimeMarker:'pair-community-runtime-owner.json',runtimeKind:'PAIR-Community-runtime-root'
-})
-export function communityBaseSelection(localAppData,requested){
- assert(sameOrdinaryStandardRoot(localAppData,localAppData),'Community requires ordinary local user data')
- const expected=win32.join(localAppData,communityIdentity.baseName)
- assert(requested===undefined||sameOrdinaryStandardRoot(requested,expected),'Community requires its own local data base; existing PAIR is not a target')
- return expected
-}
-export function communityRuntimeRootSelection(base,root){
- assert(sameOrdinaryStandardRoot(base,base)&&win32.basename(base).toLowerCase()===communityIdentity.baseName.toLowerCase()&&sameOrdinaryStandardRoot(root,root),'Community requires an ordinary local runtime root')
- const internal=win32.join(base,'r'),external=win32.join(win32.parse(root).root,communityIdentity.baseName)
- assert(same(root,internal)||same(root,external),'Community runtime requires its dedicated per-user or drive-root PAIR-C directory')
- const privateBase=win32.join(win32.dirname(base),'PAIR')
- const inside=(a,b)=>{const rel=win32.relative(a,b);return rel===''||(!win32.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+win32.sep))}
- assert(!inside(privateBase,root)&&!inside(root,privateBase),'Community runtime cannot overlap an existing PAIR root')
- return root
-}
-export function communityRuntimeMarkerRecord(base,root){return {kind:communityIdentity.runtimeKind,schema:1,ownerBaseSha256:sha(base.toLowerCase()),runtimeRootSha256:sha(root.toLowerCase())}}
-export function assertCommunityMarker(file,kind,base,root){
- const st=lstatSync(file)
- assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size<=1024&&same(realpathSync(file),file),'Invalid physical Community ownership marker')
- assert.deepEqual(read(file),base===undefined?{kind,schema:1}:communityRuntimeMarkerRecord(base,root),'Not an owned Community directory')
-}
-// Internal worker contract only. Pass these exact validators after the
-// existing sealed-launcher checks; the worker must not import this TLA CLI
-// and the main carrier must not execute an unchecked dependency on startup.
-export const communityOwnership=Object.freeze({
- identity:communityIdentity,runtimeRootSelection:communityRuntimeRootSelection,assertMarker:assertCommunityMarker
-})
-function inspectCommunityRuntimeRoot(base,root,owned=false){
- const marker=join(root,communityIdentity.runtimeMarker)
- if(exists(marker))assertCommunityMarker(marker,communityIdentity.runtimeKind,base,root)
- else assert(!owned&&(!exists(root)||readdirSync(root).length===0),'Choose a new or empty Community runtime root; other installations are not adopted')
-}
-function claimCommunityRuntimeRoot(base,root){
- // Recheck under the existing carrier lock before creating an owner record.
- inspectCommunityRuntimeRoot(base,root)
- const physical=physicalPath(root,{create:true}),marker=join(physical,communityIdentity.runtimeMarker)
- inspectCommunityRuntimeRoot(base,physical)
- if(!exists(marker))writeFileSync(marker,JSON.stringify(communityRuntimeMarkerRecord(base,physical))+'\n',{flag:'wx'})
- assertCommunityMarker(marker,communityIdentity.runtimeKind,base,physical)
- return physical
-}
 // Build-only template. The checked-out source cannot launch/install any runtime.
 // The packer replaces this exact marker with a verified, immutable artifact pin.
 const generatedCarrierPins=/* @PAIR_GENERATED_CARRIER_PINS@ */null
@@ -164,7 +116,7 @@ export function safeReadyUrl(value){
 // Pinned to the existing immutable Win manifest, SHA-256 above. Compute the
 // actual final version-directory length before creating any installer data.
 export function projectedRuntimeBudget(root,version=release.version){
- assert(typeof root==='string'&&/^[A-Za-z]:[\\/]/.test(root),'Enter an absolute local drive folder (for example D:\\PAIR-C).')
+ assert(typeof root==='string'&&/^[A-Za-z]:[\\/]/.test(root),'Enter an absolute local drive folder (for example D:\\PAIR).')
  const runtimeRoot=win32.normalize(root)
  const versionPath=win32.join(runtimeRoot,version)
  const maxVersionPath=240-1-release.longestRelativePath
@@ -182,7 +134,7 @@ export function manifestBudget(manifest,target,limit=240){
    const full=target.length+1+name.length;longest=Math.max(longest,full);longestRelative=Math.max(longestRelative,name.length)
  }
  assert(longestRelative<=release.longestRelativePath,'Immutable runtime exceeds pinned preflight path budget')
- assert(longest<=limit,'The local runtime path is too long. Choose a shorter local NTFS folder (e.g. D:\\PAIR-C) using --runtime-root; no system policy change.')
+ assert(longest<=limit,'The local runtime path is too long. Choose a shorter local NTFS folder (e.g. D:\\PAIR) using --runtime-root; no system policy change.')
  return {files:Object.keys(manifest.files).length,aliases:Object.keys(manifest.links).length,longestFull:longest}
 }
 async function fileSha(p){
@@ -264,13 +216,12 @@ function priorRuntimeRoot(base){
  const p=join(base,marker)
  if(!exists(p)){assert(readdirSync(base).length===0,'Existing folder is not a PAIR carrier installation; choose a new local folder.');return null}
  assert(lstatSync(p).isFile()&&!lstatSync(p).isSymbolicLink(),'Invalid installation marker')
- assertCommunityMarker(p,communityIdentity.ownerKind)
+ const m=read(p);assert(m.kind==='PAIR-local-carrier'&&m.schema===1,'Not a PAIR local carrier installation')
  const c=join(base,pointer)
  if(!exists(c))return null
  assert(lstatSync(c).isFile()&&!lstatSync(c).isSymbolicLink(),'Invalid selected runtime pointer')
  const value=read(c)
- assert(value.kind===communityIdentity.pointerKind&&typeof value.runtimeRoot==='string','Foreign selected runtime is not owned by Community')
- return value.runtimeRoot
+ return value.kind==='PAIR-selected-runtime'&&typeof value.runtimeRoot==='string'?value.runtimeRoot:null
 }
 function promptRoot(){
  if(process.stdin.readableEnded||process.stdin.destroyed)return Promise.resolve(null)
@@ -287,12 +238,11 @@ function promptRoot(){
 function validateRuntimeSelection(base,root){
  // Use lexical projection first; on failure do not inspect/create a path.
  const budget=projectedRuntimeBudget(root)
- const candidate=requireLocalData(communityRuntimeRootSelection(base,resolve(budget.runtimeRoot)))
+ const candidate=requireLocalData(resolve(budget.runtimeRoot))
  assert(budget.fits,'Version path too long ('+budget.longestFull+' > 240). Choose a shorter folder; final version path must be at most '+budget.maxVersionPath+' characters.')
  const p=physicalPath(candidate)
  const data=join(base,'data')
  assert(!same(p,data)&&!below(data,p)&&!below(p,data),'Runtime root cannot overlap personal data')
- inspectCommunityRuntimeRoot(base,p)
  return p
 }
 async function chooseRuntimeRoot(base,options){
@@ -305,7 +255,7 @@ async function chooseRuntimeRoot(base,options){
  catch(error){
    if(requested||(!options.launch&&!process.stdin.isTTY))throw error
    console.log('安装目录需要更短的本机路径。')
-   console.log('个人数据仍保存在本机。请输入短的本地 NTFS 目录（例如 D:\\PAIR-C），直接回车可取消。')
+   console.log('个人数据仍保存在本机。请输入短的本地 NTFS 目录（例如 D:\\PAIR），直接回车可取消。')
    for(;;){
      const answer=await promptRoot()
      if(!answer)return null
@@ -342,7 +292,7 @@ function assertCapacity(base,root,stageNeeded,runtimeNeeded){
 }
 function recommendedRoots(){
  const result=powershell("foreach($d in [IO.DriveInfo]::GetDrives()){if($d.IsReady -and $d.DriveType.ToString() -in @('Fixed','Removable') -and $d.DriveFormat -eq 'NTFS'){[Console]::WriteLine($d.Name)}}")
- return result.trim().split(/\r?\n/).filter(s=>/^[A-Za-z]:\\$/.test(s)).map(s=>join(s,communityIdentity.baseName))
+ return result.trim().split(/\r?\n/).filter(s=>/^[A-Za-z]:\\$/.test(s)).map(s=>join(s,'PAIR'))
 }
 function selectedPointerStamp(base){
  const p=join(base,pointer),st=exists(p)
@@ -389,19 +339,33 @@ function ownerBase(base,create=false){
  const p=join(base,marker)
  if(!exists(p)){
    assert(create&&readdirSync(base).length===0,'Existing folder is not a PAIR carrier installation; choose a new local folder.')
-   writeFileSync(p,JSON.stringify({kind:communityIdentity.ownerKind,schema:1})+'\n',{flag:'wx'})
+   writeFileSync(p,JSON.stringify({kind:'PAIR-local-carrier',schema:1})+'\n',{flag:'wx'})
  }
  assert(lstatSync(p).isFile()&&!lstatSync(p).isSymbolicLink(),'Invalid installation marker')
- assertCommunityMarker(p,communityIdentity.ownerKind)
+ const m=read(p)
+ assert(m.kind==='PAIR-local-carrier'&&m.schema===1,'Not a PAIR local carrier installation')
  return base
 }
 function lock(base){
- const pipe='\\\\.\\pipe\\PAIR-Community-Carrier-'+sha(base.toLowerCase()).slice(0,32)
+ const pipe='\\\\.\\pipe\\PAIR-Carrier-'+sha(base.toLowerCase()).slice(0,32)
  return new Promise((ok,fail)=>{
    const server=createServer(socket=>socket.destroy()) // OS lifetime only, no commands or credentials.
    server.once('error',e=>{if(e.code==='EADDRINUSE')fail(Error('PAIR is already running or installing. Use the existing browser or Stop PAIR.'));else fail(e)})
-   server.listen(pipe,()=>ok(()=>new Promise(resolve=>server.close(resolve))))
+   server.listen(pipe,()=>{
+     const unlock=()=>new Promise(resolve=>server.close(resolve))
+     unlock.assertHeld=()=>assert(server.listening,'PAIR owner lease not held')
+     ok(unlock)
+   })
  })
+}
+// Explicit isolated Darwin source qualification of the original Carrier
+// exclusion owner. Node uses a local Unix socket here, not a Windows pipe;
+// no Windows or installed-product authorization follows from this seam.
+const qualificationOwnerLeases=new WeakMap(),qualificationStoppedOwners=new WeakMap(),observedChildClosures=new WeakMap()
+export async function acquireCarrierOwnerLeaseForQualification(base,qualificationOnly){
+ const cwd=process.cwd()
+ assert(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&process.env.PAIR_M27_CARRIER_FIRST_QUALIFICATION==='1'&&realpathSync(cwd)===cwd&&realpathSync(base)===base&&base===join(cwd,'profile'),'Isolated Carrier owner qualification required')
+ const lease=await lock(base);qualificationOwnerLeases.set(lease,Object.freeze({base,assertHeld:lease.assertHeld}));return lease
 }
 function live(pid){
  if(!Number.isInteger(pid)||pid<=0)return false
@@ -450,11 +414,8 @@ function current(base,requireRelease=true,{createData=true}={}){
  const p=join(base,pointer)
  assert(exists(p)?.isFile()&&!exists(p).isSymbolicLink(),'PAIR is not installed. Run Setup.bat first.')
  const c=read(p)
- assert(c.kind===communityIdentity.pointerKind&&typeof c.runtime==='string'&&typeof c.runtimeRoot==='string','Invalid selected runtime')
- const root=requireLocalData(physicalPath(communityRuntimeRootSelection(base,c.runtimeRoot)))
- inspectCommunityRuntimeRoot(base,root,true)
- const rt=requireLocalData(physicalPath(c.runtime)),data=requireLocalData(physicalPath(join(base,'data'),{create:createData}))
- assert(same(dirname(rt),root),'Selected runtime is not a direct Community version child')
+ assert(c.kind==='PAIR-selected-runtime'&&typeof c.runtime==='string'&&typeof c.runtimeRoot==='string','Invalid selected runtime')
+ const rt=requireLocalData(physicalPath(c.runtime)),root=requireLocalData(physicalPath(c.runtimeRoot)),data=requireLocalData(physicalPath(join(base,'data'),{create:createData}))
  assert(below(root,rt)&&!below(rt,data)&&!below(data,rt)&&!same(rt,data),'Runtime/data path overlap')
  // The pointer is the carrier's locally validated release identity, not a URL.
  if(requireRelease){
@@ -493,8 +454,8 @@ function installShortcut(base,options,checkOnly=false){
  const args='--base "'+base+'"'
  const output=powershell(
    "$desktop=$env:PAIR_SHORTCUT_DIR; if ([string]::IsNullOrEmpty($desktop)) { $desktop=[Environment]::GetFolderPath('DesktopDirectory') }; if (![IO.Directory]::Exists($desktop)) { throw 'Desktop folder not found' }; "+
-   "$path=Join-Path $desktop 'PAIR Community.lnk'; if ([IO.File]::Exists($path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR Community.lnk is a reparse point' }; $shell=New-Object -ComObject WScript.Shell; $link=$shell.CreateShortcut($path); if ([IO.File]::Exists($path) -and ("+shortcutNotOwned+")) { throw 'Existing unrelated PAIR Community.lnk; not overwritten' }; "+
-   "if ($env:PAIR_SHORTCUT_CHECK -eq '1') { Write-Output 'PAIR shortcut available.'; exit 0 }; $link.TargetPath=$env:PAIR_SHORTCUT_TARGET; $link.Arguments=$env:PAIR_SHORTCUT_ARGS; $link.WorkingDirectory=$env:PAIR_BASE; $link.IconLocation=$env:PAIR_ICON+',0'; $link.Description='PAIR Community personal local workspace'; $link.Save(); Write-Output 'PAIR shortcut installed.'",
+   "$path=Join-Path $desktop 'PAIR.lnk'; if ([IO.File]::Exists($path) -and ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR.lnk is a reparse point' }; $shell=New-Object -ComObject WScript.Shell; $link=$shell.CreateShortcut($path); if ([IO.File]::Exists($path) -and ("+shortcutNotOwned+")) { throw 'Existing unrelated PAIR.lnk; not overwritten' }; "+
+   "if ($env:PAIR_SHORTCUT_CHECK -eq '1') { Write-Output 'PAIR shortcut available.'; exit 0 }; $link.TargetPath=$env:PAIR_SHORTCUT_TARGET; $link.Arguments=$env:PAIR_SHORTCUT_ARGS; $link.WorkingDirectory=$env:PAIR_BASE; $link.IconLocation=$env:PAIR_ICON+',0'; $link.Description='PAIR personal local workspace'; $link.Save(); Write-Output 'PAIR shortcut installed.'",
    {PAIR_SHORTCUT_CHECK:checkOnly?'1':'0',PAIR_SHORTCUT_DIR:options['shortcut-dir']??'',PAIR_SHORTCUT_TARGET:join(base,'Start.bat'),PAIR_SHORTCUT_ARGS:args,PAIR_BASE:base,PAIR_ICON:join(base,'pair.ico')})
  assert(output.includes(checkOnly?'PAIR shortcut available.':'PAIR shortcut installed.'),'Desktop shortcut was not created')
 }
@@ -502,7 +463,7 @@ function removeOwnedShortcut(base,options){
  const args='--base "'+base+'"'
  const output=powershell(
    "$desktop=$env:PAIR_SHORTCUT_DIR; if ([string]::IsNullOrEmpty($desktop)) { $desktop=[Environment]::GetFolderPath('DesktopDirectory') }; if (![IO.Directory]::Exists($desktop)) { Write-Output 'PAIR_SHORTCUT_ABSENT'; exit 0 }; "+
-   "$path=Join-Path $desktop 'PAIR Community.lnk'; if (![IO.File]::Exists($path)) { Write-Output 'PAIR_SHORTCUT_ABSENT'; exit 0 }; if (((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR Community.lnk is a reparse point' }; "+
+   "$path=Join-Path $desktop 'PAIR.lnk'; if (![IO.File]::Exists($path)) { Write-Output 'PAIR_SHORTCUT_ABSENT'; exit 0 }; if (((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Existing PAIR.lnk is a reparse point' }; "+
    "$shell=New-Object -ComObject WScript.Shell; $link=$shell.CreateShortcut($path); if ("+shortcutNotOwned+"){Write-Output 'PAIR_SHORTCUT_FOREIGN'; exit 0}; "+
    "[IO.File]::Delete($path); Write-Output 'PAIR_SHORTCUT_REMOVED'",
    {PAIR_SHORTCUT_DIR:options['shortcut-dir']??'',PAIR_SHORTCUT_TARGET:join(base,'Start.bat'),PAIR_SHORTCUT_ARGS:args,PAIR_BASE:base})
@@ -536,7 +497,7 @@ function readCarrierDescriptor(root){
  const file=join(root,'carrier.json'),st=lstatSync(file)
  assert(st.isFile()&&!st.isSymbolicLink()&&same(realpathSync(file),file),'Missing physical carrier descriptor')
  const bytes=readFileSync(file),value=JSON.parse(bytes)
- assert.equal(value.kind,communityIdentity.descriptorKind)
+ assert.equal(value.kind,'PAIR-Windows-one-click-carrier')
  assert.equal(value.schema,1)
  assert.equal(value.carrierVersion,carrierVersion,'Carrier version mismatch')
  assert.equal(value.carrierSourceRevision,release.pair,'Carrier source revision must match the sealed runtime source')
@@ -572,7 +533,7 @@ function validateNewStableOwnership(base,launchers){
  if(d?.isFile()&&!d.isSymbolicLink()&&same(realpathSync(descriptor),descriptor)&&p?.isFile()&&!p.isSymbolicLink()){
    try{
      const bytes=readFileSync(descriptor),selected=read(ptr),parsed=JSON.parse(bytes)
-     if(selected.kind===communityIdentity.pointerKind&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind===communityIdentity.descriptorKind&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
+     if(selected.kind==='PAIR-selected-runtime'&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind==='PAIR-Windows-one-click-carrier'&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
        previous={descriptor:{bytes:bytes.length,sha256:sha(bytes)},files:parsed.files}
    }catch{} // Unrecognized prior files cannot be claimed during setup.
  }
@@ -616,7 +577,7 @@ async function setup(base,options){
    let old=null
    if(exists(join(base,pointer))){try{old=current(base,false)}catch{console.log('原版本无法确认，将保留原目录并安装新版本。') }}
    milestone('runtime-root-start')
-   const runtimeRoot=claimCommunityRuntimeRoot(base,validateRuntimeSelection(base,options['runtime-root']??old?.runtimeRoot??join(base,'r')))
+   const runtimeRoot=physicalPath(requireLocalData(resolve(options['runtime-root']??old?.runtimeRoot??join(base,'r'))),{create:true})
    const data=requireLocalData(physicalPath(join(base,'data'),{create:true}))
    assert(!same(runtimeRoot,data)&&!below(data,runtimeRoot)&&!below(runtimeRoot,data),'Runtime root cannot overlap personal data')
    // Preflight exact immutable ZIP before creating the version directory.
@@ -679,7 +640,7 @@ async function setup(base,options){
      if(oldFile)assert(oldFile.isFile()&&!oldFile.isSymbolicLink(),'Stable launcher path is not physical')
      const tmp=p+'.'+randomUUID()+'.tmp';writeFileSync(tmp,launchers[name],{flag:'wx'});renameSync(tmp,p)
    }
-   const next={kind:communityIdentity.pointerKind,carrierVersion,carrierDescriptorSha256:sha(launchers['carrier.json']),runtime:candidate,runtimeRoot,manifestSha256,archiveSha256:release.archiveSha256,
+   const next={kind:'PAIR-selected-runtime',carrierVersion,carrierDescriptorSha256:sha(launchers['carrier.json']),runtime:candidate,runtimeRoot,manifestSha256,archiveSha256:release.archiveSha256,
      pair:release.pair,dsh:release.dsh,provider:release.provider,platform:release.platform,arch:release.arch,node:release.node,
      installVerification:createInstallReceipt(zipManifest,release)}
    atomicJson(join(base,pointer),next)
@@ -761,6 +722,45 @@ async function launchInstalled(base,options){
    assert(!result.signal&&result.code===0,'Installed PAIR launcher did not exit normally')
  }finally{process.removeListener('SIGINT',interrupt);if(process.connected)process.disconnect()}
 }
+// Presentation only: authoritative initial-profile messages are accepted by
+// startupVerification first. A completed step is not a percentage or ETA.
+// Cold startup never starts the ticker; host readiness is not feature readiness.
+export function firstLaunchProgress({now=()=>performance.now(),emit=line=>console.log(line),
+ schedule=(fn,ms)=>{const timer=setInterval(fn,ms);timer.unref();return timer},
+ unschedule=timer=>clearInterval(timer),heartbeatMs=15_000}={}){
+ const phases=['prepare','install','verify','ready']
+ const labels=['准备个人插件','安装本机独立插件','核对插件文件与归属','插件初始化已完成，等待 PAIR 服务就绪']
+ let index=-1,started=null,current=null,timer=null,closed=false
+ const seconds=ms=>Math.max(0,Math.floor(ms/1000))
+ const duration=ms=>{const n=seconds(ms);return n>=60?Math.floor(n/60)+' 分 '+n%60+' 秒':n+' 秒'}
+ const say=line=>{try{emit(line)}catch{}}
+ const report=()=>{
+   if(closed||started===null)return
+   const at=now()
+   say('首次启动 · '+(index+1)+'/4：'+labels[index]+' · 本阶段已用 '+duration(at-current)+' · 初始化及等待服务已用 '+duration(at-started))
+ }
+ const close=()=>{closed=true;if(timer!==null){unschedule(timer);timer=null}}
+ return {
+   stage(phase){
+     if(closed)return
+     const next=phases.indexOf(phase)
+     assert.equal(next,index+1,'Unexpected first-launch presentation stage')
+     const at=now()
+     index=next;current=at
+     if(started===null){started=at;timer=schedule(report,heartbeatMs)}
+     report()
+   },
+   hostReady(){
+     if(!closed&&started!==null){
+       assert.equal(index,3,'First-launch profile not ready')
+       say('首次启动：个人插件初始化与 PAIR 服务启动完成，已用 '+duration(now()-started)+'。各项功能是否就绪，请以应用内状态为准。')
+     }
+     close()
+   },
+   close
+ }
+}
+
 // Verification and bootstrap each have an independent deadline. Forward
 // progress can renew the idle budget, never the absolute verification budget.
 export function startupVerification({total,manifestSha256,progress,verified,bootStarted=()=>{},timeout,
@@ -792,9 +792,7 @@ export function startupVerification({total,manifestSha256,progress,verified,boot
      assert(standardProfile&&phase==='booting'&&!begun,'Unexpected standard profile failure before authorization or after host boot')
      assert.equal(message.manifestSha256,manifestSha256,'Seed failure manifest mismatch')
      const allowed=['PAIR_RC3_CANONICAL_REQUIRED_REPAIR','PAIR_RC3_CUSTOM_PNPM_CONFIG_REVIEW_REQUIRED','PAIR_RC3_EXPLICIT_LEGACY_OVERRIDE_REVIEW_REQUIRED','PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED','PAIR_RC3_PROFILE_METADATA_CHANGED','PAIR_RC3_PROFILE_METADATA_UNQUALIFIED','PAIR_RC3_PROFILE_OWNER_UNQUALIFIED','PAIR_RC3_PROFILE_PATH_UNQUALIFIED','PAIR_RC3_PROFILE_RECEIPT_UNQUALIFIED','PAIR_RC3_PROFILE_STAGE_ORDER','PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED','PAIR_RC3_SEED_UNQUALIFIED','PAIR_RC3_PROFILE_ADMISSION_FAILED','PAIR_RC3_CHECKPOINT_PATH','PAIR_RC3_CHECKPOINT_NATIVE_IMPORT','PAIR_RC3_CHECKPOINT_PROFILE_STORAGE','PAIR_RC3_CHECKPOINT_SEED_CATALOG','PAIR_RC3_CHECKPOINT_PROFILE_INIT','PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION','PAIR_RC3_CHECKPOINT_SEED_CACHE','PAIR_RC3_CHECKPOINT_NATIVE_ADD','PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE','PAIR_RC3_CHECKPOINT_SHIM_REFERENCE','PAIR_RC3_CHECKPOINT_SEED_TRANSITION','PAIR_RC3_CHECKPOINT_OWNER_RECEIPT','PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE']
-     // Closed role/step/reason vocabulary, mirrored by the independently tested CI observer.
-     const isClosedPackageFailure=code=>typeof code==='string'&&/^PAIR_RC3_CLOSURE_(PROVIDER|DOCUMENT|KB|MEETING|SKILL)_(ROSTER|PROFILE_ROOT|STORE_ROOT|PACKAGE_ROOT|SELECTION|SHIMS_BEFORE|OBSERVE_BEFORE|TREE_SCAN|SHIMS_AFTER|OBSERVE_AFTER)_(REJECTED|CASE|PATH|TYPE_SIZE|CONTENT_IDENTITY|CHANGED|UNEXPECTED_DIR|UNEXPECTED_FILE|MISSING_MEMBER|SHIM_SHAPE|SHIM_COMPARE|OBSERVER_FAILED|OBSERVER_REJECTED|OBSERVER_PROTOCOL|IO_MISSING|IO_DENIED|IO_BUSY|IO_OTHER)$/.test(code)&&!/[^A-Z0-9_]/.test(code)
-     const code=allowed.includes(message.code)||isClosedPackageFailure(message.code)?message.code:'PAIR_RC3_PROFILE_ADMISSION_FAILED'
+     const code=allowed.includes(message.code)?message.code:'PAIR_RC3_PROFILE_ADMISSION_FAILED'
      phase='closed';clear();seedFailure(code)
    }else if(message?.type==='pair-runtime-standard-profile-stage'){
      assert(standardProfile&&phase==='booting'&&!begun,'Unexpected standard profile seed phase before authorization or after host boot')
@@ -831,23 +829,157 @@ export function startupVerification({total,manifestSha256,progress,verified,boot
 // the owner receipt or release its lock until streams and IPC have closed.
 export function observeChildClose(child){
  let exit,error
- return new Promise(resolve=>{
+ const completion=new Promise(resolve=>{
    child.once('error',reason=>{error=reason})
    child.once('exit',(code,signal)=>{exit={code,signal,exitAt:performance.now()}})
    child.once('close',(code,signal)=>resolve({...exit??{code,signal,exitAt:performance.now()},closeAt:performance.now(),error}))
  })
+ observedChildClosures.set(completion,child)
+ return completion
 }
+/** Qualification-only verified child handoff seam. The caller owns the
+ * existing Carrier lifetime pipe and one observeChildClose(child) promise.
+ * Never installs, restarts, widens the old Stop receipt or claims a proof
+ * from a child that has not actually closed. No normal start() invocation. */
+export function observeOwnedUpdateStop({child,ended,binding,assertOwnerHeld,participantId,deadlineMs=5000,qualificationLease}){
+ const hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v)
+ const exact=(x,keys)=>!!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join('|')===[...keys].sort().join('|')
+ const keys=['runNonce','manifestSha256','generation','releaseSha256','priorProfileStamp']
+ assert(exact(binding,keys)&&uuid(binding.runNonce)&&uuid(binding.generation)&&hex(binding.manifestSha256)&&hex(binding.releaseSha256)&&hex(binding.priorProfileStamp),'Invalid owned update binding')
+ assert(Number.isSafeInteger(deadlineMs)&&deadlineMs>=1&&deadlineMs<=120000,'Invalid update stop deadline')
+ assert(typeof participantId==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(participantId),'Invalid update participant')
+ const ownedQualification=qualificationLease!==undefined,qualificationOwner=qualificationOwnerLeases.get(qualificationLease)
+ if(ownedQualification){
+   assert(process.env.PAIR_M28_CANONICAL_INSTALL_QUALIFICATION==='1'&&process.platform==='darwin'&&process.arch==='arm64'&&
+     qualificationOwner&&child instanceof ChildProcess&&child.pid>0&&observedChildClosures.get(ended)===child&&child.connected&&participantId==='pair-native-profile','Exact native qualification Carrier lifetime required')
+ }
+ const callerAssert=assertOwnerHeld
+ assertOwnerHeld=()=>{callerAssert();if(ownedQualification)qualificationOwner.assertHeld()}
+ assertOwnerHeld();binding=Object.freeze({...binding})
+ const bound=x=>exact(x,keys)&&keys.every(k=>x[k]===binding[k])
+ let requested=false,invalid=false,proof=null,refusal=null,closed=false,consumed=false,sendFailed=false,actualClose=false,expiresAt=0
+ child.once('close',()=>{actualClose=true})
+ const receive=m=>{
+   if(!['pair-runtime-update-stop-proof','pair-runtime-update-stop-refused'].includes(m?.type))return
+   try{assertOwnerHeld()}catch{invalid=true;return}
+   if(!requested||closed||proof||refusal||!bound(m.binding)){invalid=true;return}
+   if(m.type==='pair-runtime-update-stop-proof'){
+     if(performance.now()>=expiresAt){invalid=true;return}
+     if(!exact(m,['type','binding','closure'])||!exact(m.closure,['kind','participantId','epoch','drainSha256','disposalSha256'])||m.closure.kind!=='disposed'||m.closure.participantId!==participantId||!uuid(m.closure.epoch)||!hex(m.closure.drainSha256)||!hex(m.closure.disposalSha256)){invalid=true;return}
+     proof=Object.freeze({...m.closure})
+   }else{
+     if(!exact(m,['type','binding','closure'])||!exact(m.closure,['kind','reason','irreversible'])||!['blocked','unknown'].includes(m.closure.kind)||typeof m.closure.irreversible!=='boolean'||!['unsupported-participant','admission-drain-failed','interrupted','native-dispose-unconfirmed','already-stopping'].includes(m.closure.reason)){invalid=true;return}
+     if(m.closure.kind==='blocked'&&(m.closure.irreversible||!['unsupported-participant','admission-drain-failed'].includes(m.closure.reason))){invalid=true;return}
+     refusal=Object.freeze({...m.closure})
+   }
+ }
+ child.on('message',receive)
+ return {
+   request(){assertOwnerHeld();assert(!requested&&!closed&&child.connected,'Update request already used or child disconnected');requested=true;expiresAt=performance.now()+deadlineMs;child.send({type:'pair-runtime-update-stop-request',binding},error=>{if(error)sendFailed=true})},
+   state(){return Object.freeze({requested,proofPendingClose:!!proof&&!invalid,refusal,invalid,hostObservedLive:child.exitCode===null&&child.signalCode===null&&!closed})},
+   finishLiveRefusal(){
+     assertOwnerHeld();assert(!consumed&&requested&&!invalid&&!sendFailed&&refusal?.kind==='blocked'&&refusal.irreversible===false&&!proof&&child.connected&&child.exitCode===null&&child.signalCode===null&&!actualClose,'Exact reversible live refusal required')
+     consumed=true;child.removeListener('message',receive)
+     return Object.freeze({kind:'blocked',reason:refusal.reason,irreversible:false,childCloseConfirmed:false,installAuthorized:false})
+   },
+   async finish(){
+     assert(!consumed,'Update handoff already consumed');consumed=true
+     const outcome=await ended;closed=true;child.removeListener('message',receive)
+     try{assertOwnerHeld()}catch{invalid=true}
+     const accepted=actualClose&&requested&&!invalid&&!sendFailed&&!!proof&&!refusal&&outcome?.code===0&&!outcome.signal&&!outcome.error&&!child.connected&&child.exitCode===0
+     if(!accepted)return Object.freeze({kind:'blocked',reason:refusal?.reason??'stop-proof-unconfirmed',irreversible:refusal?.irreversible??null,childCloseConfirmed:actualClose,installAuthorized:false})
+     const result=Object.freeze({kind:'owned-native-update-stopped-qualification',binding,closure:proof,childCloseConfirmed:true,installAuthorized:false})
+     // Only the original positively closed real child under this exact still
+     // held original qualification lease can mint the in-process one-use
+     // component mutation authority. A serialized/cold old receipt cannot.
+     if(ownedQualification)qualificationStoppedOwners.set(result,{lease:qualificationLease,base:qualificationOwner.base,assertHeld:qualificationOwner.assertHeld,child,binding,consumed:false})
+     return result
+   }
+ }
+}
+export function consumeOwnedCanonicalStoppedQualification({receipt,lease,profileRoot,binding,qualificationOnly}){
+ const owner=qualificationStoppedOwners.get(receipt)
+ assert(qualificationOnly===true&&process.platform==='darwin'&&process.arch==='arm64'&&process.env.PAIR_M28_CANONICAL_INSTALL_QUALIFICATION==='1'&&
+   owner&&owner.lease===lease&&!owner.consumed&&owner.base===profileRoot&&qualificationOwnerLeases.get(lease)?.base===profileRoot&&
+   realpathSync(profileRoot)===profileRoot&&owner.child.exitCode===0&&owner.child.signalCode===null&&!owner.child.connected&&
+   receipt.kind==='owned-native-update-stopped-qualification'&&receipt.childCloseConfirmed===true&&receipt.installAuthorized===false&&
+   binding&&Object.keys(binding).sort().join('|')===Object.keys(owner.binding).sort().join('|')&&Object.keys(owner.binding).every(k=>binding[k]===owner.binding[k]),'Actual original stopped Carrier qualification required')
+ owner.assertHeld();owner.consumed=true
+ return Object.freeze({binding:owner.binding,closure:receipt.closure,assertOwnerHeld:owner.assertHeld,installAuthorized:false})
+}
+/** One existing Carrier lifetime, the actual authenticated child update
+ * request, and one real replacement child. Current isolated source
+ * qualification only. No user profile, alternate manager or normal Stop
+ * shortcut. The existing Windows Start path remains gated separately. */
+export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,origin,input,prepareBinding,prepareCurrentChild,startCold,inspectInstalled,withNativeProfileLock,mutateNative,checkpoint=()=>{},requestDeadlineMs=90000,deadlineMs=30000}){
+ assert(process.platform==='darwin'&&process.arch==='arm64'&&process.env.PAIR_M29_CANONICAL_RESTART_QUALIFICATION==='1'&&input.qualificationOnly===true)
+ const authority=qualificationOwnerLeases.get(lease),uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+ const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===[...keys].sort().join('|')
+ assert(authority?.base===profileRoot&&realpathSync(profileRoot)===profileRoot&&child instanceof ChildProcess&&observedChildClosures.get(ended)===child&&child.connected)
+ assert(/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(origin));const owner=()=>authority.assertHeld();owner()
+ const waitMessage=(process,closed,type,valid,timeout)=>new Promise((resolve,reject)=>{
+  assert(process instanceof ChildProcess&&observedChildClosures.get(closed)===process&&process.connected)
+  let done=false;const finish=(error,value)=>{if(done)return;done=true;clearTimeout(timer);process.removeListener('message',receive);if(error)reject(error);else resolve(value)}
+  const receive=m=>{if(m?.type!==type)return;try{owner();assert(valid(m),'Exact inherited canonical restart message required');finish(null,m)}catch(e){finish(e)}}
+  const timer=setTimeout(()=>finish(Error('PAIR_CANONICAL_RESTART_DEADLINE')),timeout);process.on('message',receive);void closed.then(()=>finish(Error('PAIR_CANONICAL_RESTART_CHILD_CLOSED')),e=>finish(e))
+ })
+ const request=await waitMessage(child,ended,'pair-runtime-update-ready',m=>exact(m,['type','generation','releaseSha256','attemptId'])&&uuid(m.generation)&&uuid(m.attemptId)&&hex(m.releaseSha256),requestDeadlineMs)
+ owner();const binding=await prepareBinding(request)
+ assert(binding.generation===request.generation&&binding.releaseSha256===request.releaseSha256)
+ const carrierGeneration=randomUUID()
+ const successor={attemptId:request.attemptId,generation:request.generation,releaseSha256:request.releaseSha256,carrierGeneration}
+ const observer=observeOwnedUpdateStop({child,ended,binding,assertOwnerHeld:owner,participantId:'pair-native-profile',deadlineMs,qualificationLease:lease})
+ await prepareCurrentChild({binding,deadlineMs,successor});owner()
+ await new Promise((resolve,reject)=>child.send({type:'pair-runtime-update-successor-arm',...successor},error=>error?reject(error):resolve()))
+ owner();observer.request()
+ const expires=performance.now()+deadlineMs
+ while(true){const state=observer.state()
+  if(state.refusal?.kind==='blocked'&&state.refusal.irreversible===false&&state.hostObservedLive&&!state.invalid)return Object.freeze({kind:'canonical-source-update-refused-live',child,ended,receipt:observer.finishLiveRefusal(),installAuthorized:false})
+  if(state.proofPendingClose||state.refusal||state.invalid||!state.hostObservedLive)break
+  if(performance.now()>=expires)throw Error('PAIR_CANONICAL_RESTART_STOP_UNCONFIRMED')
+  await delay(10)
+ }
+ // Unknown irreversible result retains original owner: do not release, kill,
+ // or start a replacement. Parent must preserve the unconfirmed child.
+ const stop=await observer.finish();owner()
+ if(stop.kind!=='owned-native-update-stopped-qualification'||!stop.childCloseConfirmed)return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,installAuthorized:false})
+ let next,selected
+ const {runOwnedCanonicalStoppedPluginUpdate}=await import('../enterprise-update/startup-update.mjs')
+ const {digestIntent}=await import('../enterprise-update/intent-journal.mjs')
+ const journal=await runOwnedCanonicalStoppedPluginUpdate({...input,binding,stopReceipt:stop,ownerLease:lease},{withNativeProfileLock,inspectInstalled,mutateNative,checkpoint,probeCold:async selection=>{
+  owner();selected=selection
+  // The actual replacement process owns normal startup. Its private message
+  // cannot be forged by a browser or by a completed/stopped child.
+  next=await startCold({selection,successor,origin})
+  assert(next?.child instanceof ChildProcess&&next.child!==child&&observedChildClosures.get(next.ended)===next.child&&next.child.connected)
+  const ready=await waitMessage(next.child,next.ended,'pair-runtime-update-native-ready',m=>exact(m,['type','carrierGeneration','generation','releaseSha256','intentDigest','profileStamp','origin'])&&
+   m.carrierGeneration===carrierGeneration&&m.generation===selection.generation&&m.releaseSha256===selection.releaseSha256&&m.intentDigest===selection.intentDigest&&m.profileStamp===selection.selectedProfileStamp&&m.origin===origin,requestDeadlineMs)
+  owner();return next.child.connected&&next.child.exitCode===null&&next.child.signalCode===null&&ready.origin===origin
+ }})
+ owner()
+ if(!['ready','rolled-back'].includes(journal.phase)||!next?.child.connected||next.child.exitCode!==null||next.child.signalCode!==null)return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,journal,child:next?.child,ended:next?.ended,installAuthorized:false})
+ assert(selected&&journal.generation===selected.generation&&journal.target.releaseSha256===selected.releaseSha256)
+ const intentDigest=digestIntent(readFileSync(join(input.stateRoot,'intent.json')))
+ await new Promise((resolve,reject)=>next.child.send({type:'pair-runtime-update-successor-ready',...successor,intentDigest,phase:journal.phase},error=>error?reject(error):resolve()))
+ owner();assert(next.child.connected&&next.child.exitCode===null)
+ // Do not release the original lease: the caller continues supervising
+ // this same live replacement child, including its normal eventual Stop.
+ return Object.freeze({kind:'canonical-source-restarted-qualification',receipt:stop,journal,child:next.child,ended:next.ended,carrierGeneration,intentDigest,installAuthorized:false})
+}
+
 export function verificationCancellation(message,{manifestSha256,stopRequested,bootStarted,ready}){
  return message?.type==='pair-runtime-verification-cancelled'&&message.manifestSha256===manifestSha256&&stopRequested&&!bootStarted&&!ready
 }
 async function start(base,options){
  const unlock=await lock(base)
+ const firstLaunch=firstLaunchProgress()
  let browserTask,browserAbort
  let child,interval,nonce,ended,outcome,stopSent=false,stopRequested=false,cancelledBeforeLaunch=false,ready=false,openingFailed=false,startTimedOut=false,protocolFailed=false,userInterrupt=false,hostStopAt=null,stopForwarded=false,verification,verificationCancelled=false,startupFailure=null,unconfirmedTimer
  const p=join(base,status)
  const askStop=()=>{
    if(stopSent)return
    stopSent=true
+   firstLaunch.close()
    browserAbort?.abort()
    milestone('host-stop-start')
    if(child?.connected){hostStopAt=performance.now();child.send({type:'pair-runtime-stop'},error=>{if(!error)stopForwarded=true})}
@@ -855,7 +987,7 @@ async function start(base,options){
  // A foreground Ctrl+C is also delivered to the console-attached Windows
  // Host; do not forward a second forced upstream signal. Non-console
  // supervisor exits use the explicit inherited IPC stop path.
- const interrupt=()=>{if(process.stdin.isTTY)userInterrupt=true;else askStop()}
+ const interrupt=()=>{if(process.stdin.isTTY){userInterrupt=true;firstLaunch.close()}else askStop()}
  const terminate=()=>askStop()
  try{
    milestone('host-check-install-start')
@@ -893,7 +1025,7 @@ async function start(base,options){
      try{
        const local=safeReadyUrl(m[0]);verification.ready();ready=true;pending=''
        atomicJson(p,{pid:process.pid,hostPid:child.pid,nonce,state:'ready',port:local.port,pair:c.pair,ready:true})
-       milestone('host-ready');flushDiagnostic()
+       milestone('host-ready');firstLaunch.hostReady();flushDiagnostic()
        console.log('使用期间请保留此窗口；按 Ctrl+C 或运行 Stop.bat 可正常退出。')
        if(!stopSent){
          if(!options['no-open']){
@@ -918,7 +1050,7 @@ async function start(base,options){
        })[code]||'个人插件未通过完整性或归属检查。已停止启动，保留个人数据；请使用批准的修复流程。'
        console.error(text);machineLog('PAIR_PROFILE_FAILURE='+code,true);recordDiagnostic({failure:'profile-admission'});askStop()
      },
-     seedStage:phase=>{const label={prepare:'首次启动：准备个人插件…',install:'正在安装 5 个独立插件，可能需要几分钟…',verify:'正在核对插件文件和归属…',ready:'个人插件已就绪，正在启动 PAIR…'}[phase];console.log(label);machineLog('PAIR_PROFILE_STAGE='+phase)},
+     seedStage:phase=>{firstLaunch.stage(phase);machineLog('PAIR_PROFILE_STAGE='+phase)},
      progress:(completed,total)=>{
        if(strict)console.log('完整性校验：'+completed+'/'+total+'，已用 '+Math.round((performance.now()-stageClock)/1000)+' 秒')
        machineLog('PAIR_VERIFY_PROGRESS='+completed+'/'+total)
@@ -985,6 +1117,7 @@ async function start(base,options){
    assert(!openingFailed,'Could not open default browser. PAIR stopped normally; use an approved browser setup.')
    console.log(verificationCancelled?'已取消启动，PAIR 服务未启动。':'PAIR 已正常停止。')
  }finally{
+   firstLaunch.close()
    // A local bookkeeping/pipe error after fork must not detach ownership
    // from a live verifier/host. Request its normal stop and await closure.
    if(child&&ended&&!outcome){
@@ -1017,9 +1150,8 @@ export function friendlyFailure(error,stage){
  if(/already running or installing/.test(message))return ['PAIR 正在运行或安装。请使用已打开的浏览器，或运行 Stop.bat。','already running or installing']
  if(/not installed|selected release|verified installation|Invalid selected runtime/i.test(message))return ['尚未安装或版本不一致。请先运行批准的 Setup.bat。','setup-required']
  if(/checksum mismatch|manifest drift|manifest checksum|launcher checksum/i.test(message))return ['安装包或启动文件完整性异常。请重新获取批准的安装包并运行 Setup.bat。','checksum mismatch']
- if(/synced|delivered package|SharePoint|too long|local NTFS|network path/i.test(message))return ['请选择专用本地 NTFS 位置（例如 D:\\PAIR-C），不要使用同步或网络目录。','synced or invalid local path']
+ if(/synced|delivered package|SharePoint|too long|local NTFS|network path/i.test(message))return ['请选择短的本地 NTFS 目录，不要安装到同步或网络目录。','synced or invalid local path']
  if(/No.*stop|normal shutdown|normal stop|stop.*confirm|exited abnormally/i.test(message)||stage.startsWith('stop-'))return ['尚未确认 PAIR 已正常停止，请稍候再运行 Stop.bat。','stop-unconfirmed']
- if(/Community requires|Community runtime cannot overlap|Not an owned Community|Community runtime root|Foreign selected runtime/i.test(message))return ['Community 使用独立目录；请选择专用本地 PAIR-C 程序目录（新建、空白或本 Community 已拥有），不会覆盖其他 PAIR。','unowned-launch-file']
  if(/Unowned new launcher/i.test(message))return ['安装目录已有无法确认归属的文件，未覆盖。请保留它并联系 IT。','unowned-launch-file']
  if(/repair candidate path already exists/i.test(message))return ['修复所需的新目录已存在，未覆盖。请重新运行安装程序。','repair-path-occupied']
  if(/insufficient local disk space|disk full|ENOSPC/i.test(message))return ['本地磁盘空间不足。请选择容量足够的磁盘，或安全释放空间后重试。','insufficient-space']
@@ -1033,9 +1165,9 @@ export function friendlyFailure(error,stage){
 }
 
 function defaultOwnerBase(){
- // Only Community's per-user owner can be selected, including an explicit
- // --base from an already installed shortcut. No historical data migration.
- return communityBaseSelection(process.env.LOCALAPPDATA)
+ // Ordinary installed Start/Stop/Uninstall directly use their physical owner.
+ // A delivered package always uses the per-user LocalAppData default.
+ return exists(join(here,marker))&&!exists(join(here,'payload.zip'))?here:join(process.env.LOCALAPPDATA,'PAIR')
 }
 async function showLocalInstaller(base,options){
  // Verify exact sealed Web module and static UI alongside original launcher assets.
@@ -1058,7 +1190,7 @@ if(import.meta.main){
    const {positionals:[command],values}=parseArgs({allowPositionals:true,options:{base:{type:'string'},'runtime-root':{type:'string'},'shortcut-dir':{type:'string'},'no-shortcut':{type:'boolean'},'no-open':{type:'boolean'},'full-verify':{type:'boolean'},'install-only':{type:'boolean'},launch:{type:'boolean'},diagnostics:{type:'boolean'},uninstall:{type:'boolean'},confirm:{type:'boolean'},'expected-selection':{type:'string'}}})
    assert(['setup','start','stop','web','plan','uninstall'].includes(command),'Run Setup.bat, Start.bat, Stop.bat or Uninstall.bat')
    diagnostics=Boolean(values.diagnostics||process.env.CI==='true')
-   const requestedBase=communityBaseSelection(process.env.LOCALAPPDATA,values.base??defaultOwnerBase())
+   const requestedBase=values.base??defaultOwnerBase()
    if(command==='web'){await showLocalInstaller(requestedBase,values)}
    else if(command==='plan'){
      const plan=installPlan(requestedBase,values);console.log('PAIR_INSTALL_PLAN='+JSON.stringify(plan))
@@ -1093,7 +1225,7 @@ if(import.meta.main){
        }
        const expectedStableFiles=Object.fromEntries(Object.entries(launchers).map(([name,b])=>[name,{bytes:b.length,sha256:sha(b)}]))
        const {uninstallLocal}=await import('./pair-uninstall.mjs')
-       const result=await uninstallLocal({base,confirm:true,localCarrier:same(here,base),release,carrierVersion,expectedStableFiles,ownership:communityOwnership,
+       const result=await uninstallLocal({base,confirm:true,localCarrier:same(here,base),release,carrierVersion,expectedStableFiles,
          retainStableFiles:same(here,base)?['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','pair-carrier.mjs','pair-uninstall.mjs','pair-install-web.mjs','pair-install-ui.html','Uninstall.bat','pair.ico','carrier.json']:[],
          expectedSelection:values['expected-selection'],
          stop,lock,physicalPath:p=>physicalPath(requireLocalData(p)),removeShortcut:()=>removeOwnedShortcut(base,values),onProgress:event=>{

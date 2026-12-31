@@ -73,7 +73,7 @@ async function* audio(service: MeetingNotes, record: MeetingRecord, start: numbe
   for (const chunk of record.chunks) {
     if (offset > end) break
     if (offset + chunk.bytes > start) {
-      const stream = createReadStream(service.store.audioPath(record.id, chunk.sequence), {
+      const stream = createReadStream(service.audioPath(record.id, chunk.sequence), {
         start: Math.max(0, start - offset), end: Math.min(chunk.bytes - 1, end - offset),
       })
       try {
@@ -88,7 +88,7 @@ async function* audio(service: MeetingNotes, record: MeetingRecord, start: numbe
 }
 
 async function serveAudio(req: IncomingMessage, res: ServerResponse, service: MeetingNotes, id: MeetingId): Promise<void> {
-  const record = service.store.get(id)
+  const record = service.audioRecord(id)
   const total = 44 + record.samples * 2
   let selected: ReturnType<typeof range>
   try { selected = range(req.headers.range, total) }

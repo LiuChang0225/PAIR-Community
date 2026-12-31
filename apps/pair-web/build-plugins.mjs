@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { dirname, basename, isAbsolute, relative, sep, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { upstreamLock } from './upstream.mjs'
+import {verifyCanonicalWorkspaceLock,verifyCanonicalNativeClientPreset} from '../../packages/host-integration/canonical-native-sources/compose.mjs'
 
 const readJSON = p => JSON.parse(readFileSync(p, 'utf8'))
 const sha = p => createHash('sha256').update(readFileSync(p)).digest('hex')
@@ -107,15 +108,19 @@ export function rc3BrandAssetSource(source, roster) {
   if(names.length!==25||JSON.stringify(hits)!==JSON.stringify(names))throw Error('RC3 brand connector roster mismatch')
   return source.replace(/^  'connectors\/[^']+': '[^']+',\n/gm,'')
 }
-export async function buildPlugins({root, upstream, outDir, expose=true, only, rc3HostOnly=false}) {
-  if(rc3HostOnly&&(only||outDir||!expose))throw Error('RC3 host-only build requires the default exposed host source stage')
-  const selected=rc3HostOnly?['brand','workflow-history']:only??modules
+export async function buildPlugins({root, upstream, outDir, expose=true, only, rc3HostOnly=false,canonicalSourceOnly=false}) {
+  if(rc3HostOnly&&((only&&JSON.stringify(only)!=='["brand"]')||(!only&&(outDir||!expose))))throw Error('RC3 host-only build requires the default exposed stage or exactly isolated brand')
+  const selected=only??(rc3HostOnly?['brand','workflow-history']:modules)
   if (!Array.isArray(selected) || !selected.length || new Set(selected).size!==selected.length || selected.some(key=>!modules.includes(key)))
     throw new Error('Invalid native plugin build selection')
   // A component-scoped build never links into the prepared upstream installation.
   if(only && (!outDir || expose))throw new Error('Selected plugin builds require a fresh external outDir and expose:false')
   root=resolve(root); upstream=resolve(upstream)
-  if (sha(join(upstream,'pnpm-lock.yaml')) !== DSH_LOCK ||
+  if(canonicalSourceOnly){
+    await verifyCanonicalWorkspaceLock({upstream})
+    const preset=await verifyCanonicalNativeClientPreset({upstream})
+    if(preset.originalSha256!==DSH_CLIENT_PRESET)throw new Error('Incorrect original native client ABI.')
+  }else if (sha(join(upstream,'pnpm-lock.yaml')) !== DSH_LOCK ||
       sha(join(upstream,'packages/client/tsdown.client.ts')) !== DSH_CLIENT_PRESET)
     throw new Error('Incorrect native upstream lock/client ABI for PAIR Web 0.3.')
   const r=join(root,'plugins')
@@ -140,9 +145,9 @@ export async function buildPlugins({root, upstream, outDir, expose=true, only, r
   const conf=join(dest,'tsdown.pair.mts')
   writeFileSync(conf,'import { clientBundle } from '+JSON.stringify(pathToFileURL(join(upstream,'packages/client/tsdown.client.ts')).href)+';\n'+
     'import { resolve } from "node:path";\n'+
-    'const x = process.env.PAIR_OVERLAY_BUILD_DIR; const u = process.env.PAIR_OVERLAY_BUILD_UPSTREAM;\n'+
+    'const x = process.env.PAIR_OVERLAY_BUILD_DIR; const u = process.env.PAIR_OVERLAY_BUILD_UPSTREAM; const hostEntry = process.env.PAIR_OVERLAY_BUILD_HOST_ENTRY || resolve(x,"src/index.ts");\n'+
     'export default () => { const [h,c]=clientBundle(x,["src/index.ts"])({env:{}}); return ['+
-    '{...h,cwd:x,entry:[resolve(x,"src/index.ts")],target:"node24.22.3",tsconfig:resolve(u,"tsconfig.base.json")},'+
+    '{...h,cwd:x,entry:[hostEntry],target:"node24.22.3",tsconfig:resolve(u,"tsconfig.base.json")},'+
     '{...c,cwd:x,tsconfig:resolve(u,"tsconfig.base.client.json")}] };\n')
   const byName={}
   for (const key of selected) {
@@ -156,7 +161,7 @@ export async function buildPlugins({root, upstream, outDir, expose=true, only, r
       writeFileSync(join(out,'src','assets.ts'),rc3BrandAssetSource(readFileSync(source,'utf8'),readFileSync(roster,'utf8')))
     }
     const manifest=readJSON(join(out,'package.json')), id=manifest.name
-    if(brandWithoutConnectors){if(manifest.version!=='0.2.1-alpha.2')throw Error('RC3 brand source version drift');manifest.version='0.2.1-alpha.3'}
+    if(brandWithoutConnectors){if(manifest.version!=='0.2.1-alpha.4')throw Error('RC3 brand source version drift');manifest.version='0.2.1-alpha.5'}
     if (id!=='@pair/'+key) throw new Error('Unexpected native PAIR component '+id)
     if(key==='meeting-notes') manifest.version=upstreamLock.packageVersion+'-pair.1'
     manifest.private=true
@@ -169,8 +174,22 @@ export async function buildPlugins({root, upstream, outDir, expose=true, only, r
       const target=name==='idb-keyval' ? join(dep,'node_modules',name) : realDependency(upstream,name,version)
       alias(join(owned,name),target)
     }
+    // The native Cordis FiberState is a TypeScript const enum, not a runtime
+    // package export. The two current native owner implementations use it.
+    // Typecheck and emit host code before bundling instead of allowing the
+    // raw TS transpiler to emit an invalid runtime import.
+    let hostEntry
+    if(['meeting-notes','skill-center'].includes(key)){
+      const cfg=join(out,'tsconfig.native-host.json'),types=join(upstream,'node_modules/@types')
+      const paths=key==='meeting-notes'?{ws:[join(types,'ws/index.d.ts')]}:{}
+      writeJSON(cfg,{extends:join(upstream,'tsconfig.base.json'),compilerOptions:{paths,composite:false,incremental:false,declaration:false,declarationMap:false,sourceMap:false,rootDir:'src',outDir:'native-host-js',typeRoots:[types],noEmitOnError:true},include:['src/index.ts']})
+      const tsc=join(upstream,'node_modules/typescript/bin/tsc')
+      execFileSync(process.execPath,[tsc,'-p',cfg],{cwd:out,stdio:'inherit'})
+      hostEntry=join(out,'native-host-js/index.js')
+      if(!existsSync(hostEntry))throw Error('Missing checked native host output '+id)
+    }
     execFileSync(process.execPath,[tsdown,'--config',conf],{cwd:out,stdio:'inherit',
-      env:{...process.env,PAIR_OVERLAY_BUILD_DIR:out,PAIR_OVERLAY_BUILD_UPSTREAM:upstream}})
+      env:{...process.env,PAIR_OVERLAY_BUILD_DIR:out,PAIR_OVERLAY_BUILD_UPSTREAM:upstream,...(hostEntry?{PAIR_OVERLAY_BUILD_HOST_ENTRY:hostEntry}:{})}})
     const client=readFileSync(join(out,'lib','client.js'),'utf8')
     if (!client.includes('window.__ModuleLoader__.load(') || !client.includes(id))
       throw new Error('Wrong native browser ABI for '+id)

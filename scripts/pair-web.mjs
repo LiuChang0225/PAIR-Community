@@ -21,6 +21,7 @@ const help = `PAIR v0.4.0-rc.2 · native Pi Agent Core / Cordis · Mac and Windo
   node scripts/pair-web.mjs prepare [--work <empty build directory>] [--document-runtime-root <verified shared document input> --document-runtime-manifest-sha256 <64-hex pin>]
   node scripts/pair-web.mjs prepare [--work <empty build directory>] --windows-assembly-component-root <verified Windows component, internal only>
   node scripts/pair-web.mjs start   [--work <prepared directory>] [--port 0..65535] [--open] [--kb-lite]
+  node scripts/pair-web.mjs canonical-start --work <prepared isolated canonical source> [--port 0..65535] [--open]
 The optional Mac ARM64 document mode consumes a complete already-qualified sealed PAIR runtime,
 not a component folder or standalone Python. The prepared source build binds that exact full
 artifact and shared manifest. --kb-lite also requires that binding. No system Python fallback.
@@ -242,7 +243,12 @@ async function main(argv) {
   const {values,positionals}=parseArgs({args:argv,allowPositionals:true,options:{help:{type:'boolean',short:'h'},work:{type:'string'},port:{type:'string'},open:{type:'boolean'},'kb-lite':{type:'boolean'},'kb-lite-python':{type:'string'},'document-runtime-root':{type:'string'},'document-runtime-manifest-sha256':{type:'string'},'windows-assembly-component-root':{type:'string'}}})
   if (values.help||!positionals.length){console.log(help);return}
   const [cmd,...extra]=positionals
-  if (extra.length||!['doctor','prepare','start'].includes(cmd)) throw Error(help)
+  if (extra.length||!['doctor','prepare','start','canonical-start'].includes(cmd)) throw Error(help)
+  if(cmd==='canonical-start'){
+    assert(values.work&&!values['kb-lite']&&!values['kb-lite-python']&&!values['document-runtime-root']&&!values['document-runtime-manifest-sha256']&&!values['windows-assembly-component-root'],'Explicit prepared canonical source required')
+    assertTools();const {startPreparedIntegratedSource}=await import('../apps/pair-web/canonical-source-profile.mjs')
+    return startPreparedIntegratedSource({work:resolve(values.work),port:parsePort(values.port),open:values.open===true})
+  }
   if (cmd!=='start'&&(values.open||values.port!==undefined||values['kb-lite'])) throw Error('--port, --open and --kb-lite apply only to start.')
   const documentRuntime=documentRuntimeOptions(values,cmd)
   const windowsAssembly=windowsAssemblyOptions(values,cmd)

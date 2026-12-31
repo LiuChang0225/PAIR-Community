@@ -1,4 +1,4 @@
-/** Local line symbols for PAIR tools and Community pictograms for third-party integrations. */
+/** Local line symbols for PAIR tools and original marks for reviewed third-party integrations. */
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconSkillOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'

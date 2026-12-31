@@ -30,7 +30,7 @@
     "provider-account-wire.mjs": {
       "inputSha256": "ebdbf2c8b4474c252b78ce174da4a4b0c4af849fae44016e34e83123ee9c4760",
       "outputSha256": "44b4a1a1544fc40680455614266cb3e67413524cd1e99371fc0f43d5d795f98e",
-      "copyFrom": "src/native-dsh-auth/provider-account-wire.mjs"
+      "copyFrom": "integrations/azure-shared-flow/legacy-provider-account-wire.mjs"
     },
     "azure-setup-wire.mjs": {
       "inputSha256": null,

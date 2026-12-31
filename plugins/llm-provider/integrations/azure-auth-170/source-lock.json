@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "scope": "Canonical source UI #170; no alternative credential routes",
+  "patchSha256": "5d280cd35acfb278f329160d126bfd91e3eba25d80eaf3aa7ad858ab0f5fa855",
+  "files": {
+    "PairProviderStatus.tsx": {
+      "inputSha256": "15444aacaf675457e276ff40ab88c49b4f95b33c26f9d8dae71e051d9db1dd6c",
+      "outputSha256": "2dbdcdc846e52cac1cb33d115ef9e0ac6aaefa5d4905291c22546733d75ac903"
+    },
+    "ProviderAccountControl.tsx": {
+      "inputSha256": "b2cc1f5177feca1a539ba7de03407b5fe16e72440be6a0d5359b845522435d11",
+      "outputSha256": "a86abe38909edaaccb7cf67102a16450216e454b16e1bda3da472b8614ae4ed3"
+    },
+    "ProviderEditor.tsx": {
+      "inputSha256": "c46c7c90d5464687dc65948dbc4e8f8b537ea1eec66c824575b2e54e0f6f9b03",
+      "outputSha256": "36cebfbce00375f4bdc7a897384f1408a682820b0e0447b34e6ce2851baaf54a"
+    },
+    "locales.ts": {
+      "inputSha256": "f333354307fcb2e3956ffff6951def15f71fe21c4073d5eb6f3cfb8afe205ad5",
+      "outputSha256": "1b563f7b3e3e5768da17f6304e7147f6839a5e891a5b944edc2597dd023e9dd9"
+    },
+    "provider-account-wire.mjs": {
+      "inputSha256": "44b4a1a1544fc40680455614266cb3e67413524cd1e99371fc0f43d5d795f98e",
+      "outputSha256": "256c39e64439967800f64a06240957416bc8548d1a5c8593449eacbc808b6d72",
+      "copyFrom": "src/native-dsh-auth/provider-account-wire.mjs"
+    }
+  }
+}

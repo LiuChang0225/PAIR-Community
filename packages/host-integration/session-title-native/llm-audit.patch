@@ -1,0 +1,11 @@
+--- a/index.ts
++++ b/index.ts
+@@ -247 +247 @@
+-  request.session.append('session/title-llm-request', {
++  const audit:SessionTitleLlmRequestEventData={
+@@ -255 +255,4 @@
+-  })
++  }
++  const bound=request as SessionTitleProviderRequest & {publishReceiptTitleRequest?:(data:SessionTitleLlmRequestEventData,signal:AbortSignal)=>Promise<void>}
++  if(bound.publishReceiptTitleRequest)await bound.publishReceiptTitleRequest(audit,callDeadline.signal)
++  else request.session.append('session/title-llm-request',audit)

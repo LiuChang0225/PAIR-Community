@@ -57,9 +57,10 @@ test('actual RC1 request-finish/waterfall contract, real PAIR factory and local 
   }
   await writeFile(join(testRoot,f),code);
  }
+ await writeFile(join(testRoot,'factory-b1-lifecycle.spec.ts'),await readFile(join(here,'factory-b1-lifecycle.fixture.ts')));
  const stock=join(u,'packages/core/agent-loop/node_modules');
- // These are precisely the original test's direct package imports.
- const names=['@deepseek-ai/dsh-tool-registry-native','@deepseek-ai/cordis','@deepseek-ai/dsh-agent','@deepseek-ai/dsh-session-projection','@deepseek-ai/dsh-llm','@deepseek-ai/dsh-session','@deepseek-ai/dsh-session-store','@deepseek-ai/dsh-session-data-persisted','@deepseek-ai/dsh-system-prompt','@deepseek-ai/dsh-tools','@deepseek-ai/dsh-brand'];
+ // Original direct test imports plus B1's isolated JSONL persistence fixture.
+ const names=['@deepseek-ai/dsh-tool-registry-native','@deepseek-ai/cordis','@deepseek-ai/dsh-agent','@deepseek-ai/dsh-session-projection','@deepseek-ai/dsh-llm','@deepseek-ai/dsh-session','@deepseek-ai/dsh-session-store','@deepseek-ai/dsh-session-data-persisted','@deepseek-ai/dsh-system-prompt','@deepseek-ai/dsh-tools','@deepseek-ai/dsh-brand','@deepseek-ai/dsh-session-persistence-jsonl'];
  for(const n of names){const p=await realpath(join(stock,n));const d=await json(join(p,'package.json'));assert.equal(d.name,n);assert.equal(d.version,n==='@deepseek-ai/cordis'?'4.3.0':'0.4.0-rc.1');await link(p,join(root,'node_modules',n));}
  for(const n of ['vitest','typescript'])await link(join(u,'node_modules',n),join(root,'node_modules',n));
  for(const variant of ['base','darwin'])await t.test(variant,async()=>{
@@ -70,7 +71,13 @@ test('actual RC1 request-finish/waterfall contract, real PAIR factory and local 
    const resolved=await realpath(p), d=await json(join(resolved,'package.json'));assert.equal(d.name,n);assert.equal(d.version,v);await link(resolved,join(factory,'node_modules',n));
   }
   const entry=join(root,'node_modules/@pair/agent-factory');await link(factory,entry);
-  try{const output=run([join(u,'node_modules/vitest/vitest.mjs'),'run','tests/request-finish.spec.ts','--maxWorkers=1'],root);assertRequestFinishReceipt(output);}
+  try{
+   const output=run([join(u,'node_modules/vitest/vitest.mjs'),'run','tests/request-finish.spec.ts','--maxWorkers=1'],root);assertRequestFinishReceipt(output);
+   const lifecycle=run([join(u,'node_modules/vitest/vitest.mjs'),'run','tests/factory-b1-lifecycle.spec.ts','--maxWorkers=1'],root);
+   const summaries=stripVTControlCharacters(lifecycle).split(/\r?\n/).map(line=>line.trim()).filter(line=>/^Tests(?:\s|$)/.test(line));
+   assert.equal(summaries.length,1,'expected one B1 lifecycle summary');
+   assert.match(summaries[0],/^Tests\s+3 passed \(3\)$/);
+  }
   finally{await rm(entry,{recursive:false,force:true});}
  });
 });

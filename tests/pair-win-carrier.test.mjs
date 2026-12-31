@@ -1,35 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync, writeFileSync, mkdtempSync, readdirSync, mkdirSync, rmSync, realpathSync, linkSync, symlinkSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdtempSync, readdirSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { inflateSync } from 'node:zlib'
-import { spawnSync } from 'node:child_process'
 import { artwork } from '../plugins/brand/scripts/render-signature.mjs'
 import { manifestBudget, safeReadyUrl, release, validateVolume, validatePathProbeResponse, makeExitReceipt, stopOutcome, snapshotPayload, projectedRuntimeBudget, bundledNode, carrierVersion, validateNodeProof, privateNodeEnvironment } from '../distribution/windows/pair-carrier.mjs'
-
-test('awaited CLI worker import resolves without reverse top-level await or uninstall authority',t=>{
- const dir=realpathSync(mkdtempSync(join(tmpdir(),'pair-uninstall-import-QA-')))
- t.after(()=>rmSync(dir,{recursive:true,force:true}))
- // Actual source worker bytes, isolated harmless ESM entry only. This
- // fixture cannot mutate or read an install: confirm=false must reject
- // before any ownership, path or stop operation is attempted.
- const worker=readFileSync(new URL('../distribution/windows/pair-uninstall.mjs',import.meta.url))
- writeFileSync(join(dir,'pair-uninstall.mjs'),worker,{flag:'wx'})
- const entry=`export const communityIdentity={}
- export function communityRuntimeRootSelection(){throw Error('must not run')}
- export function assertCommunityMarker(){throw Error('must not run')}
- if(import.meta.main){
-   const {uninstallLocal}=await import('./pair-uninstall.mjs')
-   try{await uninstallLocal({confirm:false});process.exitCode=2}
-   catch(error){if(error.message==='Explicit uninstall confirmation required')console.log('confirmation-refused');else process.exitCode=3}
- }`
- writeFileSync(join(dir,'pair-carrier.mjs'),entry,{flag:'wx'})
- const child=spawnSync(process.execPath,[join(dir,'pair-carrier.mjs')],{encoding:'utf8',timeout:5000,maxBuffer:65536,windowsHide:true})
- assert.equal(child.status,0,'Actual worker import did not return the intended refusal')
- assert.equal(child.stdout.trim(),'confirmation-refused');assert.equal(child.stderr,'')
-})
 
 test('readiness only accepts exact authenticated IPv4 loopback URLs',()=>{
  assert.deepEqual(safeReadyUrl('http://127.0.0.1:49273/?token=abc_DEF-123'),{port:49273,url:'http://127.0.0.1:49273/?token=abc_DEF-123'})
@@ -372,8 +349,6 @@ test('install, refresh and removal of a desktop shortcut share the same exact ow
  const block=js.slice(js.indexOf('const shortcutNotOwned'),js.indexOf('function openBrowser'))
  for(const field of ['TargetPath','Arguments','WorkingDirectory'])assert(block.match(new RegExp('shortcutNotOwned=[^\n]+\\$link\\.'+field)))
  assert.equal(block.split('+shortcutNotOwned+').length-1,2)
- assert.equal(block.split("Join-Path $desktop 'PAIR Community.lnk'").length-1,2)
- assert.doesNotMatch(block,/PAIR_SHORTCUT_NAME|Join-Path \$desktop 'PAIR\.lnk'/)
 })
 
 test('Web plan validates selected runtime without creating personal data directory, setup rechecks before owner creation and within lock',()=>{
@@ -401,31 +376,50 @@ test('RC3 establishes only the same ordinary Windows root with native stored cas
  if(process.platform!=='win32')assert.throws(()=>canonicalStandardStartupRoot(original),/Windows standard startup path unavailable/)
 })
 
-
-test('Community owner namespace cannot select a private PAIR base, alias, marker or runtime root',async t=>{
- const {communityIdentity,communityBaseSelection,communityRuntimeRootSelection,communityRuntimeMarkerRecord,assertCommunityMarker}=await import('../distribution/windows/pair-carrier.mjs')
- const local='C:\\Users\\QA\\AppData\\Local',base=local+'\\PAIR-C'
- assert.equal(communityIdentity.baseName,'PAIR-C');assert.equal(communityIdentity.shortcutName,'PAIR Community.lnk')
- assert.equal(communityBaseSelection(local),base);assert.equal(communityBaseSelection(local,base.toUpperCase()),base)
- for(const foreign of [local+'\\PAIR',local+'\\PAIR-C\\..\\PAIR',local+'\\PAIR-C.',base+'\\data','D:\\PAIR-C'])assert.throws(()=>communityBaseSelection(local,foreign),/own local data base/)
- for(const foreign of [local,local+'\\PAIR',local+'\\PAIR\\r','D:\\PAIR','D:\\PAIR\\child','D:\\other\\PAIR\\child','D:\\OtherFolder','D:\\OtherFolder\\PAIR-C',base+'\\other'])assert.throws(()=>communityRuntimeRootSelection(base,foreign),/dedicated|overlap/)
- for(const good of [base+'\\r','D:\\PAIR-C'])assert.equal(communityRuntimeRootSelection(base,good),good)
- assert.notDeepEqual(communityRuntimeMarkerRecord(base,base+'\\r'),communityRuntimeMarkerRecord(local+'\\PAIR',base+'\\r'))
- assert.notDeepEqual(communityRuntimeMarkerRecord(base,base+'\\r'),communityRuntimeMarkerRecord(base,'D:\\PAIR-C'))
- const dir=realpathSync(mkdtempSync(join(tmpdir(),'pair-community-marker-test-'))),file=join(dir,'marker.json');t.after(()=>rmSync(dir,{recursive:true,force:true}))
- writeFileSync(file,JSON.stringify({kind:'PAIR-local-carrier',schema:1}));assert.throws(()=>assertCommunityMarker(file,communityIdentity.ownerKind),/owned Community/)
- writeFileSync(file,JSON.stringify({kind:communityIdentity.ownerKind,schema:1}));assertCommunityMarker(file,communityIdentity.ownerKind)
- const own=join(dir,'owned'),other=join(dir,'other')
- mkdirSync(own);mkdirSync(other)
- const marker=join(own,communityIdentity.runtimeMarker),copy=join(other,communityIdentity.runtimeMarker)
- const record=JSON.stringify(communityRuntimeMarkerRecord(base,own))
- writeFileSync(marker,record);writeFileSync(copy,record)
- assertCommunityMarker(marker,communityIdentity.runtimeKind,base,own)
- assert.throws(()=>assertCommunityMarker(copy,communityIdentity.runtimeKind,base,other),/owned Community/)
- const hard=join(own,'hard.json');linkSync(marker,hard)
- assert.throws(()=>assertCommunityMarker(marker,communityIdentity.runtimeKind,base,own),/physical/)
- rmSync(hard)
- if(process.platform!=='win32'){
-   const sym=join(own,'sym.json');symlinkSync(marker,sym);assert.throws(()=>assertCommunityMarker(sym,communityIdentity.runtimeKind,base,own),/physical/)
+test('first-launch presentation uses only accepted seed stages and measured elapsed time; cold startup has no setup heartbeat',async()=>{
+ const {firstLaunchProgress,startupVerification}=await import('../distribution/windows/pair-carrier.mjs')
+ const manifest='a'.repeat(64)
+ const fixture=()=>{
+   let ticks=null,clock=0,scheduleCount=0,closed=0
+   const output=[]
+   const progress=firstLaunchProgress({now:()=>clock,emit:line=>output.push(line),schedule:(fn,ms)=>{assert.equal(ms,15_000);scheduleCount++;ticks=fn;return 1},unschedule:id=>{assert.equal(id,1);closed++;ticks=null}})
+   const gate=startupVerification({total:1,manifestSha256:manifest,standardProfile:true,progress:()=>{},verified:()=>{},timeout:()=>{},seedStage:phase=>progress.stage(phase)})
+   const frame=phase=>gate.accept({type:'pair-runtime-standard-profile-stage',manifestSha256:manifest,phase})
+   gate.accept({type:'pair-runtime-verification-progress',completed:1,total:1});gate.accept({type:'pair-runtime-verified',manifestSha256:manifest});gate.authorize()
+   const ready=()=>{gate.accept({type:'pair-runtime-boot-start',manifestSha256:manifest});gate.ready();progress.hostReady()}
+   return {output,frame,ready,gate,progress,advance:ms=>{clock+=ms;ticks?.()},scheduled:()=>scheduleCount,closed:()=>closed}
  }
+ const cold=fixture()
+ try{cold.advance(60_000);cold.ready();cold.advance(30_000);assert.deepEqual(cold.output,[]);assert.equal(cold.scheduled(),0)}
+ finally{cold.gate.close();cold.progress.close()}
+ const first=fixture()
+ try{
+   assert.throws(()=>first.frame('install'),/Unexpected or repeated/)
+   assert.deepEqual(first.output,[]);assert.equal(first.scheduled(),0)
+   first.frame('prepare');first.frame('install')
+   first.advance(221_000)
+   assert.match(first.output.at(-1),/2\/4：安装本机独立插件 · 本阶段已用 3 分 41 秒 · 初始化及等待服务已用 3 分 41 秒/)
+   assert(!first.output.some(line=>line.includes('%')||line.includes('预计')))
+   first.frame('verify');first.advance(44_000);first.frame('ready')
+   assert.match(first.output.at(-1),/4\/4：插件初始化已完成，等待 PAIR 服务就绪/)
+   assert(!first.output.some(line=>line.includes('服务启动完成')))
+   first.advance(4_500);first.ready()
+   assert.match(first.output.at(-1),/服务启动完成，已用 4 分 29 秒。各项功能是否就绪，请以应用内状态为准/)
+   const completed=first.output.length;first.advance(30_000)
+   assert.equal(first.output.length,completed);assert.equal(first.scheduled(),1);assert.equal(first.closed(),1)
+ }finally{first.gate.close();first.progress.close()}
+ const cancelled=fixture()
+ try{
+   cancelled.frame('prepare');cancelled.frame('install');cancelled.advance(15_000)
+   // The foreground console already delivers Ctrl+C to the actual host.
+   // Close only presentation; even an accepted late sequence/ready receipt
+   // must not emit a success line or schedule another progress timer.
+   cancelled.progress.close();const count=cancelled.output.length
+   cancelled.advance(60_000);cancelled.frame('verify');cancelled.frame('ready');cancelled.ready();cancelled.advance(60_000)
+   assert.equal(cancelled.output.length,count);assert.equal(cancelled.scheduled(),1);assert.equal(cancelled.closed(),1)
+   assert(!cancelled.output.some(line=>line.includes('服务启动完成')))
+   const source=readFileSync(new URL('../distribution/windows/pair-carrier.mjs',import.meta.url),'utf8')
+   assert(source.includes('if(process.stdin.isTTY){userInterrupt=true;firstLaunch.close()}else askStop()'))
+ }
+ finally{cancelled.gate.close();cancelled.progress.close()}
 })

@@ -86,3 +86,7 @@ Tests:
 * See `canonical-qualification.json` for the initial local proof. This is
   Mac/source-package and native manager/resolver evidence, not complete RC3
   Windows or actual integrated UI/release acceptance.
+
+## Current canonical Community source
+
+The current public base package is a new source-build prerequisite with PAIR-owned MIT metadata and preserved third-party attribution. The exact current paired Provider/Models package versions and portable digests are defined by [the canonical cohort](../../../apps/pair-web/canonical-product-cohort.mjs). They are source-only artifacts; no installation, publication or distribution eligibility is asserted by those bytes. Windows authority is qualified separately by the actual native Windows 2025 NTFS workflow.

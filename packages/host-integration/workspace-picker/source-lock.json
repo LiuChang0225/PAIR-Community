@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "upstreamCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "upstreamTree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+  "historicalPatchSha256": "5d754f1850d9582c55ca9adf4a514edebe400bf8068eb00b0aeb4f67ff6b8c93",
+  "historicalLockSha256": "3a8dcfe795d06386fe6a64a3cf40c89579f3dda469392205c2924138b8d15bb3",
+  "files": {
+    "packages/client/ui-workspace/src/client/WorkspacePicker.tsx": {
+      "source": "src/client/WorkspacePicker.tsx",
+      "upstreamBefore": "e7a04a4011031c9da218760c47d5c87c7a449bb420d83955ce470049598ac3a1",
+      "sha256": "1e2395bfb7c52bb7b4aba6d16c608557b6d941875e965610a6c5480e72c2f9a4"
+    },
+    "packages/client/ui-workspace/src/client/WorkspacePicker.module.css": {
+      "source": "src/client/WorkspacePicker.module.css",
+      "upstreamBefore": "bd1fea15e55afbfacdae5f97c98bb831b080996bf4d920430f1fd31e304abd14",
+      "sha256": "231545ff08ee3bbe5eba39fbde8e9d35ee567a455b25b7ba32cc0efb3ce5cd0d"
+    },
+    "packages/client/ui-workspace/src/client/index.ts": {
+      "source": "src/client/index.ts",
+      "upstreamBefore": "5c78de8191cd392b103f3b3db9bdfa365f3c52194bde7a39fb1dccc510856ce0",
+      "sha256": "db008f5f326b3202247a73c3f76451dbcdc02040c7dc11e05275dc38c49e4582"
+    },
+    "packages/client/ui-workspace/src/client/locales.ts": {
+      "source": "src/client/locales.ts",
+      "upstreamBefore": "ae689203abff5592dcfcfc0926f0365c55f62394b6d7e9946dbbadf5840cb1d1",
+      "sha256": "ca36ff3e6039a388a7ee728d8ec107ff817ac9178ee5de49696820361f556a4c"
+    },
+    "packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx": {
+      "source": "src/client/rows/WorkspaceBrowser.tsx",
+      "upstreamBefore": "01206d2b2fd20c9e5e469bd71bad94a9488e3af342507539536997edd347a4e4",
+      "sha256": "df4aad1f9271a617a0826072d27b998af5cca8dcf5160a6ac5d264d7944031be"
+    },
+    "packages/client/ui-workspace/src/client/contract/slots.ts": {
+      "source": "src/client/contract/slots.ts",
+      "upstreamBefore": "00e82312757e5ac321c14eb116300277e4fbf2e725ca566ddab1d7880daa6796",
+      "sha256": "1be5316dc23101588e580106270d67268bc3c3b38cd5236d5de647b4607b93ee"
+    },
+    "packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx": {
+      "source": "tests/workspace-picker.client.spec.tsx",
+      "upstreamBefore": "9c59a8a7d94a758da24801b435c71c1d6661bfe35bad0b97cee395e0a5d67b5e",
+      "sha256": "e8b3924eb46b3e3df9e6a5f93b7f739998077851d1bec321c2bda256ddef2f69"
+    },
+    "packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx": {
+      "source": "tests/workspace-picker-factory.client.spec.tsx",
+      "upstreamBefore": "d532be6d0e50f26ea16e6a7cd234911ea190e9e24efebe24eea883f92aa8cabb",
+      "sha256": "d59e82be2d829269139d132e34ef8f48e0f68bd449d659d397953f46f24c9f43"
+    }
+  }
+}

@@ -12,7 +12,7 @@ import {portComposer,portSavedCopilotHost,portSignin} from './port-native.mjs';
 const getFile=f=>readFile(new URL(f,import.meta.url));
 const lock=JSON.parse(await getFile('./source.lock.json'));
 const hasProviderTestSource=!!process.env.PAIR_PROVIDER_SOURCE||process.env.PAIR_PROVIDER_INPUT_MODE==='mirror';
-test('checked-in Community mirror verifies every locked host and UI source byte',async()=>{
+test('explicit CI private mirror verifies every locked host and UI source byte',async()=>{
   const mirror=await readVerifiedProviderMirror({revision:lock.providerRevision,files:Object.keys(expectedMirrorFiles)});
   assert.equal(Object.keys(mirror).length,12);
   let bytes=0;
@@ -53,10 +53,9 @@ test('reject an unpinned Git commit or escaped path before accessing any reposit
     await assert.rejects(readProviderSources({revision:lock.providerRevision,files:[f]}),/Invalid provider source/);
   }
 });
-test('Community builds reject alternate private worktrees and default to source-only verified inputs',async()=>{
-  await assert.rejects(readProviderSources({revision:lock.providerRevision,files:['src/dsh-native-source.mjs'],providerSource:'not-allowed'}),/only the checked-in/);
-  const out=await readProviderSources({revision:lock.providerRevision,files:['src/dsh-native-source.mjs']});
-  assert.equal(createHash('sha256').update(out['src/dsh-native-source.mjs']).digest('hex'),lock.providerInputs['src/dsh-native-source.mjs']);
+test('unpublished candidate never attempts Provider fetch without an approved local object database',async()=> {
+  if(lock.localCandidate !== true) return;
+  await assert.rejects(readProviderSources({revision:lock.providerRevision,files:['src/dsh-native-source.mjs'],providerSource:''}),/Local-only PAIR Provider candidate/);
 });
 test('published native pin keeps the independently reviewed composition digest and both native faces',async()=>{
   assert.equal(lock.providerRevision,lock.uiRevision);
@@ -78,7 +77,7 @@ test('legacy source that does not match its expected insertion points is not por
   assert.throws(()=>portSignin('unknown'),/Unexpected provider/);
   assert.throws(()=>portSavedCopilotHost('unknown'),/Unexpected host/);
 });
-test('regenerate and verify all pinned outputs from verified Community inputs',{skip:!process.env.PAIR_PROVIDER_TEST_UPSTREAM || !hasProviderTestSource},async()=>{
+test('regenerate and verify all pinned outputs from pinned authorized Git objects or private CI mirror',{skip:!process.env.PAIR_PROVIDER_TEST_UPSTREAM || !hasProviderTestSource},async()=>{
   const result=await renderProvider({upstream:process.env.PAIR_PROVIDER_TEST_UPSTREAM,providerSource:process.env.PAIR_PROVIDER_SOURCE});
   assert.deepEqual(Object.keys(result).sort(),Object.keys(lock.output).sort());
   for(const [f,v] of Object.entries(result)) assert.equal(createHash('sha256').update(v).digest('hex'),lock.output[f],f);

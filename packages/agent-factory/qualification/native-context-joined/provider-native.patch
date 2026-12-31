@@ -1,0 +1,10 @@
+--- a/native-dsh.mjs
++++ b/native-dsh.mjs
+@@ -9,0 +10 @@
++import {mountSdkTextPreviewRoute} from "./sdk-text-preview-route.mjs";
+@@ -1107 +1108 @@
+-const Config = z.object({ providers: z.dict(profile).default({}).volatile() });
++const Config = z.object({ providers: z.dict(profile).default({}).volatile(), sdkTextPreview:z.boolean().default(false), sdkGeneralText:z.boolean().default(false) });
+@@ -3701,0 +3703,2 @@
++    if((config.sdkTextPreview||config.sdkGeneralText)&&nativeUse===void 0)throw Error("PAIR_SDK_PROFILE_USE_REQUIRED");
++    mountSdkTextPreviewRoute({ctx,config,own,profiles,adapter,resolveApiKey,beginNativeUse,runNativeUse});

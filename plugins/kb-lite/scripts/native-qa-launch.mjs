@@ -47,6 +47,20 @@ if(sourceBuild){
  for(const [name,[before,after]] of Object.entries(nativeLock)){
    assert.equal(createHash('sha256').update(await readFile(join(sourceUpstream,name))).digest('hex'),after,name)
  }
+ const {readProductPresetIdentitySources}=await import('../../../packages/host-integration/product-preset-identity/compose.mjs')
+ const {rows:identityRows}=await readProductPresetIdentitySources(sourceRoot)
+ const {readProductChatStatusSources}=await import('../../../packages/host-integration/product-chat-status/compose.mjs')
+ const {rows:chatStatusRows}=await readProductChatStatusSources(sourceRoot)
+ const {readProductSidebarBrandSources}=await import('../../../packages/host-integration/product-sidebar-brand/compose.mjs')
+ const {rows:sidebarBrandRows}=await readProductSidebarBrandSources(sourceRoot)
+ const {readProductShellLayoutSources}=await import('../../../packages/host-integration/product-shell-layout/compose.mjs')
+ const {rows:shellLayoutRows}=await readProductShellLayoutSources(sourceRoot)
+ assert.equal(Object.keys(nativeLock).length+identityRows.length+chatStatusRows.length+sidebarBrandRows.length+shellLayoutRows.length,36)
+ for(const {target,expected} of [...identityRows,...chatStatusRows,...sidebarBrandRows,...shellLayoutRows]){
+   assert(!Object.hasOwn(nativeLock,target),'Direct product identity overlaps retained native patch')
+   assert.equal(createHash('sha256').update(await readFile(join(sourceUpstream,target))).digest('hex'),expected,target)
+ }
+ assert.equal(new Set([...Object.keys(nativeLock),...identityRows.map(row=>row.target),...chatStatusRows.map(row=>row.target),...sidebarBrandRows.map(row=>row.target),...shellLayoutRows.map(row=>row.target)]).size,36)
  const descriptor=await verifySourceDocumentRuntime({...marker.documentRuntime,work:sourceBuild})
  productRoot=descriptor.runtimeRoot;sharedManifestSha256=descriptor.manifestSha256
  assert.equal(node,join(productRoot,'bin/node'))

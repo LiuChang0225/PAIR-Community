@@ -36,13 +36,13 @@ test('probe exposes only public identity or bounded status, never raw output/err
   const auth=new AzureCliAuth({runner:async()=>JSON.stringify({...raw,accessToken:'secret-not-for-client',foo:'fixture'})});
   assert.deepEqual(await auth.probe(),{kind:'ready',account});
 });
-test('token acquisition pins tenant/subscription and scope, checks active identity before and after, never caches',async()=>{
+test('token acquisition pins tenant/subscription and scope, checks active identity before and after cold, verifies every warm use',async()=>{
   let probes=0,requests=0;
   const auth=new AzureCliAuth({runner:async step=>{probes++;return runner(step)},createCredential:async selected=>{
     assert.deepEqual(selected,{subscription:subscriptionId,processTimeoutInMs:15000});return {async getToken(scope,request){requests++;assert.equal(scope,azureCliScope);assert.equal(request.tenantId,undefined);return token();}};
   }});
   assert.equal(await auth.getToken(options),'synthetic-only-token');assert.equal(await auth.getToken(options),'synthetic-only-token');
-  assert.equal(requests,2);assert.equal(probes,4);
+  assert.equal(requests,1);assert.equal(probes,3);
 });
 test('reject switch, expired tokens, invalid selection and cancellation without fallback',async()=>{
   let calls=0,probes=0;

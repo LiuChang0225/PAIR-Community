@@ -69,6 +69,7 @@ export function createNativeExternalAuthority(base,{qualified=false,buildQualifi
   const supportedNow=()=>qualified===true&&(['darwin','linux'].includes(process.platform)||process.platform==='win32'&&!nativeStorageUnavailableReason(windowsAdmission)&&isWindowsBoundExternalOffer(offerConnection))
   const buildSupportedNow=()=>supportedNow()&&buildQualified===true
   const records=new Map(),byActor=new WeakMap(),knownActors=new WeakSet(),last=new WeakMap()
+  let uncertainCleanup=false
   let closed=false,closing=null
 
   const ownerPeer=peer=>typeof base.ownerForActor==='function'?base.ownerForActor(peer):peer
@@ -99,6 +100,7 @@ export function createNativeExternalAuthority(base,{qualified=false,buildQualifi
         if(connection){await connection.close();result=await connection.exited}
       }catch{cleanupOk=false}
       if(result?.cleanupOk===false)cleanupOk=false
+      if(!cleanupOk)uncertainCleanup=true
       const receipt={grantId:r.grantId,status:reason,accepted:r.accepted===true||result?.accepted===true,cleanupOk,closedAt:Date.now()}
       if(records.get(r.owner)===r)records.delete(r.owner)
       last.set(r.owner,{native:r.native,receipt})
@@ -229,6 +231,7 @@ export function createNativeExternalAuthority(base,{qualified=false,buildQualifi
     return closing
   }
   return Object.freeze({...base,
+    updateIdle:()=>!uncertainCleanup&&records.size===0&&base.updateIdle()===true,
     issueExternalConnection,statusExternal,revokeExternalConnection,
     isKnownExternalActor:actor=>knownActors.has(actor),
     isExternalActor(actor,scope){const r=getRecord(actor);return !!r&&sameNative(scope,r.native)},

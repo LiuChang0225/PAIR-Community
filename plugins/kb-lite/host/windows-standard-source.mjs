@@ -135,5 +135,5 @@ export async function prepareWindowsStandardKcSource(ctx,runtime,processing,veri
  await guard()
  const entry={path:root,signal,check:host.query},group=leases.get(value)??new Set()
  leases.set(value,group);group.add(entry)
- return Object.freeze({root,copied:true,qualification:Object.freeze({kind:'windows-standard-kc-v1',kbVersion:kb.version,toolboxVersion:doc.version,kcVersion:lock.version,sourceMembers:expected.files.size,pythonVersion:verified.pythonVersion}),dispose:async()=>{group.delete(entry)}})
+ return Object.freeze({root,copied:true,qualification:Object.freeze({kind:'windows-standard-kc-v1',kbVersion:kb.version,toolboxVersion:doc.version,kcVersion:lock.version,sourceMembers:expected.files.size,pythonVersion:verified.pythonVersion}),dispose:async()=>{group.delete(entry)},updateReady:async()=>group.size===1&&group.has(entry)&&(await fs.readdir(cache)).every(x=>x===versionDir),updateDisposed:async()=>group.size===0&&!group.has(entry)&&(await fs.readdir(cache)).every(x=>x===versionDir)})
 }

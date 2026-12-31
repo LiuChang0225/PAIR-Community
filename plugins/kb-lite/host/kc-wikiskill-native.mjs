@@ -415,5 +415,5 @@ export function createNativeWikiSkill({kcRoot,pythonPath,jobRoot,signal:ownerSig
     for(const c of [...candidates.values()])if(c.chosen.includes(r))await removeCandidate(c)
     removeSelection(r);return {cancelled:true}
   }
-  return Object.freeze({available,describe,selectFile,diagnose,evaluate,preview,readReport,readVersion,readLedgerChange,review,rollbackReview,getReview,cancel,cancelSelection,preparePersistenceInputs,close})
+  return Object.freeze({updateIdle:()=>selections.size===0&&candidates.size===0&&reviews.size===0&&pending.size===0&&activeOperations.size===0&&cleanups.size===0,available,describe,selectFile,diagnose,evaluate,preview,readReport,readVersion,readLedgerChange,review,rollbackReview,getReview,cancel,cancelSelection,preparePersistenceInputs,close})
 }

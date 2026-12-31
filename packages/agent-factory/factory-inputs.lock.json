@@ -1,5 +1,5 @@
 {
-  "expectedFactorySha256": "cae3f370be0a4b7d334434047a4db421ccf6e841042d62ee77dc8f927e7a1921",
+  "expectedFactorySha256": "08f491e1935546e6ed3618a6854f0ac10826f26646fe5cb30bb3704df8b04297",
   "files": {
     "build-deps/esbuild/package-lock.json": "ca2750870f7af4b14022030706c4fd055f56ba93d2752939c629d58b6fa75369",
     "build-deps/esbuild/package.json": "e82d1ad730233aba59893e9f4c2b9589e5d5a35703718b30aa129dc03729a788",
@@ -11,9 +11,10 @@
     "factory/src/assistant-stream.ts": "5c0d81f97ab4896a80ff34332449245c7323c858c300033674bb938a37ce1223",
     "factory/src/constants.ts": "a5e0602998da1c7256a070d161d3f704d6792b7e8e39424cc34a1bc8e7dd0ae2",
     "factory/src/drive.mjs": "6c22e5f17ec860e6cdf91fbd009683162918b0ea9aa23540c037bc6b05a648e7",
+    "factory/src/engine-registry.ts": "67d53887d834114aa0099f9a04fb2324041db4ff37cfb321774e5d9868fd6139",
     "factory/src/host-stream.mjs": "ce22b903199887dbbdeaa0f268ad5d934e85bf76d50bd14a4852da6dde9c8e91",
     "factory/src/inbox.ts": "85d0680d5282015d2a4ee541b7cb0f3ddeea90074f6e5042f5547c0b59f9fbd1",
-    "factory/src/index.ts": "61d64b41265e3439ac51f5419ff53b453ef6c42a9305637d7d6c191df432eb26",
+    "factory/src/index.ts": "533fc4b24d7ee844e2edf3f8959f8256cc2c87c8cb1b351bf78df61a7ffa9084",
     "factory/src/journal-step.mjs": "31c99283dd235ce407186145fe196109f19093ff999805d3f1e690460eb57d7f",
     "factory/src/native-tool-contract.ts": "4344e7b83b478b8dfed67a34c35742b98e8b27ec21c7e624733a4dd6c11a605e",
     "factory/src/native-tool-step.mjs": "23440aa33752abca6cef3ac5daf9a3e37cec451766e515e68f8d0bb4972a2c8b",

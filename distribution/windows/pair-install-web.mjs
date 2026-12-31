@@ -298,7 +298,7 @@ export async function createLocalSetupServer({mode,html,adapter,initialRoot=null
        if(path==='/api/launch'){
          if(!exactKeys(body,['confirmed'])||body.confirmed!==true||mode!=='setup'||operation.status!=='completed'||!operation.result?.installed||launchRequested)fail('launch-denied','请先完成安装；启动须明确确认。',409)
          launchRequested=true
-         try{await adapter.launch();return reply(res,200,{ok:true,result:{requested:true,message:'已发送正常启动请求。请在 PAIR 窗口查看实际启动状态。'}})}
+         try{await adapter.launch();return reply(res,200,{ok:true,result:{requested:true,message:'安装已完成，启动请求已发送。首次启动可能还需要初始化个人插件；请在 PAIR 启动窗口查看实际步骤和已用时间。服务就绪不代表所有功能已就绪。'}})}
          catch(e){launchRequested=false;throw e}
        }
        if(path==='/api/close'){

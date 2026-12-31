@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "upstreamCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "upstreamTree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+  "historicalPatchSha256": "f12abce99f8a8b642d12b80a81c82750d8d79739dab7e215df9ffc39e5075ea3",
+  "historicalLockSha256": "bed5dba3cb645d5fbcc476e23dc527a9ac18deab2382dd4966dbdb1cfff98cbb",
+  "files": {
+    "packages/api/workspace-controller/src/index.ts": {
+      "source": "index.ts",
+      "upstreamBefore": "8b678519670309966a0eee2ec74af3449c73aa4e709d1a65c82939c2d74b2d19",
+      "sha256": "da18bbb16dc84816b249dafd9681742a42de120d7f7929e893649f22503498e2"
+    },
+    "packages/api/workspace-controller/src/types.ts": {
+      "source": "types.ts",
+      "upstreamBefore": "716f990a9aab1715628373906ec9416ef071ead3ba77687797e6857edd21e65c",
+      "sha256": "f3614039ee87116dd900511164d54d5c7206bf356ee2039fbdccea0251c00e5f"
+    }
+  }
+}

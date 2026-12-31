@@ -20,6 +20,8 @@ export function nativeProviderSignin({begin, keyFor, status, signal: lifetime}) 
       active.throwIfAborted();
       const authorized = await status(selected,active);
       active.throwIfAborted();
+      if(authorized&&typeof authorized==='object'&&['matched','missing','unknown'].includes(authorized.state))
+        return {authorized:authorized.state==='matched',state:authorized.state,reason:authorized.reason};
       return {authorized: authorized === true};
     },
     async *login(provider, request) {

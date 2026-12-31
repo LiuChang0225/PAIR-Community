@@ -2,13 +2,13 @@
 
 Native, removable PAIR Cordis knowledge plugin, based on the pinned official [Google Knowledge Compiler v1.4.7](https://github.com/GoogleCloudPlatform/knowledge-compiler/tree/v1.4.7). This is an independent **development candidate**, not a replacement for Pair-KB Standard or an installable PAIR release.
 
-## Independently installed Cordis bundle (0.1.0-community.1 candidate; pending exact-archive Windows qualification)
+## Independently installed Cordis bundle (0.1.0-rc.3 candidate; pending exact-archive Windows qualification)
 
 Use **the same** scope, version and tarball on both hosts. The official Cordis profile layer is `@pair/kb-lite:library`; host and web UI resolve through ordinary package exports. Do not unpack anything over a PAIR or DSH installation. To prepare a source-reviewed candidate:
 
 ```sh
 python3 scripts/pack-standard.py --out /path/to/local-artifacts
-dsh plugin --profile web add /path/to/local-artifacts/pair-kb-lite-0.1.0-community.1.tgz --offline --ignore-scripts
+dsh plugin --profile web add /path/to/local-artifacts/pair-kb-lite-0.1.0-rc.3.tgz --offline --ignore-scripts
 ```
 
 Use the host's equivalent plugin manager on PAIR and restart. A raw `npm pack` drops KC's nested `.gitignore`; the standard packer emits an ordinary npm tarball from explicit files and preserves every upstream byte and executable bit. No Node, Python, credentials, user libraries or host source are bundled. The complete upstream tree is Apache-2.0 with original notices.

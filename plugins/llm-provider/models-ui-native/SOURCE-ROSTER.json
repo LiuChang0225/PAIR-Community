@@ -1,0 +1,313 @@
+{
+  "schema": 1,
+  "scope": "PAIR native Models source, no production activation",
+  "upstream": {
+    "commit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+    "tree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+    "package": "@deepseek-ai/dsh-client-ui-settings-models",
+    "version": "0.4.0-rc.1"
+  },
+  "pair": {
+    "approvedUiVersion": "0.4.0-alpha.20",
+    "sourceScope": "current-public-maintained-source"
+  },
+  "canonical": {
+    "name": "@pair/llm-provider-canonical",
+    "version": "0.4.0-community.2",
+    "archiveSha256": "38740ea8859b34e0bad5379f9fa756dc364dd6a048f429bea6a312d6ad43a1e9",
+    "wireSha256": {
+      "providerAccount": "256c39e64439967800f64a06240957416bc8548d1a5c8593449eacbc808b6d72",
+      "azureSetup": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef"
+    }
+  },
+  "build": {
+    "node": "24.22.3",
+    "typescript": "6.0.3",
+    "tsdown": "0.22.2",
+    "pnpmLockSha256": "88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0",
+    "nativeClientPresetSha256": "9f2e41956a302d21caa81fe11bff590f0ab9a69ca18c60c36c061114367fa481",
+    "webAppRowsSha256": "419e447aaa4751458e6f69de2e78c6279e402f5fb765fb7775e6201d0c68f6a7",
+    "webAppManifestSha256": "6d9b9b146571f7323f7931e5e083f4f504f7ff8a4495c002d1d94ed18784fd9a",
+    "fuzzysort": {
+      "version": "4.0.2",
+      "sourceSha256": "4c3cf1deb405f8b0c7fb804cf214dd50589221c9faace57fcc83d7068947d35b",
+      "licenseSha256": "626c3f57d6c312eb777f144bf8e255ece53a9bd081daf75fb12584584f75791c"
+    }
+  },
+  "files": {
+    "src/client/ApiKeyInput.tsx": {
+      "sha256": "8345a20747d69a1189ab1e029e4020752ea5c617c93533df10a39420328a1dd4",
+      "upstreamSha256": "8345a20747d69a1189ab1e029e4020752ea5c617c93533df10a39420328a1dd4",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/AuxiliaryModels.tsx": {
+      "sha256": "c0f3346111d5e3531a6a70cb31702c0ad0ba1c471eaf2c9e02550c2c033b6e8d",
+      "upstreamSha256": "c0f3346111d5e3531a6a70cb31702c0ad0ba1c471eaf2c9e02550c2c033b6e8d",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/AzureSetupControl.tsx": {
+      "sha256": "8cb32cf1f1cdcf53369da459ae8b1b664c41cef7dbb69f2514561104069facdb",
+      "upstreamSha256": null,
+      "ownerSource": "src/native-dsh-auth/AzureSetupControl.tsx",
+      "ownership": "materialized-existing-authority"
+    },
+    "src/client/CopilotEnterpriseFields.tsx": {
+      "sha256": "888092a334869e94c8f04a64dd799c68ac1f0a339743f09e288db01b35ab81fb",
+      "upstreamSha256": null,
+      "ownership": "PAIR-added"
+    },
+    "src/client/CustomProviderCard.tsx": {
+      "sha256": "9dfb190ebf27c08cf1ec7df89323dd8428b580219b3591d60ead47bf42f804f4",
+      "upstreamSha256": "9dfb190ebf27c08cf1ec7df89323dd8428b580219b3591d60ead47bf42f804f4",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/DeepSeekModelsEditor.tsx": {
+      "sha256": "9a35620a74672ba5f611b5fec91cb16d338fbc2a448114f6d9a52f3c79b045ef",
+      "upstreamSha256": "9a35620a74672ba5f611b5fec91cb16d338fbc2a448114f6d9a52f3c79b045ef",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/DeepSeekOnboardingDialog.module.css": {
+      "sha256": "9dd7d57f7a2a681b5576e9185b59462568296c298fedc42fb2ed4e9acd4d5cf9",
+      "upstreamSha256": "9dd7d57f7a2a681b5576e9185b59462568296c298fedc42fb2ed4e9acd4d5cf9",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/DeepSeekOnboardingDialog.tsx": {
+      "sha256": "d42019c968a79bbb519eb7800c88f4f98d1e72ec634081ea525ce77ed005129c",
+      "upstreamSha256": "d42019c968a79bbb519eb7800c88f4f98d1e72ec634081ea525ce77ed005129c",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/EditorFooter.tsx": {
+      "sha256": "36cd4c3aa489d63f56cf4db5cdda9be3b0b98470c1e75299b362c26cdb4b172d",
+      "upstreamSha256": "36cd4c3aa489d63f56cf4db5cdda9be3b0b98470c1e75299b362c26cdb4b172d",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/FoldSection.tsx": {
+      "sha256": "6d79f0a0a1464d35a11a7d3ab0decca328416dc16b626419ef632088e98315c2",
+      "upstreamSha256": "6d79f0a0a1464d35a11a7d3ab0decca328416dc16b626419ef632088e98315c2",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/ModelInputTypes.tsx": {
+      "sha256": "494cb4aed0a7dbf36a5c9dfc457818284c7bd88a88ef8b088f2f32415d480801",
+      "upstreamSha256": "494cb4aed0a7dbf36a5c9dfc457818284c7bd88a88ef8b088f2f32415d480801",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/ModelListEditor.tsx": {
+      "sha256": "c9cebfeb6f19f2abc109bf4b2e5d8b0b69774183e8ff98e81f2126c27199fa59",
+      "upstreamSha256": "b159eba56bbeaf81e5b2958c4d481e38193b9938bcdb9950e5787271d99816cf",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/ModelReasoningEfforts.tsx": {
+      "sha256": "17ee4866245e950dc73eec5a1a2f9e4ed77488060a2ceaacad30eed755b25b66",
+      "upstreamSha256": "17ee4866245e950dc73eec5a1a2f9e4ed77488060a2ceaacad30eed755b25b66",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/ModelRow.tsx": {
+      "sha256": "286ca5d75b8b7e50d5f87b63a179845363b4c32bc9474e327fb5137f18b793db",
+      "upstreamSha256": "6f5c8db27959e78584fd5cb09fae1cf1a184a1bc2f918ad43c6e2cf8b0fcc34c",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/ModelsGuideLink.tsx": {
+      "sha256": "4f386801a0d7d884d6bd78ff99af5ee70b1864f0ddb9040a3e82cc6bb1360d4a",
+      "upstreamSha256": "4f386801a0d7d884d6bd78ff99af5ee70b1864f0ddb9040a3e82cc6bb1360d4a",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/ModelsSection.module.css": {
+      "sha256": "020a6c33eb8d6c1759ca2dfb03336a168ccd439182bcf13c2d9b4cdd0bb17cbf",
+      "upstreamSha256": "39175bcea94b2dfb95e7f5cf554ea4711d509b878c184f5761db17f9d81abfac",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/ModelsSection.tsx": {
+      "sha256": "39fbfef68bde95d8ec14a236ce0309b32b6c472f0a9f5234743050bc52914f60",
+      "upstreamSha256": "2f0d4f3acff958c9c9fbec739776753748fcaf432a79afe0163333b3c4523e49",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/OnboardingModal.module.css": {
+      "sha256": "ac247bca06ca8d5f6ee46d7e658c11204275729d2784dd03825f79e593471ddd",
+      "upstreamSha256": "ac247bca06ca8d5f6ee46d7e658c11204275729d2784dd03825f79e593471ddd",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/OnboardingModal.tsx": {
+      "sha256": "8caac48ef1f999a530912830482ff47726bf1c0a320f9f8004bb42040bc790f6",
+      "upstreamSha256": "8caac48ef1f999a530912830482ff47726bf1c0a320f9f8004bb42040bc790f6",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/PairProviderStatus.tsx": {
+      "sha256": "2dbdcdc846e52cac1cb33d115ef9e0ac6aaefa5d4905291c22546733d75ac903",
+      "upstreamSha256": null,
+      "ownership": "PAIR-added"
+    },
+    "src/client/PluginModels.tsx": {
+      "sha256": "fa9041d8ed531f105abc7a5855024c043e4c5c7302acff52924fa72f3fe3c02c",
+      "upstreamSha256": "fa9041d8ed531f105abc7a5855024c043e4c5c7302acff52924fa72f3fe3c02c",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/ProviderAccountControl.tsx": {
+      "sha256": "a86abe38909edaaccb7cf67102a16450216e454b16e1bda3da472b8614ae4ed3",
+      "upstreamSha256": null,
+      "ownership": "PAIR-added"
+    },
+    "src/client/ProviderBrandMark.tsx": {
+      "sha256": "b4f1857cb5fa769073eee99f0230ac100a29abab014b529420878b95e264a3a0",
+      "upstreamSha256": null,
+      "ownership": "PAIR-added"
+    },
+    "src/client/ProviderEditor.tsx": {
+      "sha256": "36cebfbce00375f4bdc7a897384f1408a682820b0e0447b34e6ce2851baaf54a",
+      "upstreamSha256": "b052468db1603d1023a0f22320ad23ceb7352a2ba51b421f7b9d0bc4e7fa80ad",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/RetryPolicyEditor.tsx": {
+      "sha256": "0410fac985377c740cdbe0525199517e76099e994ed4c774f3fdbe7e1e830d5c",
+      "upstreamSha256": "0410fac985377c740cdbe0525199517e76099e994ed4c774f3fdbe7e1e830d5c",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/WelcomeNotice.module.css": {
+      "sha256": "896c97fd7a1f5956ceb99966aedae2e617d8bd871888bdf71417a2aa7512ec79",
+      "upstreamSha256": "896c97fd7a1f5956ceb99966aedae2e617d8bd871888bdf71417a2aa7512ec79",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/WelcomeNotice.tsx": {
+      "sha256": "9d39882ff50ca7952b4834b0380bc2f8d547371cb11243779d01d4289283d846",
+      "upstreamSha256": "9d39882ff50ca7952b4834b0380bc2f8d547371cb11243779d01d4289283d846",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/apiKey.ts": {
+      "sha256": "34a8796c14f4bcf0431f8985b30b54b97d5fddb2008b50c937e6928918f53f60",
+      "upstreamSha256": "34a8796c14f4bcf0431f8985b30b54b97d5fddb2008b50c937e6928918f53f60",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/azure-setup-wire.mjs": {
+      "sha256": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef",
+      "upstreamSha256": null,
+      "ownerSource": "src/native-dsh-auth/azure-setup-wire.mjs",
+      "ownership": "materialized-existing-authority"
+    },
+    "src/client/index.ts": {
+      "sha256": "c643310c4e7c431d21d81b8544dddc706558f33177be359c2072a125fee4e51d",
+      "upstreamSha256": "f5481c64291b107531dcd8dd2fd83cc7dfa25b29e7858d7037da4d1774f28489",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/locales.ts": {
+      "sha256": "1b563f7b3e3e5768da17f6304e7147f6839a5e891a5b944edc2597dd023e9dd9",
+      "upstreamSha256": "0d64b7d6bc9f4371e711019a6d9ec0bc6238588790e018b202703d260bae3f35",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/operations.ts": {
+      "sha256": "1e2d235a27a1d2ce8e58ca13d1552ee165b789a8183563f0baa8d30b807f895b",
+      "upstreamSha256": "111efcf8715babbdb92fa9f45477521c3197f138ecd7d9c6b4f9bc001d9d4e73",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/protocol-label.ts": {
+      "sha256": "742fd5f0f26e2830d7235a216d306ccae93770718331a36dcabc31719dbfb40c",
+      "upstreamSha256": "742fd5f0f26e2830d7235a216d306ccae93770718331a36dcabc31719dbfb40c",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/protocol-rules.ts": {
+      "sha256": "d4dd36e72d717971b5b89687ed33ccc08e2fd6aefe57b4104804a377f1a216dd",
+      "upstreamSha256": "d4dd36e72d717971b5b89687ed33ccc08e2fd6aefe57b4104804a377f1a216dd",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/provider-account-wire.d.mts": {
+      "sha256": "ad9314b908cf82ae2144d6e6a0d883dee83a13cef820adb7baead43b0a8e841b",
+      "upstreamSha256": null,
+      "ownerSource": "integrations/azure-shared-flow/provider-account-wire.d.mts",
+      "ownership": "materialized-existing-authority"
+    },
+    "src/client/provider-account-wire.mjs": {
+      "sha256": "256c39e64439967800f64a06240957416bc8548d1a5c8593449eacbc808b6d72",
+      "upstreamSha256": null,
+      "ownerSource": "src/native-dsh-auth/provider-account-wire.mjs",
+      "ownership": "materialized-existing-authority"
+    },
+    "src/client/schema-operations.ts": {
+      "sha256": "47e323ac7fa6fafe253a15e740ebf52ad0d24eeb9a18404e0936116416586d9c",
+      "upstreamSha256": "47e323ac7fa6fafe253a15e740ebf52ad0d24eeb9a18404e0936116416586d9c",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/slot-contract.ts": {
+      "sha256": "85bbd88151b3efc136fad922455422b4aa5e6529206a54031af371c938ff290d",
+      "upstreamSha256": "85bbd88151b3efc136fad922455422b4aa5e6529206a54031af371c938ff290d",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/store.ts": {
+      "sha256": "64494da9ad0eb7407a3ea388e8fa510314178f62bf6d490aec324b73e0e91bf3",
+      "upstreamSha256": "64494da9ad0eb7407a3ea388e8fa510314178f62bf6d490aec324b73e0e91bf3",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/useInvalidFocus.ts": {
+      "sha256": "d63da87939dbdf845f8050c84e9be5a3478b0ee464f9b22a2c602b202d72417e",
+      "upstreamSha256": "6e0bef29e5261535b7b136263cf25a74dc15590b0e1074140b796db0991462dc",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/client/useModelRows.ts": {
+      "sha256": "1cabb5ebcefe3c0ee5f9ab8fbad1fc88bd96488caae3ffa9e7287401fbbbf2a8",
+      "upstreamSha256": "1cabb5ebcefe3c0ee5f9ab8fbad1fc88bd96488caae3ffa9e7287401fbbbf2a8",
+      "ownership": "upstream-unchanged"
+    },
+    "src/client/welcome-store.ts": {
+      "sha256": "01e4fc8ca890bc73a8375a76b3a0439dceeda9967b5ca7a249a9d531cb36fb3e",
+      "upstreamSha256": "01e4fc8ca890bc73a8375a76b3a0439dceeda9967b5ca7a249a9d531cb36fb3e",
+      "ownership": "upstream-unchanged"
+    },
+    "src/css-modules.d.ts": {
+      "sha256": "e28410d74a0d763364c04fa690c2ca2202ad3019c74f8f5205e8dc6cba69c02f",
+      "upstreamSha256": "e28410d74a0d763364c04fa690c2ca2202ad3019c74f8f5205e8dc6cba69c02f",
+      "ownership": "upstream-unchanged"
+    },
+    "src/index.ts": {
+      "sha256": "2e38cff113655bc1e1861781147ac814cd39b2926c6b43e3b68d309ae4627a31",
+      "upstreamSha256": "0876cb38ce09adeb016ef703283fe58bd76440c9f4bba9ab611f5dcd01609c89",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "src/onboarding-copy.ts": {
+      "sha256": "28b187200bbe4a3ffa840537f9cea12d228da835703b51cd5cf3afaf41d7e6f8",
+      "upstreamSha256": "28b187200bbe4a3ffa840537f9cea12d228da835703b51cd5cf3afaf41d7e6f8",
+      "ownership": "upstream-unchanged"
+    },
+    "src/types.ts": {
+      "sha256": "200b4ab9b52dfaa80fff9d0867ee632eb7176c629dd38c398c3fdcbf18ba4e43",
+      "upstreamSha256": "687e2e77b8757c7b238a1e872ddcff6c496d63e6a5b14e45da84a34ef301eaba",
+      "ownership": "PAIR-maintained-derived"
+    },
+    "locale/de.json": {
+      "sha256": "d564a6198f9be65fccab0e5ddad2e0fcb06b239e9100fe29b4879554c23b0f12",
+      "upstreamSha256": "d564a6198f9be65fccab0e5ddad2e0fcb06b239e9100fe29b4879554c23b0f12",
+      "ownership": "upstream-unchanged"
+    },
+    "locale/en.json": {
+      "sha256": "7cf65543c5cc3de7bb2ab4422fc9568ac34526d6722f06bd1fcd90bf6cafff67",
+      "upstreamSha256": "7cf65543c5cc3de7bb2ab4422fc9568ac34526d6722f06bd1fcd90bf6cafff67",
+      "ownership": "upstream-unchanged"
+    },
+    "locale/es.json": {
+      "sha256": "bca9a24bcfec4f40e5045c26366f8a4422db7fdf0c3098ec32cc4a481d3db657",
+      "upstreamSha256": "bca9a24bcfec4f40e5045c26366f8a4422db7fdf0c3098ec32cc4a481d3db657",
+      "ownership": "upstream-unchanged"
+    },
+    "locale/fr.json": {
+      "sha256": "3c1c07b2aab5af1e844f06c8afe334a365c57a0cbcdf8d915e9d2695ee1c2bd6",
+      "upstreamSha256": "3c1c07b2aab5af1e844f06c8afe334a365c57a0cbcdf8d915e9d2695ee1c2bd6",
+      "ownership": "upstream-unchanged"
+    },
+    "locale/ja.json": {
+      "sha256": "850675565482ac2126d803abe653672029c8cc9d6a5a501464fa0ebd446aec0f",
+      "upstreamSha256": "850675565482ac2126d803abe653672029c8cc9d6a5a501464fa0ebd446aec0f",
+      "ownership": "upstream-unchanged"
+    },
+    "locale/pt.json": {
+      "sha256": "4113a14079d25d187dd9f8f97d9a0f2f693a30a5bca454fceca16e7ed2d4620f",
+      "upstreamSha256": "4113a14079d25d187dd9f8f97d9a0f2f693a30a5bca454fceca16e7ed2d4620f",
+      "ownership": "upstream-unchanged"
+    },
+    "locale/ru.json": {
+      "sha256": "4f707fe37b64ce41e0d600857cc926c0daf1f09abcce48df65efc22659ee19bb",
+      "upstreamSha256": "4f707fe37b64ce41e0d600857cc926c0daf1f09abcce48df65efc22659ee19bb",
+      "ownership": "upstream-unchanged"
+    },
+    "locale/zh.json": {
+      "sha256": "ae526f0b56297a7b940c21b20c165bf9ce4ef658717073fbec53fa7120640f7f",
+      "upstreamSha256": "ae526f0b56297a7b940c21b20c165bf9ce4ef658717073fbec53fa7120640f7f",
+      "ownership": "upstream-unchanged"
+    }
+  }
+}

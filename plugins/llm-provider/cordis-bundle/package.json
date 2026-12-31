@@ -1,10 +1,10 @@
 {
   "name": "@pair/llm-provider-bundle",
-  "version": "0.4.0-alpha.12",
+  "version": "0.4.0-alpha.14",
   "private": true,
   "type": "module",
   "description": "PAIR Models: native provider routes, account setup, deployed models and diagnostics for DSH and PAIR.",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "engines": {
     "dsh": "0.4.0-rc.1",
     "node": ">=22.19.0"
@@ -23,8 +23,7 @@
     "cordis.patch.yml",
     "THIRD-PARTY-NOTICES.txt",
     "README.md",
-    "adapter",
-    "LICENSE"
+    "adapter"
   ],
   "peerDependencies": {
     "@deepseek-ai/cordis": "4.3.0",
@@ -48,7 +47,6 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-api-remotes",
-        "@deepseek-ai/dsh-client-ui-settings-models",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-react",
         "@deepseek-ai/dsh-client-ui-slots",

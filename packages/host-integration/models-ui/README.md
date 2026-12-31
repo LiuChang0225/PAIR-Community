@@ -13,3 +13,5 @@ node packages/host-integration/models-ui/verify-status.mjs <prepared-DSH-source-
 ```
 
 The bundle check reads the real DSH Client loader and source map. The component tests deliberately simulate redacted account/key state and cancellation. It does not prove live sign-in/provider inference. Follow the top-level cross-platform startup steps for a real runtime/browser test.
+
+Current canonical Community source builds the maintained native Models owner against the pinned SDK and current Provider wire. Public source and platform qualification are separate from installation and actual account approval.

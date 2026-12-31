@@ -1,7 +1,7 @@
 {
   "name": "@pair/brand",
   "description": "PAIR workbench identity, bilingual start screen, session titles and reversible appearance",
-  "version": "0.2.1-alpha.2",
+  "version": "0.2.1-alpha.4",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/LiuChang0225/PAIR-Community.git",
@@ -64,7 +64,8 @@
     "jsdom": "29.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "@deepseek-ai/dsh-system-prompt": "workspace:*"
   },
   "files": [
     "lib/index.js",

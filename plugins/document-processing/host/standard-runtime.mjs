@@ -106,11 +106,34 @@ export async function createStandardToolboxRuntime({profile,privateRoot,resolveP
  // creating unsealed .pyc files in the installed wheels. Pin every byte.
  const pthBytes=Buffer.from('import sys; sys.dont_write_bytecode=True\n'+paths.join('\n')+'\n'),dists=Object.freeze({...approved.distributions,pypdf:'7.2.0',PyYAML:'6.0.3'})
  const receipt=sha('pair-shared-toolbox-v2:'+WHEELS_PIN+':'+hostPin)
- let live=true
- async function dispose(){if(!live)return;live=false;if(await physical(root,{privateDir:true})!==root||dirname(root)!==privateRoot)fail();await fs.rm(root,{recursive:true,force:true})}
+ let live=true,closing,retired=false
+ const rootIdentity=await fs.lstat(root,{bigint:true})
+ const originalRoot=async()=>{
+  if(await physical(root,{privateDir:true})!==root||dirname(root)!==privateRoot)fail()
+  const actual=await fs.lstat(root,{bigint:true})
+  if(actual.dev!==rootIdentity.dev||actual.ino!==rootIdentity.ino||actual.birthtimeNs!==rootIdentity.birthtimeNs)fail()
+ }
+ function dispose({retain=false}={}){
+  if(closing)return closing
+  live=false
+  closing=(async()=>{
+   await originalRoot()
+   // Native update cannot atomically delete this exact inode by pathname.
+   // Keep only the static, verified thin environment inert. Ordinary
+   // historical stop cleanup remains outside the update receipt path.
+   if(retain){await verifyEnv(true);await originalRoot();retired=true;return}
+   await fs.rm(root,{recursive:true,force:true})
+  })()
+  return closing
+ }
+ async function confirmRetired(){
+  if(!retired||live||!closing)fail()
+  await closing;await originalRoot();await verifyEnv(true);await originalRoot()
+  return true
+ }
  async function checkDir(p,expected){const names=(await fs.readdir(await physical(p,{privateDir:true}))).sort()
    if(names.join('|')!==expected.sort().join('|'))fail()}
- async function verifyEnv(){if(!live)fail()
+ async function verifyEnv(retirement=false){if(!live&&!retirement)fail()
    await checkDir(root,['bin','lib','pyvenv.cfg']);await checkDir(bin,['python']);await checkDir(lib,['python'+pyMinor]);await checkDir(pyLib,['site-packages']);await checkDir(site,['pair-document-toolbox.pth'])
    if(!(await fs.lstat(python)).isSymbolicLink()||await fs.readlink(python)!==approved.pythonPath||await fs.realpath(python)!==approved.pythonPath)fail()
    if(!(await checkedFile(cfg,4096)).equals(cfgBytes)||!(await checkedFile(pth,8192)).equals(pthBytes))fail()
@@ -131,6 +154,6 @@ export async function createStandardToolboxRuntime({profile,privateRoot,resolveP
   const workspaceDependencies=Object.freeze({python,pythonPackages:site,pythonDistributions:dists})
   const value=Object.freeze({root,pythonPath:python,pythonVersion:version,manifestSha256:receipt,workspaceDependencies})
   const resolveVerified=async()=>{await verifyEnv();if((await resolveBase()).pythonPath!==approved.pythonPath)fail();await verifyMembers(wheels);await verifyEnv();return value}
-  return Object.freeze({resolveVerified,resolve:async()=>(await resolveVerified()).workspaceDependencies,dispose})
+  return Object.freeze({resolveVerified,resolve:async()=>(await resolveVerified()).workspaceDependencies,dispose,confirmRetired})
  }catch(err){await dispose();throw err}
 }

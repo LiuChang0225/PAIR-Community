@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "upstreamCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "upstreamTree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+  "historicalPatchSha256": "c4bd5ec88cf2770bf203f328bb0ccced6f558bb59fd3e14cd1f83ea9fd0f7285",
+  "historicalLockSha256": "47a16b83e9ab46ca324119b7e513c65f217f1524861480fc2886a04f28d8765a",
+  "files": {
+    "packages/workspace/workspace/src/default-directory-prepare.ts": {
+      "source": "default-directory-prepare.ts",
+      "upstreamBefore": null,
+      "sha256": "1bb79bb5069df4fc7c1d1c4c915568579f2617707b8dd7586cce9156a663957b"
+    },
+    "packages/workspace/workspace/src/default-directory-worker.mjs": {
+      "source": "default-directory-worker.mjs",
+      "upstreamBefore": null,
+      "sha256": "8fe8e57163e45243edae262432c28080a743ce5fa2996ec6885f19a959a6f67b"
+    }
+  }
+}

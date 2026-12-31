@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {chmod,copyFile,lstat,mkdir,mkdtemp,readFile,readdir,realpath,rm} from 'node:fs/promises'
 import {dirname,join} from 'node:path'
-import {applyLockedPatch} from './composition.mjs'
+import {applyMarkdownDocumentSources,readMarkdownDocumentSources} from '../../packages/host-integration/markdown-document/compose.mjs'
 import {upstreamLock,verifyUpstreamInputs} from './upstream.mjs'
 
 const pkg='packages/client/ui-primitives'
@@ -61,7 +61,8 @@ export async function stageMarkdownDocumentHost({src,sourceRevision,buildUpstrea
   await verifyUpstreamInputs(buildUpstream)
   const origin=JSON.parse(await bytesAt(buildUpstream,'.pair-upstream-origin.json'))
   assert.deepEqual(origin,{source:'vendored-git-tree',commit:upstreamLock.commit,tree:upstreamLock.tree,lock:upstreamLock.pnpmLockSha256})
-  const patchName='patches/dsh/markdown-document-adapter',patch=await bytesAt(src,patchName+'.patch'),lockBytes=await bytesAt(src,patchName+'.lock.json'),lock=JSON.parse(lockBytes)
+  const {lock:sourceLock,lockBytes,rows}=await readMarkdownDocumentSources(src)
+  const lock=Object.fromEntries(rows.map(row=>[row.target,[row.before,row.expected]]))
   checkedRows(lock)
   const vendor=join(src,'vendor/dsh'),prefix='upstream/'+pkg+'/'
   // Compare inputs to the source archive as well as the sealed baseline. The
@@ -79,7 +80,7 @@ export async function stageMarkdownDocumentHost({src,sourceRevision,buildUpstrea
     for(const dir of [tree,home,tmp])await mkdir(dir,{mode:0o700})
     const inputs=['node_modules','packages','scripts','vendor','package.json','pnpm-lock.yaml','pnpm-workspace.yaml',...(await readdir(buildUpstream)).filter(p=>/^tsconfig[.\w-]*\.json$/.test(p))]
     execFileSync('/bin/cp',['-cRp',...inputs.map(p=>join(buildUpstream,p)),tree],{timeout:180000})
-    await applyLockedPatch(tree,join(src,patchName+'.patch'),lock)
+    await applyMarkdownDocumentSources(tree,{sourceRoot:src})
     // Release builds read lib/types, not src. Re-emit types/JS first with a
     // fresh tsbuildinfo; reusing a donor's prebuilt client would silently drop
     // the adapter. Build-only toolchain never enters the runtime.
@@ -103,7 +104,7 @@ export async function stageMarkdownDocumentHost({src,sourceRevision,buildUpstrea
     }
     assert(changed.includes(prefix+'lib/client.js')&&changed.includes(prefix+'lib/client.js.map'))
     return {kind:'rebuilt-existing-native-ui-primitives',sourceRevision,upstreamRevision:upstreamLock.commit,packagePath:pkg,
-      patchSha256:sha(patch),lockSha256:sha(lockBytes),node:process.versions.node,sourceLocks:lock,
+      historicalPatchSha256:sourceLock.historicalPatchSha256,sourceLockSha256:sha(lockBytes),node:process.versions.node,sourceLocks:lock,
       packageJsonSha256:sha(await bytesAt(cwd,'package.json')),compiledArtifactCount:built.length,addedRuntimePackages:0,artifacts,changed}
   }finally{await rm(scratch,{recursive:true,force:true})}
 }

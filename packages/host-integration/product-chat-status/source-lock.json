@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "upstreamCommit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
+  "upstreamTree": "432f09ce4b1e2da2c51a6e1c567bf2046d992018",
+  "historicalPatchSha256": "81dbb4449ed87d6fb615ef85895d4a0d64bf61d898b35154765cfe91601b6f40",
+  "historicalLockSha256": "72a233e76471cac9cab0ec331803f6bbebde241d1dd403f20741a4aea9810a5c",
+  "remainingPatchSha256": "aac48d0882df2b9081e1a9dfb3172d9122581fae6af0a00729a10a0b572d4ba0",
+  "remainingLockSha256": "5ad8ebc97e98f6ba6ee3689ee3b2c97997812a72908d14d8cce9e8795f4accc5",
+  "files": {
+    "packages/client/ui-chat/src/client/locale.ts": {
+      "source": "src/packages/client/ui-chat/src/client/locale.ts",
+      "upstreamBefore": "ce5d01a641dfad6d4355cb6733a8e23420cbeee5bd0fe2e26aaa3f41dce59ef2",
+      "sha256": "d0087e3627a3eea4a779340f69dd03660bd7a3178f27d6fa57605b2a78953191"
+    },
+    "packages/client/ui-chat/tests/running-status.client.spec.tsx": {
+      "source": "src/packages/client/ui-chat/tests/running-status.client.spec.tsx",
+      "upstreamBefore": "0f67e75ba471697c10bbeb2bcffdf1baec35d01185b34e3737016915faabff00",
+      "sha256": "f55c43fd911d9dd46ecde74839c0bc01f5c542ef0763e876bfbd702122b97ba1"
+    },
+    "packages/client/ui-chat/tests/chat-view.client.spec.tsx": {
+      "source": "src/packages/client/ui-chat/tests/chat-view.client.spec.tsx",
+      "upstreamBefore": "84458f2898019c9d30838e66ca2c07b6247d128105cd84c0f36758e91847d234",
+      "sha256": "e76dd0882dfd9770b3819fa6506fcffadabe4b80a768edbe1848e27a72703b30"
+    }
+  },
+  "previousRemainingPatchSha256": "ff08971fb091dfad58c855011be22d72b94207a2e5f4ebd6ec6f31db7dd6c07d",
+  "previousRemainingLockSha256": "7e9c2e09a267fc792967d445a59b312835361fa950bc5a76e0151cf6aab3863e"
+}

@@ -440,5 +440,5 @@ export function createKcShareCandidates({kcRoot,pythonPath,jobRoot,transactionRo
     if(typeof input.confirmAllWritersStopped!=='function')fail('KC_SHARE_EXCLUSIVE_WINDOW_REQUIRED')
     return service.recoverLock({...opts,reviewer:input.reviewer,confirmAllWritersStopped:proof=>waitApproval(input.confirmAllWritersStopped,{...proof,targetPin:opts.targetPin},opts.signal)})
   })}
-  return Object.freeze({audit,prepare,...(process.platform!=='win32'||windowsRetained?{prepareExisting}:{}),preview,readInventory,readOutput,readChanges,readChange,readOriginalResult,approve,approveExisting,approvalDisposition,cancel,cancelExisting,statusExisting,recoverExisting,recoverExistingLock,close})
+  return Object.freeze({updateIdle:()=>rows.size===0&&preparing.size===0&&cleanupJobs.size===0,audit,prepare,...(process.platform!=='win32'||windowsRetained?{prepareExisting}:{}),preview,readInventory,readOutput,readChanges,readChange,readOriginalResult,approve,approveExisting,approvalDisposition,cancel,cancelExisting,statusExisting,recoverExisting,recoverExistingLock,close})
 }

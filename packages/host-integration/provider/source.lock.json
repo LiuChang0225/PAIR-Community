@@ -27,7 +27,7 @@
     "provider-account-remotes.mjs": "a77243fc4a9b1d610b1f8166a74605c21565dc67ef9c97f09dce73aae5020acb",
     "provider-account-wire.mjs": "c88206f04b3e5bb29da54a6301f731bf8c38f79edd1c6758523f922cbcbacfd6",
     "azure-auth.mjs": "2970fd75a25620a59041a7bbb5db17c56c9994e00b49f5d985e6e1334d7457b7",
-    "package.json": "b81c128296aa45ac9354673e561cba25807aa6897a4a1a41332eeb21b86bff42"
+    "package.json": "8cb9b9edd7118e02faedb5639bb2170b81ffe2a0481f52566bc61996286619c6"
   },
   "azureLockSha256": "d157e37de230f8abfc3d1febcb2d67b322d00f7ee8a9e5769f21bc9cb78357d9",
   "localCandidate": false,

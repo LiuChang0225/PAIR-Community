@@ -1,7 +1,7 @@
 // Canonical, platform-independent build artefact. The source stage comes
 // from the existing pinned native Provider compiler and SDK island builder.
 // File selection/content/modes come from the exact independently reviewed
-// predecessor file selection plus the Community license notices, not npm-packlist, filesystem modes, or a tar binary.
+// predecessor archive, not npm-packlist, filesystem modes, or a tar binary.
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {lstat,readdir,readFile,realpath} from 'node:fs/promises'
@@ -44,11 +44,11 @@ function validateLock(bytes,expected){
  assert.equal(hash(bytes),expected.payloadLockSha256,'Canonical reviewed payload selection lock differs')
  const lock=JSON.parse(bytes)
  assert.equal(lock.schema,1);assert.equal(lock.version,expected.version)
- assert.equal(lock.predecessor.version,'0.4.0-alpha.15')
- assert.equal(lock.predecessor.sha256,'35e8dea3824c0ac5b5e4d40ab0520195dbdf9634acf346abcfa43c9aeb3d73b9')
+ assert.equal(lock.predecessor.version,'0.4.0-alpha.13')
+ assert.equal(lock.predecessor.sha256,'cfcd7b93fc31f04a8bd4370aeddbb4df353d56578437f8a64ade893c9d6684dc')
  assert.equal(lock.predecessor.memberCount,18424)
  assert.equal(lock.memberCount,expected.memberCount);assert.equal(lock.members.length,lock.memberCount)
- assert.equal(lock.logicalBytes,expected.logicalBytes);assert.equal(lock.omittedStageMembers.length,9)
+ assert.equal(lock.logicalBytes,expected.logicalBytes);assert.equal(lock.omittedStageMembers.length,12)
  const names=new Set(),folded=new Set();let prev='',total=0,executables=0
  for(const row of lock.members){
   assert(Array.isArray(row)&&row.length===4)
@@ -58,7 +58,7 @@ function validateLock(bytes,expected){
   if(mode===0o755)executables++
   names.add(name);folded.add(name.toLowerCase());prev=name;total+=size
  }
- assert.equal(total,lock.logicalBytes);assert.equal(executables,7);assert(names.has('package.json'));assert.equal([...names].filter(n=>n.endsWith('/PAIR-UPSTREAM-LICENSE.txt')).length,3,'Missing redistributed Pi license notices')
+ assert.equal(total,lock.logicalBytes);assert.equal(executables,7);assert(names.has('package.json'))
  for(const name of lock.omittedStageMembers){validPath(name);assert(!folded.has(name.toLowerCase()));folded.add(name.toLowerCase());names.add(name)}
  return {lock,names}
 }

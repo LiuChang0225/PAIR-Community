@@ -1,0 +1,195 @@
+{
+  "schema": 1,
+  "scope": "A2d-native-source-candidate-only-not-published-release",
+  "platform": "darwin-arm64",
+  "prior": {
+    "catalogSha256": "06aa52aa41cad1fb1a3b6e759b18ae077deb1fecb6c0ff28fdf4ef39d8e8a55a",
+    "catalog": {
+      "schema": 1,
+      "cohort": "pair-alpha17-five-native-source-fixture",
+      "packages": [
+        {
+          "name": "@pair/llm-provider-canonical",
+          "version": "0.4.0-alpha.17",
+          "archive": "pair-standard-seeds/pair-llm-provider-canonical-0.4.0-alpha.17.tgz",
+          "bytes": 20770950,
+          "sha256": "2fcf630b8f533eceef95cf936e05108376423aa80bce73dbeef4605070ec3bd7",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/llm-provider-canonical.members.json",
+          "memberRosterSha256": "1471c2d1254c062929d25c5dc76332bbaee3b7bfea8ff44617ae7e4c31ea6431",
+          "memberCount": 18424
+        },
+        {
+          "name": "@pair/document-processing",
+          "version": "0.1.2",
+          "archive": "pair-standard-seeds/pair-document-processing-0.1.2.tgz",
+          "bytes": 624867,
+          "sha256": "2945accc96e9ca02286636db492d65eb41c7ef5fce83e4784f71643d7b59f950",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/document-processing.members.json",
+          "memberRosterSha256": "7389060eb34bce585a2403ec39dabf882cac71a35260f26cebc470df47c0d2a3",
+          "memberCount": 108
+        },
+        {
+          "name": "@pair/kb-lite",
+          "version": "0.1.0-rc.3",
+          "archive": "pair-standard-seeds/pair-kb-lite-0.1.0-rc.3.tgz",
+          "bytes": 4562370,
+          "sha256": "cc81021cf247b5d7a7be0b15bdb1a47497788b8824e58ca0da9d2cc9581966a3",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/kb-lite.members.json",
+          "memberRosterSha256": "70e20d0de77f4e048314d88c585b02c21dab6ed0d1ef03478358feb544029fd0",
+          "memberCount": 272
+        },
+        {
+          "name": "@pair/meeting-notes",
+          "version": "0.4.0-rc.1-pair.4",
+          "archive": "pair-standard-seeds/pair-meeting-notes-0.4.0-rc.1-pair.4.tgz",
+          "bytes": 1238248,
+          "sha256": "ae2e04e3e1974ced4abb32f6b0da395357027f658511c5667b1f47b8d2c64fcd",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/meeting-notes.members.json",
+          "memberRosterSha256": "3c27bf07cd706d765cc57b0ea435e3f6d816d01b66996b61201c63ea2ba6985e",
+          "memberCount": 881
+        },
+        {
+          "name": "@pair/skill-center",
+          "version": "0.4.0-rc.1-pair.4",
+          "archive": "pair-standard-seeds/pair-skill-center-0.4.0-rc.1-pair.4.tgz",
+          "bytes": 5490350,
+          "sha256": "d22cccb3fc5d76afb1863e068d66f03ef521f5869d942bb37c70829d7af349d8",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/skill-center.members.json",
+          "memberRosterSha256": "0f756bcd69dc19ba2c4b6d613839d9c3dc17fd80b5fcf3a2cb7dad0fe03fc099",
+          "memberCount": 4494
+        }
+      ]
+    }
+  },
+  "next": {
+    "catalogSha256": "f31b3434a7e2408f06b7912bff83b1c3669b9f2b4afa6a6ef2e708f8e09cce09",
+    "catalog": {
+      "schema": 2,
+      "cohort": "pair-alpha17-six-native-source-fixture",
+      "packages": [
+        {
+          "name": "@pair/llm-provider-canonical",
+          "version": "0.4.0-alpha.17",
+          "archive": "pair-standard-seeds/pair-llm-provider-canonical-0.4.0-alpha.17.tgz",
+          "bytes": 20770950,
+          "sha256": "2fcf630b8f533eceef95cf936e05108376423aa80bce73dbeef4605070ec3bd7",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/llm-provider-canonical.members.json",
+          "memberRosterSha256": "1471c2d1254c062929d25c5dc76332bbaee3b7bfea8ff44617ae7e4c31ea6431",
+          "memberCount": 18424
+        },
+        {
+          "name": "@pair/document-processing",
+          "version": "0.1.2",
+          "archive": "pair-standard-seeds/pair-document-processing-0.1.2.tgz",
+          "bytes": 624867,
+          "sha256": "2945accc96e9ca02286636db492d65eb41c7ef5fce83e4784f71643d7b59f950",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/document-processing.members.json",
+          "memberRosterSha256": "7389060eb34bce585a2403ec39dabf882cac71a35260f26cebc470df47c0d2a3",
+          "memberCount": 108
+        },
+        {
+          "name": "@pair/kb-lite",
+          "version": "0.1.0-rc.3",
+          "archive": "pair-standard-seeds/pair-kb-lite-0.1.0-rc.3.tgz",
+          "bytes": 4562370,
+          "sha256": "cc81021cf247b5d7a7be0b15bdb1a47497788b8824e58ca0da9d2cc9581966a3",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/kb-lite.members.json",
+          "memberRosterSha256": "70e20d0de77f4e048314d88c585b02c21dab6ed0d1ef03478358feb544029fd0",
+          "memberCount": 272
+        },
+        {
+          "name": "@pair/meeting-notes",
+          "version": "0.4.0-rc.1-pair.4",
+          "archive": "pair-standard-seeds/pair-meeting-notes-0.4.0-rc.1-pair.4.tgz",
+          "bytes": 1238248,
+          "sha256": "ae2e04e3e1974ced4abb32f6b0da395357027f658511c5667b1f47b8d2c64fcd",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/meeting-notes.members.json",
+          "memberRosterSha256": "3c27bf07cd706d765cc57b0ea435e3f6d816d01b66996b61201c63ea2ba6985e",
+          "memberCount": 881
+        },
+        {
+          "name": "@pair/skill-center",
+          "version": "0.4.0-rc.1-pair.4",
+          "archive": "pair-standard-seeds/pair-skill-center-0.4.0-rc.1-pair.4.tgz",
+          "bytes": 5490350,
+          "sha256": "d22cccb3fc5d76afb1863e068d66f03ef521f5869d942bb37c70829d7af349d8",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/skill-center.members.json",
+          "memberRosterSha256": "0f756bcd69dc19ba2c4b6d613839d9c3dc17fd80b5fcf3a2cb7dad0fe03fc099",
+          "memberCount": 4494
+        },
+        {
+          "name": "@pair/llm-provider-models-ui",
+          "version": "0.4.0-alpha.17",
+          "archive": "pair-standard-seeds/pair-llm-provider-models-ui-0.4.0-alpha.17.tgz",
+          "bytes": 311627,
+          "sha256": "2fceb6d11a8f98b41bcb31713c15a9d03cfa948005a41f5e2fcb42468a023b38",
+          "platforms": [
+            "darwin-arm64"
+          ],
+          "memberRoster": "pair-standard-seeds/llm-provider-models-ui.members.json",
+          "memberRosterSha256": "8d769743aa87dc91dc8754b97374a0d61765f7bec14b87a02729337da5fd394c",
+          "memberCount": 18
+        }
+      ],
+      "modelsPair": {
+        "version": "0.4.0-alpha.17",
+        "backend": "@pair/llm-provider-canonical",
+        "backendSha256": "2fcf630b8f533eceef95cf936e05108376423aa80bce73dbeef4605070ec3bd7",
+        "ui": "@pair/llm-provider-models-ui",
+        "uiSha256": "2fceb6d11a8f98b41bcb31713c15a9d03cfa948005a41f5e2fcb42468a023b38",
+        "uiMemberRosterSha256": "8d769743aa87dc91dc8754b97374a0d61765f7bec14b87a02729337da5fd394c",
+        "uiMemberCount": 18,
+        "wireSha256": {
+          "providerAccount": "256c39e64439967800f64a06240957416bc8548d1a5c8593449eacbc808b6d72",
+          "azureSetup": "716cabd7de42eb85f96bdafff848de1f5d85651132556e1517fd0f5641a39aef"
+        }
+      }
+    }
+  },
+  "modelsSourceRosterSha256": "a8458db4f1644196117bd4b27dc4f72aee25f572b7f7de11d8b3c064c5fe8f02",
+  "approvedUiBuildReceiptSha256": "a38b8db664fae632b3ce03802d0eb4d0db83f3a4d99a5f43427790b70f5fa5ad",
+  "approvedUiLifecycleReceiptSha256": "965f317a8e56bbe8a24a8659e674fe1c8d596666aca75c5a4db4d433f281e55a",
+  "originalCompatibleEditor": {
+    "name": "@deepseek-ai/dsh-client-ui-settings-models",
+    "version": "0.4.0-rc.1",
+    "pairedVersion": "0.4.0-alpha.17",
+    "compiledFromSourceHostRevision": "3379b43ca489b7ac1e94dc9f1451c0ae9b1daafe",
+    "sourceBuildLifecycleReceiptSha256": "bd9e169f9dc8421d28838cfdccad39ed32bc57058a16302011f831b515df0f39",
+    "files": {
+      "package.json": "bcf04d4ed322dc7ea4bebec3ed9b707580120bbf4afb18e8502232dacdc42a5f",
+      "lib/index.js": "a5209a81f8953d5dc249ca78cf3b404d419932e52706a46c801b4635e6936490",
+      "lib/client.js": "001584cd3762992bff807297dff7af41045b74f841422a5867f7c174e8a4daee",
+      "lib/client.js.map": "f8f7c94fc7f0423a9d5bbaf880cd5e4b4584d0181b712fa0cd543b77f76ce450"
+    }
+  }
+}

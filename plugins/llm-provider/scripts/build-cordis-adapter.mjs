@@ -33,8 +33,19 @@ for(const [name,hash] of Object.entries(locked)){
   const bytes=await readFile(join(donor,name)); if(sha(bytes)!==hash)throw Error('BUNDLE_ADAPTER_UNREVIEWED_DONOR_MEMBER: '+name);
   files.set(name,bytes);
 }
-files.set('provider-connection-test.mjs',await readFile(join(root,'src','provider-connection-test.mjs')));
-files.set('dsh-azure-native.mjs',await readFile(join(root,'src','dsh-azure-native.mjs')));
+// The frozen native donor is intentionally distinct from the two maintained
+// shared modules. Pin and record their real source bytes instead of silently
+// replacing reviewed donor members with whatever happens to be in src/.
+const sourceOverrides=JSON.parse(await readFile(join(root,'cordis-bundle','adapter','shared-source-overrides.lock.json'),'utf8'));
+const overrideNames=['provider-connection-test.mjs','dsh-azure-native.mjs'];
+if(sourceOverrides.schema!==1||!/^[a-f0-9]{40}$/.test(sourceOverrides.sourceRevision)||Object.keys(sourceOverrides.files).length!==2)throw Error('BUNDLE_ADAPTER_OVERRIDE_LOCK_INVALID');
+for(const name of overrideNames){
+  const record=sourceOverrides.files[name];
+  if(!record||record.source!=='src/'+name||!/^[a-f0-9]{64}$/.test(record.sha256))throw Error('BUNDLE_ADAPTER_OVERRIDE_LOCK_INVALID');
+  const bytes=await readFile(join(root,record.source));
+  if(sha(bytes)!==record.sha256)throw Error('BUNDLE_ADAPTER_UNREVIEWED_SOURCE_OVERRIDE: '+name);
+  files.set(name,bytes);
+}
 files.set('addon-bridge.mjs',await readFile(join(root,'cordis-bundle','adapter','addon-bridge.mjs')));
 const addonAuth=files.get('azure-auth.mjs').toString();
 if(addonAuth.split("credentialKey('llm-pi-ai-azure',").length!==2)throw Error('BUNDLE_ADDON_AUTH_SCOPE_CHANGED');
@@ -54,7 +65,7 @@ const addonOnly=process.env.PAIR_PROVIDER_BUILD_ADDON_ONLY === '1';
 if(process.env.PAIR_PROVIDER_BUILD_ADDON_ONLY!==undefined&&!addonOnly)throw Error('BUNDLE_ADAPTER_BUILD_MODE_INVALID');
 for(const mode of addonOnly?['addon']:['stock','pair','addon'])files.set(mode+'.mjs',transformAdapter(entry,{mode}));
 if(addonOnly)for(const filename of ['azure-auth.mjs','provider-account-remotes.mjs','provider-account-wire.mjs'])files.delete(filename);
-const receipt={donorSha256:sha(entry),sharedAzureSetup:shared,files:Object.fromEntries([...files].map(([name,body])=>[name,sha(body)]))};
+const receipt={donorSha256:sha(entry),sharedAzureSetup:shared,sourceOverrides,files:Object.fromEntries([...files].map(([name,body])=>[name,sha(body)]))};
 await mkdir(out);
 for(const [name,body] of files) await writeFile(join(out,name),body,{flag:'wx'});
 await mkdir(join(out,'licenses'));

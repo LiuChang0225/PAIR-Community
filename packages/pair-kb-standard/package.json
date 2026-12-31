@@ -28,6 +28,5 @@
         "@deepseek-ai/dsh-client-ui-sidebar"
       ]
     }
-  },
-  "license": "MIT"
+  }
 }

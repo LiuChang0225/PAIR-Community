@@ -20,16 +20,36 @@ const json = async p => JSON.parse(await readFile(p, 'utf8'));
 const exists = async p => { try { await lstat(p); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
 const verify = (name, body, hash) => { if (sha(body) !== hash) throw Error('PAIR provider input or output did not match the source lock: '+name); };
 const inside = (dir,p) => { const r=relative(dir,p); return r!=='' && !isAbsolute(r) && r!=='..' && !r.startsWith('..'+sep); };
-// Community builds have one authority: the twelve source files included here.
-// Never inspect a user's installed application, credentials or another checkout.
-export async function readProviderSources({revision,files,providerSource = process.env.PAIR_PROVIDER_SOURCE}) {
+const git = (cwd,args) => run('git', ['-C',cwd,...args], {encoding:'buffer',windowsHide:true,maxBuffer:16*1024*1024,
+  env: {...process.env,GCM_INTERACTIVE:'never',GIT_TERMINAL_PROMPT:'0'}});
+
+// Both the provider host and Models UI use the same content cache. A local
+// authorized clone is optional; read its committed objects, never dirty files.
+export async function readProviderSources({upstream,revision,files,providerSource = process.env.PAIR_PROVIDER_SOURCE}) {
   if (![lock.providerRevision,lock.uiRevision].includes(revision)) throw Error('Unpinned PAIR provider revision');
   if (!Array.isArray(files) || !files.length || files.some(f=> typeof f!=='string' || !/^[A-Za-z0-9_.\/-]+$/.test(f) ||
      f.startsWith('/') || f.split('/').some(s=>!s || s==='.' || s==='..' || s.toLowerCase()==='.git'))) throw Error('Invalid provider source file list');
-  if (providerSource || (process.env.PAIR_PROVIDER_INPUT_MODE !== undefined && process.env.PAIR_PROVIDER_INPUT_MODE !== 'mirror'))
-    throw Error('Community builds accept only the checked-in Provider source mirror.');
-  return readVerifiedProviderMirror({revision,files});
+  // Default to checked-in source. No private repository fetch fallback.
+  const inputMode=process.env.PAIR_PROVIDER_INPUT_MODE ?? (providerSource ? 'git' : 'mirror');
+  if(inputMode!==undefined && inputMode!=='git' && inputMode!=='mirror') throw Error('Invalid PAIR_PROVIDER_INPUT_MODE (git or mirror)');
+  if(inputMode==='mirror') {
+    if(providerSource)throw Error('Choose either the verified Provider mirror or PAIR_PROVIDER_SOURCE, not both');
+    return readVerifiedProviderMirror({revision,files});
+  }
+  // The public product never fetches another PAIR repository. An explicit
+  // authorized local checkout remains a legacy source provenance audit input.
+  if(!providerSource)throw Error('Explicit local Provider source required for git audit; Community builds use the checked-in mirror.');
+  const cache=resolve(providerSource);
+  const has=async()=>{try{await git(cache,['cat-file','-e',revision+'^{commit}']);return true}catch{return false}};
+  if (!await has()) throw Error('The authorized PAIR_PROVIDER_SOURCE Git repository lacks commit '+revision);
+  const result=Object.create(null);
+  for (const f of files) {
+    try {result[f]=(await git(cache,['cat-file','blob',revision+':'+f])).stdout;}
+    catch {throw Error('Cannot read pinned provider file '+f+' at '+revision);}
+  }
+  return result;
 }
+
 export async function renderProvider({upstream,providerSource}) {
   const files=Object.keys(lock.providerInputs);
   const inputs=await readProviderSources({upstream,revision:lock.providerRevision,files,providerSource});
@@ -192,7 +212,7 @@ export async function verifyNativeProviderStage(stage) {
       adapter.current=()=>({models:{getModels:()=>[{id:'fixture-deployment',name:'fixture',input:['text']}]}});
       adapter.profileOf=()=>selected;
       assert.equal((await adapter.listModels('azure')).length,1);
-      available=false;assert.deepEqual(await adapter.listModels('azure'),[]);
+      available=false;if(canonical)assert.equal((await adapter.listModels('azure')).length,1);else assert.deepEqual(await adapter.listModels('azure'),[]);
       assert.equal(localChecks,2);assert.equal(tokenRequests,0);
       selected=entra;assert.equal((await adapter.listModels('azure')).length,1);
       assert.equal(localChecks,2);assert.equal(tokenRequests,1);

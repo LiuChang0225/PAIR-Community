@@ -21,7 +21,7 @@ artifacts and private temporary receipts do not grant unrelated file access or
 write an original. Any unresolved license or company approval of local donor
 runtime remains a distinct release qualification.
 
-## Windows standard profile candidate (0.1.3-community.1)
+## Windows standard profile candidate (0.1.2)
 
 A migrated native PAIR host reuses the already sealed Windows x64 Python
 3.14.11 and exact document libraries (including pypdf 7.2). This package does

@@ -35,7 +35,7 @@ export async function packCanonicalProvider({root,sourceStage,output}){
  assertCanonicalArchiveReceipt(packed.receipt,canonicalLock.archive);
  const archive=join(out,'pair-llm-provider-canonical-'+canonicalLock.canonicalVersion+'.tgz'),bytes=packed.archiveBytes;
  await writeFile(archive,bytes,{flag:'wx'});
- const receipt={schema:'pair-canonical-provider-package/v1',name:canonicalLock.canonicalPackage,version:canonicalLock.canonicalVersion,providerRevision:canonicalLock.providerInput,basePairRevision:canonicalLock.pairInput,sizeBytes:bytes.length,sha256:sha(bytes),runtime,files:canonicalLock.output,normalizedArchive:packed.receipt};
+ const receipt={schema:'pair-canonical-provider-package/v1',name:canonicalLock.canonicalPackage,version:canonicalLock.canonicalVersion,providerRevision:canonicalLock.providerInput,basePairRevision:canonicalLock.pairInput,canonicalSourceLockSha256:sha(await readFile(new URL('./canonical.lock.json',import.meta.url))),activeAuthSeamSha256:canonicalLock.authSeamSha256,sizeBytes:bytes.length,sha256:sha(bytes),runtime,files:canonicalLock.output,normalizedArchive:packed.receipt};
  await writeFile(join(out,'receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx'});
  return {archive,receipt};
 }

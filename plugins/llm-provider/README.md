@@ -15,3 +15,7 @@ Existing provider names identify their respective services. GitHub Copilot, Azur
 Use the Node version in the parent repository and the test commands in this component’s [manifest](package.json). Local, mock and syntax checks do not establish whether an enterprise account, MFA policy or Windows package works. Only the Community Release for the tested version can make product-delivery claims. Keep private profiles and diagnostic screenshots out of public history.
 
 PAIR-authored contributions are [MIT](LICENSE); keep [upstream notices](cordis-bundle/adapter/NOTICE.md) and each dependency’s original license. The npm publishing guard is independent of the source license.
+
+## Current Community host candidate
+
+The current canonical source build retains a single host-owned Provider and the native Models settings row. It is compiled using the pinned host SDK and checked-in reviewed source. The six-component cohort verifies current package bytes and paired wire identities. Windows source qualification is separate from real cloud-account testing, private deployment, and redistribution assessment.

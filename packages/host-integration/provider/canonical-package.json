@@ -1,6 +1,6 @@
 {
   "name": "@pair/llm-provider-canonical",
-  "version": "0.4.0-community.1",
+  "version": "0.4.0-community.2",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -44,5 +44,10 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LiuChang0225/PAIR-Community.git",
+    "directory": "plugins/llm-provider"
   }
 }
