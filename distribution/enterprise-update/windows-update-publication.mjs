@@ -35,7 +35,7 @@ const absent=p=>{try{lstatSync(p);return false}catch(e){if(e?.code==='ENOENT')re
 const invalid=h=>h===0||h===0n||h===-1||h===-1n||h===0xffffffffffffffffn
 const extended=p=>'\\\\?\\'+p
 const pointerPresent=p=>p!==null&&p!==undefined&&p!==0&&p!==0n
-function api(req){
+function api(req,probeDiagnostic=false){
  const entry=req.resolve('koffi'),pkg=JSON.parse(readFileSync(path.join(path.dirname(entry),'package.json'),'utf8'))
  check(pkg.name==='koffi'&&pkg.version==='3.1.1','PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
  const koffi=req('koffi'),kernel=koffi.load('kernel32.dll'),adv=koffi.load('advapi32.dll')
@@ -52,7 +52,11 @@ function api(req){
   free:k('LocalFree','intptr',['intptr']),
   security:a('GetSecurityInfo','uint32',['intptr','int','uint32','void*','void*','void*','void*','void*']),
   sidLength:a('GetLengthSid','uint32',['void*']),
-  control:a('GetSecurityDescriptorControl','int',['void*','void*','void*'])
+  control:a('GetSecurityDescriptorControl','int',['void*','void*','void*']),
+  ...(probeDiagnostic?{
+   probeAclInfo:a('GetAclInformation','int',['void*','void*','uint32','int']),
+   probeGetAce:a('GetAce','int',['void*','uint32','void*'])
+  }:{})
  }
 }
 const ACCESS_READ=0x80000000,ACCESS_WRITE=0xc0000000,DELETE=0x00010000,READ_SHARE=1,WRITE_SHARE=2,DELETE_SHARE=4
@@ -74,7 +78,7 @@ function observe(k,h,expectedPath,isDirectory){
 }
 // Preserve actual native owner/DACL, not arbitrary security descriptor text.
 // The admitted profile's existing ordinary-access policy remains separate.
-function acl(k,h){
+function acl(k,h,probeCapture){
  const owner=Buffer.alloc(8),dacl=Buffer.alloc(8),sd=Buffer.alloc(8)
  const e=k.security(h,1,1|4,owner,null,dacl,null,sd)
  if(e!==0)fail('PAIR_UPDATE_WIN_ACL',e)
@@ -89,8 +93,60 @@ function acl(k,h){
   // Present non-null DACL; preserve owner, ACE bytes and protection/inheritance flags.
   check((ctrl.readUInt16LE(0)&4)!==0,'PAIR_UPDATE_WIN_ACL')
   const identity=Buffer.concat([Buffer.from(k.koffi.decode(sid,'uint8_t',sidLen)),Buffer.from(k.koffi.decode(access,'uint8_t',aclLen)),ctrl])
+  // The original fingerprint remains authoritative. Diagnostic-only
+  // observations use the very same returned descriptor before LocalFree.
+  if(probeCapture)try{probeCapture(probeAclParts(k,access,identity.subarray(0,sidLen),identity.subarray(sidLen,sidLen+aclLen),ctrl.readUInt16LE(0),revision.readUInt32LE(0)))}catch{probeCapture(null)}
   return sha(identity)
  }finally{if(pointerPresent(k.free(descriptor)))fail('PAIR_UPDATE_WIN_ACL_CLOSE')}
+}
+// Qualification-only descriptor decomposition. No rights/ACE rewriting,
+// sorting or acceptance change. GetAclInformation identifies allocated
+// slack; GetAce returns exact ordered ACE bytes. Raw values stay private.
+function probeAclParts(k,access,owner,raw,control,descriptorRevision){
+ const basic={owner:sha(owner),raw:sha(raw),control,descriptorRevision,allocated:raw.length,headerPadding:sha(Buffer.from([raw[1],raw[6],raw[7]]))}
+ try{
+ const size=Buffer.alloc(12),revision=Buffer.alloc(4)
+ check(k.probeAclInfo(access,size,size.length,2)&&k.probeAclInfo(access,revision,revision.length,1),'PAIR_UPDATE_WIN_ACL')
+ const count=size.readUInt32LE(0),used=size.readUInt32LE(4),free=size.readUInt32LE(8),aclRevision=revision.readUInt32LE(0)
+ check(used>=8&&used+free===raw.length&&count===raw.readUInt16LE(4)&&aclRevision===raw[0]&&count<=16381,'PAIR_UPDATE_WIN_ACL')
+ const aces=[];let total=8
+ for(let i=0;i<count;i++){
+  const ptr=Buffer.alloc(8)
+  check(k.probeGetAce(access,i,ptr),'PAIR_UPDATE_WIN_ACL')
+  const ace=k.koffi.decode(ptr,'void *')
+  check(pointerPresent(ace),'PAIR_UPDATE_WIN_ACL')
+  const head=Buffer.from(k.koffi.decode(ace,'uint8_t',4)),bytes=head.readUInt16LE(2)
+  check(bytes>=4&&total+bytes<=used,'PAIR_UPDATE_WIN_ACL')
+  const exact=Buffer.from(k.koffi.decode(ace,'uint8_t',bytes))
+  check(exact.equals(raw.subarray(total,total+bytes)),'PAIR_UPDATE_WIN_ACL')
+  aces.push(exact);total+=bytes
+ }
+ check(total===used,'PAIR_UPDATE_WIN_ACL')
+ return {...basic,nativeAceMetadataAvailable:true,aclRevision,count,used,free,orderedAceBytes:sha(Buffer.concat(aces)),unused:sha(raw.subarray(used))}
+ }catch{return {...basic,nativeAceMetadataAvailable:false}}
+}
+const probeControlBits=Object.freeze({ownerDefaulted:1,groupDefaulted:2,daclPresent:4,daclDefaulted:8,saclPresent:16,saclDefaulted:32,
+ daclUntrusted:64,serverSecurity:128,daclAutoInheritRequested:256,saclAutoInheritRequested:512,daclAutoInherited:1024,saclAutoInherited:2048,daclProtected:4096,saclProtected:8192,rmControlValid:16384,selfRelative:32768})
+function probeAclCompare(a,b){
+ if(!a||!b)return {available:false}
+ const both=a.nativeAceMetadataAvailable===true&&b.nativeAceMetadataAvailable===true
+ return {available:true,ownerSidEqual:a.owner===b.owner,rawDaclEqual:a.raw===b.raw,securityControlEqual:a.control===b.control,
+  descriptorRevisionEqual:a.descriptorRevision===b.descriptorRevision,allocatedSizeEqual:a.allocated===b.allocated,headerPaddingEqual:a.headerPadding===b.headerPadding,
+  nativeAceMetadataAvailable:both,aclRevisionEqual:both?a.aclRevision===b.aclRevision:null,aceCountEqual:both?a.count===b.count:null,
+  orderedAceBytesEqual:both?a.orderedAceBytes===b.orderedAceBytes:null,bytesInUseEqual:both?a.used===b.used:null,
+  unusedBytesCountEqual:both?a.free===b.free:null,unusedPaddingBytesEqual:both?a.unused===b.unused:null,
+  controlFlagsEqual:Object.fromEntries(Object.entries(probeControlBits).map(([name,bit])=>[name,(a.control&bit)===(b.control&bit)]))}
+}
+function probeFinalObservation(probeCase,role,prior,prepared,final,wanted,stageAbsent){
+ const expected=prior??prepared
+ return {scope:'native-windows-post-publication-boolean-observation',probeCase,role,operation:prior?'replace':'create',
+  identitySameAsPrepared:same(prepared.identity,final.identity),volumeSameAsPrepared:prepared.identity.volume===final.identity.volume,
+  fileIdSameAsPrepared:prepared.identity.id===final.identity.id,identitySameAsPrior:prior===null?null:same(prior.identity,final.identity),
+  securityFingerprintEqual:final.security===expected.security,digestEqual:final.digest===wanted,stageAbsent,
+  priorPreparedSecurityFingerprintEqual:prior===null?null:prior.security===prepared.security,
+  finalVsPriorAcl:prior===null?null:probeAclCompare(final.probeAcl,prior.probeAcl),
+  finalVsPreparedAcl:probeAclCompare(final.probeAcl,prepared.probeAcl),
+  preparedVsPriorAcl:prior===null?null:probeAclCompare(prepared.probeAcl,prior.probeAcl)}
 }
 const productWriters=new WeakMap()
 export function requireWindowsUpdatePublication(writer,profileRoot){
@@ -127,7 +183,7 @@ export function inspectWindowsUpdateStagePaths(profileRoot,generation,verified,h
  exactNames(stage,['channel.json','objects']);exactNames(objects,['sha256']);exactNames(hashRoot,files.slice(1).map(x=>x.leaf))
  return Object.freeze({hashRoot,files:Object.freeze(files.map(Object.freeze))})
 }
-function makeWriter(k,profileRoot,assertOwnerHeld){
+function makeWriter(k,profileRoot,assertOwnerHeld,probeCase){
  check(typeof assertOwnerHeld==='function','PAIR_UPDATE_WIN_OWNER_REQUIRED')
  check(ordinary(profileRoot)&&path.basename(profileRoot)==='profile')
  let poisoned=false
@@ -186,11 +242,12 @@ function makeWriter(k,profileRoot,assertOwnerHeld){
   let parentAcl
   const verifyParents=()=>{assertOwner();for(const p of parents)check(same(observe(k,p.handle,p.path,true),p.identity))
    if(parentAcl!==undefined)check(acl(k,parents.at(-1).handle)===parentAcl,'PAIR_UPDATE_WIN_ACL_CHANGED')}
-  const file=(p,h)=>{const before=observe(k,h,p,false),security=acl(k,h)
+  const file=(p,h)=>{let probeAcl
+    const before=observe(k,h,p,false),security=acl(k,h,probeCase?value=>{probeAcl=value}:undefined)
     const raw=readUpdatePhysical(n.parent,path.basename(p),1024*1024)
     const after=observe(k,h,p,false)
     check(same(before,after)&&before.size===after.size&&BigInt(raw.length)===BigInt(after.size)&&acl(k,h)===security,'PAIR_UPDATE_WIN_IDENTITY_CHANGED')
-    return {identity:before,security,digest:sha(raw),bytes:raw.length}}
+    return {identity:before,security,digest:sha(raw),bytes:raw.length,...probeCase?{probeAcl}:{}}}
   try{
    updatePhysicalDirectory(profileRoot);updatePhysicalDirectory(n.parent)
    // Hold every ancestor without delete sharing. The exact destination
@@ -240,6 +297,9 @@ function makeWriter(k,profileRoot,assertOwnerHeld){
    if(!moved)fail('PAIR_UPDATE_WIN_NATIVE_PUBLICATION',k.error())
    phase='final-file-flush'
    const finalHandle=open(destination,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH),final=file(destination,finalHandle)
+   if(probeCase)try{console.log(JSON.stringify(probeFinalObservation(probeCase,role,prior,prepared,final,wanted,absent(stage))))}catch{
+    try{console.log(JSON.stringify({scope:'native-windows-post-publication-boolean-observation',probeCase,role,operation:prior?'replace':'create',available:false}))}catch{}
+   }
    check(same(prepared.identity,final.identity)&&final.security===(prior??prepared).security&&final.digest===wanted&&absent(stage),'PAIR_UPDATE_WIN_PUBLISHED_CHANGED')
    if(!k.flush(finalHandle))fail('PAIR_UPDATE_WIN_FILE_FLUSH',k.error())
    verifyParents()
@@ -302,7 +362,7 @@ export function createWindowsUpdateMetadataPublication({runtimeRoot,base,manifes
 }
 /** Native capability probe only, exact two official locked dependency
  * archives prepared by the dedicated hosted runner, not a product route. */
-export function createWindowsUpdateMetadataProbe({assertOwnerHeld}){
+export function createWindowsUpdateMetadataProbe({assertOwnerHeld,control=false}){
  nativePlatform()
  const topology=process.env.GITHUB_REF==='refs/heads/qualification/windows-update-notice-topology-probe'
  check(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&process.env.GITHUB_REPOSITORY==='LiuChang0225/PAIR-Community'&&
@@ -310,8 +370,9 @@ export function createWindowsUpdateMetadataProbe({assertOwnerHeld}){
  const root='C:\\PAIR-QA\\update-publication',nm=path.join(root,'node_modules')
  // Qualification-only alternative topology. No caller-provided destination,
  // no existing profile, no product writer registration (WeakMap remains empty).
+ check(control===false||topology&&control===true,'PAIR_UPDATE_WIN_PROBE_SCOPE')
  let profileRoot=path.join(root,'profile')
- if(topology){
+ if(topology&&!control){
   const local=realpathSync(process.env.LOCALAPPDATA)
   check(ordinary(local)&&local.slice(0,3).toUpperCase()==='C:\\'&&typeof process.env.GITHUB_SHA==='string'&&/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA),'PAIR_UPDATE_WIN_PROBE_SCOPE')
   profileRoot=path.join(local,'PAIR-QA-Notice-Topology-Probe','data','profile')
@@ -321,5 +382,5 @@ export function createWindowsUpdateMetadataProbe({assertOwnerHeld}){
  const js=path.join(nm,'koffi','index.cjs'),binaryRoot=path.join(nm,'@koromix','koffi-win32-x64'),entry=path.join(binaryRoot,'index.js'),native=path.join(binaryRoot,'win32_x64','koffi.node')
  check(req.resolve('koffi')===js&&req.resolve('@koromix/koffi-win32-x64')===entry,'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
  for(const member of [js,entry,native])check(realpathSync(member)===member&&lstatSync(member).isFile()&&!lstatSync(member).isSymbolicLink()&&lstatSync(member).nlink===1,'PAIR_UPDATE_WIN_NATIVE_DEPENDENCY')
- return makeWriter(api(req),profileRoot,assertOwnerHeld)
+ return makeWriter(api(req,topology),profileRoot,assertOwnerHeld,topology?(control?'c-control':'localappdata'):undefined)
 }

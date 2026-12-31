@@ -111,8 +111,32 @@ const independentRead=home=>{
  const raw=readHigh(home);assert.deepEqual(JSON.parse(child.stdout),{sequence:JSON.parse(raw).sequence,sha256:sha(raw)})
 }
 
+function heldRefusal(writer,home,prior,target,expected){
+ const req=createRequire(path.join(work,'node_modules','koffi','package.json')),koffi=req('koffi'),kernel=koffi.load('kernel32.dll')
+ const open=kernel.func('__stdcall','CreateFileW','intptr',['str16','uint32','uint32','void*','uint32','uint32','intptr']),close=kernel.func('__stdcall','CloseHandle','int',['intptr'])
+ const held=open(path.join(home,'high-water.json'),0x80000000,1,null,3,0x00200000,0)
+ assert(![0,0n,-1,-1n,0xffffffffffffffffn].includes(held))
+ try{assert.throws(()=>writer.publish('high-water',target,expected),{code:'PAIR_UPDATE_WIN_NATIVE_OPEN'});assert(readHigh(home).equals(prior));rejectWindowsUpdateMetadataResidue(home)}
+ finally{assert(close(held))}
+}
+function cControl(feed,prior,owner){
+ // Identical signed metadata bytes and held-reader control on the original
+ // separate C: probe topology. No shared writer, no activation authority.
+ const home=path.join(work,'profile')
+ assert(intentAbsent(home));mkdirSync(home);const homeIdentity=physical(home,true),sourceIdentity=physical(sourceRoot,true)
+ const writer=createWindowsUpdateMetadataProbe({control:true,assertOwnerHeld(){assert(identityEqual(owner,physical(work,true))&&identityEqual(homeIdentity,physical(home,true))&&identityEqual(sourceIdentity,physical(sourceRoot,true)))}})
+ const initial=writer.publish('high-water',prior,null);assert.equal(initial.digest,sha(prior));assert(readHigh(home).equals(prior))
+ const channel=readUpdatePhysical(sourceRoot,'channel.json',1024*1024),old=JSON.parse(readHigh(home))
+ const obs=observeUpdateChannel({channelEnvelope:channel,trust:feed.trust,installed:feed.installed,highWater:old,nowMs:Date.now()}),target=Buffer.from(JSON.stringify(obs.proposedHighWater))
+ assert.equal(obs.sequence,2);heldRefusal(writer,home,prior,target,sha(prior))
+ const published=writer.publish('high-water',target,sha(prior))
+ assert.equal(published.digest,sha(target));assert.deepEqual(published.priorIdentity,initial.newIdentity)
+ assert.equal(published.fileFlushed,true);assert.equal(published.aclPreserved,true);assert.equal(published.installAuthorized,false)
+ assert(readHigh(home).equals(target));rejectWindowsUpdateMetadataResidue(home)
+ assert.deepEqual(readdirSync(home),['high-water.json'])
+}
 function run(){
- let phase='scope',io,started
+ let phase='scope',io,started,cControlPassed=false
  const readMetrics=()=>io===undefined?null:{...io,elapsedMs:Math.round((performance.now()-started)*1000)/1000}
  const mark=next=>{phase=next;console.log('PAIR_NOTICE_PHASE='+next)}
  try{
@@ -138,6 +162,11 @@ function run(){
   const releasePath='objects/sha256/'+sha(feed.releaseEnvelope)+'.json'
   writeFileSync(path.join(sourceRoot,...releasePath.split('/')),feed.releaseEnvelope,{flag:'wx'})
   writeFileSync(path.join(sourceRoot,'channel.json'),feed.channelEnvelope,{flag:'wx'})
+  mark('c-control')
+  try{cControl(feed,prior,owner);cControlPassed=true;console.log(JSON.stringify({scope:'native-windows-notice-topology-capability-only',phase:'c-control',passed:true}))}
+  catch(error){console.log(JSON.stringify({scope:'native-windows-notice-topology-capability-only',phase:'c-control',passed:false,code:fixedCode(error?.code),nativePhase:nativePhases.has(error?.phase)?error.phase:null,causeCode:fixedCode(error?.causeCode),win32Error:Number.isInteger(error?.win32Error)&&error.win32Error>=0&&error.win32Error<=0xffffffff?error.win32Error:null}))}
+  // The two roots are distinct. A failed C: control does not repair or
+  // reuse its unknown writer; continue the independent LocalAppData probe.
   mark('native-new-high-water')
   const initial=writer.publish('high-water',prior,null)
   assert.equal(initial.digest,sha(prior));assert(initial.fileFlushed&&initial.aclPreserved&&initial.priorIdentity===null)
@@ -157,13 +186,7 @@ function run(){
   const target=Buffer.from(JSON.stringify(obs.proposedHighWater))
   // Held reader refuses before mutation, same native primitive and this exact
   // topology. No release read or native install occurs before real CAS.
-  const req=createRequire(path.join(work,'node_modules','koffi','package.json')),koffi=req('koffi'),kernel=koffi.load('kernel32.dll')
-  const open=kernel.func('__stdcall','CreateFileW','intptr',['str16','uint32','uint32','void*','uint32','uint32','intptr']),close=kernel.func('__stdcall','CloseHandle','int',['intptr'])
-  mark('held-destination-refusal')
-  const held=open(path.join(p.home,'high-water.json'),0x80000000,1,null,3,0x00200000,0)
-  assert(![0,0n,-1,-1n,0xffffffffffffffffn].includes(held))
-  try{assert.throws(()=>writer.publish('high-water',target,sha(before)),{code:'PAIR_UPDATE_WIN_NATIVE_OPEN'});assert(readHigh(p.home).equals(prior));rejectWindowsUpdateMetadataResidue(p.home)}
-  finally{assert(close(held))}
+  mark('held-destination-refusal');heldRefusal(writer,p.home,prior,target,sha(before))
   mark('high-water-publish')
   const published=writer.publish('high-water',target,sha(before))
   assert.equal(published.digest,sha(target));assert.equal(published.priorDigest,initial.digest)
@@ -190,9 +213,10 @@ function run(){
   mark('owner-refusal');active=false;assert.throws(()=>writer.publish('high-water',prior,sha(target)));active=true
   assert(readHigh(p.home).equals(target));independentRead(p.home);rejectWindowsUpdateMetadataResidue(p.home)
   assert.deepEqual(readdirSync(p.home),['high-water.json'])
-  console.log(JSON.stringify({scope:'native-windows-notice-topology-capability-only',source:process.env.GITHUB_SHA,phase:'complete',exactDependencyCount:2,exactMembers:7,syntheticSignedCanonicalSequence:[1,2],localAppDataShapedProfile:true,sourceOnC:true,heldDestinationRefused:true,nativeCasAndFileFlush:true,independentColdReadback:true,onlyMeetingMetadataChange:true,staleCasRefused:true,ownerRefused:true,readMetrics:measuredNotice,productOwnerQualified:false,artifactBytesVerified:false,releaseQualified:false,installAuthorized:false,powerLossQualified:false}))
+  mark('both-controls');assert(cControlPassed)
+  console.log(JSON.stringify({scope:'native-windows-notice-topology-capability-only',source:process.env.GITHUB_SHA,phase:'complete',exactDependencyCount:2,exactMembers:7,syntheticSignedCanonicalSequence:[1,2],localAppDataShapedProfile:true,sourceOnC:true,cControlPassed,heldDestinationRefused:true,nativeCasAndFileFlush:true,independentColdReadback:true,onlyMeetingMetadataChange:true,staleCasRefused:true,ownerRefused:true,readMetrics:measuredNotice,productOwnerQualified:false,artifactBytesVerified:false,releaseQualified:false,installAuthorized:false,powerLossQualified:false}))
  }catch(error){
-  console.error(JSON.stringify({scope:'native-windows-notice-topology-capability-only',source:/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA??'')?process.env.GITHUB_SHA:null,phase,code:fixedCode(error?.code),nativePhase:nativePhases.has(error?.phase)?error.phase:null,causeCode:fixedCode(error?.causeCode),win32Error:Number.isInteger(error?.win32Error)&&error.win32Error>=0&&error.win32Error<=0xffffffff?error.win32Error:null,readMetrics:readMetrics(),productOwnerQualified:false,artifactBytesVerified:false,releaseQualified:false,installAuthorized:false,powerLossQualified:false}))
+  console.error(JSON.stringify({scope:'native-windows-notice-topology-capability-only',source:/^[a-f0-9]{40}$/.test(process.env.GITHUB_SHA??'')?process.env.GITHUB_SHA:null,phase,code:fixedCode(error?.code),nativePhase:nativePhases.has(error?.phase)?error.phase:null,causeCode:fixedCode(error?.causeCode),win32Error:Number.isInteger(error?.win32Error)&&error.win32Error>=0&&error.win32Error<=0xffffffff?error.win32Error:null,readMetrics:readMetrics(),cControlPassed,productOwnerQualified:false,artifactBytesVerified:false,releaseQualified:false,installAuthorized:false,powerLossQualified:false}))
   process.exitCode=1
  }
 }
