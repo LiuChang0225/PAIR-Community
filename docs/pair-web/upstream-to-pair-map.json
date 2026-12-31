@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "dd03889bc54b4db75b3fbb460d1474f03c71dc3bfdd9994ebb0013f3267eb2e2"
+      "sha256": "2f7e3f898cd3e8fc2b74f7ddcfc42bb1fc50aacc7f834bbdb148ce3baab57c1c"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",

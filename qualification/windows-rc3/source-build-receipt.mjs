@@ -106,7 +106,7 @@ export async function verifyCanonicalSourceBuild({source,build,receipt}){
  assert.deepEqual(await verifyCanonicalWorkspaceLock({upstream}),marker.canonicalWorkspaceLock)
  const factorySha256=sha(physical(join(upstream,'.pair-factory/index.mjs')))
  assert.equal(factorySha256,marker.canonicalHost.factorySha256)
- const ev=JSON.parse(physical(receipt)),transcript=physical(join(dirname(receipt),'native-ntfs.tap'))
+ const nativeReceipt=physical(receipt),ev=JSON.parse(nativeReceipt),transcript=physical(join(dirname(receipt),'native-ntfs.tap'))
  const {release}=await import('node:os'),osBuild=Number(release().split('.')[2])
  assert(osBuild>=26100)
  const expected={tests:10,pass:8,fail:0,skipped:2,cancelled:0,todo:0}
@@ -119,7 +119,7 @@ export async function verifyCanonicalSourceBuild({source,build,receipt}){
  assert.equal((await verifyWindowsDocumentComponent(doc.componentRoot)).manifestSha256,docPin)
  assert.deepEqual(observeWindowsAssemblySignatures(doc.componentRoot),doc.signatures)
  const seedHashes=Object.fromEntries([...Object.entries(profile.files).map(([name,row])=>[name,row.sha256]),...Object.values(profile.sourceLayers).map(row=>[row.futureRuntimePath,row.sha256])])
- return {pairCommit:pair,packageVersion:'0.4.0-rc.3',provider:{revision:canonicalLock.providerInput},providerHashes:canonicalLock.output,modelUiHashes:{},factorySha256,sourceBuildSha256:ev.sourceBuildSha256,
+ return {pairCommit:pair,packageVersion:'0.4.0-rc.3',provider:{revision:canonicalLock.providerInput,profileVersion:profile.descriptor.packages[0].version,profileArchiveSha256:profile.descriptor.packages[0].sha256},providerHashes:canonicalLock.output,modelUiHashes:{},factorySha256,sourceBuildSha256:ev.sourceBuildSha256,nativeReceiptSha256:sha(nativeReceipt),catalogSha256:profile.descriptor.catalogSha256,
   dshLockSha256:sha(physical(join(upstream,'pnpm-lock.yaml'))),seedHashes,seedFiles:Object.keys(seedHashes)}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

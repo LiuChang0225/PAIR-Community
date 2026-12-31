@@ -27,6 +27,15 @@ export function makeCarrierPins(identity,m,lock,actual){
  if(rc3){
    assert(identity.schema===(canonical?'pair-canonical-sealed-qualification/v2':'pair-rc3-source-candidate/v1')&&identity.scope===(canonical?'local-synthetic-canonical-qualification':'public-community-fresh-candidate')&&identity.packageVersion==='0.4.0-rc.3'&&identity.releaseQualified===false)
    assert.equal(m.provenance.productVersion,identity.packageVersion)
+   if(canonical){
+     assert.equal(m.provenance.markerSha256,identity.sourceBuildSha256)
+     assert.equal(m.provenance.baselineReceiptSha256,identity.nativeReceiptSha256)
+     assert.equal(m.provenance.factorySha256,identity.factorySha256)
+     assert.equal(m.provenance.dshLockSha256,identity.dshLockSha256)
+     assert.equal(m.profileStandardBundles.catalogSha256,identity.catalogSha256)
+     const provider=m.profileStandardBundles.packages[0]
+     assert.equal(provider.name,identity.provider.canonicalPackage);assert.equal(provider.version,identity.provider.canonicalVersion);assert.equal(provider.sha256,identity.provider.archiveSha256)
+   }
    assert(verifyWindowsDocumentOuterManifest(m),'Complete RC3 standard profile candidate required')
    launchPreflightEntries=startupInventory(m).total
  }else if(product){

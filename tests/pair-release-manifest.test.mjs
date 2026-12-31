@@ -28,3 +28,17 @@ test('fresh public checkout attests the exact committed tree and immutable upstr
 test('Windows candidate metadata must match the exact clean Community identity, not a matching file name',()=>{
  for(const [f,v] of [['scripts/pair-win-carrier-pack.mjs','identity'],['scripts/pair-win-payload-admit.mjs','id']])assert(file(f).includes('assert.deepEqual('+v+',rc3DeliveryIdentity())'))
 })
+
+test('current canonical identity binds actual clean Community source, not legacy v1 or mismatched qualification', {skip:sourceCheckout.status!==0||sourceCheckout.stdout.trim().replaceAll('\\','/')!==root.replaceAll('\\','/').replace(/\/$/,'')},async()=>{
+ const {canonicalSealedQualificationIdentity,rc3DeliveryIdentity}=await import('../qualification/windows-rc3/delivery-identity.mjs')
+ const {canonicalLock}=await import('../packages/host-integration/provider/canonical-runtime.mjs')
+ const {canonicalProductVersions,canonicalPortableSeedPins}=await import('../apps/pair-web/canonical-product-cohort.mjs')
+ const r=localSourceIdentity(communitySourceTag),backend=canonicalLock.canonicalPackage
+ // Structural receipt fixture only: Windows verifier independently verifies the
+ // real native source build before either producer may call this identity helper.
+ const verified={pairCommit:r.pairCommit,packageVersion:'0.4.0-rc.3',provider:{revision:canonicalLock.providerInput,profileVersion:canonicalProductVersions[backend],profileArchiveSha256:canonicalPortableSeedPins[backend]},sourceBuildSha256:'1'.repeat(64),nativeReceiptSha256:'2'.repeat(64),factorySha256:'3'.repeat(64),dshLockSha256:'4'.repeat(64),catalogSha256:'5'.repeat(64)}
+ const id=canonicalSealedQualificationIdentity(verified)
+ assert.equal(id.sourceVersion,'0.4.0-community.2');assert.equal(id.pairCommit,r.pairCommit);assert.equal(id.tree,r.tree);assert.deepEqual(id.upstream,{commit:r.upstream.commit,tree:r.upstream.tree});assert.equal(id.provider.canonicalVersion,'0.4.0-alpha.20');assert.equal(id.provider.sourceAdapterVersion,'0.4.0-community.2');assert.equal(id.nativeReceiptSha256,verified.nativeReceiptSha256);assert.equal(id.releaseQualified,false)
+ for(const invalid of [{...verified,pairCommit:'f'.repeat(40)},{...verified,nativeReceiptSha256:'fake'},{...verified,provider:{...verified.provider,profileVersion:'0.4.0-community.2'}},{...verified,provider:{...verified.provider,profileArchiveSha256:'f'.repeat(64)}}])assert.throws(()=>canonicalSealedQualificationIdentity(invalid))
+ assert.throws(()=>rc3DeliveryIdentity()) // old immutable identity remains separate
+})

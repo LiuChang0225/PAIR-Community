@@ -47,6 +47,7 @@ export function privateNodeEnvironment(env,nodeDir,priorDir=nodeDir){
 }
 const manifestFile='pair-runtime-prototype.json', marker='carrier-owner.json', pointer='current.json', status='status.json',exitReceipt='last-exit.json'
 export const stableFiles=Object.freeze(['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','pair-carrier.mjs','Start.bat','Stop.bat','pair.ico','pair-install-web.mjs','pair-install-ui.html','Uninstall.bat','pair-uninstall.mjs'])
+export const carrierDescriptorKind='PAIR-Windows-one-click-carrier'
 export const distributionFiles=Object.freeze([...stableFiles,'Setup.bat','README.txt','payload.zip'])
 function validateNodeBytes(files){
  assert.equal(files['node.exe'].length,bundledNode.nodeBytes,'Official Node binary length mismatch')
@@ -498,7 +499,7 @@ function readCarrierDescriptor(root){
  const file=join(root,'carrier.json'),st=lstatSync(file)
  assert(st.isFile()&&!st.isSymbolicLink()&&same(realpathSync(file),file),'Missing physical carrier descriptor')
  const bytes=readFileSync(file),value=JSON.parse(bytes)
- assert.equal(value.kind,'PAIR-Windows-one-click-carrier')
+ assert.equal(value.kind,carrierDescriptorKind)
  assert.equal(value.schema,1)
  assert.equal(value.carrierVersion,carrierVersion,'Carrier version mismatch')
  assert.equal(value.carrierSourceRevision,release.pair,'Carrier source revision must match the sealed runtime source')
@@ -534,7 +535,7 @@ function validateNewStableOwnership(base,launchers){
  if(d?.isFile()&&!d.isSymbolicLink()&&same(realpathSync(descriptor),descriptor)&&p?.isFile()&&!p.isSymbolicLink()){
    try{
      const bytes=readFileSync(descriptor),selected=read(ptr),parsed=JSON.parse(bytes)
-     if(selected.kind==='PAIR-selected-runtime'&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind==='PAIR-Windows-one-click-carrier'&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
+     if(selected.kind==='PAIR-selected-runtime'&&selected.carrierDescriptorSha256===sha(bytes)&&parsed.kind===carrierDescriptorKind&&parsed.schema===1&&parsed.carrierVersion===selected.carrierVersion)
        previous={descriptor:{bytes:bytes.length,sha256:sha(bytes)},files:parsed.files}
    }catch{} // Unrecognized prior files cannot be claimed during setup.
  }

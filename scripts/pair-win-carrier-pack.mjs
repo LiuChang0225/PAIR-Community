@@ -7,9 +7,9 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { sealedCarrier, bundledNode, carrierVersion, distributionFiles, validateNodeProof, communityIdentity } from '../distribution/windows/pair-carrier.mjs'
+import { sealedCarrier, bundledNode, carrierVersion, distributionFiles, validateNodeProof, carrierDescriptorKind } from '../distribution/windows/pair-carrier.mjs'
 import { localSourceIdentity, verifySourceIdentity } from './pair-release-manifest.mjs'
-import {rc3DeliveryIdentity} from '../qualification/windows-rc3/delivery-identity.mjs'
+import {rc3DeliveryIdentity,canonicalSealedQualificationIdentity} from '../qualification/windows-rc3/delivery-identity.mjs'
 import { makeCarrierPins, renderCarrierSource } from './pair-delivery-pins.mjs'
 const source=fileURLToPath(new URL('../distribution/windows/',import.meta.url))
 const exact=distributionFiles.filter(name=>!['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','payload.zip'].includes(name))
@@ -29,8 +29,7 @@ if(identity.schema==='pair-canonical-sealed-qualification/v2'){
  assert(values['qualification-build']&&values['qualification-receipt'])
  const {verifyCanonicalSourceBuild}=await import('../qualification/windows-rc3/source-build-receipt.mjs')
  const verified=await verifyCanonicalSourceBuild({source:root,build:values['qualification-build'],receipt:values['qualification-receipt']})
- const legacy=rc3DeliveryIdentity()
- assert.deepEqual(identity,{...legacy,schema:'pair-canonical-sealed-qualification/v2',scope:'local-synthetic-canonical-qualification',evidence:'Native synthetic install/start qualification only; not authorized for distribution'})
+ assert.deepEqual(identity,canonicalSealedQualificationIdentity(verified))
  assert.equal(verified.pairCommit,identity.pairCommit)
 }else if(identity.schema==='pair-rc3-source-candidate/v1')assert.deepEqual(identity,rc3DeliveryIdentity());else verifySourceIdentity(localSourceIdentity(identity.releaseTag,{candidate:identity.scope==='private-native-candidate'}),identity)
 assert.equal(identity.pairCommit,carrierSourceRevision)
@@ -69,5 +68,5 @@ copyFileSync(inner,join(out,'payload.zip'))
 assert.equal(await hash(join(out,'payload.zip')),release.archiveSha256)
 const files={}
 for(const name of [...exact,'node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','payload.zip'])files[name]={bytes:statSync(join(out,name)).size,sha256:await hash(join(out,name))}
-writeFileSync(join(out,'carrier.json'),JSON.stringify({schema:1,kind:communityIdentity.descriptorKind,carrierVersion:selectedCarrierVersion,carrierSourceRevision,release,files},null,2)+'\n',{flag:'wx'})
+writeFileSync(join(out,'carrier.json'),JSON.stringify({schema:1,kind:carrierDescriptorKind,carrierVersion:selectedCarrierVersion,carrierSourceRevision,release,files},null,2)+'\n',{flag:'wx'})
 console.log(JSON.stringify({carrier:out,release,runtimeSpace,files,totalBytes:Object.values(files).reduce((s,f)=>s+f.bytes,0)},null,2))
