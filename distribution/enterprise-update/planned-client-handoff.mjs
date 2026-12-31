@@ -9,6 +9,12 @@ import {beginNativePlannedSessionUiHandoff,capturePlannedNativeBusinessQualifica
 const originalSymbol=Symbol.for('cordis.original'),orig=x=>x?.[originalSymbol]??x
 const refuse=()=>({phase:'refused',restartEligible:false,installAuthorized:false})
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)
+// Closed diagnostic-only record of the original qualification arm throw.
+// No grant, owner check, HTTP status or native behavior is changed.
+const armFailures=new WeakMap()
+const armFailureCodes=new Set(['PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
+export function qualificationHandoffArmDiagnostic(error){return error&&typeof error==='object'?armFailures.get(error):undefined}
+function armRefusal(phase){const response=refuse();armFailures.set(response,Object.freeze({phase,code:'refused'}));return response}
 export function createPlannedClientHandoff(ctx,controller){
  const profile=orig(ctx.get('profileContext')),gateway=orig(ctx.get('typertGateway')),web=orig(ctx.get('webServer'))
  if(!profile||!gateway||!web||typeof gateway.observePlannedUpdateClient!=='function')throw Error('PAIR_PLANNED_UPDATE_NATIVE_OWNER_UNAVAILABLE')
@@ -28,15 +34,24 @@ export function createPlannedClientHandoff(ctx,controller){
  const stageMatches=grant=>{const stage=controller.status();return stage.phase==='staged'&&stage.stageVerified===true&&stage.generation===grant.stageGeneration&&stage.releaseIdentity===grant.releaseIdentity&&stage.installAuthorized===false&&stage.restartEligible===false}
  const publicState=row=>({phase:row.phase==='carrier-prepared'?'terminal':row.phase==='carrier-authorized'?'starting':row.phase,...(row.phase==='carrier-prepared'?{awaitingCarrierOwner:true}:{}),grant:row.grant,...(row.ended===undefined?{}:{ended:row.ended}),...(row.phase==='terminal'&&typeof row.sealFinalReadControl==='function'&&!row.finalReadControlSealed?{finalReadEligible:true}:{}),restartEligible:false,installAuthorized:false})
  function arm(peer,{clientId,stageGeneration,releaseIdentity}){
-  if(active&&!['refused','reopened'].includes(active.phase))return refuse()
-  if(!sameProfile()||!peer||peer.principal.kind!=='owner'||!uuid(clientId)||!uuid(stageGeneration)||typeof releaseIdentity!=='string'||!/^[a-f0-9]{64}$/.test(releaseIdentity))return refuse()
+  let phase='owner-input'
+  try{
+  if(active&&!['refused','reopened'].includes(active.phase))return armRefusal('active-attempt')
+  if(!sameProfile()||!peer||peer.principal.kind!=='owner'||!uuid(clientId)||!uuid(stageGeneration)||typeof releaseIdentity!=='string'||!/^[a-f0-9]{64}$/.test(releaseIdentity))return armRefusal(phase)
+  phase='native-client'
   const binding=gateway.observePlannedUpdateClient(orig(peer),clientId,process.env.PAIR_M19_QUALIFICATION==='1',process.env.PAIR_M21_TRANSPORT_QUALIFICATION==='1'&&process.env.PAIR_M19_JOINT_QUALIFICATION==='1')
   const grant=Object.freeze({attemptId:randomUUID(),profileId,stageGeneration,releaseIdentity,clientId,streams:binding.streams})
-  if(!binding.valid()||!stageMatches(grant))return refuse()
+  phase='native-client-binding'
+  if(!binding.valid())return armRefusal(phase)
+  phase='stage-binding'
+  if(!stageMatches(grant))return armRefusal(phase)
+  phase='product-owners'
   const productOwners=carrierFirst?captureNativeProductUpdateOwners(nativeCtx,originalSymbol):undefined
+  phase='business-owners'
   const jointBusiness=process.env.PAIR_M19_JOINT_QUALIFICATION==='1'?capturePlannedNativeBusinessQualification(nativeCtx,originalSymbol,productOwners):undefined
   active={peer:orig(peer),grant,binding,jointBusiness,phase:'armed',deadline:performance.now()+20000,...(productOwners?{productOwners}:{})}
   return publicState(active)
+  }catch(error){try{if(error&&typeof error==='object'){const code=error.code??error.message;armFailures.set(error,Object.freeze({phase,code:armFailureCodes.has(code)?code:'unclassified'}))}}catch{/* preserve original throw */}throw error}
  }
  function start(peer,{attemptId}){
   const row=active

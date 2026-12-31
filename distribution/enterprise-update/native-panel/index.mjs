@@ -1,6 +1,6 @@
 /** Explicit qualification patch only; native host authentication, no Agent tool. */
 import {createUpdatePanelController} from '../update-panel-controller.mjs'
-import {createPlannedClientHandoff} from '../planned-client-handoff.mjs'
+import {createPlannedClientHandoff,qualificationHandoffArmDiagnostic} from '../planned-client-handoff.mjs'
 import {windowsNativeUpdateRootMatches} from '../native-admission.mjs'
 import {selectColdCanonicalMeetingQualification,verifyCanonicalCurrentReady} from '../startup-update.mjs'
 import {readUpdatePhysical} from '../local-source.mjs'
@@ -111,7 +111,10 @@ export function apply(ctx,config){
     if(!selected||args.attemptId!==selected.attemptId||args.stageGeneration!==selected.generation||args.releaseIdentity!==selected.releaseSha256)return reply(res,409,{phase:'waiting',installAuthorized:false})
     return reply(res,200,{phase:selected.phase,attemptId:selected.attemptId,stageGeneration:selected.generation,releaseIdentity:selected.releaseSha256,carrierGeneration:selected.carrierGeneration,installAuthorized:false})
    }
-   if(handoff&&path===prefix+'/handoff-arm'&&Object.keys(args).length===3)return reply(res,200,handoff.arm(peer,args))
+   if(handoff&&path===prefix+'/handoff-arm'&&Object.keys(args).length===3){
+    const result=handoff.arm(peer,args),diagnostic=windows?qualificationHandoffArmDiagnostic(result):undefined
+    return reply(res,200,diagnostic?{...result,qualificationHandoffDiagnostic:diagnostic}:result)
+   }
    if(handoff&&path===prefix+'/handoff-start'&&Object.keys(args).length===1&&typeof args.attemptId==='string'){
     const result=handoff.start(peer,args)
     if(result.afterResponse)res.once('finish',result.afterResponse)
@@ -124,7 +127,10 @@ export function apply(ctx,config){
    if(path===prefix+'/check'&&Object.keys(args).length===0)return reply(res,200,panelReadout(active.check()))
    if(path===prefix+'/prepare'&&Object.keys(args).length===1&&typeof args.planId==='string'&&/^[a-f0-9]{64}$/.test(args.planId))return reply(res,200,panelReadout(active.prepare(args.planId)))
    return reply(res,400,{error:'invalid-action'})
-  }catch{return reply(res,400,{error:'invalid-request'})}
+  }catch(error){
+   const diagnostic=windows&&path===prefix+'/handoff-arm'?qualificationHandoffArmDiagnostic(error):undefined
+   return reply(res,400,{error:'invalid-request',...diagnostic?{qualificationHandoffDiagnostic:diagnostic}:{}})
+ }
  }})
  if(successorEnabled)process.on('message',receiveSuccessor)
  return()=>{if(successorEnabled)process.removeListener('message',receiveSuccessor);successorArm=undefined;successorReady=undefined;return dispose()}

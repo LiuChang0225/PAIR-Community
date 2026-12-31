@@ -31,7 +31,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,classifyVisiblePlannedStatus} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -110,4 +110,85 @@ test('browser fixture retains only closed native notice diagnostics and actual b
  assert.deepEqual(wrong.qualificationMetadataDiagnostic,{step:'high-water-publish',code:'unclassified'});assert.equal(wrong.readMetrics,undefined)
  assert(!JSON.stringify([value,wrong]).includes('SECRET'))
  assert.equal(observedPanelValue('/api/pair-enterprise-update-qualification/notice',{...input,qualificationMetadataDiagnostic:{step:'SECRET'}}).qualificationMetadataDiagnostic,undefined)
+})
+
+test('actual pre-click wire census is complete only for one active mux with twelve exact typed initial sources and selected session',()=>{
+ const wire=createNativeHandoffWireObservation(),selected='session-'+randomUUID(),client=randomUUID()
+ const names={'session/control':'baseline','session/follow':'snapshot','remoteAccess/follow':'baseline','pluginEvents/follow':'baseline','account/watch':'snapshot','connectorAccounts/watch':'item','sessionStatus/follow':'baseline','terminal/watch':'item','job/list':'rows','workspace/follow':'baseline','deviceHub/presence':'item','$events':'ready'}
+ const ids=Object.fromEntries(Object.keys(names).map((name,i)=>[name,i+1]))
+ const open=(name,id=ids[name],which=selected)=>wire.frame(1,'out',{type:'open',streamId:id,endpoint:name,payload:{args:{request:{address:{sessionId:which}}}}})
+ const initial=(name,id=ids[name],which=selected)=>wire.frame(1,'in',{type:'item',streamId:id,value:{...names[name]==='item'?{}:{type:names[name]},header:{id:which},clientId:client}})
+ assert.equal(wire.snapshot(selected).ready,false);wire.open(1)
+ for(const name of Object.keys(names)){open(name);if(name!=='sessionStatus/follow')initial(name)}
+ let status=wire.snapshot(selected)
+ assert.equal(status.ready,false);assert.deepEqual(status.missingInitial,['sessionStatus/follow'])
+ initial('sessionStatus/follow');status=wire.snapshot(selected)
+ assert.deepEqual(status,{ready:true,activeMuxes:1,activeStreams:12,missing:[],duplicate:[],missingInitial:[],unexpectedStreams:0,selectedFollowMatch:true,eventClientReady:true,overflow:false})
+ assert(!JSON.stringify(status).includes(selected));assert(!JSON.stringify(status).includes(client))
+ wire.open(2);assert.equal(wire.snapshot(selected).ready,false);wire.close(2)
+ // Retired stream baseline cannot qualify a replacement of same endpoint.
+ wire.frame(1,'out',{type:'cancel',streamId:ids['session/follow']})
+ assert.deepEqual(wire.snapshot(selected).missing,['session/follow'])
+ open('session/follow',30,'session-'+randomUUID());initial('session/follow',30)
+ assert.equal(wire.snapshot(selected).selectedFollowMatch,false)
+ wire.frame(1,'in',{type:'end',streamId:30});open('session/follow',31)
+ assert.equal(wire.snapshot(selected).ready,false);initial('session/follow',31);assert.equal(wire.snapshot(selected).ready,true)
+ open('session/control',32);assert.deepEqual(wire.snapshot(selected).duplicate,['session/control'])
+ wire.frame(1,'in',{type:'error',streamId:32});assert.equal(wire.snapshot(selected).ready,true)
+ open('foreign-private-endpoint',33);assert.equal(wire.snapshot(selected).unexpectedStreams,1);assert(!JSON.stringify(wire.snapshot(selected)).includes('foreign-private-endpoint'))
+ wire.close(1);assert.equal(wire.snapshot(selected).activeMuxes,0)
+})
+
+test('handoff request observer keeps bounded non-2xx headers, body state, network failure and closed diagnosis without raw payload',()=>{
+ const http=createNativeHandoffHttpObservation();http.request('handoff-arm')
+ assert.equal(http.result('handoff-arm'),null)
+ const at=http.headers('handoff-arm',400)
+ assert.equal(http.result('handoff-arm'),null)
+ assert.equal(http.snapshot()['handoff-arm'].responses[0].phase,'body-pending')
+ http.body('handoff-arm',at,{error:'private payload',qualificationHandoffDiagnostic:{phase:'native-client',code:'PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED',raw:'SECRET'}})
+ assert.deepEqual(http.result('handoff-arm'),{status:400,phase:'unclassified',diagnostic:{phase:'native-client',code:'PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED'}})
+ http.request('handoff-start');http.failed('handoff-start')
+ assert.deepEqual(http.result('handoff-start'),{networkFailed:true})
+ const hidden=http.headers('handoff-start',403);http.body('handoff-start',hidden,{phase:'SECRET',qualificationHandoffDiagnostic:{phase:'business-owners',code:'SECRET'}})
+ assert.deepEqual(http.snapshot()['handoff-start'],{requests:1,responses:[{status:403,phase:'unclassified',diagnostic:{phase:'business-owners',code:'unclassified'}}],networkFailures:1})
+ assert(!JSON.stringify(http.snapshot()).includes('SECRET'))
+ const successful=createNativeHandoffHttpObservation();successful.request('handoff-arm');const i=successful.headers('handoff-arm',200);successful.body('handoff-arm',i,{phase:'armed',grant:'not-retained'})
+ assert.deepEqual(successful.result('handoff-arm'),{status:200,phase:'armed'})
+ assert.equal(classifyVisiblePlannedStatus(['private',' Recovery not yet confirmed ']),'unknown')
+ assert.equal(classifyVisiblePlannedStatus(['Update not executed']),'refused')
+ assert.equal(classifyVisiblePlannedStatus(['__proto__','constructor']),'not-visible')
+ assert.equal(classifyVisiblePlannedStatus(['正在准备安全重启']),'arming')
+})
+
+test('original Restart remains one click without new wire readiness gate or synthetic action',()=>{
+ const source=readFileSync(new URL('./canonical-update-browser.mjs',import.meta.url),'utf8'),runner=source.slice(source.indexOf('export async function runNativeUpdateBrowser'),source.indexOf('export async function verifyNativeColdBrowser'))
+ const before=runner.slice(runner.indexOf('await until(()=>restart.isEnabled()'),runner.indexOf('const arm=await until'))
+ assert.match(before,/wireAtClick=view\.handoffWire\.snapshot\(seeded\.session\.id\)/)
+ assert.match(before,/readiness=\{\.\.\.wireAtClick,buttonEnabled:true,enabledBeforeReady:!wireAtClick\.ready\}/)
+ assert.equal(before.split('await restart.click()').length,2)
+ assert.doesNotMatch(before,/if\s*\(readiness|until\([^\n]*handoffWire|\.evaluate\(|\.route\(|\.waitFor\(/)
+ assert.match(runner,/view\.handoffHttp\.result\('handoff-arm'\),15000/)
+ assert.match(runner,/view\.handoffHttp\.result\('handoff-start'\),22000/)
+})
+
+test('qualification handoff diagnostic classifies original throw, never success or unauthorized refusal',async()=>{
+ const {createPlannedClientHandoff,qualificationHandoffArmDiagnostic}=await import('../../distribution/enterprise-update/planned-client-handoff.mjs')
+ const profile={},loader={},web={},peer={principal:{kind:'owner'},signal:new AbortController().signal},generation=randomUUID(),clientId=randomUUID(),releaseIdentity=sha('fixture')
+ const known=Error('PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED'),other=Error('PRIVATE_PATH')
+ let failure=known,mode='gateway'
+ const gateway={observePlannedUpdateClient(){if(mode==='gateway')throw failure;return {streams:[],valid:()=>true}}}
+ const ctx={fiber:{uid:0},get(name){return {profileContext:profile,typertGateway:gateway,webServer:web,loader}[name]}};ctx[Symbol.for('cordis.root')]=ctx
+ const handoff=createPlannedClientHandoff(ctx,{status(){throw failure}})
+ const input={clientId,stageGeneration:generation,releaseIdentity}
+ const refused=handoff.arm({principal:{kind:'guest'}},input);assert.deepEqual(refused,{phase:'refused',restartEligible:false,installAuthorized:false})
+ assert.deepEqual(qualificationHandoffArmDiagnostic(refused),{phase:'owner-input',code:'refused'})
+ for(const error of [known,other]){failure=error;assert.throws(()=>handoff.arm(peer,input),e=>e===error)
+  assert.deepEqual(qualificationHandoffArmDiagnostic(error),{phase:'native-client',code:error===known?'PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED':'unclassified'})}
+ mode='stage';failure=Error('PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
+ assert.throws(()=>handoff.arm(peer,input),e=>e===failure)
+ assert.deepEqual(qualificationHandoffArmDiagnostic(failure),{phase:'stage-binding',code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN'})
+ assert.equal(qualificationHandoffArmDiagnostic(Error('unknown')),undefined)
+ const route=readFileSync(new URL('../../distribution/enterprise-update/native-panel/index.mjs',import.meta.url),'utf8')
+ assert.match(route,/windows&&path===prefix\+'\/handoff-arm'\?qualificationHandoffArmDiagnostic\(error\):undefined/)
+ assert.match(route,/reply\(res,400,\{error:'invalid-request',\.\.\.diagnostic\?\{qualificationHandoffDiagnostic:diagnostic\}/)
 })

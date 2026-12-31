@@ -1509,11 +1509,11 @@
     },
     {
       "path": "distribution/enterprise-update/planned-client-handoff.mjs",
-      "sha256": "1e1f0186b2fad6aa991c081ba79505006d091f050331ce8d4ce2eec5a78224e2"
+      "sha256": "9fa8a0a8eb60c1b35d15c660d5bf04b78ebf67512e9d9e333bb4fe5acdc00b67"
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
-      "sha256": "36dacffe9554f37935b170ef339a7a26ca71a3c6d38ba943fe463a88a5bd52c6"
+      "sha256": "c88a8c057907a44f84c20fe748d468289da5723ef0d6cbab2324ed91108e0d18"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/index.ts",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "629994273855805285b590e35caee157750cff43f4f7bd0165f12cc8ffca93f5"
+      "sha256": "3affe4ec7c0278e9c7a180bc21a96db5395c220bdea484b62a132e1036e6ad14"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

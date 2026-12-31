@@ -97,6 +97,79 @@ export function assertObservedHandoff({events,fixture,scenario}) {
   changedBytes:staged.totalBytes,finalReadAccepted:true}
 }
 
+// Read-only bounded wire census. Track actual active native stream identities
+// in memory; report only fixed endpoint categories/counts and booleans.
+const handoffInitial=Object.freeze({'session/control':'baseline','session/follow':'snapshot','remoteAccess/follow':'baseline','pluginEvents/follow':'baseline','account/watch':'snapshot','connectorAccounts/watch':'item','sessionStatus/follow':'baseline','terminal/watch':'item','job/list':'rows','workspace/follow':'baseline','deviceHub/presence':'item','$events':'ready'})
+const handoffEndpoints=Object.keys(handoffInitial)
+const streamKey=x=>(typeof x==='string'&&x.length>0&&x.length<=128)||(Number.isSafeInteger(x)&&x>=0)
+export function createNativeHandoffWireObservation(){
+ const muxes=new Map();let overflow=false
+ return Object.freeze({
+  open(epoch){if(muxes.size>=8||muxes.has(epoch)){overflow=true;return}muxes.set(epoch,new Map())},
+  close(epoch){muxes.delete(epoch)},
+  frame(epoch,direction,f){
+   const rows=muxes.get(epoch)
+   if(!rows||!f||!streamKey(f.streamId))return
+   if(direction==='out'&&f.type==='open'){
+    if(rows.size>=128||rows.has(f.streamId)){overflow=true;return}
+    const endpoint=Object.hasOwn(handoffInitial,f.endpoint)?f.endpoint:'unexpected'
+    const address=endpoint==='session/follow'?f.payload?.args?.request?.address?.sessionId:undefined
+    rows.set(f.streamId,{endpoint,initial:false,selectedRequest:nativeSessionId(address)?address:undefined})
+   }else if((direction==='out'&&f.type==='cancel')||(direction==='in'&&['end','error'].includes(f.type)))rows.delete(f.streamId)
+   else if(direction==='in'&&f.type==='item'){
+    const row=rows.get(f.streamId)
+    if(!row||row.endpoint==='unexpected'||(f.value?.type??f.type)!==handoffInitial[row.endpoint])return
+    row.initial=true
+    if(row.endpoint==='session/follow'){const id=f.value.header?.id;row.selectedSnapshot=nativeSessionId(id)?id:undefined}
+    if(row.endpoint==='$events')row.clientReady=uuid(f.value.clientId)
+   }
+  },
+  snapshot(selected){
+   const active=[...muxes.values()].flatMap(rows=>[...rows.values()])
+   const missing=handoffEndpoints.filter(endpoint=>!active.some(row=>row.endpoint===endpoint))
+   const duplicate=handoffEndpoints.filter(endpoint=>active.filter(row=>row.endpoint===endpoint).length>1)
+   const missingInitial=handoffEndpoints.filter(endpoint=>active.some(row=>row.endpoint===endpoint&&!row.initial))
+   const follows=active.filter(row=>row.endpoint==='session/follow'),event=active.find(row=>row.endpoint==='$events')
+   const selectedFollowMatch=nativeSessionId(selected)&&follows.length===1&&follows[0].selectedRequest===selected&&follows[0].selectedSnapshot===selected
+   const eventClientReady=event?.clientReady===true,unexpectedStreams=active.filter(row=>row.endpoint==='unexpected').length
+   const ready=!overflow&&muxes.size===1&&active.length===12&&!missing.length&&!duplicate.length&&!missingInitial.length&&!unexpectedStreams&&selectedFollowMatch&&eventClientReady
+   return {ready,activeMuxes:muxes.size,activeStreams:active.length,missing,duplicate,missingInitial,unexpectedStreams,selectedFollowMatch,eventClientReady,overflow}
+  }
+ })
+}
+const handoffActions=new Set(['handoff-arm','handoff-start'])
+const armDiagnosticPhases=new Set(['active-attempt','owner-input','native-client','native-client-binding','stage-binding','product-owners','business-owners'])
+const armDiagnosticCodes=new Set(['refused','PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
+const handoffPhase=new Set(['armed','starting','refused','unknown'])
+export function createNativeHandoffHttpObservation(){
+ const rows=Object.fromEntries([...handoffActions].map(action=>[action,{requests:0,responses:[],networkFailures:0}]))
+ return Object.freeze({
+  request(action){if(handoffActions.has(action))rows[action].requests=Math.min(9,rows[action].requests+1)},
+  headers(action,status){
+   if(!handoffActions.has(action)||!Number.isInteger(status)||status<100||status>599)return undefined
+   const row=rows[action];if(row.responses.length>=8)return undefined
+   row.responses.push({status,phase:'body-pending'});return row.responses.length-1
+  },
+  body(action,index,value){
+   if(!handoffActions.has(action)||!Number.isInteger(index))return
+   const row=rows[action],prior=row.responses[index];if(!prior||prior.phase!=='body-pending')return
+   const phase=handoffPhase.has(value?.phase)?value.phase:'unclassified',d=value?.qualificationHandoffDiagnostic
+   const diagnostic=d&&armDiagnosticPhases.has(d.phase)?{phase:d.phase,code:armDiagnosticCodes.has(d.code)?d.code:'unclassified'}:undefined
+   row.responses[index]={status:prior.status,phase,...diagnostic?{diagnostic}:{}}
+  },
+  failed(action){if(handoffActions.has(action))rows[action].networkFailures=Math.min(9,rows[action].networkFailures+1)},
+  result(action){const row=rows[action];const first=row?.responses[0];return first&&first.phase!=='body-pending'?first:row?.networkFailures?{networkFailed:true}:null},
+  snapshot(){return Object.fromEntries(Object.entries(rows).map(([k,v])=>[k,{requests:v.requests,responses:v.responses.slice(),networkFailures:v.networkFailures}]))}
+ })
+}
+const plannedLabels=Object.freeze({
+ 'Preparing a safe restart':'arming','正在准备安全重启':'arming','Waiting for existing work to finish safely':'waiting','等待原有工作安全结束':'waiting',
+ 'Restarting and updating; waiting for recovery':'waiting-restart','正在重启并更新，等待服务恢复':'waiting-restart',
+ 'Original session connection restored':'reopened','已恢复原有会话连接':'reopened','New version ready; restoring the session':'reconnecting','新版已就绪，正在恢复会话':'reconnecting',
+ 'Previous version ready; restoring the session':'restoring-prior','原版本已恢复，正在恢复会话':'restoring-prior','Update not executed':'refused','本次更新未执行':'refused','Recovery not yet confirmed':'unknown','恢复状态尚未确认':'unknown'
+})
+export function classifyVisiblePlannedStatus(texts){return texts.map(x=>typeof x==='string'&&Object.hasOwn(plannedLabels,x.trim())?plannedLabels[x.trim()]:undefined).find(Boolean)??'not-visible'}
+
 async function openContext({chromium,browserExe,userData,url}){
  const origin=new URL(url).origin
  assert(/^http:\/\/127\.0\.0\.1:[1-9]\d*$/.test(origin))
@@ -104,7 +177,11 @@ async function openContext({chromium,browserExe,userData,url}){
   args:['--disable-background-networking','--disable-sync','--disk-cache-size=1048576','--media-cache-size=1048576'],
   viewport:{width:1440,height:900},locale:'en-US',serviceWorkers:'block'})
  const p=ctx.pages()[0]??await ctx.newPage();p.setDefaultTimeout(60000)
- const events=[],snapshots=new Map(),sendObserver=createNativeSendObserver();let remote=0,physical=0,navigations=0
+ const events=[],snapshots=new Map(),sendObserver=createNativeSendObserver(),handoffWire=createNativeHandoffWireObservation(),handoffHttp=createNativeHandoffHttpObservation();let remote=0,physical=0,navigations=0,pageErrors=0
+ const handoffAction=request=>{const u=new URL(request.url()),action=u.pathname.slice(u.pathname.lastIndexOf('/')+1);return request.method()==='POST'&&u.origin===origin&&u.pathname==='/api/pair-enterprise-update-qualification/'+action&&handoffActions.has(action)?action:undefined}
+ p.on('request',r=>handoffHttp.request(handoffAction(r)))
+ p.on('requestfailed',r=>handoffHttp.failed(handoffAction(r)))
+ p.on('pageerror',()=>{pageErrors=Math.min(99,pageErrors+1)})
  await ctx.route('**/*',r=>{
   const u=new URL(r.request().url())
   if(u.origin===origin||['data:','blob:','about:'].includes(u.protocol)){
@@ -118,17 +195,23 @@ async function openContext({chromium,browserExe,userData,url}){
  p.on('websocket',s=>{
   const u=new URL(s.url())
   if(u.origin!==origin.replace('http:','ws:')||u.pathname!=='/api/remote.mux'){remote++;return}
-  const epoch=++physical
-  s.on('framesent',e=>{try{sendObserver.frame(JSON.parse(e.payload))}catch{}})
-  s.on('framereceived',e=>{try{const f=JSON.parse(e.payload);if(f.type==='item'&&f.value?.type==='snapshot'&&nativeSessionId(f.value.header?.id))snapshots.set(f.value.header.id,epoch)}catch{}})
+  const epoch=++physical;handoffWire.open(epoch)
+  s.on('close',()=>handoffWire.close(epoch))
+  s.on('framesent',e=>{try{const f=JSON.parse(e.payload);sendObserver.frame(f);handoffWire.frame(epoch,'out',f)}catch{}})
+  s.on('framereceived',e=>{try{const f=JSON.parse(e.payload);handoffWire.frame(epoch,'in',f);if(f.type==='item'&&f.value?.type==='snapshot'&&nativeSessionId(f.value.header?.id))snapshots.set(f.value.header.id,epoch)}catch{}})
  })
  p.on('response',r=>{
   const u=new URL(r.url())
-  if(u.origin!==origin||!u.pathname.startsWith('/api/pair-enterprise-update-qualification/')||!r.ok())return
-  void r.json().then(value=>{assert(events.length<2048);events.push(observedPanelValue(u.pathname,value))}).catch(()=>{})
+  if(u.origin!==origin||!u.pathname.startsWith('/api/pair-enterprise-update-qualification/'))return
+  const action=handoffAction(r.request())
+  if(!r.ok()&&!action)return
+  // Non-2xx arm/start headers are retained even if body parsing never
+  // completes. Ordinary successful observation remains the existing record.
+  const index=action?handoffHttp.headers(action,r.status()):undefined
+  void r.json().then(value=>{if(action)handoffHttp.body(action,index,value);if(r.ok()){assert(events.length<2048);events.push(observedPanelValue(u.pathname,value))}},()=>{if(action)handoffHttp.body(action,index,undefined)}).catch(()=>{})
  })
  const stats=()=>({remote,sends:sendObserver.count(),physical,navigations})
- return {ctx,p,origin,events,snapshots,stats,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
+ return {ctx,p,origin,events,snapshots,stats,handoffWire,handoffHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
 }
 async function openNative(view,url){
  const p=view.p
@@ -218,6 +301,7 @@ async function seedNative(view,profile,cwd){
 
 export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,profile,cwd,fixture,scenario,waitUpdateComplete}){
  const view=await openContext({chromium,browserExe,userData,url})
+ let readiness,dialog,pageErrorsBeforeClick
  try{
   await openNative(view,url)
   const seeded=await seedNative(view,profile,cwd)
@@ -225,15 +309,26 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   const p=view.p,toast=p.getByRole('status').filter({hasText:/A PAIR update is available|PAIR 有新版本/})
   await toast.waitFor({timeout:100000})
   await toast.getByRole('button',{name:/^(Prepare update|准备更新包)$/}).click()
-  const dialog=p.getByRole('dialog',{name:/^(PAIR Update|PAIR 更新)$/})
+  dialog=p.getByRole('dialog',{name:/^(PAIR Update|PAIR 更新)$/})
   await dialog.waitFor()
   const restart=dialog.getByRole('button',{name:/^(Restart and update \(qualification\)|重启并更新（验收）)$/})
   await restart.waitFor({timeout:120000})
   await dialog.getByText(fixture.prior.version+' → '+fixture.target.version,{exact:true}).waitFor()
   await until(()=>view.events.find(x=>x.action==='prepare-detected'&&x.phase==='staged'),15000,'native panel staged response')
-  const before=view.stats()
+  await until(()=>restart.isEnabled(),60000,'original restart enabled')
+  const before=view.stats();pageErrorsBeforeClick=view.pageErrors()
+  const wireAtClick=view.handoffWire.snapshot(seeded.session.id)
+  readiness={...wireAtClick,buttonEnabled:true,enabledBeforeReady:!wireAtClick.ready}
+  console.log('PAIR native browser restart readiness '+JSON.stringify(readiness))
+  // Do not wait for extra source readiness or force/retry the button.
+  // This pre-click census is observation only, not a qualification gate.
   console.log('PAIR native browser: click original restart once')
   await restart.click() // the one and only mutation request is the original UI
+  const arm=await until(()=>view.handoffHttp.result('handoff-arm'),15000,'native handoff-arm request/response')
+  assert(arm.status===200&&arm.phase==='armed','Original native handoff-arm refused or failed')
+  const started=await until(()=>view.handoffHttp.result('handoff-start'),22000,'native handoff-start request/response')
+  assert(started.status===200&&started.phase==='starting','Original native handoff-start refused or failed')
+  console.log('PAIR native browser handoff first stages '+JSON.stringify(view.handoffHttp.snapshot()))
   const completion=await waitUpdateComplete()
   await until(()=>view.stats().navigations>before.navigations&&view.stats().physical>before.physical,145000,'native autonomous browser reload')
   assert.equal(new URL(p.url()).origin,view.origin,'Native successor must preserve origin')
@@ -247,7 +342,8 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   view.check()
   return {seeded,origin:view.origin,observed,automaticReload:true,sameOriginDraft:true,noSend:true,physicalConnections:view.stats().physical}
  }catch(e){
-  console.error('PAIR native browser update proof incomplete '+JSON.stringify({stats:view.stats(),events:view.events.slice(-20)}))
+  const planned=dialog?classifyVisiblePlannedStatus(await dialog.getByRole('status').allTextContents().catch(()=>[])):'not-visible'
+  console.error('PAIR native browser update proof incomplete '+JSON.stringify({stats:view.stats(),events:view.events.slice(-20),readiness:readiness??null,handoff:view.handoffHttp.snapshot(),planned,pageErrors:view.pageErrors(),pageErrorsAfterClick:pageErrorsBeforeClick===undefined?null:view.pageErrors()-pageErrorsBeforeClick}))
   throw e
  }finally{await view.ctx.close()}
 }
