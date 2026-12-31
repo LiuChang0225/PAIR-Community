@@ -1477,7 +1477,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "78b1afb37289d016b3d3dd2da963e06d7f47b686001444251a2de15a10fc7dc7"
+      "sha256": "cfbc52d2544f196ae7439e3bdf3a742e7f4227ab6c1de10a07aeaaec20211287"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1581,7 +1581,7 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",
-      "sha256": "f1d64b584d41f6abdf01562efe66ae6171bb71d30b6ef6c91cf18af6a4a38f6f"
+      "sha256": "ebeb10e854f0f30a3bb34dc6db920cd27851cc19587f906fa90f3f114cf01684"
     },
     {
       "path": "apps/pair-web/upstream.mjs",
@@ -1625,7 +1625,7 @@
     },
     {
       "path": "distribution/cordis/rc3-feature-plugins/build-rc3.mjs",
-      "sha256": "b5acb331a205047b981b108a20bfde5812a1671308af5dcf85ec3dd1ce5f4124"
+      "sha256": "30b9519952a3389d56acc3f6d537aec5c85c248aa45aebf3b0cf6aeb5eccc309"
     },
     {
       "path": "plugins/llm-provider/models-ui-native/build-native.mjs",
@@ -1658,6 +1658,54 @@
     {
       "path": "distribution/enterprise-update/windows-update-owner.mjs",
       "sha256": "907941b615567ed9b628bc1f2ac99fde1fc7bc998b84c9f01dee89617ef88600"
+    },
+    {
+      "path": "plugins/meeting-notes/package.json",
+      "sha256": "a5940473cf1a4aae425d17de3831c29fd0651cf7d805d768938ac0f39a2b4157"
+    },
+    {
+      "path": "plugins/meeting-notes/src/index.ts",
+      "sha256": "b45549c869e19095b99799cdf32fe3233f6bb9aa89c8e856eb80fc4d02dd564e"
+    },
+    {
+      "path": "plugins/meeting-notes/src/store.ts",
+      "sha256": "e0eb36ce8b6abcabb146442ab42b72933a616e9211b5a61f7a37a07d622c5d95"
+    },
+    {
+      "path": "plugins/meeting-notes/src/windows-update.ts",
+      "sha256": "d70a48dd91300b54dbbb75a012771d06185f0a2a968b3cafd07b458c23fcdeba"
+    },
+    {
+      "path": "plugins/meeting-notes/assets/windows-meeting-update.py",
+      "sha256": "59163d99b0b10ec5c21bab27fb31f6ec8b4e73544c8cd9008fefde730a245b8d"
+    },
+    {
+      "path": "plugins/document-processing/package.json",
+      "sha256": "f2c20347da2802e9328167944aedee8d8f545d617268afa37bdf5deed0aae434"
+    },
+    {
+      "path": "plugins/document-processing/host/windows-standard-launcher-pin.mjs",
+      "sha256": "f91bd89467609e0477edb65833450ee5146c9abed8ee2f7d08ed6cd6a615bb9f"
+    },
+    {
+      "path": "plugins/kb-lite/package.json",
+      "sha256": "9c5eccac4743eb70f908ae0f3d95be5305d70763273863e02819c45282ce9448"
+    },
+    {
+      "path": "plugins/kb-lite/host/windows-standard-launcher-pin.mjs",
+      "sha256": "f91bd89467609e0477edb65833450ee5146c9abed8ee2f7d08ed6cd6a615bb9f"
+    },
+    {
+      "path": "qualification/windows-rc3/canonical-update-browser.mjs",
+      "sha256": "e900fd6878b97cc757e3db0afe5481b88c845a959cb7428922b2410976780d4b"
+    },
+    {
+      "path": "qualification/windows-rc3/canonical-update-fixture.mjs",
+      "sha256": "01fc53823facf7b2c4595c6af316924b11ca0e970ceb71983868e713878f1afc"
+    },
+    {
+      "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
+      "sha256": "35f2acbf02e072435ddd563e3aab850f98c5d4742acabce23cb9719acd6ede10"
     }
   ]
 }
