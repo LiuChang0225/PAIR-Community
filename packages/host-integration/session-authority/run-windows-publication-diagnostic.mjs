@@ -10,6 +10,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {createRequire} from 'node:module'
 import {execFileSync} from 'node:child_process'
 import {windowsPhysicalPath} from './windows-native.mjs'
+import {runWindowsPublicationComparison} from './windows-publication-comparison.mjs'
 
 const [work,expectedCommit]=process.argv.slice(2)
 assert.equal(process.platform,'win32')
@@ -83,6 +84,10 @@ for(const pin of pins){
 console.log(JSON.stringify({scope:'real-native-publication-diagnostic-only',source:expectedCommit,authoritySha256:moduleHash,
  osRelease:release(),node:process.versions.node,dependencyManifestSha256:sha(manifestBytes),koffiPins:pins.map(({name,integrity})=>({name,integrity})),
  qualification:false,productionActivation:false,releaseQualified:false,installAuthorized:false}))
+
+// Independent comparison is evidence only. It cannot replace or bypass the
+// existing authoritative three-case preflight below.
+await runWindowsPublicationComparison(work)
 
 const {openWindowsProfileAuthority,WindowsAuthorityError}=await import(pathToFileURL(modulePath).href)
 const payload='synthetic staged contents',original='synthetic existing contents'

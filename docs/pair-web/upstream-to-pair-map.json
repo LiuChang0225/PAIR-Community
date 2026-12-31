@@ -1565,7 +1565,15 @@
     },
     {
       "path": "packages/host-integration/session-authority/run-windows-publication-diagnostic.mjs",
-      "sha256": "67683778e33abade5a7d6e8ee18e2e29cc8c96bbd233ae4e69e50179a3659800"
+      "sha256": "4fcb465b016d54f282e8441ffdd8c8bb2a5c53000eb31af8d93482acfb98b8a0"
+    },
+    {
+      "path": "packages/host-integration/session-authority/windows-publication-comparison.mjs",
+      "sha256": "a06f33af5d9c36fae593886afa3d80b7d15e3bb8797e9eef992bca42ac5e4263"
+    },
+    {
+      "path": "packages/host-integration/session-authority/windows-publication-reference.cpp",
+      "sha256": "a460a228df64544a623d1a0f188d8958716dbf004b90e62a34bd35059bce5988"
     },
     {
       "path": "packages/host-integration/session-authority/windows-native.mjs",
