@@ -40,3 +40,29 @@ test('canonical same-owner fixture consumes both bounded observed streams and re
  const observer=createStartupObserver();observer.push('stderr',Buffer.from('PAIR_PROFILE_FAILURE=PAIR_RC3_MODELS_COHORT_REVIEW_REQUIRED\n'))
  assert.equal(observer.snapshot().profileFailure,'PAIR_RC3_MODELS_COHORT_REVIEW_REQUIRED')
 })
+test('all six exact closure roles survive original failure-only IPC and bounded public observer',async()=>{
+ const {verifyInstalledStandardPackage,isClosureFailureCode}=await import('../../apps/pair-web/standard-archive-roster.mjs')
+ const {profileCheckpointCode}=await import('../../apps/pair-web/standard-profile-boot.mjs')
+ const {startupVerification}=await import('../../distribution/windows/pair-carrier.mjs')
+ const roles={'@pair/llm-provider-canonical':'PROVIDER','@pair/document-processing':'DOCUMENT','@pair/kb-lite':'KB','@pair/meeting-notes':'MEETING','@pair/skill-center':'SKILL','@pair/llm-provider-models-ui':'MODELS'}
+ const checkpoint='PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE',pin='a'.repeat(64)
+ for(const [name,role] of Object.entries(roles)){
+  const code='PAIR_RC3_CLOSURE_'+role+'_ROSTER_REJECTED'
+  await assert.rejects(verifyInstalledStandardPackage({expectedName:name,roster:null}),e=>e.code===code)
+  assert(isClosureFailureCode(code))
+  assert.equal(profileCheckpointCode({code,message:'SECRET-PRIVATE'},checkpoint),code)
+  const seen=[],ipc=startupVerification({total:1,manifestSha256:pin,standardProfile:true,progress:()=>{},verified:()=>{},seedFailure:x=>seen.push(x),timeout:()=>{}})
+  try{
+   ipc.accept({type:'pair-runtime-verification-progress',completed:1,total:1})
+   ipc.accept({type:'pair-runtime-verified',manifestSha256:pin});ipc.authorize()
+   ipc.accept({type:'pair-runtime-standard-profile-stage',manifestSha256:pin,phase:'prepare'})
+   ipc.accept({type:'pair-runtime-standard-profile-failed',manifestSha256:pin,code})
+   assert.deepEqual(seen,[code]);assert.equal(ipc.canAcceptReady(),false)
+  }finally{ipc.close()}
+  const observer=createStartupObserver();observer.push('stderr',Buffer.from('PAIR_PROFILE_FAILURE='+seen[0]+'\n'))
+  assert.equal(observer.snapshot().profileFailure,code);assert(!JSON.stringify(observer.snapshot()).includes('SECRET-PRIVATE'))
+ }
+ for(const code of ['PAIR_RC3_CLOSURE_MODELS_TREE_SCAN_SECRET','PAIR_RC3_CLOSURE_FOREIGN_TREE_SCAN_REJECTED','PAIR_RC3_CLOSURE_MODELS_TREE_SCAN_CONTENT_IDENTITY\n']){
+  assert.equal(isClosureFailureCode(code),false);assert.equal(profileCheckpointCode({code},checkpoint),checkpoint)
+ }
+})

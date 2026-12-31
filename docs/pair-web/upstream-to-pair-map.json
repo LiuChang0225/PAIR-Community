@@ -1489,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/standard-profile-boot.mjs",
-      "sha256": "fbc72478584ba16eec20760da982a065742ef1534760b665f3eddbf4a51fc1a3"
+      "sha256": "953239cfd9d41c87ad5a433b94260ea0b383a27d0160d6fd3eabef367faa51d7"
     },
     {
       "path": "packages/agent-factory/build-canonical-factory.mjs",
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "2f7e3f898cd3e8fc2b74f7ddcfc42bb1fc50aacc7f834bbdb148ce3baab57c1c"
+      "sha256": "11a11d76c993919feb335fe8ab9ea6c4435137798cde7b7c3648152a00333604"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
