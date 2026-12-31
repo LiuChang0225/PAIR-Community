@@ -16,7 +16,7 @@ const root=fileURLToPath(new URL('../../',import.meta.url))
 const readJson=async p=>JSON.parse(await readFile(p,'utf8'))
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const hostPackages=Object.freeze({
- 'session-authority':['package.json','index.mjs','index.d.mts','body.mjs','body.d.mts','owner.mjs','owner.d.mts','receipt.mjs','receipt.d.mts','text-policy.mjs','text-policy.d.mts','reconcile-receipts.mjs','windows-native.mjs','native-context.mjs','native-context.d.mts','native-system-policy.mjs','native-system-policy.d.mts'],
+ 'session-authority':['package.json','index.mjs','index.d.mts','body.mjs','body.d.mts','owner.mjs','owner.d.mts','native-publication.d.mts','receipt.mjs','receipt.d.mts','text-policy.mjs','text-policy.d.mts','reconcile-receipts.mjs','reconcile-receipts.d.mts','windows-native.mjs','native-context.mjs','native-context.d.mts','native-system-policy.mjs','native-system-policy.d.mts'],
  'session-metadata':['package.json','index.mjs','index.d.mts','product-persistence.mjs','product-domain.mjs'],
 })
 // Original Loader row names are the product boundary. Source qualification

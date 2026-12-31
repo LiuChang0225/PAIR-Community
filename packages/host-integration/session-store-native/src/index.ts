@@ -15,6 +15,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Message, ToolHistory } from '@deepseek-ai/dsh-llm'
 import {
   needsInheritedSeedMarker,
+  materializeAppendBatch,
+  assertContiguous,
   SessionLogOffset,
   SessionSeq,
   validateSessionEventData,
@@ -46,11 +48,10 @@ import { snapshotToolHistory, toolHistoryStateDefinition } from './tool-history.
 import type { ToolHistoryState } from './tool-history.ts'
 import { replaySurfaceEvents } from './validation.ts'
 import { isDeepStrictEqual } from 'node:util'
-import {materializeAppendBatch,assertContiguous} from '@deepseek-ai/dsh-session-persistence'
-import {adoptBoundData,isBoundData} from './bound-data.ts'
+import {adoptBoundData,isBoundData,nativePersistenceIdentity} from './bound-data.ts'
 import type {BoundDataAdoption,NativePublicationClaim,CommittedNativeEvents} from './bound-data.ts'
-import {isSyntheticApprovalNativeEvent,isSyntheticToolNativeEvent,isGeneralApprovalNativeEvent,isGeneralToolNativeEvent} from '@pair/session-authority/owner'
-import type {ReceiptPermit,ReceiptEntryInput,ReceiptProjection,MixedReceiptWriter} from '@pair/session-authority/owner'
+import {isSyntheticApprovalNativeEvent,isSyntheticToolNativeEvent,isGeneralApprovalNativeEvent,isGeneralToolNativeEvent} from '@pair/session-authority/native-publication'
+import type {ReceiptPermit,ReceiptEntryInput,ReceiptProjection,MixedReceiptWriter} from '@pair/session-authority/native-publication'
 
 type BoundWriter=Pick<MixedReceiptWriter,'header'|'engineBinding'|'mixedQualification'|'beginAttempt'|'appendReceipt'|'nativeProjection'|'receiptProjections'|'appendNative'|'flush'|'close'>
 type NativeTitleData={title:string;messageSeqs:SessionSeq[];source:{kind:'fallback'|'user'}|{kind:'provider';provider:string;model?:{provider:string;model:string}}}
@@ -533,7 +534,7 @@ export class Session implements SessionInterface {
     const entry=observingFlush?attachments.get(this):this.publicationEntry()
     if(observingFlush&&entry&&(entry.updateFenced||!['dispatching','complete'].includes(entry.announcement)))throw Error('PAIR_BOUND_SESSION_FLUSH_UNAVAILABLE')
     if(!entry||entry.detachRequested)throw Error('PAIR_BOUND_SESSION_NOT_LIVE')
-    const origin=boundOrigins.get(this),data=entry.emitCtx.get('sessionData'),persistence=entry.emitCtx.get('sessionPersistence'),store=entry.emitCtx.get('sessions')
+    const origin=boundOrigins.get(this),data=entry.emitCtx.get('sessionData'),persistence=nativePersistenceIdentity(entry.emitCtx),store=entry.emitCtx.get('sessions')
     if(!origin||!store||originalService(store)!==origin.store||!data||originalService(data)!==origin.data||!persistence||
        originalService(persistence)!==origin.persistence){
       this.#quarantineBound()
@@ -1029,7 +1030,7 @@ export class SessionStore extends Service implements SessionStoreInterface {
   }
 
   private assertBoundOrigin(origin:BoundOrigin,context=this.ctx):void {
-    const data=context.get('sessionData'),persistence=context.get('sessionPersistence'),store=context.get('sessions')
+    const data=context.get('sessionData'),persistence=nativePersistenceIdentity(context),store=context.get('sessions')
     if(this.boundStoreClosing||!store||origin.store!==originalService(store)||origin.store!==originalService(this)||!data||originalService(data)!==origin.data||
       !persistence||originalService(persistence)!==origin.persistence)throw Error('PAIR_BOUND_SESSION_FOREIGN_STORE')
   }

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { dirname, basename, isAbsolute, relative, sep, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { upstreamLock } from './upstream.mjs'
+import {verifyCanonicalWorkspaceLock} from '../../packages/host-integration/canonical-native-sources/compose.mjs'
 
 const readJSON = p => JSON.parse(readFileSync(p, 'utf8'))
 const sha = p => createHash('sha256').update(readFileSync(p)).digest('hex')
@@ -107,7 +108,7 @@ export function rc3BrandAssetSource(source, roster) {
   if(names.length!==25||JSON.stringify(hits)!==JSON.stringify(names))throw Error('RC3 brand connector roster mismatch')
   return source.replace(/^  'connectors\/[^']+': '[^']+',\n/gm,'')
 }
-export async function buildPlugins({root, upstream, outDir, expose=true, only, rc3HostOnly=false}) {
+export async function buildPlugins({root, upstream, outDir, expose=true, only, rc3HostOnly=false,canonicalSourceOnly=false}) {
   if(rc3HostOnly&&((only&&JSON.stringify(only)!=='["brand"]')||(!only&&(outDir||!expose))))throw Error('RC3 host-only build requires the default exposed stage or exactly isolated brand')
   const selected=only??(rc3HostOnly?['brand','workflow-history']:modules)
   if (!Array.isArray(selected) || !selected.length || new Set(selected).size!==selected.length || selected.some(key=>!modules.includes(key)))
@@ -115,7 +116,8 @@ export async function buildPlugins({root, upstream, outDir, expose=true, only, r
   // A component-scoped build never links into the prepared upstream installation.
   if(only && (!outDir || expose))throw new Error('Selected plugin builds require a fresh external outDir and expose:false')
   root=resolve(root); upstream=resolve(upstream)
-  if (sha(join(upstream,'pnpm-lock.yaml')) !== DSH_LOCK ||
+  if(canonicalSourceOnly)await verifyCanonicalWorkspaceLock({upstream})
+  if ((!canonicalSourceOnly&&sha(join(upstream,'pnpm-lock.yaml')) !== DSH_LOCK) ||
       sha(join(upstream,'packages/client/tsdown.client.ts')) !== DSH_CLIENT_PRESET)
     throw new Error('Incorrect native upstream lock/client ABI for PAIR Web 0.3.')
   const r=join(root,'plugins')

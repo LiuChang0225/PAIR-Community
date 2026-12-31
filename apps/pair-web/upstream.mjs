@@ -7,6 +7,7 @@ import { access, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFi
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { materializeVendorSource,verifyVendoredCheckout } from './upstream/vendor-source.mjs';
+import {verifyCanonicalWorkspaceLock} from '../../packages/host-integration/canonical-native-sources/compose.mjs';
 
 export const upstreamLock = Object.freeze({
   tag: 'dsh-v0.4.0-rc.1',
@@ -59,12 +60,13 @@ function assertNode() {
   if (process.versions.node !== upstreamLock.node) throw new Error('PAIR Web 0.3 build baseline requires Node ' +
     upstreamLock.node + ' (selected ' + process.versions.node + '). Install/select the normal Node distribution for your OS first.');
 }
-export async function verifyUpstreamInputs(upstream) {
+export async function verifyUpstreamInputs(upstream,{canonicalSourceOnly=false}={}) {
   const p = JSON.parse(await readFile(join(upstream,'package.json'),'utf8'));
   if (p.name !== '@deepseek-ai/dsh-root' || p.version !== upstreamLock.packageVersion || p.packageManager !== 'pnpm@' + upstreamLock.pnpm ||
-      await digest(join(upstream,'pnpm-lock.yaml')) !== upstreamLock.pnpmLockSha256) {
+      (!canonicalSourceOnly&&await digest(join(upstream,'pnpm-lock.yaml')) !== upstreamLock.pnpmLockSha256)) {
     throw new Error('The DSH workspace/lock does not match the reviewed PAIR Web 0.3 baseline.');
   }
+  if(canonicalSourceOnly)await verifyCanonicalWorkspaceLock({upstream});
 }
 async function getNpmCli() {
   const n = dirname(process.execPath);
@@ -158,11 +160,27 @@ export async function prepareUpstream({root, upstream}) {
   return upstream;
 }
 
+/** Refresh the exact canonical local source-owner edges using the same
+ * integrity-pinned pnpm and complete frozen workspace. No registry version or
+ * dependency-policy overrides; existing dependencies remain in the store. */
+export async function refreshCanonicalNativeWorkspace({root,upstream}) {
+  assertNode();upstream=checkedPath(root,upstream);
+  await verifyCanonicalWorkspaceLock({upstream,linked:false});
+  const pnpm=join(upstream,'node_modules','pnpm','bin','pnpm.cjs'),env=buildEnv();
+  if(await run(process.execPath,[pnpm,'--version'],{cwd:upstream,env,capture:true})!==upstreamLock.pnpm)throw new Error('Unexpected pnpm version.');
+  const args=[...registryNodeArgs(),pnpm];
+  if(process.env.PAIR_WEB_PNPM_STORE)args.push('--store-dir',resolve(process.env.PAIR_WEB_PNPM_STORE));
+  args.push('install','--frozen-lockfile');
+  if(process.env.PAIR_WEB_OFFLINE==='1')args.push('--offline');
+  await run(process.execPath,args,{cwd:upstream,env,description:'Canonical native workspace frozen install'});
+  return verifyCanonicalWorkspaceLock({upstream});
+}
+
 /** After PAIR source patches are applied, build the native host and Web workspace from source. */
-export async function buildUpstream({root, upstream}) {
+export async function buildUpstream({root, upstream,canonicalSourceOnly=false}) {
   assertNode();
   upstream = checkedPath(root,upstream);
-  await verifyUpstreamInputs(upstream);
+  await verifyUpstreamInputs(upstream,{canonicalSourceOnly});
   const pnpm = join(upstream,'node_modules','pnpm','bin','pnpm.cjs');
   if (!await exists(pnpm)) throw new Error('Missing pinned workspace pnpm; complete prepareUpstream before building.');
   const env = buildEnv();

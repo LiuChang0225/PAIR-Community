@@ -1,7 +1,7 @@
 /** Private qualification-only contract; no SDK dependency or dispatch API. */
 import type { SessionHeader, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { EngineBinding } from './index.mjs'
-import type { HostEntry, ReceiptScope, ReceiptDecision, reconcileReceipts } from '../../agent-factory/copilot-engine/src/reconcile-receipts.mjs'
+import type { HostEntry, ReceiptScope, ReceiptDecision, reconcileReceipts } from './reconcile-receipts.mjs'
 export interface ReceiptQualification {
   readonly schema:1|2
   readonly qualification:'C25a-synthetic-receipt-only'|'C25b-synthetic-mixed'|'C214-synthetic-mixed-control'|'C216-synthetic-mixed-control-tool'|'C218-synthetic-mixed-control-tool-approval'|'C226b2-provider-text-preview'|'C226b4-provider-general-text'|'C-provider-general-tools'|'C-provider-native-context'|'C-provider-native-system'|'C-provider-native-system-tools'|'C-provider-native-system-tool-errors'

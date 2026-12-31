@@ -81,8 +81,8 @@
     "@deepseek-ai/schemastery": "workspace:~",
     "mime-types": "^3.0.2",
     "zod": "4.6.6",
-    "@pair/session-authority": "0.1.0",
-    "@pair/agent-factory": "0.1.0-alpha.2"
+    "@pair/session-authority": "link:../../../.pair-host-core/session-authority",
+    "@pair/agent-factory": "link:../../../.pair-factory"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

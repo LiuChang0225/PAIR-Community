@@ -51,6 +51,6 @@
   "dependencies": {
     "@deepseek-ai/dsh-llm": "workspace:*",
     "@deepseek-ai/dsh-util-values": "workspace:*",
-    "@pair/session-authority": "0.1.0"
+    "@pair/session-authority": "link:../../../.pair-host-core/session-authority"
   }
 }

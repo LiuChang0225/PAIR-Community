@@ -22,7 +22,7 @@ export async function canonicalNativeSourcePlan(){
  assert.equal(lock.schema,1);assert.equal(lock.upstreamRevision,'a27af8b2726eccfcbdbffc1c79b5100248bb81bc')
  const seen=new Set(),plan=[]
  for(const row of lock.files){
-  assert(ownPath(row.target)&&(/^(?:packages\/[^/]+\/[^/]+|apps\/cli|vendor\/(?:cordis|loader))\/src\//.test(row.target)||['tsconfig.base.json','packages/core/session-store/tsconfig.json','packages/workspace/workspace/package.json','packages/core/session-store/package.json','packages/api/session-controller/package.json','packages/api/session-controller/tsconfig.host.json','packages/api/session-controller/tsconfig.client.json','packages/client/modules/tsconfig.host.json','packages/api/workspace-files/tsconfig.host.json'].includes(row.target)))
+  assert(ownPath(row.target)&&(/^(?:packages\/[^/]+\/[^/]+|apps\/cli|vendor\/(?:cordis|loader))\/src\//.test(row.target)||['tsconfig.base.json','packages/core/session-store/tsconfig.json','packages/workspace/workspace/package.json','packages/core/session-store/package.json','packages/api/session-controller/package.json','packages/api/session-controller/tsconfig.host.json','packages/api/session-controller/tsconfig.client.json','packages/client/modules/tsconfig.host.json','packages/api/workspace-files/tsconfig.host.json','packages/api/remote-access/tsconfig.host.json','packages/client/file-upload/tsconfig.host.json','packages/api/job-controller/tsconfig.host.json','packages/api/terminal-controller/tsconfig.host.json','packages/client/hmr/tsconfig.host.json','packages/client/ui-connector-account/tsconfig.host.json','packages/client/ui-session-status/tsconfig.host.json'].includes(row.target)))
   assert(ownPath(row.source)&&row.source.startsWith('packages/host-integration/'))
   assert(!seen.has(row.target));seen.add(row.target)
   assert(row.before===null||digest(row.before));assert(digest(row.after))
@@ -49,4 +49,76 @@ export async function applyCanonicalNativeProductSources({upstream}){
  if(before)for(const row of plan)await writeFile(join(upstream,row.target),row.input,{flag:row.before===null?'wx':'w'})
  for(const row of plan)assert.equal(sha(await bytes(join(upstream,row.target))),row.after,'native source materialization differs')
  return Object.freeze({sourceFiles:plan.length,applied:before!==0,scope:'canonical-native-source-not-activation'})
+}
+
+// The original upstream lock is never changed in source control. The current
+// canonical workspace has exactly three local source-owner importer edges;
+// reproduce only those entries, retaining every original registry resolution,
+// integrity and supply-chain policy. The ordinary pnpm frozen install remains
+// authoritative for the complete materialized graph.
+const originalWorkspaceLockSha256='88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0'
+const canonicalWorkspaceLockSha256='9284f2dc704240765a30ffbea2f0b2873d4ef4eb912710dc1dc7fc23b124080c'
+const canonicalWorkspaceLinks=Object.freeze([
+ Object.freeze({importer:'packages/api/session-controller',name:'@pair/agent-factory',path:'../../../.pair-factory',version:'0.1.0-alpha.2'}),
+ Object.freeze({importer:'packages/api/session-controller',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),
+ Object.freeze({importer:'packages/core/session-store',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),
+])
+const linkEntry=({name,path})=>`      '${name}':\n        specifier: link:${path}\n        version: link:${path}\n`
+export function renderCanonicalWorkspaceLock(original){
+ assert(Buffer.isBuffer(original)&&sha(original)===originalWorkspaceLockSha256,'original reviewed native lock required')
+ let text=original.toString('utf8')
+ for(const [importer,anchor] of [['packages/api/session-controller','      mime-types:\n'],['packages/core/session-store','    devDependencies:\n']]){
+  const heading='  '+importer+':\n'
+  assert.equal(text.split(heading).length,2)
+  const start=text.indexOf(heading),end=text.indexOf('\n  packages/',start+heading.length)
+  const block=text.slice(start,end);assert.equal(block.split(anchor).length,2)
+  const links=canonicalWorkspaceLinks.filter(row=>row.importer===importer)
+  assert(links.every(row=>!block.includes(row.name)))
+  text=text.slice(0,start)+block.replace(anchor,links.map(linkEntry).join('')+anchor)+text.slice(end)
+ }
+ const rendered=Buffer.from(text)
+ assert.equal(sha(rendered),canonicalWorkspaceLockSha256,'canonical native lock differs from reviewed exact importer delta')
+ return rendered
+}
+async function canonicalLocalOwners(upstream,linked){
+ assert(isAbsolute(upstream));assert.equal(await realpath(upstream),upstream)
+ const plan=await canonicalNativeSourcePlan()
+ // A prior generated donor still carrying the removed reverse reference
+ // cannot masquerade as a fresh canonical graph.
+ for(const rel of ['packages/core/session-store/tsconfig.json','packages/core/session/tsconfig.json','packages/session/session-persistence/tsconfig.json'])
+  assert.deepEqual(await bytes(join(upstream,rel)),await bytes(join(root,'vendor/dsh',rel)),'original acyclic native project reference changed: '+rel)
+ for(const row of canonicalWorkspaceLinks){
+  const importer=join(upstream,row.importer),manifestPath=join(importer,'package.json'),source=plan.find(p=>p.target===row.importer+'/package.json')
+  assert(source&&sha(await bytes(manifestPath))===source.after,'canonical importer manifest differs')
+  const manifest=JSON.parse(await bytes(manifestPath));assert.equal(manifest.dependencies[row.name],'link:'+row.path)
+  const target=join(importer,...row.path.split('/'));assert.equal(await realpath(target),target)
+  const actual=JSON.parse(await bytes(join(target,'package.json')))
+  assert.equal(actual.name,row.name);assert.equal(actual.version,row.version)
+  if(row.name==='@pair/session-authority'){
+   const owned=join(root,'packages/host-integration/session-authority')
+   assert.deepEqual(await bytes(join(target,'package.json')),await bytes(join(owned,'package.json')))
+   for(const entry of Object.values(actual.exports))for(const path of Object.values(entry)){const member=await bytes(join(owned,path));assert(member);assert.deepEqual(await bytes(join(target,path)),member,'canonical owner member differs: '+path)}
+  }else{
+   const owned=join(root,'packages/agent-factory/factory'),expected=JSON.parse(await bytes(join(owned,'package.json')))
+   expected.version=row.version;expected.dependencies['@pair/session-authority']='0.1.0';expected.exports['./native-contract']={types:'./native-contract.d.mts'}
+   assert.deepEqual(actual,expected)
+   assert.deepEqual(await bytes(join(target,'native-contract.d.mts')),await bytes(join(owned,'native-contract.d.mts')))
+   for(const name of ['engine.d.mts','host-native-text-turn.d.mts','native-fixture-tool-turn.d.mts'])
+    assert.deepEqual(await bytes(join(target,'engine-types',name)),await bytes(join(root,'packages/agent-factory/copilot-engine/src',name)))
+  }
+  if(linked)assert.equal(await realpath(join(importer,'node_modules',row.name)),target,'frozen native importer link did not resolve to its exact source owner')
+ }
+}
+const lockReceipt=()=>Object.freeze({originalSha256:originalWorkspaceLockSha256,canonicalSha256:canonicalWorkspaceLockSha256,importerLinks:canonicalWorkspaceLinks})
+export async function stageCanonicalWorkspaceLock({upstream}){
+ await canonicalLocalOwners(upstream,false)
+ const path=join(upstream,'pnpm-lock.yaml'),original=await bytes(path),expected=renderCanonicalWorkspaceLock(await bytes(join(root,'vendor/dsh/pnpm-lock.yaml')))
+ if(!original.equals(expected)){assert.equal(sha(original),originalWorkspaceLockSha256,'unexpected prior native lock');await writeFile(path,expected)}
+ return verifyCanonicalWorkspaceLock({upstream,linked:false})
+}
+export async function verifyCanonicalWorkspaceLock({upstream,linked=true}){
+ const original=await bytes(join(root,'vendor/dsh/pnpm-lock.yaml')),expected=renderCanonicalWorkspaceLock(original)
+ assert.deepEqual(await bytes(join(upstream,'pnpm-lock.yaml')),expected,'canonical native lock differs')
+ await canonicalLocalOwners(upstream,linked)
+ return lockReceipt()
 }

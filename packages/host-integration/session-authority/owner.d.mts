@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { SessionHeader,SessionEvent } from '@deepseek-ai/dsh-session'
 import type { SessionPersistence, SessionHandle } from '@deepseek-ai/dsh-session-persistence'
 import type { EngineBinding,EngineBindingV1 } from './index.mjs'
-import type { ReceiptQualification, ReceiptWriter,ReceiptPermit,ReceiptProjection,ReceiptEntryInput,NativeProjection,NativeTitleMode } from './receipt.mjs'
+import type { ReceiptQualification, ReceiptWriter,NativeProjection } from './receipt.mjs'
 export type { ReceiptQualification,ReceiptPermit,ReceiptProjection,ReceiptEntryInput,MixedReceiptWriter } from './receipt.mjs'
 export type SessionOwner = Readonly<{kind:'legacy-v4';id:string}|{kind:'v5';id:string;binding:EngineBinding}>
 export type ExpectedOwner = Readonly<{kind:'legacy-v4-pi-only';id:string}|{kind:'v5';id:string;binding:EngineBinding}>
@@ -26,41 +26,8 @@ interface ProviderPreviewLease {
  assertUsable(signal?:AbortSignal):Promise<void>
 }
 interface PublicationOptions extends Options {readonly previewLease?:ProviderPreviewLease}
-declare const publicationCapability:unique symbol
-/** Runtime authenticity comes from the actual mounted owner's WeakMap. */
-export interface NativePublicationClaim {readonly [publicationCapability]:true}
-export interface CommittedNativeEvents {
-  readonly sessionId:string
-  readonly generation:string
-  readonly headerSha256:string
-  readonly revision:string
-  readonly firstSeq:number
-  readonly events:readonly SessionEvent[]
-}
-export interface CommittedNativeBatch extends CommittedNativeEvents { readonly receipt:ReceiptProjection }
-export interface NativePublicationOwner {
-  readonly header:Readonly<SessionHeader>
-  readonly engineBinding:Readonly<EngineBinding>
-  readonly hostReceiptSchema:1|2
-  readonly nativeToolFixtureEnabled:boolean
-  readonly nativeApprovalFixtureEnabled:boolean
-  readonly providerGeneralToolsEnabled:boolean
-  readonly providerNativeSystemEnabled:boolean
- readonly providerNativeSystemToolsEnabled?:boolean
- readonly providerNativeSystemToolErrorsEnabled?:boolean
-  available():boolean
-  onBeforeClose(callback:()=>Promise<void>):void
-  onTerminated(callback:()=>void):void
-  beginAttempt(kind:'dispatch-intent',options?:Options):Promise<Readonly<ReceiptProjection&{readonly permit:ReceiptPermit}>>
-  beginAttempt(kind:'no-send-confirmed',options?:Options):Promise<ReceiptProjection>
-  appendReceipt(permit:ReceiptPermit,revision:string,entry:ReceiptEntryInput,terminalEventId?:string,options?:Options):Promise<ReceiptProjection>
-  nativeProjection(options?:Options&{readonly settleReceipt?:true}):Promise<NativeProjection>
-  receiptProjections(options?:Options):Promise<readonly ReceiptProjection[]>
-  commitNativeTitle(event:SessionEvent,mode:NativeTitleMode,previousTitleSeq:number|null,terminalAttemptId:string|null,publish:(committed:CommittedNativeEvents)=>void,options?:Options):Promise<void>
-  commitNativeBatch(permit:ReceiptPermit,revision:string,events:readonly SessionEvent[],publish:(committed:CommittedNativeBatch)=>void,options?:Options):Promise<ReceiptProjection>
-  flush(options?:Options):Promise<void>
-  close():Promise<void>
-}
+import type {NativePublicationClaim,NativePublicationOwner} from './native-publication.mjs'
+export type {NativePublicationClaim,CommittedNativeEvents,CommittedNativeBatch,NativePublicationOwner} from './native-publication.mjs'
 export function takeNativePublicationOwner(claim:NativePublicationClaim,expectedPersistence:SessionPersistence):NativePublicationOwner
 export function releaseNativePublicationClaim(claim:NativePublicationClaim,expectedPersistence:SessionPersistence):Promise<void>
 export interface VersionedSessionOwner extends SessionPersistence {

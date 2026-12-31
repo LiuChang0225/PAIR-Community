@@ -6,16 +6,23 @@ import type {Context} from '@deepseek-ai/cordis'
 import type { ReadonlySessionData, SessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
 import {checkSessionLog,SessionLogOffset} from '@deepseek-ai/dsh-session'
 import type {SessionEvent,SessionMessageProjection} from '@deepseek-ai/dsh-session'
-import {takeNativePublicationOwner} from '@pair/session-authority/owner'
-import type {CommittedNativeEvents,NativePublicationClaim,NativePublicationOwner} from '@pair/session-authority/owner'
+import {takeNativePublicationOwner} from '@pair/session-authority/native-publication'
+import type {CommittedNativeEvents,NativePublicationClaim,NativePublicationOwner} from '@pair/session-authority/native-publication'
 import {validateSessionLog} from './validation.ts'
 import {isDeepStrictEqual} from 'node:util'
+
+// The lower Store only needs the exact original mounted persistence identity,
+// never its higher service operations or context module augmentation.
+export function nativePersistenceIdentity(ctx:Context):object|undefined {
+  const value:unknown=ctx.get('sessionPersistence' as never)
+  return value!==null&&(typeof value==='object'||typeof value==='function')?value:undefined
+}
 
 // Only an actual one-shot claim creates a bound data/owner pair.
 export async function adoptBoundData(ctx:Context,claim:NativePublicationClaim,projections:readonly SessionMessageProjection[]){
   // Resolve these together from one actual context. An internal caller cannot
   // pair a persistence from A with a data service obtained independently in B.
-  const service=ctx.get('sessionData'),persistence=ctx.get('sessionPersistence')
+  const service=ctx.get('sessionData'),persistence=nativePersistenceIdentity(ctx)
   if(!service)throw Error('PAIR_BOUND_SESSION_DATA_UNAVAILABLE')
   if(!persistence)throw Error('PAIR_BOUND_SESSION_OWNER_UNAVAILABLE')
   const owner=takeNativePublicationOwner(claim,persistence)

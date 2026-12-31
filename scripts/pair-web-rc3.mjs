@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { join, dirname, resolve, isAbsolute, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { prepareUpstream, buildUpstream, upstreamLock } from '../apps/pair-web/upstream.mjs'
+import { prepareUpstream, refreshCanonicalNativeWorkspace, buildUpstream, upstreamLock } from '../apps/pair-web/upstream.mjs'
 import { applyNativeSources, buildFactory, prepareFactoryBuildDependencies } from '../apps/pair-web/composition.mjs'
 import { prepareModelsUI } from '../packages/host-integration/prepare-models-ui.mjs'
 import { prepareRc3ModelsUI } from '../packages/host-integration/prepare-rc3-models-ui.mjs'
@@ -19,7 +19,7 @@ import { verifyWindowsAssemblyDocument } from '../apps/pair-web/windows-product-
 import { stageRc3ProfileLayers, wireRc3Core, verifyRc3CoreReady, rc3SourceProduct, stageModelsNativeOwnerCandidate } from '../apps/pair-web/rc3-source-composition.mjs'
 import {stageCanonicalProductHost,stageCanonicalNativeHostPackages,stageCanonicalFactoryContract,canonicalProductHostPlan,verifyCanonicalNativePackageBuild} from '../apps/pair-web/canonical-product-host.mjs'
 import {canonicalProductVersions} from '../apps/pair-web/canonical-product-cohort.mjs'
-import {applyCanonicalNativeProductSources} from '../packages/host-integration/canonical-native-sources/compose.mjs'
+import {applyCanonicalNativeProductSources,stageCanonicalWorkspaceLock,verifyCanonicalWorkspaceLock} from '../packages/host-integration/canonical-native-sources/compose.mjs'
 import {canonicalWindowsSourceProduct} from '../qualification/windows-rc3/pack-standard-cohort.mjs'
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..')
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -50,15 +50,24 @@ async function prepare({work,componentRoot,manifestSha256,canonicalSourceOnly=fa
  await prepareUpstream(options)
  console.log('[2/6] Applying reviewed PAIR core and canonical Models UI')
  await applyNativeSources(options)
- if(canonicalSourceOnly){state.canonicalNativeSources=await applyCanonicalNativeProductSources({upstream});await stageCanonicalNativeHostPackages({upstream,work});await stageCanonicalFactoryContract({upstream,work})}
+ if(canonicalSourceOnly){
+  state.canonicalNativeSources=await applyCanonicalNativeProductSources({upstream})
+  await stageCanonicalNativeHostPackages({upstream,work});await stageCanonicalFactoryContract({upstream,work})
+  await stageCanonicalWorkspaceLock({upstream});state.canonicalWorkspaceLock=await refreshCanonicalNativeWorkspace({root,upstream})
+  // pnpm owns the workspace links; restore only the exact staged root aliases
+  // and verify the same immutable local owner sources after the frozen install.
+  await stageCanonicalNativeHostPackages({upstream,work});await stageCanonicalFactoryContract({upstream,work})
+  assert.deepEqual(await verifyCanonicalWorkspaceLock({upstream}),state.canonicalWorkspaceLock)
+ }
  state.profileLayers=await stageRc3ProfileLayers({upstream,work})
  await prepareModelsUI(options)
  const ui=prepareRc3ModelsUI({upstream})
  assert.equal(ui.phase,'final')
  console.log('[3/6] Building native DSH core with exact source locks')
- await buildUpstream(options)
+ await buildUpstream({...options,canonicalSourceOnly})
  console.log('[4/6] Compiling host-owned components and independent business source stages')
  if(canonicalSourceOnly){
+  assert.deepEqual(await verifyCanonicalWorkspaceLock({upstream}),state.canonicalWorkspaceLock)
   state.canonicalNativePackageBuild=await verifyCanonicalNativePackageBuild({upstream})
   state.productionActivation=false
   state.releaseQualified=false
@@ -76,9 +85,9 @@ async function prepare({work,componentRoot,manifestSha256,canonicalSourceOnly=fa
  }else await buildFactory(options)
  const canonical=await buildCanonicalProvider(options)
  assert.equal(canonical,join(upstream,'node_modules/@pair/llm-provider-canonical'))
- await buildPlugins({...options,rc3HostOnly:true})
+ await buildPlugins({...options,rc3HostOnly:true,canonicalSourceOnly})
  const featureRoot=join(work,'feature-native-build')
- const features=await buildPlugins({...options,only:['meeting-notes','skill-center'],outDir:featureRoot,expose:false})
+ const features=await buildPlugins({...options,only:['meeting-notes','skill-center'],outDir:featureRoot,expose:false,canonicalSourceOnly})
  const output=async name=>{
   const stage=features.byName[name]
   return {indexSha256:sha(await readFile(join(stage,'lib/index.js'))),clientSha256:sha(await readFile(join(stage,'lib/client.js')))}

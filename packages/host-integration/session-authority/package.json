@@ -21,6 +21,7 @@
       "default": "./text-policy.mjs"
     },
     "./reconcile": {
+      "types": "./reconcile-receipts.d.mts",
       "default": "./reconcile-receipts.mjs"
     },
     "./windows-native": {
@@ -33,6 +34,10 @@
     "./native-system-policy": {
       "types": "./native-system-policy.d.mts",
       "default": "./native-system-policy.mjs"
+    },
+    "./native-publication": {
+      "types": "./native-publication.d.mts",
+      "default": "./owner.mjs"
     }
   },
   "peerDependencies": {

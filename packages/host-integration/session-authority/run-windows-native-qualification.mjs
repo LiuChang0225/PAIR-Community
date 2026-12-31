@@ -12,7 +12,7 @@ import {release as osRelease} from 'node:os'
 import {windowsPhysicalPath} from './windows-native.mjs'
 import {linkDir} from '../../../apps/pair-web/composition.mjs'
 import {verifyCanonicalNativePackageBuild} from '../../../apps/pair-web/canonical-product-host.mjs'
-import {canonicalNativeSourcePlan} from '../canonical-native-sources/compose.mjs'
+import {canonicalNativeSourcePlan,verifyCanonicalWorkspaceLock} from '../canonical-native-sources/compose.mjs'
 import {verifyCanonicalWindowsSourceProfile} from '../../../apps/pair-web/canonical-product-cohort.mjs'
 const [work,donor]=process.argv.slice(2)
 assert.equal(process.platform,'win32','real Windows x64 runner required')
@@ -42,6 +42,7 @@ assert.deepEqual(marker.canonicalNativePackageBuild,await verifyCanonicalNativeP
 const sourceProfile=verifyCanonicalWindowsSourceProfile(dirname(donor),marker)
 const plan=await canonicalNativeSourcePlan()
 assert.equal(marker.canonicalNativeSources.sourceFiles,plan.length)
+assert.deepEqual(marker.canonicalWorkspaceLock,await verifyCanonicalWorkspaceLock({upstream:donor}))
 for(const row of plan)assert.equal(sha(await readFile(join(donor,row.target))),row.after,'canonical native source drift '+row.target)
 
 // Bind exact reviewed native source for the actual JSONL codec/lease and
