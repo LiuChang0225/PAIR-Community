@@ -1564,8 +1564,16 @@
       "sha256": "c588731d929c4ca24b0069a5b2cc0c1f9288639bdbf492ed367de7ba40737d2f"
     },
     {
+      "path": "packages/host-integration/session-authority/run-windows-publication-diagnostic.mjs",
+      "sha256": "67683778e33abade5a7d6e8ee18e2e29cc8c96bbd233ae4e69e50179a3659800"
+    },
+    {
+      "path": "packages/host-integration/session-authority/windows-native.mjs",
+      "sha256": "4e571f7d85d84fbf6b37e0c11cd27b4c279955f55d0708cb046eabe2745292dc"
+    },
+    {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",
-      "sha256": "9872b088a4001b75ab99b45273c0ac370b874652a1e6154e0fe9acccc5a17c15"
+      "sha256": "a3a686bf091b7073ed224b29cc1f546ab1eb4f8afef5fdb0c4363a820a4af6b5"
     },
     {
       "path": "apps/pair-web/upstream.mjs",

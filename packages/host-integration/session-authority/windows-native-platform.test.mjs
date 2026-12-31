@@ -29,6 +29,15 @@ async function readExact(scope,file){
   return {identity:a.identity,bytes:bytes.subarray(0,offset)}
  }finally{await h.close()}
 }
+async function publishObserved(scope,stage,destination,label){
+ try{return await scope.publishNew(stage,destination)}
+ catch(error){
+  // Fixed synthetic test label and bounded diagnostic, never a filename,
+  // handle or arbitrary exception string. Preserve the original failure.
+  if(error.publicationDiagnostic)console.log(JSON.stringify({publication:label,code:error.code,...error.publicationDiagnostic}))
+  throw error
+ }
+}
 async function writeAll(h,bytes,position=0){
  let offset=0
  while(offset<bytes.length){const {bytesWritten}=await h.write(bytes,offset,bytes.length-offset,position+offset);assert(bytesWritten>0);offset+=bytesWritten}
@@ -152,7 +161,7 @@ test('actual NTFS metadata and V5 staged same-handle publish/append, native V4 z
    try{
     await writeAll(stage,header);const staged=stage.stat().identity
     await adversarialStageRename(root,stagePath);assert.equal(stage.stat().identity,staged)
-    committed=await scope.publishNew(stage,final);assert.equal(committed.identity,staged)
+    committed=await publishObserved(scope,stage,final,'nested-v5');assert.equal(committed.identity,staged)
     assert.equal(committed.kind,'published-held-handle-process-observed')
     await assert.rejects(stage.write(Buffer.from('x'),0,1,0),code('PAIR_WIN_FILE_READ_ONLY'))
    }finally{await stage.close()}
@@ -174,7 +183,7 @@ test('actual NTFS metadata and V5 staged same-handle publish/append, native V4 z
   const metadata=scope.createStage(join(root,'.pair-metadata-'+randomUUID()+'.tmp'))
   try{
    await writeAll(metadata,Buffer.from('{"candidate":true}\n'))
-   await scope.publishNew(metadata,join(root,finalName))
+   await publishObserved(scope,metadata,join(root,finalName),'root-marker')
   }finally{await metadata.close()}
   assert.equal((await readExact(scope,join(root,finalName))).bytes.toString(),'{"candidate":true}\n')
   assert.deepEqual((await readExact(scope,oldPath)).bytes,oldBytes)
@@ -191,7 +200,14 @@ test('actual NTFS no-replace and uncertain outcome blocks further writes; actual
  const scope=await openWindowsProfileAuthority(root),stage=scope.createStage(join(root,stageName))
  try{
   await writeAll(stage,Buffer.from('replacement'))
-  await assert.rejects(scope.publishNew(stage,join(root,finalName)),code('PAIR_WIN_DESTINATION_EXISTS'))
+  await assert.rejects(publishObserved(scope,stage,join(root,finalName),'existing-marker'),error=>{
+   assert.equal(error.code,'PAIR_WIN_DESTINATION_EXISTS')
+   assert.equal(error.name,'WindowsAuthorityError')
+   assert.equal(error.publicationDiagnostic?.stage,'set-rename-info')
+   assert.equal(error.publicationDiagnostic?.cause,'PAIR_WIN_DESTINATION_EXISTS')
+   assert([80,183].includes(error.publicationDiagnostic?.win32Error))
+   return true
+  })
   assert.throws(()=>scope.assertCurrent(),code('PAIR_WIN_AUTHORITY_REQUIRED'))
  }finally{await stage.close();await scope.close()}
  assert.equal(await readFile(join(root,finalName),'utf8'),'existing')

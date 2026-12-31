@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {windowsPhysicalPath,windowsMutationTarget,decodeWindowsFileState,encodeWindowsRenameInfo,openWindowsProfileAuthority} from '@pair/session-authority/windows-native'
+import {windowsPhysicalPath,windowsMutationTarget,decodeWindowsFileState,encodeWindowsRenameInfo,openWindowsProfileAuthority,WindowsAuthorityError} from '@pair/session-authority/windows-native'
 const code=code=>({name:'WindowsAuthorityError',code})
 const epoch=116444736000000000n
 const state=({directory=false,attrs=directory?0x10:0x20,links=1,tag=0,deleted=false,high=0xfeed1234abcdn}={})=>{
@@ -55,6 +55,14 @@ test('portable mutation boundary refuses legacy files/markers direct writes, onl
 })
 
 test('portable WinSDK x64 FileRenameInfo encodes no-replace and exact held parent, single relative leaf only',()=>{
+ // Native code evidence is typed, bounded and non-enumerable; the existing
+ // error name/message/code contract remains unchanged.
+ const reported=new WindowsAuthorityError('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',87)
+ assert.equal(reported.win32Error,87);assert.equal(reported.message,reported.code)
+ assert(!Object.keys(reported).includes('win32Error'))
+ for(const raw of [undefined,null,-1,0x100000000,87.5,'87',{}])
+  assert.equal(new WindowsAuthorityError('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',raw).win32Error,undefined)
+
  const name='日志.jsonl',handle=0x123456789abcdefn,expected=Buffer.from(name,'utf16le'),buf=encodeWindowsRenameInfo(handle,name)
  assert.equal(buf.readUInt32LE(0),0);assert.equal(buf.readUInt32LE(4),0)
  assert.equal(buf.readBigUInt64LE(8),handle);assert.equal(buf.readUInt32LE(16),expected.length)

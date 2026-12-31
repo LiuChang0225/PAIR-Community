@@ -7,9 +7,23 @@ import {createRequire} from 'node:module'
 import {release as osRelease} from 'node:os'
 import {readFile} from 'node:fs/promises'
 export class WindowsAuthorityError extends Error{
- constructor(code){super(code);this.name='WindowsAuthorityError';this.code=code}
+ constructor(code,win32Error){
+  super(code);this.name='WindowsAuthorityError';this.code=code
+  // Integer only, immediately observed from a failed native call. Never
+  // retain arbitrary system text, paths, handles or file contents.
+  if(Number.isInteger(win32Error)&&win32Error>=0&&win32Error<=0xffffffff)
+   Object.defineProperty(this,'win32Error',{value:win32Error})
+ }
 }
-const fail=code=>{throw new WindowsAuthorityError(code)}
+const fail=(code,win32Error)=>{throw new WindowsAuthorityError(code,win32Error)}
+function publicationFailure(stage,error){
+ const recognized=error instanceof WindowsAuthorityError
+ const cause=recognized&&/^PAIR_WIN_[A-Z_]+$/u.test(error.code)?error.code:'UNCLASSIFIED'
+ const result=new WindowsAuthorityError(cause==='PAIR_WIN_DESTINATION_EXISTS'?cause:'PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN')
+ Object.defineProperty(result,'publicationDiagnostic',{value:Object.freeze({stage,cause,
+  win32Error:recognized&&Number.isInteger(error.win32Error)?error.win32Error:null})})
+ return result
+}
 const FILE_ATTRIBUTE_DIRECTORY=0x10
 // Reparse, offline, recall-on-open/data, virtual and device attributes are
 // deliberately not local physical storage, including synced placeholders.
@@ -137,12 +151,13 @@ async function api(){
  })().catch(error=>{throw error instanceof WindowsAuthorityError?error:new WindowsAuthorityError('PAIR_WIN_NATIVE_DEPENDENCY_UNQUALIFIED')})
 }
 function observed(k,h){
- const info=(kind,n)=>{const b=Buffer.alloc(n);if(!k.info(h,kind,b,n))fail('PAIR_WIN_FILE_ID_UNQUALIFIED');return b}
+ const info=(kind,n)=>{const b=Buffer.alloc(n);if(!k.info(h,kind,b,n))fail('PAIR_WIN_FILE_ID_UNQUALIFIED',k.error());return b}
  return decodeWindowsFileState(info(18,24),info(0,40),info(1,24),info(9,8))
 }
 function finalPath(k,h){
  const b=Buffer.alloc(32768*2),n=k.final(h,b,32768,0)
- if(!n||n>=32768)fail('PAIR_WIN_PATH_UNQUALIFIED')
+ if(!n)fail('PAIR_WIN_PATH_UNQUALIFIED',k.error())
+ if(n>=32768)fail('PAIR_WIN_PATH_UNQUALIFIED')
  return absoluteFromFinal(b.subarray(0,n*2).toString('utf16le'))
 }
 function assertPath(k,h,requested,kind,identity){
@@ -157,11 +172,11 @@ function nativeOpen(k,requested,access,share,disposition,extra){
  const h=k.open(extended(requested),access,share,null,disposition,(flags.noFollow|extra)>>>0,0)
  if(invalidHandle(h)){
   const error=k.error()
-  fail(error===32||error===33?'PAIR_WIN_LEASE_BUSY':error===2||error===3?'PAIR_WIN_PATH_ABSENT':error===80||error===183?'PAIR_WIN_PATH_EXISTS':'PAIR_WIN_OPEN_FAILED')
+  fail(error===32||error===33?'PAIR_WIN_LEASE_BUSY':error===2||error===3?'PAIR_WIN_PATH_ABSENT':error===80||error===183?'PAIR_WIN_PATH_EXISTS':'PAIR_WIN_OPEN_FAILED',error)
  }
  return h
 }
-function closeOwned(r,h){try{if(!r.k.close(h))fail('PAIR_WIN_CLOSE_UNCERTAIN')}catch{r.closeUncertain=true;fail('PAIR_WIN_CLOSE_UNCERTAIN')}}
+function closeOwned(r,h){try{if(!r.k.close(h))fail('PAIR_WIN_CLOSE_UNCERTAIN',r.k.error())}catch(error){r.closeUncertain=true;fail('PAIR_WIN_CLOSE_UNCERTAIN',error instanceof WindowsAuthorityError?error.win32Error:undefined)}}
 function requireLocalNtfs(k,h,drive){
  const b=Buffer.alloc(64*2)
  if(k.drive(drive)!==3||!k.volume(h,null,0,null,null,null,b,64)||
@@ -319,22 +334,29 @@ export async function openWindowsProfileAuthority(root){
     assertPath(k,parent.handle,path.dirname(destination),'directory',parent.identity)
     const renameInfo=encodeWindowsRenameInfo(parent.handle,path.basename(destination))
     r.namespaceBusy=true
+    let phase='set-rename-info'
     try{
      if(!k.setInfo(s.handle,3,renameInfo,renameInfo.length)){
       const error=k.error()
-      fail(error===80||error===183?'PAIR_WIN_DESTINATION_EXISTS':'PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN')
+      fail(error===80||error===183?'PAIR_WIN_DESTINATION_EXISTS':'PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',error)
      }
      // File flush and exact namespace observation, not a documented power-loss
      // guarantee for directory metadata. Future journal recovery remains required.
-     if(!k.flush(s.handle))fail('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN')
-     ensureRoot(token,true)
-     assertPath(k,s.handle,destination,'file',s.identity)
+     phase='flush-published'
+     if(!k.flush(s.handle))fail('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',k.error())
+     phase='revalidate-root';ensureRoot(token,true)
+     phase='verify-held-file';assertPath(k,s.handle,destination,'file',s.identity)
+     phase='open-published-name'
      const verify=nativeOpen(k,destination,flags.read,flags.shareRead|flags.shareWrite|flags.shareDelete,flags.open,0)
-     try{const identity=assertPath(k,verify,destination,'file');sameIdentity(identity,s.identity)}
-     finally{closeOwned(r,verify)}
+     try{
+      phase='verify-published-name'
+      const identity=assertPath(k,verify,destination,'file');sameIdentity(identity,s.identity)
+     }finally{
+      try{closeOwned(r,verify)}catch(error){phase='close-verification';throw error}
+     }
      s.path=destination;s.mode='published';s.synced=true
      return Object.freeze({identity:s.identity,kind:'published-held-handle-process-observed'})
-    }catch(error){s.uncertain=true;r.uncertain=true;fail(error.code==='PAIR_WIN_DESTINATION_EXISTS'?'PAIR_WIN_DESTINATION_EXISTS':'PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN')}finally{r.namespaceBusy=false}
+    }catch(error){s.uncertain=true;r.uncertain=true;throw publicationFailure(phase,error)}finally{r.namespaceBusy=false}
    },
    async close(){if(r.closed)return;if(r.closeUncertain)fail('PAIR_WIN_CLOSE_UNCERTAIN');if(r.children.size||r.closing||r.namespaceBusy)fail('PAIR_WIN_LEASE_IN_USE')
     r.closing=true

@@ -175,6 +175,15 @@ jobs:
           if ((& $pythonExe -c 'import platform; print(platform.python_version())') -cne '3.12.10') { throw 'Wrong exact source pack Python' }
           "PAIR_RC3_PACK_PYTHON=$pythonExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Exact reviewed source $env:EXPECTED_COMMIT, signed official Node 24.22.3 x64, bundled npm $nativeNpmVersion"
+      - name: Native publication diagnostics (before full source build)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Small exact-source/Koffi probe only, with fixed synthetic NTFS
+          # paths. Failing primitive diagnosis stops the expensive build;
+          # passing never substitutes for the full native acceptance below.
+          & $env:PAIR_OFFICIAL_NODE_EXE packages/host-integration/session-authority/run-windows-publication-diagnostic.mjs (Join-Path $env:PAIR_CI_ROOT 'publication-diagnostic') $env:EXPECTED_COMMIT
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native W0 exact official input and publisher proof
         shell: pwsh
         run: |
