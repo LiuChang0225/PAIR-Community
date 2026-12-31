@@ -187,7 +187,7 @@ function makeWriter(k,profileRoot,assertOwnerHeld){
     // lexical backup name. Cleanup failure is unknown, never success.
     // FILE_DISPOSITION_INFO.DeleteFile is BOOLEAN (one byte), not BOOL.
     const disposition=Buffer.from([1])
-    if(!k.setInfo(oldHandle,4,disposition,4))fail('PAIR_UPDATE_WIN_BACKUP_RETIRE',k.error())
+    if(!k.setInfo(oldHandle,4,disposition,disposition.length))fail('PAIR_UPDATE_WIN_BACKUP_RETIRE',k.error())
     close(oldHandle);check(absent(backup),'PAIR_UPDATE_WIN_BACKUP_RETIRE')
    }
    phase='finish'

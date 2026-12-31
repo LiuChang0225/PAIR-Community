@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {windowsUpdateMetadataNames,createWindowsUpdateMetadataPublication,createWindowsUpdateMetadataProbe} from './windows-update-publication.mjs'
 const nonce='12345678-1234-4234-8234-123456789abc'
 test('native updater publication has precisely two closed metadata destinations',()=>{
@@ -16,4 +17,11 @@ test('native updater publication has precisely two closed metadata destinations'
 test('unsupported platform cannot create native updater writer or probe', {skip:process.platform==='win32'},()=>{
  assert.throws(()=>createWindowsUpdateMetadataPublication({}),{code:'PAIR_UPDATE_WIN_PLATFORM_UNQUALIFIED'})
  assert.throws(()=>createWindowsUpdateMetadataProbe({assertOwnerHeld(){assert.fail('no owner call')}}),{code:'PAIR_UPDATE_WIN_PLATFORM_UNQUALIFIED'})
+})
+
+// Win32 FILE_DISPOSITION_INFO contains one BOOLEAN, not the four-byte BOOL.
+// The class-4 call must supply exactly the actual buffer's length.
+test('native backup disposition uses exactly its allocated BOOLEAN ABI size',()=>{
+ const source=readFileSync(new URL('./windows-update-publication.mjs',import.meta.url),'utf8')
+ assert.match(source,/const disposition=Buffer\.from\(\[1\]\)\s+if\(!k\.setInfo\(oldHandle,4,disposition,disposition\.length\)\)/)
 })
