@@ -137,7 +137,8 @@ export class SessionProjectionCache extends Service {
     if (this.updateFence !== undefined || this.updateWithdrawn) throw new Error('PAIR_PROJECTION_UPDATE_INVALIDATED')
     const original = (value: object) => (value as {[symbols.original]?: object})[symbols.original] ?? value
     const facility = this.ctx.storageDomain, sessions = original(this.ctx.sessions), sessionData = original(this.ctx.sessionData)
-    const domain = facility.get(projectionCacheDomainSpec.name) as (object & { fenceProjectionForUpdate?(named:boolean): {
+    const domainOwner = facility.get(projectionCacheDomainSpec.name)
+    const domain = domainOwner as (object & { fenceProjectionForUpdate?(named:boolean): {
       busy: boolean; valid(): boolean; canReopen(): boolean; reopen(): void; putRetiring(id:string,value:unknown):Promise<void>;
       prepareNamed():unknown; confirmNamedCurrent():boolean; closeNamed(beforeClose:()=>void):Promise<void>; confirmNamedClosed():unknown
     } }) | undefined
@@ -158,7 +159,7 @@ export class SessionProjectionCache extends Service {
     catch { this.updateFence = undefined; return { blocked: true as const, reason: 'projection-domain-unqualified', reopened: true } }
     const same = () => !invalidated && this.updateFence === token && !this.updateWithdrawn
       && this.ctx.storageDomain === facility && original(this.ctx.sessions) === sessions && original(this.ctx.sessionData) === sessionData
-      && facility.get(projectionCacheDomainSpec.name) === domain
+      && facility.get(projectionCacheDomainSpec.name) === domainOwner
     const reopen = () => {
       if (this.updateRetiring || !same() || !native!.canReopen()) throw new Error('PAIR_PROJECTION_UPDATE_INVALIDATED')
       token.reopen()

@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "49d2ccddbf2332dbbf6026ff2376d632c5ebc8837ab32e4cddd1783a6d147d50",
+    "sha256": "77052774980e6de5c0e5ba62e01eb90a8ab277d143332a397dff02209ed0129a",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -356,7 +356,7 @@
         "target": "packages/api/workspace-controller/src/feed.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/api/workspace-controller/src/feed.ts",
         "upstreamBeforeSha256": "99686c3da76e752187dc9b167b52b1befe1f0b8650981f09c2a8a4cc5cce8dd9",
-        "currentSha256": "de3b5bbe26d3f34ea716b457d00448538f4ca6a403ee6f9143f82fc30a2bcc8c"
+        "currentSha256": "d255ba5f9746406c8563cf54add0a3c9bfda32a197cb9fc4d7ee87010f1ae2d4"
       },
       {
         "target": "packages/api/workspace-controller/src/index.ts",
@@ -599,6 +599,12 @@
         "currentSha256": "4105ea3e452690e876c66daa14eca3d039e5f654d312ff78a9acbbe7a68bc2e0"
       },
       {
+        "target": "packages/client/ui-conversation/package.json",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-conversation/package.json",
+        "upstreamBeforeSha256": "1291fa4b555237bcd1edef260ee3d4b228be56ee4994be637965651ff1ed3824",
+        "currentSha256": "0ae0632bf5c557a1c271b5ec2d331c8d4f3e64005c22ed05bbbf2681758c4db7"
+      },
+      {
         "target": "packages/client/ui-conversation/src/client/contract/composer-blocks.ts",
         "source": "packages/host-integration/session-ui-native/src/packages/client/ui-conversation/src/client/contract/composer-blocks.ts",
         "upstreamBeforeSha256": "911770f822c495d3210c595d45ae4b42551aaaa51ff22bb95b060cd1da7cb454",
@@ -657,6 +663,12 @@
         "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-session-status/tsconfig.host.json",
         "upstreamBeforeSha256": "4d22e7a46f4222b0b4cf8b3748f21fad8ba060b873b072d326f3e159b1b71557",
         "currentSha256": "879c2780395f6f6134561cd3da9d4558d8c8a4403c3701302ced62ee382c802a"
+      },
+      {
+        "target": "packages/client/ui-settings-models/tests/apply.client.spec.ts",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-settings-models/tests/apply.client.spec.ts",
+        "upstreamBeforeSha256": "d3c4aa200d67d0fe4201ea030847ee68211613e525f64263893ef847517f1078",
+        "currentSha256": "d458065b715f238888237244f0d5fe5c04f97c0898d4b19843f73b7023d81da9"
       },
       {
         "target": "packages/client/ui-workspace/src/client/engine-selector.tsx",
@@ -821,6 +833,12 @@
         "currentSha256": "da4fd737a3ed231da7d476c0cb02f66d355eef44105ce072d8585dec517ea982"
       },
       {
+        "target": "packages/experimental/liveshare/src/endpoint-classification.ts",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/experimental/liveshare/src/endpoint-classification.ts",
+        "upstreamBeforeSha256": "9afc8880a057ef8a1b70fb076956decc8757903090064c49a7f63a19ca43662c",
+        "currentSha256": "06fd1543e056da5b646a1827c3a52af53cff4fabff2a0af686abfa70ff895021"
+      },
+      {
         "target": "packages/extensions/cordis-host-runner/src/index.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/extensions/cordis-host-runner/src/index.ts",
         "upstreamBeforeSha256": "3accde1d436ddce46c771aa01ac8bbee5cb19cf39a952ef77198a11f9c6f0ab5",
@@ -861,6 +879,12 @@
         "source": "packages/host-integration/canonical-native-sources/src/packages/extensions/plugin-recommendations/src/native-profile-use.ts",
         "upstreamBeforeSha256": null,
         "currentSha256": "a636e192fcd9ba873f10c89b30a22d8e5b7166f938eb712d2da3020070bb2534"
+      },
+      {
+        "target": "packages/extensions/plugin-recommendations/tsconfig.json",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/extensions/plugin-recommendations/tsconfig.json",
+        "upstreamBeforeSha256": "6511cbd899b4430d4656b3202bc38b5a346f2685d86a7b74dffbae05bbe2b736",
+        "currentSha256": "2cc032846a33501a36521a4e2e46a8553fbbaf8c8610968744b9bf6cb7a790f4"
       },
       {
         "target": "packages/feedback/message-feedback/src/index.ts",
@@ -969,6 +993,12 @@
         "source": "packages/host-integration/canonical-native-sources/src/packages/interaction/action-cards/src/native-profile-use.ts",
         "upstreamBeforeSha256": null,
         "currentSha256": "a636e192fcd9ba873f10c89b30a22d8e5b7166f938eb712d2da3020070bb2534"
+      },
+      {
+        "target": "packages/interaction/action-cards/tsconfig.json",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/interaction/action-cards/tsconfig.json",
+        "upstreamBeforeSha256": "993c71a14de0bf652b69e367bba326132fb42ad3d2bc566b58921fb2c3456b5f",
+        "currentSha256": "e9162948046ecedece2b9dab00204ffc852cc38efbd4f83e0c103856d6944388"
       },
       {
         "target": "packages/interaction/commands/src/index.ts",
@@ -1184,7 +1214,7 @@
         "target": "packages/session/session-projection-cache/src/index.ts",
         "source": "packages/host-integration/session-projection-cache-native/src/index.ts",
         "upstreamBeforeSha256": "8382be93e21454fb95eb37dadcdea0dc094569ff66a07fd473459f152099d579",
-        "currentSha256": "d5728a1484c11c320e901250c88cce980b72782b30b491e761966940d34b0ce4"
+        "currentSha256": "32725dbc0119226b3cae28cb9a5cc58d5fdc75bef477fe9ee3565a02428af834"
       },
       {
         "target": "packages/session/session-title-llm/src/index.ts",
@@ -1541,11 +1571,11 @@
     },
     {
       "path": "packages/host-integration/canonical-native-sources/compose.mjs",
-      "sha256": "48c65dedd79546531ece0dc65b61ad40655918d4863a6adf80b971a9bb1e8ecc"
+      "sha256": "e6d46cb16a7de9aa9f1bfc8ffc6f02b5081ddcd9b66499cde773ddda7146f3fa"
     },
     {
       "path": "packages/host-integration/canonical-native-sources/compose.test.mjs",
-      "sha256": "724909c8ce12e9cb8d5716d78de71d8371fa5509964d22fce615fa6fcaf232b4"
+      "sha256": "3283e7243efd7f6472313ccac938be131a3152a16114e844f75286b21de92f35"
     },
     {
       "path": "packages/host-integration/session-authority/package.json",

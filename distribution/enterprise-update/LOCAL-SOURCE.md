@@ -1,6 +1,6 @@
 # M0b — local plugin release source qualification
 
-Source-only follow-up to private M01 `be8a484eb46f09984dd81149d18514a54a42336d`.
+Source-only follow-up to the earlier local release-metadata qualification.
 First real **plugin-only** path after M0 metadata planning. No product wiring,
 SharePoint/Graph access, installer, real publisher credentials/key generation,
 production trust, remote publishing or user profile writes. No Windows host or

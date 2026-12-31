@@ -155,7 +155,7 @@ describe('workspace.picker Factory', () => {
       // automatic navigation; only the explicit action may pick the new row.
       expect(screen.queryByRole('button', { name: '打开工作区' })).toBeNull()
       await act(async () => {
-        await runtime.workspaces.update(draft => { draft.items.push(created as never) })
+        await runtime.workspaces.update(draft => { draft.items = [...draft.items, created] })
       })
       await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: '打开工作区' }).disabled).toBe(false))
       expect(screen.getByText('none')).toBeTruthy()
@@ -183,7 +183,7 @@ describe('workspace.picker Factory', () => {
         sessionIds: [], createdAt: '0', updatedAt: '0',
       }
       await act(async () => {
-        await runtime.workspaces.update(draft => { draft.items.push(created as never) })
+        await runtime.workspaces.update(draft => { draft.items = [...draft.items, created] })
         resolve(created)
       })
       expect(screen.queryByRole('dialog', { name: '工作区已添加' })).toBeNull()
@@ -218,7 +218,7 @@ describe('workspace.picker Factory', () => {
         sessionIds: [], createdAt: '0', updatedAt: '0',
       }
       await act(async () => {
-        await runtime.workspaces.update(draft => { draft.items.push(created as never) })
+        await runtime.workspaces.update(draft => { draft.items = [...draft.items, created] })
         resolve(created)
       })
       expect(screen.queryByRole('dialog', { name: '工作区已添加' })).toBeNull()

@@ -22,7 +22,7 @@ export async function canonicalNativeSourcePlan(){
  assert.equal(lock.schema,1);assert.equal(lock.upstreamRevision,'a27af8b2726eccfcbdbffc1c79b5100248bb81bc')
  const seen=new Set(),plan=[]
  for(const row of lock.files){
-  assert(ownPath(row.target)&&(/^(?:packages\/[^/]+\/[^/]+|apps\/cli|vendor\/(?:cordis|loader))\/src\//.test(row.target)||['tsconfig.base.json','packages/core/session-store/tsconfig.json','packages/workspace/workspace/package.json','packages/core/session-store/package.json','packages/api/session-controller/package.json','packages/api/session-controller/tsconfig.host.json','packages/api/session-controller/tsconfig.client.json','packages/client/modules/tsconfig.host.json','packages/api/workspace-files/tsconfig.host.json','packages/api/remote-access/tsconfig.host.json','packages/client/file-upload/tsconfig.host.json','packages/api/job-controller/tsconfig.host.json','packages/api/terminal-controller/tsconfig.host.json','packages/client/hmr/tsconfig.host.json','packages/client/ui-connector-account/tsconfig.host.json','packages/client/ui-session-status/tsconfig.host.json'].includes(row.target)))
+  assert(ownPath(row.target)&&(/^(?:packages\/[^/]+\/[^/]+|apps\/cli|vendor\/(?:cordis|loader))\/src\//.test(row.target)||['tsconfig.base.json','packages/core/session-store/tsconfig.json','packages/workspace/workspace/package.json','packages/core/session-store/package.json','packages/api/session-controller/package.json','packages/api/session-controller/tsconfig.host.json','packages/api/session-controller/tsconfig.client.json','packages/client/modules/tsconfig.host.json','packages/api/workspace-files/tsconfig.host.json','packages/api/remote-access/tsconfig.host.json','packages/client/file-upload/tsconfig.host.json','packages/api/job-controller/tsconfig.host.json','packages/api/terminal-controller/tsconfig.host.json','packages/client/hmr/tsconfig.host.json','packages/client/ui-connector-account/tsconfig.host.json','packages/client/ui-session-status/tsconfig.host.json','packages/interaction/action-cards/tsconfig.json','packages/extensions/plugin-recommendations/tsconfig.json','packages/client/ui-conversation/package.json','packages/client/ui-settings-models/tests/apply.client.spec.ts'].includes(row.target)))
   assert(ownPath(row.source)&&row.source.startsWith('packages/host-integration/'))
   assert(!seen.has(row.target));seen.add(row.target)
   assert(row.before===null||digest(row.before));assert(digest(row.after))
@@ -52,22 +52,23 @@ export async function applyCanonicalNativeProductSources({upstream}){
 }
 
 // The original upstream lock is never changed in source control. The current
-// canonical workspace has exactly three local source-owner importer edges;
+// canonical workspace has exactly four local source-owner importer edges;
 // reproduce only those entries, retaining every original registry resolution,
 // integrity and supply-chain policy. The ordinary pnpm frozen install remains
 // authoritative for the complete materialized graph.
 const originalWorkspaceLockSha256='88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0'
-const canonicalWorkspaceLockSha256='9284f2dc704240765a30ffbea2f0b2873d4ef4eb912710dc1dc7fc23b124080c'
+const canonicalWorkspaceLockSha256='5729188962276e4fb9e7945116aac2629674a27bfe2536827f54035ab6b5054c'
 const canonicalWorkspaceLinks=Object.freeze([
  Object.freeze({importer:'packages/api/session-controller',name:'@pair/agent-factory',path:'../../../.pair-factory',version:'0.1.0-alpha.2'}),
  Object.freeze({importer:'packages/api/session-controller',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),
+ Object.freeze({importer:'packages/client/ui-conversation',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),
  Object.freeze({importer:'packages/core/session-store',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),
 ])
 const linkEntry=({name,path})=>`      '${name}':\n        specifier: link:${path}\n        version: link:${path}\n`
 export function renderCanonicalWorkspaceLock(original){
  assert(Buffer.isBuffer(original)&&sha(original)===originalWorkspaceLockSha256,'original reviewed native lock required')
  let text=original.toString('utf8')
- for(const [importer,anchor] of [['packages/api/session-controller','      mime-types:\n'],['packages/core/session-store','    devDependencies:\n']]){
+ for(const [importer,anchor] of [['packages/api/session-controller','      mime-types:\n'],['packages/client/ui-conversation','    devDependencies:\n'],['packages/core/session-store','    devDependencies:\n']]){
   const heading='  '+importer+':\n'
   assert.equal(text.split(heading).length,2)
   const start=text.indexOf(heading),end=text.indexOf('\n  packages/',start+heading.length)

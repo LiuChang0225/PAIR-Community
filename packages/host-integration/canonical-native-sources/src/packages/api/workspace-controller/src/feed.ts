@@ -172,7 +172,7 @@ export class WorkspaceFeed {
 
   /** Source owner scope: no generic stop, no hidden queue or client abort.
    * Exact original follower set and native source signal per generation. */
-  fenceForUpdate() : { sources: readonly AbortSignal[]; valid: () => boolean; quiet: () => boolean; uncertainPublication: () => boolean; reopen: () => void; retire: (beforeClose: () => void, checkDeadline: () => void) => Promise<void>; entered: () => boolean; confirmRetired: () => boolean; } {
+  fenceForUpdate() : { sources: readonly AbortSignal[]; valid: () => boolean; quiet: () => boolean; uncertainPublication: () => boolean; reopen: () => void; retire: (beforeClose: () => void, checkDeadline: () => void) => Promise<void>; entered: () => boolean; confirmRetired: () => boolean; prepareFinalPeerWithdrawal: (peer: AbortSignal, source: AbortSignal) => { cancel(): boolean } | undefined; confirmAfterFinalPeerWithdrawal: () => boolean; } {
     if (this.updateFence !== undefined || this.withdrawn) throw new Error('PAIR_WORKSPACE_FEED_UPDATE_INVALID')
     const token = this.updateFence = {}
     this.updateInvalid = false

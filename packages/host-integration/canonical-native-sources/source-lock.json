@@ -619,7 +619,7 @@
       "target": "packages/api/workspace-controller/src/feed.ts",
       "before": "99686c3da76e752187dc9b167b52b1befe1f0b8650981f09c2a8a4cc5cce8dd9",
       "source": "packages/host-integration/canonical-native-sources/src/packages/api/workspace-controller/src/feed.ts",
-      "after": "de3b5bbe26d3f34ea716b457d00448538f4ca6a403ee6f9143f82fc30a2bcc8c",
+      "after": "d255ba5f9746406c8563cf54add0a3c9bfda32a197cb9fc4d7ee87010f1ae2d4",
       "origin": {
         "acceptedLane": "M23",
         "owner": "@deepseek-ai/dsh-api-workspace-controller",
@@ -1087,6 +1087,16 @@
       "reason": "Actual strict native Host explicit project membership for existing imported maintained source"
     },
     {
+      "target": "packages/client/ui-conversation/package.json",
+      "before": "1291fa4b555237bcd1edef260ee3d4b228be56ee4994be637965651ff1ed3824",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-conversation/package.json",
+      "after": "0ae0632bf5c557a1c271b5ec2d331c8d4f3e64005c22ed05bbbf2681758c4db7",
+      "origin": {
+        "owner": "canonical-native-source",
+        "purpose": "exact existing client text policy source owner"
+      }
+    },
+    {
       "target": "packages/client/ui-conversation/src/client/contract/composer-blocks.ts",
       "before": "911770f822c495d3210c595d45ae4b42551aaaa51ff22bb95b060cd1da7cb454",
       "source": "packages/host-integration/session-ui-native/src/packages/client/ui-conversation/src/client/contract/composer-blocks.ts",
@@ -1191,6 +1201,16 @@
       "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-session-status/tsconfig.host.json",
       "after": "879c2780395f6f6134561cd3da9d4558d8c8a4403c3701302ced62ee382c802a",
       "reason": "Actual strict native Host explicit project membership for existing imported maintained source"
+    },
+    {
+      "target": "packages/client/ui-settings-models/tests/apply.client.spec.ts",
+      "before": "d3c4aa200d67d0fe4201ea030847ee68211613e525f64263893ef847517f1078",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-settings-models/tests/apply.client.spec.ts",
+      "after": "d458065b715f238888237244f0d5fe5c04f97c0898d4b19843f73b7023d81da9",
+      "origin": {
+        "owner": "canonical-native-source",
+        "purpose": "use real config reference for current welcome notice field"
+      }
     },
     {
       "target": "packages/client/ui-workspace/src/client/engine-selector.tsx",
@@ -1523,6 +1543,16 @@
       }
     },
     {
+      "target": "packages/experimental/liveshare/src/endpoint-classification.ts",
+      "before": "9afc8880a057ef8a1b70fb076956decc8757903090064c49a7f63a19ca43662c",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/experimental/liveshare/src/endpoint-classification.ts",
+      "after": "06fd1543e056da5b646a1827c3a52af53cff4fabff2a0af686abfa70ff895021",
+      "origin": {
+        "owner": "canonical-native-source",
+        "purpose": "native typed text routes remain owner-only, not shared"
+      }
+    },
+    {
       "target": "packages/extensions/cordis-host-runner/src/index.ts",
       "before": "3accde1d436ddce46c771aa01ac8bbee5cb19cf39a952ef77198a11f9c6f0ab5",
       "source": "packages/host-integration/canonical-native-sources/src/packages/extensions/cordis-host-runner/src/index.ts",
@@ -1597,6 +1627,16 @@
         "acceptedLane": "M22",
         "owner": "@deepseek-ai/dsh-plugin-recommendations",
         "profileSourceSelection": "m22/m20-build/plugin-recommendations"
+      }
+    },
+    {
+      "target": "packages/extensions/plugin-recommendations/tsconfig.json",
+      "before": "6511cbd899b4430d4656b3202bc38b5a346f2685d86a7b74dffbae05bbe2b736",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/extensions/plugin-recommendations/tsconfig.json",
+      "after": "2cc032846a33501a36521a4e2e46a8553fbbaf8c8610968744b9bf6cb7a790f4",
+      "origin": {
+        "owner": "canonical-native-source",
+        "purpose": "explicit original composite file membership"
       }
     },
     {
@@ -1814,6 +1854,16 @@
         "acceptedLane": "M22",
         "owner": "@deepseek-ai/dsh-action-cards",
         "profileSourceSelection": "m22/m20-build/action-cards"
+      }
+    },
+    {
+      "target": "packages/interaction/action-cards/tsconfig.json",
+      "before": "993c71a14de0bf652b69e367bba326132fb42ad3d2bc566b58921fb2c3456b5f",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/interaction/action-cards/tsconfig.json",
+      "after": "e9162948046ecedece2b9dab00204ffc852cc38efbd4f83e0c103856d6944388",
+      "origin": {
+        "owner": "canonical-native-source",
+        "purpose": "explicit original composite file membership"
       }
     },
     {
@@ -2237,7 +2287,7 @@
       "target": "packages/session/session-projection-cache/src/index.ts",
       "before": "8382be93e21454fb95eb37dadcdea0dc094569ff66a07fd473459f152099d579",
       "source": "packages/host-integration/session-projection-cache-native/src/index.ts",
-      "after": "d5728a1484c11c320e901250c88cce980b72782b30b491e761966940d34b0ce4",
+      "after": "32725dbc0119226b3cae28cb9a5cc58d5fdc75bef477fe9ee3565a02428af834",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-projection-cache-native",

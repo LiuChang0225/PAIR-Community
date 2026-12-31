@@ -43,7 +43,7 @@
     "packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx": {
       "source": "tests/workspace-picker-factory.client.spec.tsx",
       "upstreamBefore": "d532be6d0e50f26ea16e6a7cd234911ea190e9e24efebe24eea883f92aa8cabb",
-      "sha256": "592c4a7867192ccc958b9ea9e75f4554d54a1f8783f7a744b98f023d2f4d2b3c"
+      "sha256": "d59e82be2d829269139d132e34ef8f48e0f68bd449d659d397953f46f24c9f43"
     }
   }
 }

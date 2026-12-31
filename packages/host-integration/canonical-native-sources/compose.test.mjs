@@ -8,11 +8,11 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
 import {canonicalNativeSourcePlan,applyCanonicalNativeProductSources,renderCanonicalWorkspaceLock} from './compose.mjs'
 test('normal canonical source plan locks exact original paths and refuses partial unknown inputs',async()=>{
- const plan=await canonicalNativeSourcePlan();assert.equal(plan.length,237)
+ const plan=await canonicalNativeSourcePlan();assert.equal(plan.length,242)
  const upstream=await realpath(await mkdtemp(join(tmpdir(),'pair-source-plan-')))
  try{
   for(const row of plan){const p=join(upstream,row.target);await mkdir(dirname(p),{recursive:true});await writeFile(p,row.input,{flag:'wx'})}
-  assert.deepEqual(await applyCanonicalNativeProductSources({upstream}),{sourceFiles:237,applied:false,scope:'canonical-native-source-not-activation'})
+  assert.deepEqual(await applyCanonicalNativeProductSources({upstream}),{sourceFiles:242,applied:false,scope:'canonical-native-source-not-activation'})
   const bad=join(upstream,plan.at(-1).target);await writeFile(bad,'unknown')
   await assert.rejects(applyCanonicalNativeProductSources({upstream}),/ordinary native source input differs/)
   assert.equal(await readFile(bad,'utf8'),'unknown')
@@ -30,13 +30,13 @@ test('only the eight existing action-card preference descriptions carry PAIR pro
  assert.equal((row.input.toString().match(/'settings.description':[^\n]*PAIR/g)??[]).length,8)
 })
 
-test('canonical frozen workspace lock changes only the three exact local owner importer links',async()=>{
+test('canonical frozen workspace lock changes only the four exact local owner importer links',async()=>{
  const original=await readFile(new URL('../../../vendor/dsh/pnpm-lock.yaml',import.meta.url)),rendered=renderCanonicalWorkspaceLock(original)
  const sha=b=>createHash('sha256').update(b).digest('hex')
  assert.equal(sha(original),'88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0')
- assert.equal(sha(rendered),'9284f2dc704240765a30ffbea2f0b2873d4ef4eb912710dc1dc7fc23b124080c')
+ assert.equal(sha(rendered),'5729188962276e4fb9e7945116aac2629674a27bfe2536827f54035ab6b5054c')
  let text=rendered.toString()
- for(const [name,path,count] of [['@pair/agent-factory','../../../.pair-factory',1],['@pair/session-authority','../../../.pair-host-core/session-authority',2]]){
+ for(const [name,path,count] of [['@pair/agent-factory','../../../.pair-factory',1],['@pair/session-authority','../../../.pair-host-core/session-authority',3]]){
   const block="      '"+name+"':\n        specifier: link:"+path+"\n        version: link:"+path+"\n"
   assert.equal(text.split(block).length,count+1);text=text.replaceAll(block,'')
  }
@@ -91,9 +91,11 @@ test('every maintained host-only import has explicit original composite project 
   'packages/client/hmr':['src/observer-update.ts'],
   'packages/client/ui-connector-account':['src/observer-update.ts','src/native-profile-use.ts'],
   'packages/client/ui-session-status':['src/observer-update.ts'],
+  'packages/interaction/action-cards':['src/native-profile-use.ts'],
+  'packages/extensions/plugin-recommendations':['src/native-profile-use.ts'],
  }
  for(const [dir,files] of Object.entries(expected)){
-  const path=dir+'/tsconfig.host.json',original=JSON.parse(await readFile(new URL('../../../vendor/dsh/'+path,import.meta.url))),current=JSON.parse(byTarget.get(path).input)
+  const path=dir+(byTarget.has(dir+'/tsconfig.host.json')?'/tsconfig.host.json':'/tsconfig.json'),original=JSON.parse(await readFile(new URL('../../../vendor/dsh/'+path,import.meta.url))),current=JSON.parse(byTarget.get(path).input)
   assert.deepEqual(current,{...original,files:[...files,...original.files]},'only explicit file membership changes')
   for(const file of files)assert(byTarget.has(dir+'/'+file),'maintained imported file is locked')
  }
