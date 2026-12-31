@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -198,4 +200,22 @@ test('canonical native seed requires both Models owners before durable done',asy
  await assert.rejects(f.run({qualifyBeforeDone:async()=>f.verified.packages.slice(0,-1).map(x=>({name:x.name,version:x.version,archiveSha256:x.sha256,memberRosterSha256:x.memberRosterSha256}))}),/full seed proof/)
  assert.equal(read(f.journalPath).state,'blocked')
  assert.equal(f.called(),1)
+})
+
+test('actual fresh transaction controls match the native observer closed path policy in both schemas',async t=>{
+ const python=process.env.PAIR_RC3_PACK_PYTHON??(process.platform==='win32'?'python':'python3')
+ const policy=fileURLToPath(new URL('../qualification/windows-rc3/canonical-standard-observer-policy.test.py',import.meta.url))
+ for(const schema of [1,2]){
+  const f=fixture(t,schema)
+  await f.run({runNativeAdd:async paths=>{
+   const journal=read(f.journalPath)
+   assert.equal(journal.state,'applying');assert.equal(journal.schema,schema)
+   const controls=[schema===2?modelsSeedJournal:standardSeedJournal,journal.backup,journal.backup+'/package.json']
+   assert.equal(sha(readFileSync(join(f.profileDir,journal.backup,'package.json'))),journal.beforeManifestSha256)
+   execFileSync(python,['-B',policy,JSON.stringify(controls)],{stdio:'pipe'})
+   return f.runNativeAdd(paths)
+  }})
+  assert.equal(f.called(),1);assert.equal(read(f.journalPath).state,'done')
+ }
+ execFileSync(python,['-B',policy],{stdio:'pipe'})
 })
