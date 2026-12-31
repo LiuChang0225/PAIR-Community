@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "663d680219b624383fcad358e011ce676cd895e8cb21139c349bf071e697d582",
+    "sha256": "d3e3cc5da82d5bb382f5436e6cf821aa618fdd7dde92d9d3b1e3bc89baebcb5f",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -980,7 +980,7 @@
         "target": "packages/host/webserver/src/index.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/webserver/src/index.ts",
         "upstreamBeforeSha256": "29620c66bd4564b542234c4c2c6332111b170f87f96ef4caa451265d04c2983b",
-        "currentSha256": "f13f2c7cd5074d7e1faf77f12709b27dafb49fa0a6b070476af787eead5254bf"
+        "currentSha256": "bdd794dafaaabbefd1fb25899f250baee15d70152b3a5cb06a146531e454253d"
       },
       {
         "target": "packages/host/webserver/src/observer-update.ts",
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "a08460dd894144de2f6d4ad26edbe6258651e3ab9f5aede58a29aa41b10eac98"
+      "sha256": "c7e092380bfa688c28c3ebcd60226612334d6446b78dfa973848e1ad2f40421e"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1513,7 +1513,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
-      "sha256": "7ab0389516d2c9fafdebe55ee670a56d38f5831acc70104eb7a0bfdb4c5f0e45"
+      "sha256": "106acaaf45e5efb6da22dff3666733a21a17b2224768ebe70b89bf49f059170d"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/index.ts",

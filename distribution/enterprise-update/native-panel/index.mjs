@@ -99,10 +99,12 @@ export function apply(ctx,config){
      return reply(res,200,{...state,finalReadEligible:false,finalReadAccepted:true,...successorQualification?{successorQualification:true}:{}})
     }
     if(Object.keys(args).length!==1)throw Error('invalid')
-    return reply(res,200,handoff.status(peer,args))
+    const state=handoff.status(peer,args)
+    if(windows&&state.phase==='starting'&&state.grant)scope.webServer.markOrdinaryUpdateOwnerStatus(req,res)
+    return reply(res,200,state)
    }catch{return reply(res,400,{error:'invalid-request'})}
   }}
-  scope.effect(()=>scope.webServer.registerUpdateReadControl(route,()=>{const state=handoff.observeQualification();return ['terminal','carrier-prepared'].includes(state?.phase)||(state?.carrierOwned===true&&state.phase==='starting')}),'pair-enterprise-update-qualification: exact read-only status')
+  scope.effect(()=>scope.webServer.registerUpdateReadControl(route,()=>{const state=handoff.observeQualification();return ['terminal','carrier-prepared'].includes(state?.phase)||(!windows&&state?.carrierOwned===true&&state.phase==='starting')},windows),'pair-enterprise-update-qualification: exact read-only status')
  }
  scope.effect(()=>{
  const dispose=scope.webServer.register({kind:'prefix',path:prefix,auth:'required',handler:async(req,res,peer)=>{

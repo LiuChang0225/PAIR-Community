@@ -357,3 +357,14 @@ test('enabled owner observation settles only already observed response, with exa
  assert.equal(classifyNativePreClickFailure('Native pre-click evidence: SECRET'),undefined)
  assert.equal(nativePreClickFailure('secret'),undefined)
 })
+
+test('native prior owner-status observation is fixed and cannot project raw transport identity',async()=>{
+ const {qualificationNativeDrainDiagnostic}=await import('../../distribution/enterprise-update/native-admission.mjs')
+ for(const phase of ['web-prior-status-drain','web-prior-status-idle','web-prior-status-settled','web-prior-status-refused','web-prior-status-cancelled','web-prior-status-deadline','web-prior-status-unqualified-input','web-prior-status-unconfirmed','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified']){
+  assert.deepEqual(qualificationNativeDrainDiagnostic({phase,elapsedMs:22,socket:'SECRET',peer:'SECRET',raw:'SECRET'}),{phase,elapsedMs:22})
+ }
+ assert.equal(qualificationNativeDrainDiagnostic({phase:'web-prior-status-SECRET',elapsedMs:22}),undefined)
+ const source=readFileSync(new URL('../../distribution/enterprise-update/native-panel/index.mjs',import.meta.url),'utf8')
+ assert.match(source,/if\(windows&&state\.phase==='starting'&&state\.grant\)scope\.webServer\.markOrdinaryUpdateOwnerStatus\(req,res\)/)
+ assert.match(source,/\(!windows&&state\?\.carrierOwned===true&&state\.phase==='starting'\)/)
+})
