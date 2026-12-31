@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "d3e3cc5da82d5bb382f5436e6cf821aa618fdd7dde92d9d3b1e3bc89baebcb5f",
+    "sha256": "677a8ed2c3898fcc13e7ed666ceeeaef819d6e106850e72fcce79a7fc91536f5",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -980,7 +980,7 @@
         "target": "packages/host/webserver/src/index.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/webserver/src/index.ts",
         "upstreamBeforeSha256": "29620c66bd4564b542234c4c2c6332111b170f87f96ef4caa451265d04c2983b",
-        "currentSha256": "bdd794dafaaabbefd1fb25899f250baee15d70152b3a5cb06a146531e454253d"
+        "currentSha256": "60bc5e99f8396fd537fb9e71f42f6311292c0622edf7cf456bd06c99f6d938aa"
       },
       {
         "target": "packages/host/webserver/src/observer-update.ts",

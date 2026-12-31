@@ -453,7 +453,7 @@ export class WebServer extends Service {
 
   /** Isolated signed-update status only: the longstanding same Web admission
    * counter still owns the full handler/response lifetime. */
-  registerUpdateReadControl(route:WebRoute,ready:()=>boolean,trackPriorOwnerStatus=false):()=>void{
+  registerUpdateReadControl(route:WebRoute,ready:()=>boolean,trackPriorOwnerStatus:boolean=false):()=>void{
     if(process.env.PAIR_M19_JOINT_QUALIFICATION!=='1'||this.inputFence!==undefined||this.updateReadControl||route.kind!=='exact'||route.path!=='/api/pair-enterprise-update-qualification/handoff-status'||route.auth!=='required')throw Error('PAIR_UPDATE_READ_CONTROL_UNAVAILABLE')
     const dispose=this.register(route),control={route,ready,trackPriorOwnerStatus};this.updateReadControl=control
     return ()=>{if(this.updateReadControl!==control)throw Error('PAIR_UPDATE_READ_CONTROL_CHANGED');this.updateReadControl=undefined;dispose()}
