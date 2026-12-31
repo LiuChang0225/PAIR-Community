@@ -7,21 +7,32 @@ import {createRequire} from 'node:module'
 import {release as osRelease} from 'node:os'
 import {readFile} from 'node:fs/promises'
 export class WindowsAuthorityError extends Error{
- constructor(code,win32Error){
+ constructor(code,win32Error,ntStatus){
   super(code);this.name='WindowsAuthorityError';this.code=code
   // Integer only, immediately observed from a failed native call. Never
   // retain arbitrary system text, paths, handles or file contents.
   if(Number.isInteger(win32Error)&&win32Error>=0&&win32Error<=0xffffffff)
    Object.defineProperty(this,'win32Error',{value:win32Error})
+  if(Number.isInteger(ntStatus)&&ntStatus>=0&&ntStatus<=0xffffffff)
+   Object.defineProperty(this,'ntStatus',{value:ntStatus})
  }
 }
-const fail=(code,win32Error)=>{throw new WindowsAuthorityError(code,win32Error)}
+const fail=(code,win32Error,ntStatus)=>{throw new WindowsAuthorityError(code,win32Error,ntStatus)}
+// Never interpret an NTSTATUS as a Win32 GetLastError value. For a
+// synchronous native return, only exact completion and exact collision have
+// a definitive meaning here; even other nonnegative statuses are unknown.
+export function classifyWindowsRenameStatus(raw){
+ const ntStatus=Number.isInteger(raw)&&raw>=-0x80000000&&raw<=0xffffffff?raw>>>0:null
+ const outcome=ntStatus===0?'success':ntStatus===0xc0000035?'collision':ntStatus===0x103?'pending':'unknown'
+ return Object.freeze({ntStatus,outcome})
+}
 function publicationFailure(stage,error){
  const recognized=error instanceof WindowsAuthorityError
  const cause=recognized&&/^PAIR_WIN_[A-Z_]+$/u.test(error.code)?error.code:'UNCLASSIFIED'
  const result=new WindowsAuthorityError(cause==='PAIR_WIN_DESTINATION_EXISTS'?cause:'PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN')
  Object.defineProperty(result,'publicationDiagnostic',{value:Object.freeze({stage,cause,
-  win32Error:recognized&&Number.isInteger(error.win32Error)?error.win32Error:null})})
+  win32Error:recognized&&Number.isInteger(error.win32Error)?error.win32Error:null,
+  ntStatus:recognized&&Number.isInteger(error.ntStatus)?error.ntStatus:null})})
  return result
 }
 const FILE_ATTRIBUTE_DIRECTORY=0x10
@@ -105,23 +116,18 @@ export function decodeWindowsFileState(id,basic,standard,tag){
 function sameIdentity(actual,expected){
  if(!idCheck.test(expected)||actual.identity!==expected)fail('PAIR_WIN_STORAGE_CHANGED')
 }
-/** WinSDK x64 FILE_RENAME_INFO: no replacement, relative single leaf,
- * root directory handle pinned by the existing same-parent authority.
- * FileNameLength excludes the NUL; zero padding/termination is deliberate. */
-export function encodeWindowsRenameInfo(parentHandle,leaf){
- if(typeof leaf!=='string')fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
+/** Native x64 FILE_RENAME_INFORMATION: no replacement, NULL RootDirectory
+ * and one simple leaf rename within the held source object's own parent.
+ * This is the documented native naming mode, not Win32 relative-to-cwd.
+ * https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information */
+export function encodeWindowsRenameInfo(leaf){
+ if(arguments.length!==1||typeof leaf!=='string')fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
  const parsed=windowsPhysicalPath('C:\\'+leaf)
  if(parsed.components.length!==1||parsed.components[0]!==leaf)fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
- if(typeof parentHandle!=='bigint'&&(!Number.isSafeInteger(parentHandle)||parentHandle<=0))fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
- const handle=BigInt(parentHandle)
- if(handle<=0n||handle>=0xffffffffffffffffn)fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
- // x64 sizeof(FILE_RENAME_INFO)=24; the variable FileName starts at
- // offset 20. Capacity includes the complete struct plus the name bytes
- // (the native FILE_RENAME_INFORMATION contract), not just offset+NUL.
- // https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information
+ // Full x64 struct capacity (24 bytes) plus UTF-16 name bytes. Zero padding,
+ // ReplaceIfExists=false, RootDirectory=NULL at offset 8, no NUL in length.
  const name=Buffer.from(leaf,'utf16le'),info=Buffer.alloc(24+name.length)
- // union ReplaceIfExists/Flags = 0; HANDLE aligned to offset 8.
- info.writeBigUInt64LE(handle,8);info.writeUInt32LE(name.length,16);name.copy(info,20)
+ info.writeUInt32LE(name.length,16);name.copy(info,20)
  return info
 }
 let apiPromise
@@ -135,7 +141,7 @@ async function api(){
   const req=createRequire(import.meta.resolve('@deepseek-ai/dsh-session-persistence-jsonl/package.json'))
   const source=req.resolve('koffi'),pkg=JSON.parse(await readFile(path.join(path.dirname(source),'package.json'),'utf8'))
   if(pkg.name!=='koffi'||pkg.version!=='3.1.1')fail('PAIR_WIN_NATIVE_DEPENDENCY_UNQUALIFIED')
-  const koffi=req('koffi'),kernel=koffi.load('kernel32.dll')
+  const koffi=req('koffi'),kernel=koffi.load('kernel32.dll'),ntdll=koffi.load('ntdll.dll')
   const fn=(name,result,args)=>kernel.func('__stdcall',name,result,args)
   // Windows 11 24H2 / Server 2025 documented create-and-return-handle
   // primitive. No unsafe mkdir-then-open compatibility fallback.
@@ -151,7 +157,9 @@ async function api(){
    read:fn('ReadFile','int',['intptr','void*','uint32','void*','void*']),
    write:fn('WriteFile','int',['intptr','void*','uint32','void*','void*']),
    truncate:fn('SetEndOfFile','int',['intptr']),flush:fn('FlushFileBuffers','int',['intptr']),
-   setInfo:fn('SetFileInformationByHandle','int',['intptr','int','void*','uint32'])})
+   // Documented user-mode native API, FileRenameInformation class 10.
+   // https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile
+   ntSetInfo:ntdll.func('__stdcall','NtSetInformationFile','int32',['intptr','void*','void*','uint32','int'])})
  })().catch(error=>{throw error instanceof WindowsAuthorityError?error:new WindowsAuthorityError('PAIR_WIN_NATIVE_DEPENDENCY_UNQUALIFIED')})
 }
 function observed(k,h){
@@ -187,6 +195,11 @@ function requireLocalNtfs(k,h,drive){
     b.toString('utf16le').split('\0')[0]!=='NTFS')fail('PAIR_WIN_VOLUME_UNQUALIFIED')
 }
 const roots=new WeakMap(),files=new WeakMap()
+// Unexpected pending on our synchronous stage handle is not a completed
+// result. Keep the native owner and both backing buffers alive until process
+// exit; fail closed instead of guessing completion or releasing the lease.
+// Koffi 3.1.1 passes Buffer backing pointers directly for void* arguments.
+const pendingPublications=new Set()
 function ensureRoot(token,namespace=false){
  const r=roots.get(token)
  if(!r||r.closed||r.closing||r.uncertain||r.closeUncertain)fail('PAIR_WIN_AUTHORITY_REQUIRED')
@@ -258,7 +271,7 @@ function fileToken(root,r,requested,disposition,mode){
    async write(buffer,offset,length,position){if(state.mode==='published')fail('PAIR_WIN_FILE_READ_ONLY');const {s,r}=liveFile(token);if(s.mode!=='write'&&s.mode!=='stage')fail('PAIR_WIN_FILE_READ_ONLY');s.synced=false;return readOrWrite(r.k,s.handle,'write',buffer,offset,length,position)},
    async truncate(length){if(state.mode==='published')fail('PAIR_WIN_FILE_READ_ONLY');const {s,r}=liveFile(token);if(s.mode!=='write'&&s.mode!=='stage'||!Number.isSafeInteger(length)||length<0)fail('PAIR_WIN_IO_ARGUMENT_INVALID');s.synced=false;if(!r.k.seek(s.handle,BigInt(length),null,0)||!r.k.truncate(s.handle))fail('PAIR_WIN_IO_FAILED')},
    async sync(){if(state.mode==='published')fail('PAIR_WIN_FILE_READ_ONLY');const {s,r}=liveFile(token);if(s.mode!=='write'&&s.mode!=='stage'||!r.k.flush(s.handle))fail('PAIR_WIN_IO_FAILED');s.synced=true},
-   async close(){if(state.closed)return;if(state.closing)fail('PAIR_WIN_CLOSE_UNCERTAIN');if(r.namespaceBusy)fail('PAIR_WIN_LEASE_IN_USE');state.closing=true;closeOwned(r,state.handle);for(const row of state.parents.reverse())closeOwned(r,row.handle);state.closed=true;r.children.delete(token)},
+   async close(){if(state.closed)return;if(state.closing||state.pendingNative)fail('PAIR_WIN_CLOSE_UNCERTAIN');if(r.namespaceBusy)fail('PAIR_WIN_LEASE_IN_USE');state.closing=true;closeOwned(r,state.handle);for(const row of state.parents.reverse())closeOwned(r,row.handle);state.closed=true;r.children.delete(token)},
   })
   files.set(token,state);r.children.add(token);return token
  }catch(error){if(handle!==undefined)closeOwned(r,handle);for(const row of parents.reverse())closeOwned(r,row.handle);throw error}
@@ -335,20 +348,34 @@ export async function openWindowsProfileAuthority(root){
     // Its own DELETE access permits this operation; other processes cannot
     // obtain DELETE or write access because the source shares READ only.
     const parent=s.parents.at(-1)??r.directories.at(-1)
+    if(!samePath(parent.path,path.dirname(s.path))||!samePath(parent.path,path.dirname(destination)))
+     fail('PAIR_WIN_PUBLICATION_UNQUALIFIED')
     assertPath(k,parent.handle,path.dirname(destination),'directory',parent.identity)
-    const renameInfo=encodeWindowsRenameInfo(parent.handle,path.basename(destination))
+    // The exact source and all parent handles remain held, non-shareable
+    // for writes/deletion. NULL root + simple leaf uses the source's OWN
+    // parent, never a target path lookup or the process working directory.
+    const renameInfo=encodeWindowsRenameInfo(path.basename(destination)),ios=Buffer.alloc(16)
     r.namespaceBusy=true
-    let phase='set-rename-info'
+    let phase='nt-set-rename-info'
     try{
-     if(!k.setInfo(s.handle,3,renameInfo,renameInfo.length)){
-      const error=k.error()
-      fail(error===80||error===183?'PAIR_WIN_DESTINATION_EXISTS':'PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',error)
+     // Internally created stage uses CreateFileW without FILE_FLAG_OVERLAPPED
+     // (synchronous). Only the actual native return is authoritative on a
+     // nonpending operation. No retry, fallback or guessed Win32 mapping.
+     const {outcome,ntStatus}=classifyWindowsRenameStatus(k.ntSetInfo(s.handle,ios,renameInfo,renameInfo.length,10))
+     if(outcome==='pending'){
+      s.pendingNative=true;r.closeUncertain=true
+      pendingPublications.add({r,s,token,staged,ios,renameInfo})
      }
+     if(outcome!=='success')
+      fail(outcome==='collision'?'PAIR_WIN_DESTINATION_EXISTS':'PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',undefined,ntStatus)
      // File flush and exact namespace observation, not a documented power-loss
      // guarantee for directory metadata. Future journal recovery remains required.
      phase='flush-published'
      if(!k.flush(s.handle))fail('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',k.error())
      phase='revalidate-root';ensureRoot(token,true)
+     phase='revalidate-held-parents'
+     for(const row of s.parents)assertPath(k,row.handle,row.path,'directory',row.identity)
+     assertPath(k,parent.handle,path.dirname(destination),'directory',parent.identity)
      phase='verify-held-file';assertPath(k,s.handle,destination,'file',s.identity)
      phase='open-published-name'
      const verify=nativeOpen(k,destination,flags.read,flags.shareRead|flags.shareWrite|flags.shareDelete,flags.open,0)

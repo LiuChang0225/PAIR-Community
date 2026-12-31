@@ -160,11 +160,16 @@ async function koffiCase(mode,target){
   const payloadBytes=Buffer.from(payload),written=Buffer.alloc(4)
   assert(write(h,payloadBytes,payloadBytes.length,written,null)&&written.readUInt32LE(0)===payloadBytes.length&&flush(h))
   const name=Buffer.from(spec.absolute?dest:leaf,'utf16le')
-  // Rooted full calls use the exact current product serializer. Only the
-  // fresh diagnostic controls change the byte length or name addressing.
-  let buf=spec.rooted?encodeWindowsRenameInfo(parent,leaf):Buffer.alloc(24+name.length)
-  if(!spec.rooted){buf.writeUInt32LE(name.length,16);name.copy(buf,20)}
-  if(spec.short)buf=buf.subarray(0,22+name.length)
+  // Only the chosen same-parent candidate uses the actual product serializer.
+  // Other historical/API comparison controls remain diagnostic-only, each
+  // a fresh file; no alternate callable publication path in the product.
+  let buf
+  if(mode==='nt-null-relative')buf=encodeWindowsRenameInfo(leaf)
+  else{
+   buf=Buffer.alloc((spec.short?22:24)+name.length)
+   if(spec.rooted)buf.writeBigUInt64LE(BigInt(parent),8)
+   buf.writeUInt32LE(name.length,16);name.copy(buf,20)
+  }
   let raw=0,ioStatus=0,success=false
   if(spec.native){
    const ntdll=koffi.load('ntdll.dll'),nativeSet=ntdll.func('__stdcall','NtSetInformationFile','int32',['intptr','void*','void*','uint32','int'])

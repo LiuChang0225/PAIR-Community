@@ -1565,11 +1565,11 @@
     },
     {
       "path": "packages/host-integration/session-authority/run-windows-publication-diagnostic.mjs",
-      "sha256": "4fcb465b016d54f282e8441ffdd8c8bb2a5c53000eb31af8d93482acfb98b8a0"
+      "sha256": "c6c7d760648ec8ac4ab7f9ba538468521ff600f494d6270158b5a2eb1cb77110"
     },
     {
       "path": "packages/host-integration/session-authority/windows-publication-comparison.mjs",
-      "sha256": "a06f33af5d9c36fae593886afa3d80b7d15e3bb8797e9eef992bca42ac5e4263"
+      "sha256": "6abaa6942a150e23567eb9b25317c3f8d26d2a22aa31cc9e7d1f0e9db48f3484"
     },
     {
       "path": "packages/host-integration/session-authority/windows-publication-reference.cpp",
@@ -1577,7 +1577,7 @@
     },
     {
       "path": "packages/host-integration/session-authority/windows-native.mjs",
-      "sha256": "a81a51e3943ba5f63d188f17e398cb1a2de4b1fddf78016cd2dddfc3b3f41106"
+      "sha256": "39e5ece187e7d21ab8846c81d26a70506efa49b8b7818164b73b1916dafdb2fe"
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",

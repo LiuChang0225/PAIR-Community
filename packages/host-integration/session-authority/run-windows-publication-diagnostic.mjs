@@ -113,17 +113,22 @@ for(const [label,nested,existing] of [['nested-v5',true,false],['root-marker',fa
   if(nested)await scope.ensureDirectory(parent)
   stage=scope.createStage(staged)
   const bytes=Buffer.from(payload),identity=stage.stat().identity
+  await assert.rejects(scope.publishNew(stage,destination),{code:'PAIR_WIN_PUBLICATION_UNQUALIFIED'})
   const count=await stage.write(bytes,0,bytes.length,0);assert.equal(count.bytesWritten,bytes.length);await stage.sync()
+  if(nested)await assert.rejects(scope.publishNew(stage,join(root,'.pair-session-metadata-v5.intent.json')),{code:'PAIR_WIN_PUBLICATION_UNQUALIFIED'})
+  assert.equal(stage.stat().identity,identity);scope.assertCurrent()
   try{
    const result=await scope.publishNew(stage,destination)
    committedSameIdentity=result.identity===identity&&stage.stat().identity===identity
-   observed={code:'PUBLISHED',stage:'complete',cause:null,win32Error:null}
+   observed={code:'PUBLISHED',stage:'complete',cause:null,win32Error:null,ntStatus:null}
    await assert.rejects(stage.write(Buffer.from('x'),0,1,0),{code:'PAIR_WIN_FILE_READ_ONLY'})
+   await assert.rejects(scope.publishNew(stage,destination),{code:'PAIR_WIN_PUBLICATION_UNQUALIFIED'})
   }catch(error){
    if(error instanceof WindowsAuthorityError){
-    observed={code:error.code,stage:null,cause:null,win32Error:null,...error.publicationDiagnostic}
-   }else{observed={code:'UNCLASSIFIED',stage:null,cause:null,win32Error:null}}
+    observed={code:error.code,stage:null,cause:null,win32Error:null,ntStatus:null,...error.publicationDiagnostic}
+   }else{observed={code:'UNCLASSIFIED',stage:null,cause:null,win32Error:null,ntStatus:null}}
    try{scope.assertCurrent()}catch(reason){poisoned=reason instanceof WindowsAuthorityError&&reason.code==='PAIR_WIN_AUTHORITY_REQUIRED'}
+   if(poisoned)await assert.rejects(scope.publishNew(stage,destination),{code:'PAIR_WIN_FILE_AUTHORITY_REQUIRED'})
   }
  }finally{
   try{if(stage)await stage.close();await scope.close()}catch{cleanupOkay=false}
@@ -131,7 +136,7 @@ for(const [label,nested,existing] of [['nested-v5',true,false],['root-marker',fa
  const contents={staged:await observe(staged),destination:await observe(destination)}
  console.log(JSON.stringify({publication:label,...observed,poisoned,committedSameIdentity,cleanupOkay,contents}))
  const expected=existing
-  ?observed.code==='PAIR_WIN_DESTINATION_EXISTS'&&observed.stage==='set-rename-info'&&[80,183].includes(observed.win32Error)&&poisoned&&contents.staged==='staged-bytes'&&contents.destination==='existing-bytes'
+  ?observed.code==='PAIR_WIN_DESTINATION_EXISTS'&&observed.stage==='nt-set-rename-info'&&observed.ntStatus===0xc0000035&&observed.win32Error===null&&poisoned&&contents.staged==='staged-bytes'&&contents.destination==='existing-bytes'
   :observed.code==='PUBLISHED'&&committedSameIdentity&&!poisoned&&contents.staged==='absent'&&contents.destination==='staged-bytes'
  if(!expected||!cleanupOkay)failures.push(label)
 }

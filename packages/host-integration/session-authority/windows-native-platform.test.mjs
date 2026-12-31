@@ -108,6 +108,21 @@ test('actual NTFS profile lease across processes, ancestor pin, no reparse or ha
   finally{if(peer.child.exitCode===null)peer.child.kill()}
   assert.throws(()=>scope.openRead(join(junction,'outside.jsonl')),code('PAIR_WIN_PATH_UNQUALIFIED'))
   assert.throws(()=>scope.openRead(hard),code('PAIR_WIN_FILE_ID_UNQUALIFIED'))
+  // Actual different-owner stage tokens and arbitrary caller objects cannot
+  // authorize any native rename, even with a valid destination in this root.
+  const foreign=await openWindowsProfileAuthority(outside)
+  try{
+   const foreignStage=foreign.createStage(join(outside,stageName))
+   try{
+    await writeAll(foreignStage,Buffer.from('foreign stage'))
+    const id=foreignStage.stat().identity
+    await assert.rejects(scope.publishNew(foreignStage,join(root,finalName)),code('PAIR_WIN_PUBLICATION_UNQUALIFIED'))
+    await assert.rejects(scope.publishNew({},join(root,finalName)),code('PAIR_WIN_FILE_AUTHORITY_REQUIRED'))
+    assert.equal(foreignStage.stat().identity,id);scope.assertCurrent();foreign.assertCurrent()
+   }finally{await foreignStage.close()}
+  }finally{await foreign.close()}
+  assert.equal(await readFile(join(outside,stageName),'utf8'),'foreign stage')
+  await assert.rejects(lstat(join(root,finalName)),{code:'ENOENT'})
   const bound=join(root,'sessions-v5','bound');await scope.ensureDirectory(bound)
   await rename(bound,join(root,'sessions-v5','previous-bound'));await mkdir(bound)
   assert.throws(()=>scope.createStage(join(bound,'.pair-v5-publish-'+randomUUID())),code('PAIR_WIN_STORAGE_CHANGED'))
@@ -159,10 +174,17 @@ test('actual NTFS metadata and V5 staged same-handle publish/append, native V4 z
    const header=encodeV5Header(buildSessionHeader(sid),{engineId:'pi',engineContractVersion:1,recoveryId:randomUUID()})
    const final=join(sessionDir,'session-v5.jsonl'),stagePath=join(sessionDir,'.pair-v5-publish-'+randomUUID()),stage=scope.createStage(stagePath)
    try{
-    await writeAll(stage,header);const staged=stage.stat().identity
+    // No native publication until flushed and within the very same held
+    // physical parent; these refusals leave the stage and owner usable.
+    const staged=stage.stat().identity
+    await assert.rejects(scope.publishNew(stage,final),code('PAIR_WIN_PUBLICATION_UNQUALIFIED'))
+    await writeAll(stage,header)
+    await assert.rejects(scope.publishNew(stage,join(root,finalName)),code('PAIR_WIN_PUBLICATION_UNQUALIFIED'))
+    assert.equal(stage.stat().identity,staged);scope.assertCurrent()
     await adversarialStageRename(root,stagePath);assert.equal(stage.stat().identity,staged)
     committed=await publishObserved(scope,stage,final,'nested-v5');assert.equal(committed.identity,staged)
     assert.equal(committed.kind,'published-held-handle-process-observed')
+    await assert.rejects(scope.publishNew(stage,final),code('PAIR_WIN_PUBLICATION_UNQUALIFIED'))
     await assert.rejects(stage.write(Buffer.from('x'),0,1,0),code('PAIR_WIN_FILE_READ_ONLY'))
    }finally{await stage.close()}
    const append=scope.openWrite(final)
@@ -203,14 +225,18 @@ test('actual NTFS no-replace and uncertain outcome blocks further writes; actual
   await assert.rejects(publishObserved(scope,stage,join(root,finalName),'existing-marker'),error=>{
    assert.equal(error.code,'PAIR_WIN_DESTINATION_EXISTS')
    assert.equal(error.name,'WindowsAuthorityError')
-   assert.equal(error.publicationDiagnostic?.stage,'set-rename-info')
+   assert.equal(error.publicationDiagnostic?.stage,'nt-set-rename-info')
    assert.equal(error.publicationDiagnostic?.cause,'PAIR_WIN_DESTINATION_EXISTS')
-   assert([80,183].includes(error.publicationDiagnostic?.win32Error))
+   assert.equal(error.publicationDiagnostic?.ntStatus,0xc0000035)
+   assert.equal(error.publicationDiagnostic?.win32Error,null)
    return true
   })
   assert.throws(()=>scope.assertCurrent(),code('PAIR_WIN_AUTHORITY_REQUIRED'))
+  await assert.rejects(scope.publishNew(stage,join(root,finalName)),code('PAIR_WIN_FILE_AUTHORITY_REQUIRED'))
+  await assert.rejects(stage.write(Buffer.from('x'),0,1,0),code('PAIR_WIN_FILE_AUTHORITY_REQUIRED'))
  }finally{await stage.close();await scope.close()}
  assert.equal(await readFile(join(root,finalName),'utf8'),'existing')
+ assert.equal(await readFile(join(root,stageName),'utf8'),'replacement')
  for(const kind of ['crash-stage','crash-published']){
   const r=await scratch(),peer=await spawnChild(r,kind)
   let expected

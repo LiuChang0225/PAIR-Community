@@ -54,27 +54,40 @@ test('portable mutation boundary refuses legacy files/markers direct writes, onl
  assert.equal(windowsMutationTarget(root,root+'\\sessions-v5\\p\\session\\log.v5.jsonl','write').value,root+'\\sessions-v5\\p\\session\\log.v5.jsonl')
 })
 
-test('portable WinSDK x64 FileRenameInfo encodes no-replace and exact held parent, single relative leaf only',()=>{
+test('portable x64 native same-parent rename encodes NULL root, no replacement and exact single relative leaf',async()=>{
  // Native code evidence is typed, bounded and non-enumerable; the existing
  // error name/message/code contract remains unchanged.
  const reported=new WindowsAuthorityError('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',87)
  assert.equal(reported.win32Error,87);assert.equal(reported.message,reported.code)
  assert(!Object.keys(reported).includes('win32Error'))
- for(const raw of [undefined,null,-1,0x100000000,87.5,'87',{}])
+ const nativeReported=new WindowsAuthorityError('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',undefined,0xc0000043)
+ assert.equal(nativeReported.ntStatus,0xc0000043);assert.equal(nativeReported.win32Error,undefined)
+ assert(!Object.keys(nativeReported).includes('ntStatus'))
+ for(const raw of [undefined,null,-1,0x100000000,87.5,'87',{}]){
   assert.equal(new WindowsAuthorityError('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',raw).win32Error,undefined)
+  assert.equal(new WindowsAuthorityError('PAIR_WIN_PUBLICATION_OUTCOME_UNKNOWN',undefined,raw).ntStatus,undefined)
+ }
 
- const handle=0x123456789abcdefn
  // WinSDK x64 layout: header struct sizeof=24, FileName offset=20.
  // Buffer size includes the complete struct plus the UTF-16 byte count;
  // FileNameLength itself excludes the NUL. Keep all trailing bytes zero.
  for(const name of ['x','日志.jsonl','资料📄.jsonl','.pair-session-metadata-v5.intent.json']){
-  const expected=Buffer.from(name,'utf16le'),buf=encodeWindowsRenameInfo(handle,name)
+  const expected=Buffer.from(name,'utf16le'),buf=encodeWindowsRenameInfo(name)
   assert.equal(buf.length,24+expected.length,'complete x64 rename buffer capacity')
   assert.equal(buf.readUInt32LE(0),0);assert.equal(buf.readUInt32LE(4),0)
-  assert.equal(buf.readBigUInt64LE(8),handle);assert.equal(buf.readUInt32LE(16),expected.length)
+  assert.equal(buf.readBigUInt64LE(8),0n);assert.equal(buf.readUInt32LE(16),expected.length)
   assert.deepEqual(buf.subarray(20,20+expected.length),expected)
   assert.deepEqual(buf.subarray(20+expected.length),Buffer.alloc(4))
  }
- for(const name of ['..','a\\b','a/b','C:\\a','a:b','NUL',''])assert.throws(()=>encodeWindowsRenameInfo(handle,name))
- for(const h of [0,0n,-1,-1n,0xffffffffffffffffn,Number.MAX_VALUE,1.5])assert.throws(()=>encodeWindowsRenameInfo(h,'a'))
+ for(const name of ['..','a\\b','a/b','C:\\a','a:b','NUL',''])assert.throws(()=>encodeWindowsRenameInfo(name))
+ for(const handle of [0,1,0n,-1n,0x123456789abcdefn])assert.throws(()=>encodeWindowsRenameInfo(handle,'a'))
+ const {classifyWindowsRenameStatus}=await import('@pair/session-authority/windows-native')
+ assert.deepEqual(classifyWindowsRenameStatus(0),{ntStatus:0,outcome:'success'})
+ const collision=0xc0000035
+ for(const raw of [collision,collision|0])assert.deepEqual(classifyWindowsRenameStatus(raw),{ntStatus:collision,outcome:'collision'})
+ assert.deepEqual(classifyWindowsRenameStatus(0x103),{ntStatus:0x103,outcome:'pending'})
+ for(const raw of [1,87,32,0xc0000043,0x80000005,0x40000001])
+  assert.deepEqual(classifyWindowsRenameStatus(raw),{ntStatus:raw,outcome:'unknown'})
+ for(const raw of [undefined,null,'0',NaN,0x100000000,-0x80000001,0.5,{}])
+  assert.deepEqual(classifyWindowsRenameStatus(raw),{ntStatus:null,outcome:'unknown'})
 })
