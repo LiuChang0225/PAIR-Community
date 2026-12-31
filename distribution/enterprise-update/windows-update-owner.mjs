@@ -87,9 +87,9 @@ function makeBoundary({base,runtime,manifestSha256,assertOwnerHeld}){
  const cold=(expectedIntentDigest,phase)=>{check();return inspectCanonicalWindowsColdCandidate({...common(),expectedIntentDigest,phase})}
  return {base,runtime,manifestSha256,manifest,config,pin,baseline,slot,profileRoot,profileDir,stateRoot,highWaterPath,writer,check,stageInput,live,cold}
 }
-function overlayBytes(runtime){
+export function overlayBytes(runtime){
  const panel=pathToFileURL(join(runtime,'distribution','enterprise-update','native-panel','index.mjs')).href
- return Buffer.from(JSON.stringify([{id:'pair-enterprise-update-qualification',name:panel,config:{qualificationOnly:true,windowsQualification:true}}]))
+ return Buffer.from(JSON.stringify([{insert:[{id:'pair-enterprise-update-qualification',name:panel,config:{qualificationOnly:true,windowsQualification:true}}]}]))
 }
 export function prepareWindowsCarrierUpdate({base,runtime,manifestSha256,assertOwnerHeld}){
  const b=makeBoundary({base,runtime,manifestSha256,assertOwnerHeld})
@@ -228,26 +228,37 @@ export function admitWindowsChildAuthorization({runtime,work,manifestSha256,auth
  return selected
 }
 let activeChild
+export function assertWindowsUpdatePanelRoster(rows,runtime){
+ const rowsById=rows.filter(r=>r.id==='pair-enterprise-update-qualification')
+ assert.equal(rowsById.length,1)
+ assert(!rowsById[0].disabled&&rowsById[0].name===pathToFileURL(join(runtime,'distribution','enterprise-update','native-panel','index.mjs')).href)
+}
 export async function prepareWindowsChildUpdate({runtime,work,manifestSha256,authorization,ownerReceipt,packageManager,overlayPaths,cwd,releaseInheritedSupervisor}){
+ let phase='AUTHORIZATION'
+ try{
  assert(!activeChild&&exact(authorization,['configSha256','base','selectedUpdate','successor'])&&hex(authorization.configSha256)&&work===join(authorization.base,'data'))
+ phase='BOUNDARY'
  const b=makeBoundary({base:authorization.base,runtime,manifestSha256,assertOwnerHeld:()=>assert(process.connected)})
  assert.equal(b.pin,authorization.configSha256)
  const overlay=join(root,b.slot.overlayFile)
  assert(readUpdatePhysical(root,b.slot.overlayFile,1024*1024).equals(overlayBytes(runtime)))
+ phase='OWNER_RECEIPT'
  const expectedReceipt=ownerReceipt,installAnchor=join(runtime,'upstream','apps','cli','package.json')
  assert(expectedReceipt?.manifestSha256===manifestSha256&&expectedReceipt.pid===process.pid&&expectedReceipt.packages.length===6&&expectedReceipt.packages.every(x=>x.scope==='profile'&&x.enabled))
  const installedSelection=authorization.selectedUpdate?b.cold(authorization.selectedUpdate.expectedIntentDigest,authorization.selectedUpdate.phase):null
  const installedRows=installedSelection?installedSelection.rows:b.config.installed.components.map(x=>({id:x.id,version:x.version,archiveSha256:x.artifact.sha256,memberRosterSha256:x.manifestSha256}))
  assert(expectedReceipt.packages.every((row,i)=>row.name===installedRows[i].id&&row.version===installedRows[i].version&&row.archiveSha256===installedRows[i].archiveSha256&&row.memberRosterSha256===installedRows[i].memberRosterSha256))
+ phase='ROSTER'
  const req=createRequire(installAnchor),native=await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-app-boot')).href)
  const profile=native.loadProfileDirectory('dsh',b.profileDir,installAnchor),manifest=JSON.parse(readUpdatePhysical(b.profileDir,'package.json',1024*1024))
  const startedBundles=manifest.dsh.profile.bundles,allOverlays=[...overlayPaths,overlay]
  const expectedContext={name:'web',dir:b.profileDir,patchPath:profile.patchPath,installAnchor,cwd,home:b.profileRoot,startedBundles,overlayPaths:allOverlays,telemetryDisabledEnv:'1',telemetryModeEnv:'DISABLED'}
  const configuredEntryRoster=Object.freeze(native.composeEntries([native.readProfilePatches('dsh',expectedContext,profile)]).map(row=>Object.freeze({id:row.id??null,name:row.name??null,disabled:row.disabled===true})))
- assert.equal(configuredEntryRoster.filter(r=>r.id==='pair-enterprise-update-qualification'&&!r.disabled&&r.name===pathToFileURL(join(runtime,'distribution','enterprise-update','native-panel','index.mjs')).href).length,1)
+ assertWindowsUpdatePanelRoster(configuredEntryRoster,runtime)
  for(const name of phases)process.env[name]='1' // exact compatibility mode only inside actual admitted child; not the stop authority.
  // Existing native selected package roots/metadata stay exact during live
  // feed observation; ordinary welcome preference does not alter installation.
+ phase='WITNESS'
  const installedMetadata=canonicalWindowsMetadataStamp(b.profileRoot),seedPin=sha(readUpdatePhysical(b.profileDir,'pair-standard-seeds-v2.json',1024*1024))
  const packageWitness=()=>{
   const nm=join(b.profileDir,'node_modules')
@@ -306,6 +317,14 @@ export async function prepareWindowsChildUpdate({runtime,work,manifestSha256,aut
   process.send({type:'pair-runtime-update-native-ready',carrierGeneration:successor.carrierGeneration,generation:successor.generation,
    releaseSha256:successor.releaseSha256,intentDigest:selected.intentDigest,profileStamp:selected.selectedProfileStamp,origin:successor.origin})
  }})
+ }catch(error){
+  // Same inherited pre-host failure frame. The fixed phase contains no input,
+  // path, credential or original exception text. Preserve the actual failure.
+  if(process.connected&&hex(manifestSha256)){
+   try{await new Promise(resolve=>process.send({type:'pair-runtime-standard-profile-failed',manifestSha256,code:'PAIR_RC3_UPDATE_CHILD_'+phase},()=>resolve()))}catch{}
+  }
+  throw error
+ }
 }
 export function windowsChildUpdatePanel(){
  assert(activeChild&&process.platform==='win32'&&process.connected)

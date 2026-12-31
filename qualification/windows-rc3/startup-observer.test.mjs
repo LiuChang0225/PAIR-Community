@@ -86,3 +86,20 @@ test('closed role, step and reason survives authorized IPC admission failure; no
  const o=createStartupObserver();o.push('stderr',Buffer.from('PAIR_PROFILE_FAILURE='+closure+'\nPAIR_PROFILE_FAILURE='+closure+'_SECRET\nSECRET path/hash/ACL\n'))
  assert.equal(o.snapshot().profileFailure,closure);assert(!JSON.stringify(o.snapshot()).includes('SECRET'))
 })
+
+test('pre-host Windows child failure is a closed phase code and never readiness',()=>{
+ const pin='a'.repeat(64)
+ for(const suffix of ['AUTHORIZATION','BOUNDARY','OWNER_RECEIPT','ROSTER','WITNESS','PRIVATE_SECRET']){
+  const value='PAIR_RC3_UPDATE_CHILD_'+suffix,known=suffix!=='PRIVATE_SECRET',failures=[]
+  const o=startupVerification({total:1,manifestSha256:pin,standardProfile:true,progress:()=>{},verified:()=>{},timeout:()=>{},seedFailure:c=>failures.push(c)})
+  const observed=createStartupObserver()
+  try{
+   o.accept({type:'pair-runtime-verification-progress',completed:1,total:1});o.accept({type:'pair-runtime-verified',manifestSha256:pin});o.authorize()
+   o.accept({type:'pair-runtime-standard-profile-failed',manifestSha256:pin,code:value})
+   assert.deepEqual(failures,[known?value:'PAIR_RC3_PROFILE_ADMISSION_FAILED']);assert.equal(o.canAcceptReady(),false)
+   observed.push('stderr',Buffer.from('PAIR_PROFILE_FAILURE='+value+'\nPRIVATE path/token not retained\n'))
+   assert.equal(observed.snapshot().profileFailure,known?value:null)
+   assert(!JSON.stringify(observed.snapshot()).includes('PRIVATE'))
+  }finally{o.close()}
+ }
+})

@@ -177,3 +177,16 @@ test('native owner panel advertises qualified handoff consistently on exact stag
  for(const call of ['notice\\(\\)','prepareDetected\\(args\\.releaseIdentity\\)','check\\(\\)','prepare\\(args\\.planId\\)'])
   assert.match(source,new RegExp('reply\\(res,200,panelReadout\\(active\\.'+call+'\\)\\)'))
 })
+
+test('native qualification overlay inserts exactly one sealed panel; absent, duplicate, disabled and foreign entries refuse',async()=>{
+ const {overlayBytes,assertWindowsUpdatePanelRoster,prepareWindowsChildUpdate}=await import('./windows-update-owner.mjs')
+ const runtime=join(tmpdir(),'pair-overlay-contract')
+ const {pathToFileURL}=await import('node:url')
+ const row={id:'pair-enterprise-update-qualification',name:pathToFileURL(join(runtime,'distribution','enterprise-update','native-panel','index.mjs')).href,config:{qualificationOnly:true,windowsQualification:true}}
+ assert.deepEqual(JSON.parse(overlayBytes(runtime)),[{insert:[row]}])
+ const baseline={id:'other-native-owner',name:'original-native-owner'}
+ assert.doesNotThrow(()=>assertWindowsUpdatePanelRoster([baseline,row],runtime))
+ for(const rows of [[baseline],[row,row],[row,{...row,disabled:true}],[{...row,disabled:true}],[{...row,name:'file:///foreign'}]])assert.throws(()=>assertWindowsUpdatePanelRoster(rows,runtime))
+ // A syntactically correct overlay is not an owner permit.
+ await assert.rejects(prepareWindowsChildUpdate({runtime,work:runtime,manifestSha256:'a'.repeat(64),authorization:{}}))
+})
