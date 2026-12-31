@@ -1,0 +1,89 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createHash,generateKeyPairSync,sign} from 'node:crypto'
+import {mkdirSync,mkdtempSync,rmSync,realpathSync,writeFileSync,readdirSync,readFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
+import {modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
+import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {publishLocalPluginRelease,observeLocalPluginChannel,stageLocalPluginObjects,verifyCanonicalWindowsSelectedCandidate} from './local-source.mjs'
+const sha=b=>createHash('sha256').update(b).digest('hex'),rev='a'.repeat(40),nowMs=1800000000000
+const scope={productId:'pair-canonical-windows-qualification',channel:'canonical-native-sealed',platform:'win32',arch:'x64'}
+function fixture(t){
+ const root=realpathSync(mkdtempSync(join(tmpdir(),'pair-canonical-feed-')));t.after(()=>rmSync(root,{recursive:true,force:true}))
+ const catalogRoot=join(root,'baseline'),publisherRoot=join(root,'publisher'),canonicalWindowsTargetRoot=join(root,'target'),stageRoot=join(root,'stage')
+ for(const dir of [catalogRoot,publisherRoot,canonicalWindowsTargetRoot,stageRoot])mkdirSync(dir)
+ mkdirSync(join(catalogRoot,'pair-standard-seeds'))
+ const {privateKey,publicKey}=generateKeyPairSync('ed25519'),trust={...scope,publisherSpki:publicKey.export({format:'der',type:'spki'}).toString('base64')}
+ const files={},record=(rel,b)=>{writeFileSync(join(catalogRoot,rel),b);files[rel]={size:b.length,sha256:sha(b)}}
+ const hostVersion='0.4.0-rc.3',hostAbi='fixture-abi',version='0.1.0'
+ const row=(id,v,bytes,roster)=>({id,version:v,sourceRevision:rev,manifestSha256:sha(roster),artifact:{format:'cordis-tgz',bytes:bytes.length,sha256:sha(bytes)},hostVersions:[hostVersion],hostAbi,dependencies:[]})
+ const baseline=[],packages=[]
+ for(const [i,name] of modelsSeedOrder.entries()){
+  const bytes=fixtureArchive(name,version),roster=standardArchiveMemberRosterBytes({archiveBytes:bytes,expectedName:name,expectedVersion:version,expectedArchiveSha256:sha(bytes)})
+  const archive='pair-standard-seeds/'+i+'.tgz',memberRoster='pair-standard-seeds/'+i+'.members.json'
+  record(archive,bytes);record(memberRoster,roster)
+  packages.push({name,version,archive,sha256:sha(bytes),bytes:bytes.length,platforms:['win32-x64'],memberRoster,memberRosterSha256:sha(roster),memberCount:JSON.parse(roster).memberCount})
+  baseline.push(row(name,version,bytes,roster))
+ }
+ const bind=(consumer,provider)=>{const p=baseline.find(row=>row.id===provider);baseline.find(row=>row.id===consumer).dependencies.push({id:p.id,version:p.version,manifestSha256:p.manifestSha256})}
+ bind(modelsSeedOrder.at(-1),modelsSeedOrder[0]);bind('@pair/kb-lite','@pair/document-processing')
+ const b=packages[0],u=packages.at(-1),modelsPair={backend:b.name,ui:u.name,version:b.version,backendSha256:b.sha256,uiSha256:u.sha256,uiMemberCount:u.memberCount,uiMemberRosterSha256:u.memberRosterSha256,wireSha256:{azureSetup:sha('fixture-a'),providerAccount:sha('fixture-b')}}
+ const catalog='pair-standard-seeds/catalog.json';record(catalog,Buffer.from(JSON.stringify({schema:2,cohort:'fixture',packages,modelsPair})))
+ // Synthetic source-contract fixture, not a real native sealed host.
+ const seal=Buffer.from(JSON.stringify({schema:1,kind:'PAIR-Web-Pi-runtime-prototype',pair:rev,platform:'win32',arch:'x64',node:'24.22.3',platformScope:'win32-x64-canonical-standard-profile-candidate',releaseQualified:false,files,profileStandardBundles:{schema:2,catalog,catalogSha256:files[catalog].sha256,packages,modelsPair}}))
+ writeFileSync(join(catalogRoot,'pair-runtime-prototype.json'),seal)
+ const host={id:'pair-host',version:hostVersion,abi:hostAbi,dataSchema:'fixture-profile',sourceRevision:rev,manifestSha256:sha(seal),artifact:{format:'windows-full-zip',bytes:999999999,sha256:sha('unchanged fixture host')}}
+ const installed={...scope,sequence:1,releaseSha256:sha('baseline release'),releaseVersion:hostVersion,host,components:baseline},highWater={...scope,sequence:1,channelSha256:sha('baseline channel'),releaseSha256:installed.releaseSha256}
+ const targetId='@pair/meeting-notes',targetVersion='0.1.1',targetBytes=fixtureArchive(targetId,targetVersion),targetRoster=standardArchiveMemberRosterBytes({archiveBytes:targetBytes,expectedName:targetId,expectedVersion:targetVersion,expectedArchiveSha256:sha(targetBytes)})
+ const targetPath=join(canonicalWindowsTargetRoot,'pair-meeting-notes-'+targetVersion+'.tgz');writeFileSync(targetPath,targetBytes)
+ const release={schema:'pair-update-release/v1',...scope,sequence:2,releaseVersion:hostVersion,allowedFrom:[{sequence:1,releaseSha256:installed.releaseSha256}],host,components:baseline.map(x=>x.id===targetId?row(targetId,targetVersion,targetBytes,targetRoster):x),notes:'Synthetic single component'}
+ const publish=(overrides={})=>publishLocalPluginRelease({publisherRoot,catalogRoot,catalogManifestSha256:sha(seal),canonicalWindowsTargetRoot,release,trust,installed,highWater,nowMs,issuedAt:nowMs-1000,expiresAt:nowMs+60000,signPayload:b=>sign(null,b,privateKey),expectedCurrentChannelSha256:null,...overrides})
+ return {catalogRoot,publisherRoot,canonicalWindowsTargetRoot,stageRoot,trust,installed,highWater,release,publish,targetBytes,targetId,targetPath,seal}
+}
+test('canonical Windows signed six fixture publishes and stages only changed archive, unchanged host/owners stay exact',t=>{
+ const f=fixture(t),published=f.publish(),obs=observeLocalPluginChannel({sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater,nowMs})
+ assert.equal(published.installAuthorized,false);assert.equal(published.objects.filter(x=>x.endsWith('.tgz')).length,1)
+ const reads=[],input={sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:obs.proposedHighWater,nowMs,readMeter:(kind,event,bytes)=>reads.push({kind,event,bytes})}
+ const staged=stageLocalPluginObjects(input,f.stageRoot);assert.equal(staged.verifiedChanged.length,1);assert.equal(staged.verifiedChanged[0].id,f.targetId)
+ assert.deepEqual(readdirSync(join(f.stageRoot,'objects','sha256')).filter(x=>x.endsWith('.tgz')),[sha(f.targetBytes)+'.tgz'])
+ const selected=verifyCanonicalWindowsSelectedCandidate({...input,sourceRoot:f.stageRoot,readMeter:undefined})
+ assert.equal(selected.kind,'pair-canonical-windows-signed-component-candidate');assert.equal(selected.installAuthorized,false);assert.equal(selected.nativeReady,false)
+ assert.equal(selected.priorRows.length,6);assert.equal(selected.targetRows.filter((x,i)=>x.archiveSha256!==selected.priorRows[i].archiveSha256).length,1)
+ assert.equal(selected.targetRows.find(x=>x.id===f.targetId).archiveSha256,sha(f.targetBytes))
+ const archiveReads=reads.filter(x=>x.kind==='archive'&&x.event==='read')
+ assert.equal(archiveReads.length,2) // one source read, one exact durable stage readback; never a host download
+ assert(archiveReads.every(x=>x.bytes===f.targetBytes.length))
+ assert.deepEqual(readFileSync(join(f.catalogRoot,'pair-runtime-prototype.json')),f.seal)
+})
+test('canonical Windows qualification refuses foreign/mixed source, changed host or other component and tampered target',t=>{
+ for(const kind of ['mixed-scope','host','other-component','tampered-target']){
+  const f=fixture(t)
+  if(kind==='mixed-scope')assert.throws(()=>f.publish({trust:{...f.trust,channel:'enterprise-test'}}))
+  if(kind==='host')assert.throws(()=>f.publish({release:{...f.release,host:{...f.release.host,version:'0.4.0-rc.4'}}}))
+  if(kind==='other-component'){
+   const components=f.release.components.map(row=>row.id==='@pair/skill-center'?{...row,version:'0.1.1',manifestSha256:sha('new skill'),artifact:{...row.artifact,sha256:sha('new skill archive')}}:row)
+   assert.throws(()=>f.publish({release:{...f.release,components}}))
+  }
+  if(kind==='tampered-target'){const bytes=Buffer.from(f.targetBytes);bytes[0]^=1;writeFileSync(f.targetPath,bytes);assert.throws(()=>f.publish(),{code:'PAIR_UPDATE_LOCAL_PIN'})}
+  assert.deepEqual(readdirSync(f.publisherRoot),[])
+ }
+})
+
+test('canonical exact six layout, dependency edges, source baseline and fresh high-water remain mandatory',t=>{
+ for(const kind of ['order','paired-dep','baseline','target-overlap']){
+  const f=fixture(t)
+  if(kind==='order')assert.throws(()=>f.publish({release:{...f.release,components:[...f.release.components].reverse()}}),{code:'PAIR_UPDATE_COMPONENT_SET'})
+  if(kind==='paired-dep')assert.throws(()=>f.publish({release:{...f.release,components:f.release.components.map(row=>row.id===modelsSeedOrder.at(-1)?{...row,dependencies:[]}:row)}}),{code:'PAIR_UPDATE_COMPATIBILITY'})
+  if(kind==='baseline')assert.throws(()=>f.publish({catalogManifestSha256:sha('foreign baseline')}),{code:'PAIR_UPDATE_LOCAL_PIN'})
+  if(kind==='target-overlap')assert.throws(()=>f.publish({canonicalWindowsTargetRoot:f.catalogRoot}),{code:'PAIR_UPDATE_CATALOG'})
+  assert.deepEqual(readdirSync(f.publisherRoot),[])
+ }
+ const f=fixture(t);f.publish()
+ const base={sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater,nowMs}
+ assert.throws(()=>verifyCanonicalWindowsSelectedCandidate(base),{code:'PAIR_UPDATE_HIGHWATER_REQUIRED'})
+ const obs=observeLocalPluginChannel(base),seen={...base,highWater:obs.proposedHighWater}
+ assert.throws(()=>verifyCanonicalWindowsSelectedCandidate({...seen,nowMs:nowMs+60001}),{code:'PAIR_UPDATE_TIME'})
+ assert.throws(()=>verifyCanonicalWindowsSelectedCandidate({...seen,highWater:{...seen.highWater,sequence:3}}),{code:'PAIR_UPDATE_ROLLBACK'})
+})

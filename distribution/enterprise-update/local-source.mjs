@@ -6,7 +6,7 @@ import {dirname,isAbsolute,join,relative,sep} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import {standardSeedOrder,modelsSeedOrder,verifyStandardSeedArchives} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
-import {authenticatePublisherPredecessor,observeUpdateChannel,planReleaseUpdate,isAnyMacSourceQualification,isCanonicalMacSourceQualification} from './release-contract.mjs'
+import {authenticatePublisherPredecessor,observeUpdateChannel,planReleaseUpdate,isAnyMacSourceQualification,isCanonicalSixQualification,isCanonicalWindowsQualification} from './release-contract.mjs'
 
 const META=1024*1024,SEAL=64*1024*1024,ARCHIVE=96*1024*1024
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -53,8 +53,12 @@ function rosterChecked(bytes,component){
 }
 function catalogRows({catalogRoot,catalogManifestSha256,release}){
  check(hex(catalogManifestSha256),'PAIR_UPDATE_CATALOG');const raw=readPhysical(catalogRoot,'pair-runtime-prototype.json',SEAL);check(sha(raw)===catalogManifestSha256,'PAIR_UPDATE_LOCAL_PIN')
- const m=parse(raw,'PAIR_UPDATE_CATALOG'),platform=isAnyMacSourceQualification(release)?'darwin-arm64':'win32-x64',schema=isCanonicalMacSourceQualification(release)?2:1,order=schema===2?modelsSeedOrder:standardSeedOrder;check(m?.platform===platform.split('-')[0]&&m.arch===platform.split('-')[1]&&m.node==='24.22.3'&&typeof m.pair==='string'&&/^[a-f0-9]{40}$/.test(m.pair),'PAIR_UPDATE_CATALOG')
- if(schema===2)check(m.releaseQualified===false&&m.productionActivation===false,'PAIR_UPDATE_CATALOG')
+ const m=parse(raw,'PAIR_UPDATE_CATALOG'),platform=isAnyMacSourceQualification(release)?'darwin-arm64':'win32-x64',schema=isCanonicalSixQualification(release)?2:1,order=schema===2?modelsSeedOrder:standardSeedOrder;check(m?.platform===platform.split('-')[0]&&m.arch===platform.split('-')[1]&&m.node==='24.22.3'&&typeof m.pair==='string'&&/^[a-f0-9]{40}$/.test(m.pair),'PAIR_UPDATE_CATALOG')
+ if(isCanonicalWindowsQualification(release)){
+  // Publisher reads the original sealed baseline, not a fabricated full
+  // target runtime. All target component changes are a separate archive.
+  check(m.schema===1&&m.kind==='PAIR-Web-Pi-runtime-prototype'&&m.platformScope==='win32-x64-canonical-standard-profile-candidate'&&m.releaseQualified===false&&m.pair===release.host.sourceRevision&&catalogManifestSha256===release.host.manifestSha256,'PAIR_UPDATE_CATALOG')
+ }else if(schema===2)check(m.releaseQualified===false&&m.productionActivation===false,'PAIR_UPDATE_CATALOG')
  const c=m.profileStandardBundles;check(c?.schema===schema&&c.catalog==='pair-standard-seeds/catalog.json'&&hex(c.catalogSha256)&&Array.isArray(c.packages)&&c.packages.length===order.length,'PAIR_UPDATE_CATALOG')
  let verified;try{verified=verifyStandardSeedArchives({runtimeRoot:catalogRoot,outerManifest:m,platform,schema})}catch{fail('PAIR_UPDATE_CATALOG')}
  check(verified.catalogSha256===c.catalogSha256&&Array.isArray(release.components)&&release.components.length===order.length,'PAIR_UPDATE_CATALOG')
@@ -85,16 +89,24 @@ function publishBytes(root,rel,bytes,{mutable=false,expectedCurrent=null,readMet
  * publication directory. `catalogManifestSha256` and `release` must come from
  * the maintainer's independently approved sealed build/metadata, not user
  * provided paths or self-supplied trust. No signing key is created/stored here. */
-export function publishLocalPluginRelease({publisherRoot,catalogRoot,catalogManifestSha256,release,trust,installed,highWater,nowMs,issuedAt,expiresAt,signPayload,expectedCurrentChannelSha256}){
+export function publishLocalPluginRelease({publisherRoot,catalogRoot,catalogManifestSha256,release,trust,installed,highWater,nowMs,issuedAt,expiresAt,signPayload,expectedCurrentChannelSha256,canonicalWindowsTargetRoot}){
  directory(publisherRoot);directory(catalogRoot);check(publisherRoot!==catalogRoot&&!inside(publisherRoot,catalogRoot)&&!inside(catalogRoot,publisherRoot),'PAIR_UPDATE_LOCAL_PATH')
  check(release&&isDeepStrictEqual(release.host,installed?.host),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
  const prior=sameChannel(publisherRoot,expectedCurrentChannelSha256),priorHigh=prior?authenticatePublisherPredecessor({channelEnvelope:prior,trust,installed,highWater,nowMs}).predecessorHighWater:highWater
- const verified=catalogRows({catalogRoot,catalogManifestSha256,release})
+ const canonicalWindows=isCanonicalWindowsQualification(trust)
+ if(canonicalWindows){
+  directory(canonicalWindowsTargetRoot)
+  check(isCanonicalWindowsQualification(installed)&&isCanonicalWindowsQualification(release)&&![publisherRoot,catalogRoot].some(root=>root===canonicalWindowsTargetRoot||inside(root,canonicalWindowsTargetRoot)||inside(canonicalWindowsTargetRoot,root)),'PAIR_UPDATE_CATALOG')
+ }else check(canonicalWindowsTargetRoot===undefined,'PAIR_UPDATE_CATALOG')
+ const verified=catalogRows({catalogRoot,catalogManifestSha256,release:canonicalWindows?installed:release})
  const releaseEnvelope=signed(release,trust,signPayload),channelEnvelope=signed({schema:'pair-update-channel/v1',...shape(trust),sequence:release.sequence,issuedAt,expiresAt,release:{sha256:sha(releaseEnvelope),bytes:releaseEnvelope.length}},trust,signPayload)
  const plan=planReleaseUpdate({channelEnvelope,releaseEnvelope,trust,installed,highWater:priorHigh,nowMs});check(plan.kind==='plugin-update','PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
  const rows=new Map(verified.packages.map(r=>[r.name,r])),objects=[]
  // Validate all changed archive bytes before the first write.
- const bytes=plan.downloads.map(p=>{const row=rows.get(p.id);check(row,'PAIR_UPDATE_CATALOG');const b=readPhysical(catalogRoot,row.archive,ARCHIVE,p.artifact);rosterChecked(b,p);return {p,b}})
+ const bytes=plan.downloads.map(p=>{const row=rows.get(p.id);check(row,'PAIR_UPDATE_CATALOG');const b=canonicalWindows
+    ?readPhysical(canonicalWindowsTargetRoot,'pair-'+p.id.slice('@pair/'.length)+'-'+p.version+'.tgz',ARCHIVE,p.artifact)
+    :readPhysical(catalogRoot,row.archive,ARCHIVE,p.artifact)
+  rosterChecked(b,p);return {p,b}})
  const lock=safePath(publisherRoot,'.m0b-publish-lock');try{mkdirSync(lock,{mode:0o700})}catch(e){fail(e?.code==='EEXIST'?'PAIR_UPDATE_PUBLISH_CONFLICT':'PAIR_UPDATE_LOCAL_IO')}
  try{
   sameChannel(publisherRoot,expectedCurrentChannelSha256);mkdirOrdinary(publisherRoot,'objects');mkdirOrdinary(publisherRoot,'objects/sha256')
@@ -117,7 +129,7 @@ function verifyLocalPluginObjectsInternal({sourceRoot,trust,installed,highWater,
  const channelEnvelope=readPhysical(sourceRoot,'channel.json',META,undefined,readMeter),obs=observeUpdateChannel({channelEnvelope,trust,installed,highWater,nowMs})
  check(isDeepStrictEqual(obs.proposedHighWater,highWater),'PAIR_UPDATE_HIGHWATER_REQUIRED')
  const releaseEnvelope=readPhysical(sourceRoot,obs.releaseObjectPath,META,{bytes:obs.releaseBytes,sha256:obs.releaseSha256},readMeter)
- const plan=planReleaseUpdate({channelEnvelope,releaseEnvelope,trust,installed,highWater,nowMs}),order=isCanonicalMacSourceQualification(trust)?modelsSeedOrder:standardSeedOrder;check(plan.kind==='plugin-update'&&plan.downloads.every(p=>order.includes(p.id)),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
+ const plan=planReleaseUpdate({channelEnvelope,releaseEnvelope,trust,installed,highWater,nowMs}),order=isCanonicalSixQualification(trust)?modelsSeedOrder:standardSeedOrder;check(plan.kind==='plugin-update'&&plan.downloads.every(p=>order.includes(p.id)),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
  check(installed.components.length===order.length&&order.every(id=>installed.components.some(p=>p.id===id)),'PAIR_UPDATE_CATALOG')
  const verifiedChanged=[];for(const p of plan.downloads){const b=readPhysical(sourceRoot,p.objectPath,ARCHIVE,p.artifact,readMeter);rosterChecked(b,p);if(stage)publishBytes(stage,p.objectPath,b,{readMeter});verifiedChanged.push(Object.freeze({id:p.id,version:p.version,bytes:b.length,artifactSha256:p.artifact.sha256,memberRosterSha256:p.manifestSha256}))}
  check(sha(readPhysical(sourceRoot,'channel.json',META,undefined,readMeter))===sha(channelEnvelope),'PAIR_UPDATE_LOCAL_PIN')
@@ -143,3 +155,17 @@ export function stageLocalPluginObjects(input,stageRoot){
 // Shared bounded physical read for the private startup qualification. Not a
 // permission, Windows path observer, or public plugin service.
 export {readPhysical as readUpdatePhysical, directory as updatePhysicalDirectory}
+
+// Candidate rows only. The stopped native owner and its terminal journal
+// must separately prove which selected physical rows actually exist. This
+// function grants no native readiness or permission to change the initial
+// seed journal, host payload or another component.
+export function verifyCanonicalWindowsSelectedCandidate(input){
+ check(isCanonicalWindowsQualification(input?.trust)&&isCanonicalWindowsQualification(input?.installed),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
+ const verified=verifyLocalPluginObjects(input),changed=verified.verifiedChanged
+ check(changed.length===1&&changed[0].id==='@pair/meeting-notes','PAIR_UPDATE_COMPONENT_SET')
+ const prior=input.installed.components.map(r=>Object.freeze({id:r.id,version:r.version,bytes:r.artifact.bytes,archiveSha256:r.artifact.sha256,memberRosterSha256:r.manifestSha256}))
+ check(prior.length===modelsSeedOrder.length&&prior.every((row,i)=>row.id===modelsSeedOrder[i]),'PAIR_UPDATE_COMPONENT_SET')
+ const next=changed[0],target=prior.map(row=>row.id===next.id?Object.freeze({id:next.id,version:next.version,bytes:next.bytes,archiveSha256:next.artifactSha256,memberRosterSha256:next.memberRosterSha256}):row)
+ return Object.freeze({kind:'pair-canonical-windows-signed-component-candidate',source:verified.source,releaseSha256:verified.releaseSha256,priorRows:Object.freeze(prior),targetRows:Object.freeze(target),installAuthorized:false,nativeReady:false})
+}

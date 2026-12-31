@@ -1525,7 +1525,7 @@
     },
     {
       "path": "distribution/enterprise-update/release-contract.mjs",
-      "sha256": "fa6806df148741b8ac5c0457b3512266350490ace8596bfb3c73756ab76d668f"
+      "sha256": "292f314f2cae37628c525fbdd5795811797782cd9021016feb6482172175a0c4"
     },
     {
       "path": "distribution/enterprise-update/release-contract.test.mjs",
@@ -1541,7 +1541,7 @@
     },
     {
       "path": "distribution/enterprise-update/local-source.mjs",
-      "sha256": "7682d5858228ae6be9d17a7b6c5a1a9194adc63e7952ef34c4625c39dc05fa8c"
+      "sha256": "da4363e7cc248c1946d1f7c3a2b0625c00acea35ecd32bfcf5709917a8981782"
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",

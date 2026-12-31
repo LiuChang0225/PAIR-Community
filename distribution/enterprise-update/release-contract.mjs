@@ -24,7 +24,12 @@ export function isMacSourceQualification(x){return process.platform==='darwin'&&
 // of the historical five-component source fixture or a production trust scope.
 export function isCanonicalMacSourceQualification(x){return process.platform==='darwin'&&process.arch==='arm64'&&x?.productId==='pair-canonical-mac-qualification'&&x.channel==='canonical-native-source'&&x.platform==='darwin'&&x.arch==='arm64'}
 export function isAnyMacSourceQualification(x){return isMacSourceQualification(x)||isCanonicalMacSourceQualification(x)}
-const windowsScope=x=>x?.platform==='win32'&&x.arch==='x64'&&!['pair-mac-qualification','pair-canonical-mac-qualification'].includes(x.productId)&&!['m2b-native','canonical-native-source'].includes(x.channel)
+// Pure signed metadata scope only. Native Win qualification/installation
+// requires its independent sealed Carrier owner capability; these predicates
+// never authorize platform access or any runtime action.
+export function isCanonicalWindowsQualification(x){return x?.productId==='pair-canonical-windows-qualification'&&x.channel==='canonical-native-sealed'&&x.platform==='win32'&&x.arch==='x64'}
+export function isCanonicalSixQualification(x){return isCanonicalMacSourceQualification(x)||isCanonicalWindowsQualification(x)}
+const windowsScope=x=>x?.platform==='win32'&&x.arch==='x64'&&!['pair-mac-qualification','pair-canonical-mac-qualification','pair-canonical-windows-qualification'].includes(x.productId)&&!['m2b-native','canonical-native-source','canonical-native-sealed'].includes(x.channel)
 function scoped(x,expected){require(scopeFields.every(k=>x[k]===expected[k]),'PAIR_UPDATE_SCOPE')}
 function scope(x){return Object.fromEntries(scopeFields.map(k=>[k,x[k]]))}
 function frozen(x){if(x&&typeof x==='object'){for(const v of Object.values(x))frozen(v);Object.freeze(x)}return x}
@@ -43,7 +48,7 @@ function b64(s,limit){
 }
 function pubkey(trust){
  keys(trust,[...scopeFields,'publisherSpki'],'PAIR_UPDATE_TRUST')
- require(label(trust.productId)&&label(trust.channel)&&(windowsScope(trust)||isAnyMacSourceQualification(trust)),'PAIR_UPDATE_TRUST')
+ require(label(trust.productId)&&label(trust.channel)&&(windowsScope(trust)||isAnyMacSourceQualification(trust)||isCanonicalWindowsQualification(trust)),'PAIR_UPDATE_TRUST')
  const spki=b64(trust.publisherSpki,256);let key
  try{key=createPublicKey({key:spki,format:'der',type:'spki'})}catch{fail('PAIR_UPDATE_TRUST')}
  require(key.type==='public'&&key.asymmetricKeyType==='ed25519'&&key.export({format:'der',type:'spki'}).equals(spki),'PAIR_UPDATE_TRUST')
@@ -92,8 +97,9 @@ function releaseSet(x){
   stack.delete(p.id);visited.add(p.id)
  }
  for(const p of x.components)visit(p)
- if(isCanonicalMacSourceQualification(x)){
+ if(isCanonicalSixQualification(x)){
   require(ids.size===modelsSeedOrder.length&&modelsSeedOrder.every(id=>ids.has(id)),'PAIR_UPDATE_COMPONENT_SET')
+  if(isCanonicalWindowsQualification(x))require(x.components.every((row,i)=>row.id===modelsSeedOrder[i]),'PAIR_UPDATE_COMPONENT_SET')
   const backend=ids.get(modelsSeedOrder[0]),ui=ids.get(modelsSeedOrder.at(-1)),doc=ids.get('@pair/document-processing'),kb=ids.get('@pair/kb-lite')
   const binds=(consumer,provider)=>consumer.dependencies.some(d=>d.id===provider.id&&d.version===provider.version&&d.manifestSha256===provider.manifestSha256)
   require(backend.version===ui.version&&binds(ui,backend)&&binds(kb,doc),'PAIR_UPDATE_COMPATIBILITY')
@@ -149,9 +155,10 @@ export function planReleaseUpdate({channelEnvelope,releaseEnvelope,trust,install
  const ids=releaseSet(r);approvedFrom(r,installed)
  const oldIds=new Map(installed.components.map(x=>[x.id,x]));require(ids.size===oldIds.size&&[...ids.keys()].every(k=>oldIds.has(k)),'PAIR_UPDATE_COMPONENT_SET')
  const downloads=[],unchanged=[]
- if(isAnyMacSourceQualification(trust))require(isDeepStrictEqual(installed.host,r.host),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED');
+ if(isAnyMacSourceQualification(trust)||isCanonicalWindowsQualification(trust))require(isDeepStrictEqual(installed.host,r.host),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED');
  const hostChange=equalOrUpgrade(installed.host,r.host);(hostChange?downloads:unchanged).push(planItem(r.host))
  for(const p of r.components){const changed=equalOrUpgrade(oldIds.get(p.id),p);(changed?downloads:unchanged).push(planItem(p))}
+ if(isCanonicalWindowsQualification(trust))require(downloads.length===0||(downloads.length===1&&downloads[0].id==='@pair/meeting-notes'),'PAIR_UPDATE_COMPONENT_SET')
  if(r.sequence===installed.sequence)require(obs.releaseSha256===installed.releaseSha256&&downloads.length===0&&r.releaseVersion===installed.releaseVersion,'PAIR_UPDATE_STATE')
  return frozen({kind:hostChange?'host-update':downloads.length?'plugin-update':r.sequence===installed.sequence?'current':'metadata-only',...scope(trust),sequence:r.sequence,releaseSha256:obs.releaseSha256,releaseVersion:r.releaseVersion,source:{sequence:installed.sequence,releaseSha256:installed.releaseSha256},proposedHighWater:obs.proposedHighWater,notes:r.notes,downloads,unchanged,hostDataSchemaChanged:r.host.dataSchema!==installed.host.dataSchema,artifactBytesVerified:false,installAuthorized:false,activationAuthorized:false})
 }
