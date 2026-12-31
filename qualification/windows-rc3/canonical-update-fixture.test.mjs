@@ -328,3 +328,32 @@ test('pending readiness transitions via status and closing cancels the original 
  source.dispose()
  assert(requests.every(x=>x==='status'))
 })
+
+test('enabled owner observation settles only already observed response, with exact binding and closed failures',async()=>{
+ const {createStagedOwnerObservation,nativePreClickFailure,classifyNativePreClickFailure}=await import('./canonical-update-browser.mjs')
+ const stage={generation:randomUUID(),releaseIdentity:'a'.repeat(64),phase:'staged',stageVerified:true}
+ const tracker=createStagedOwnerObservation()
+ assert.equal(await tracker.atEnabled(stage,1),'owner-response-unconfirmed')
+ tracker.observe('prepare-detected',Promise.resolve({...stage,nativeOwnerRosterReady:false}))
+ assert.equal(await tracker.atEnabled(stage,10),'owner-roster-not-ready')
+ let accept
+ tracker.observe('status',new Promise(resolve=>{accept=resolve}))
+ const observed=tracker.atEnabled(stage,100)
+ // Native own fetch may enable Restart before independent Playwright body
+ // observation settles; later requests must not replace that exact capture.
+ tracker.observe('status',Promise.resolve({...stage,nativeOwnerRosterReady:false}))
+ accept({...stage,nativeOwnerRosterReady:true})
+ assert.equal(await observed,'ready')
+ assert.equal(await tracker.atEnabled(stage,10),'owner-roster-not-ready')
+ tracker.observe('status',Promise.resolve({...stage,releaseIdentity:'b'.repeat(64),nativeOwnerRosterReady:true}))
+ assert.equal(await tracker.atEnabled(stage,10),'owner-response-unconfirmed')
+ tracker.observe('status',new Promise(()=>{}))
+ assert.equal(await tracker.atEnabled(stage,5),'owner-response-unconfirmed')
+ tracker.observe('status',Promise.resolve({...stage,phase:'blocked',nativeOwnerRosterReady:true}))
+ assert.equal(await tracker.atEnabled(stage,10),'owner-response-unconfirmed')
+ for(const code of ['owner-response-unconfirmed','owner-roster-not-ready','kb-not-ready','kb-status-unconfirmed','authority-unconfirmed']){
+  const message=nativePreClickFailure(code);assert.equal(classifyNativePreClickFailure(message),message)
+ }
+ assert.equal(classifyNativePreClickFailure('Native pre-click evidence: SECRET'),undefined)
+ assert.equal(nativePreClickFailure('secret'),undefined)
+})

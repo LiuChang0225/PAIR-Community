@@ -211,6 +211,35 @@ const plannedLabels=Object.freeze({
  'Previous version ready; restoring the session':'restoring-prior','原版本已恢复，正在恢复会话':'restoring-prior','Update not executed':'refused','本次更新未执行':'refused','Recovery not yet confirmed':'unknown','恢复状态尚未确认':'unknown'
 })
 export function classifyVisiblePlannedStatus(texts){return texts.map(x=>typeof x==='string'&&Object.hasOwn(plannedLabels,x.trim())?plannedLabels[x.trim()]:undefined).find(Boolean)??'not-visible'}
+// Independent Playwright body reads may settle after the browser's own fetch
+// already enabled the button. Track only actual response headers observed
+// before the enable sample; never wait for a new server request.
+export function createStagedOwnerObservation(){
+ let latest
+ return Object.freeze({
+  observe(action,body){
+   if(!['status','prepare-detected'].includes(action))return
+   latest=Promise.resolve(body).then(value=>value,()=>undefined)
+  },
+  async atEnabled(stage,timeoutMs=2000){
+   const observed=latest
+   if(!observed)return 'owner-response-unconfirmed'
+   let timer
+   try{
+    const value=await Promise.race([observed,new Promise(resolve=>{timer=setTimeout(resolve,timeoutMs)})])
+    if(!value||value.phase!=='staged'||value.generation!==stage.generation||value.releaseIdentity!==stage.releaseIdentity||value.stageVerified!==true)return 'owner-response-unconfirmed'
+    return value.nativeOwnerRosterReady===true?'ready':'owner-roster-not-ready'
+   }finally{clearTimeout(timer)}
+  }
+ })
+}
+const preClickReasons=new Set(['owner-response-unconfirmed','owner-roster-not-ready','kb-not-ready','kb-status-unconfirmed','authority-unconfirmed'])
+export function nativePreClickFailure(reason){return preClickReasons.has(reason)?'Native pre-click evidence: '+reason:undefined}
+const demandPreClick=(reason)=>{const code=nativePreClickFailure(reason);if(code)throw Error(code)}
+export function classifyNativePreClickFailure(message){
+ for(const reason of preClickReasons)if(message===nativePreClickFailure(reason))return message
+}
+
 
 async function openContext({chromium,browserExe,userData,url}){
  const origin=new URL(url).origin
@@ -219,7 +248,7 @@ async function openContext({chromium,browserExe,userData,url}){
   args:['--disable-background-networking','--disable-sync','--disk-cache-size=1048576','--media-cache-size=1048576'],
   viewport:{width:1440,height:900},locale:'en-US',serviceWorkers:'block'})
  const p=ctx.pages()[0]??await ctx.newPage();p.setDefaultTimeout(60000)
- const events=[],snapshots=new Map(),sendObserver=createNativeSendObserver(),handoffWire=createNativeHandoffWireObservation(),handoffHttp=createNativeHandoffHttpObservation();let remote=0,physical=0,navigations=0,pageErrors=0
+ const events=[],stagedOwner=createStagedOwnerObservation(),snapshots=new Map(),sendObserver=createNativeSendObserver(),handoffWire=createNativeHandoffWireObservation(),handoffHttp=createNativeHandoffHttpObservation();let remote=0,physical=0,navigations=0,pageErrors=0
  const handoffAction=request=>{const u=new URL(request.url()),action=u.pathname.slice(u.pathname.lastIndexOf('/')+1);return request.method()==='POST'&&u.origin===origin&&u.pathname==='/api/pair-enterprise-update-qualification/'+action&&handoffActions.has(action)?action:undefined}
  p.on('request',r=>handoffHttp.request(handoffAction(r)))
  p.on('requestfailed',r=>handoffHttp.failed(handoffAction(r)))
@@ -250,10 +279,11 @@ async function openContext({chromium,browserExe,userData,url}){
   // Non-2xx arm/start headers are retained even if body parsing never
   // completes. Ordinary successful observation remains the existing record.
   const index=action?handoffHttp.headers(action,r.status()):undefined
-  void r.json().then(value=>{if(action)handoffHttp.body(action,index,value);if(action==='handoff-arm'&&r.ok()&&value?.phase==='armed')handoffWire.acceptArm(value.grant);if(r.ok()){assert(events.length<2048);events.push(observedPanelValue(u.pathname,value))}},()=>{if(action)handoffHttp.body(action,index,undefined)}).catch(()=>{})
+  const body=r.json().then(value=>{if(action)handoffHttp.body(action,index,value);if(action==='handoff-arm'&&r.ok()&&value?.phase==='armed')handoffWire.acceptArm(value.grant);if(r.ok()){assert(events.length<2048);const observed=observedPanelValue(u.pathname,value);events.push(observed);return observed}},()=>{if(action)handoffHttp.body(action,index,undefined)}).catch(()=>{})
+  if(r.ok())stagedOwner.observe(u.pathname.slice(u.pathname.lastIndexOf('/')+1),body)
  })
  const stats=()=>({remote,sends:sendObserver.count(),physical,navigations})
- return {ctx,p,origin,events,snapshots,stats,handoffWire,handoffHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
+ return {ctx,p,origin,events,stagedOwner,snapshots,stats,handoffWire,handoffHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
 }
 async function openNative(view,url){
  const p=view.p
@@ -356,20 +386,26 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   const restart=dialog.getByRole('button',{name:/^(Restart and update \(qualification\)|重启并更新（验收）)$/})
   await restart.waitFor({timeout:120000})
   await dialog.getByText(fixture.prior.version+' → '+fixture.target.version,{exact:true}).waitFor()
-  await until(()=>view.events.find(x=>x.action==='prepare-detected'&&x.phase==='staged'),15000,'native panel staged response')
-  const observeKb=async()=>{const value=await p.evaluate(pollStandardKbStatus,standardReasons);if(value!==false&&value!=='ready')console.log('PAIR native staged KB status '+JSON.stringify({category:standardReasons.includes(value)?value:'unconfirmed'}));assert(value===false||value==='ready',standardReasons.includes(value)?'Native KB terminal: '+value:'Native KB readiness unconfirmed');return value}
+  const stage=await until(()=>view.events.find(x=>x.action==='prepare-detected'&&x.phase==='staged'),15000,'native panel staged response')
+  const observeKb=async()=>{const value=await p.evaluate(pollStandardKbStatus,standardReasons).catch(()=> 'browser-evaluate');if(value!==false&&value!=='ready')console.log('PAIR native staged KB status '+JSON.stringify({category:standardReasons.includes(value)?value:'unconfirmed'}));if(value!==false&&value!=='ready')demandPreClick('kb-status-unconfirmed');return value}
   const roster=()=>view.events.filter(x=>['status','prepare-detected'].includes(x.action)&&x.phase==='staged').at(-1)?.nativeOwnerRosterReady
-  const firstOwnerReady=roster(),firstEnabled=await restart.isEnabled(),firstKb=await observeKb()
+  const firstOwnerReady=roster(),firstEnabled=await restart.isEnabled(),firstProof=firstEnabled?view.stagedOwner.atEnabled(stage):undefined,firstKb=await observeKb()
   console.log('PAIR native staged owner readiness '+JSON.stringify({ownerReady:firstOwnerReady??false,buttonEnabled:firstEnabled,kb:firstKb===false?'pending':firstKb}))
-  assert(!firstEnabled||firstOwnerReady===true&&firstKb==='ready','Original button enabled before native owner readiness')
+  if(firstEnabled){
+   const proof=await firstProof
+   if(proof!=='ready')demandPreClick(proof??'owner-response-unconfirmed')
+   if(firstKb!=='ready')demandPreClick('kb-not-ready')
+  }
   let nextKbCheck=performance.now()+5000
-  await until(async()=>{
+  if(!firstEnabled)await until(async()=>{
    if(!(await restart.isEnabled())){if(performance.now()>=nextKbCheck){await observeKb();nextKbCheck=performance.now()+5000}return false}
-   assert(roster()===true&&await observeKb()==='ready','Original button enabled before native owner readiness')
+   const proof=await view.stagedOwner.atEnabled(stage)
+   if(proof!=='ready')demandPreClick(proof)
+   if(await observeKb()!=='ready')demandPreClick('kb-not-ready')
    return true
   },120000,'advertised native owner readiness')
-  const authority=await p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/authority/status',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{accept:'application/json'}});if(!r.ok)return false;const x=await r.json();return x?.supported===true&&x?.profileLibraries===true})
-  assert(authority===true,'Native KB protected authority unconfirmed')
+  const authority=await p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/authority/status',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{accept:'application/json'}});if(!r.ok)return false;const x=await r.json();return x?.supported===true&&x?.profileLibraries===true}).catch(()=>false)
+  if(authority!==true)demandPreClick('authority-unconfirmed')
   const before=view.stats();pageErrorsBeforeClick=view.pageErrors()
   const wireAtClick=view.handoffWire.snapshot(seeded.session.id)
   view.handoffWire.seal()
