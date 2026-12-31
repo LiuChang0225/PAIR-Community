@@ -132,7 +132,7 @@ test('V2 missing genesis, origin, gap, changed latest or residue refuse; cold ca
   assert.throws(()=>s.admitFresh(high(1)),{code:'PAIR_UPDATE_WIN_REVISION_ORIGIN'})
  }
 })
-test('V2 native source remains explicit inactive boundary, only fixed no-overwrite creation/marker retirement, original owner authority',()=>{
+test('V2 native source uses explicit fixture-only owner boundary, only fixed no-overwrite creation/marker retirement, original owner authority',()=>{
  assert.equal(windowsUpdateRevisionDirectory,'.pair-update-metadata-v2')
  const source=readFileSync(new URL('./windows-update-publication.mjs',import.meta.url),'utf8'),native=source.slice(source.indexOf('function makeWindowsRevisionIO'))
  assert.match(native,/k\.move\(extended\(stage\),extended\(destination\),8\)/)
@@ -143,6 +143,8 @@ test('V2 native source remains explicit inactive boundary, only fixed no-overwri
  assert.doesNotMatch(native,/k\.replace\(|SetSecurityInfo|SetNamedSecurityInfo|unlinkSync/)
  assert.match(native,/consumeFreshAdmission\(\);checkOwner\(\)/)
  assert.match(native,/authority\.revision===true/)
+ assert.match(native,/PAIR-C-R/);assert.match(native,/process\.env\.PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE==='1'/)
+ assert.match(source,/export function createWindowsUpdateMetadataPublication\(\)\{[\s\S]*?fail\('PAIR_UPDATE_WIN_REVISION_ORIGIN'\)/)
  assert.match(source,/authority\.revision!==true/)
  if(process.platform!=='win32'){
   assert.throws(()=>createWindowsUpdateRevisionPublication({},admitted),{code:'PAIR_UPDATE_WIN_PLATFORM_UNQUALIFIED'})

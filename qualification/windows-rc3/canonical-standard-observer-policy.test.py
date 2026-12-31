@@ -64,12 +64,16 @@ print("actual closed observer source policy: v1/v2 exact controls and six packag
 update = profile / ".enterprise-update-qualification"
 stage = update / "12345678-1234-1234-1234-123456789abc"
 objects = stage / "objects" / "sha256"
-for path in (profile / "high-water.json", update, update / "intent.json", stage,
+revisions = profile / ".pair-update-metadata-v2"
+for path in (profile / "pair-update-admission-v2.json", revisions, revisions / "origin.json",
+             revisions / "revision-0001-pending.json", revisions / "revision-0064-commit.json", update, stage,
              stage / "channel.json", stage / "objects", objects,
              objects / ("a" * 64 + ".tgz"), objects / ("b" * 64 + ".json")):
     assert allowed("update-private", path), path
     assert not allowed("profile-meta", path), path
-for path in (profile, profile / "other.json", update / "data.json", update / "invalid-id",
+for path in (profile, profile / "other.json", profile / "high-water.json", update / "intent.json",
+             revisions / "publication.pending.json", revisions / "revision-0000-commit.json", revisions / "revision-0065-pending.json",
+             revisions / "other.json", revisions / "revision-0001-commit.json" / "extra", update / "data.json", update / "invalid-id",
              stage / "foreign.json", stage / "objects" / "bad.json", objects / "foreign.tgz",
              objects / ("A" * 64 + ".tgz"), objects / ("a" * 64 + ".exe"),
              objects / ("a" * 64 + ".tgz") / "extra"):

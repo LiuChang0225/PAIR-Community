@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {isCanonicalWindowsQualification} from './release-contract.mjs'
 import {readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline} from './local-source.mjs'
-import {createWindowsUpdateMetadataPublication,rejectWindowsUpdateMetadataResidue} from './windows-update-publication.mjs'
+import {createWindowsUpdateRevisionPublication,inspectWindowsUpdateRevisionSnapshot,windowsUpdateRevisionDirectory,windowsUpdateAdmissionLeaf} from './windows-update-publication.mjs'
 import {inspectCanonicalWindowsLiveStage,inspectCanonicalWindowsColdCandidate} from './startup-update.mjs'
 import {bindWindowsNativeUpdateRoot,resolveNativeProfileUpdateParticipant} from './native-admission.mjs'
 import {ownedUpdateProfileHook} from './owned-profile-hook.mjs'
@@ -74,39 +74,62 @@ export function canonicalWindowsMetadataStamp(profileRoot){
  const profileDir=join(profileRoot,'profiles','web')
  return sha(JSON.stringify(['package.json','pnpm-lock.yaml','pnpm-workspace.yaml'].map(n=>[n,fileWitness(profileDir,n,n==='pnpm-workspace.yaml')?.sha256??null])))
 }
-function makeBoundary({base,runtime,manifestSha256,assertOwnerHeld}){
+export function canonicalWindowsRevisionBinding({configSha256,manifestSha256,seedSha256,catalogSha256,highWater}){
+ assert([configSha256,manifestSha256,seedSha256,catalogSha256].every(hex))
+ return Object.freeze({originDigest:sha(Buffer.from(JSON.stringify({kind:'pair-canonical-windows-metadata-origin/v2',configSha256,manifestSha256,seedSha256,catalogSha256}))),genesisHighWaterSha256:sha(Buffer.from(JSON.stringify(highWater)))})
+}
+export function assertWindowsFirstRevisionAdmission({seed,baseline,manifestSha256,prior}){
+ assert(seed&&equal(seed.fullOwners.map(row=>row.name),modelsSeedOrder)&&seed.fullOwners.every((row,i)=>row.version===baseline.packages[i].version&&row.archiveSha256===baseline.packages[i].sha256&&row.memberRosterSha256===baseline.packages[i].memberRosterSha256)&&
+  prior.schema===2&&prior.stage==='profile-resolved-before-native-activation'&&Number.isSafeInteger(prior.pid)&&prior.pid>0&&prior.noInstallationFallback===true&&
+  prior.manifestSha256===manifestSha256&&prior.catalogSha256===baseline.catalogSha256&&!prior.updateIntentDigest&&
+  prior.packages.length===modelsSeedOrder.length&&prior.packages.every((row,i)=>row.name===baseline.packages[i].name&&row.version===baseline.packages[i].version&&
+   row.archiveSha256===baseline.packages[i].sha256&&row.memberRosterSha256===baseline.packages[i].memberRosterSha256&&row.scope==='profile'&&row.enabled===true))
+ return true
+}
+function makeBoundary({base,runtime,manifestSha256,assertOwnerHeld,firstAdmission=false}){
  const {manifest,config,pin,baseline,slot}=readConfig(base,runtime,manifestSha256)
- const profileRoot=join(base,'data','profile'),profileDir=join(profileRoot,'profiles','web'),stateRoot=join(profileRoot,'.enterprise-update-qualification'),highWaterPath=join(profileRoot,'high-water.json')
+ const profileRoot=join(base,'data','profile'),profileDir=join(profileRoot,'profiles','web'),stateRoot=join(profileRoot,'.enterprise-update-qualification'),highWaterPath=join(profileRoot,windowsUpdateRevisionDirectory)
  updatePhysicalDirectory(profileDir)
  const check=()=>{assertOwnerHeld();assert.equal(sha(readUpdatePhysical(root,slot.configFile,1024*1024)),pin)}
  check()
- const writer=createWindowsUpdateMetadataPublication({runtimeRoot:runtime,base,manifestSha256,assertOwnerHeld:check})
- const stageInput=()=>({sourceRoot:config.sourceRoot,installed:config.installed,trust:config.trust,highWater:JSON.parse(readUpdatePhysical(profileRoot,'high-water.json',1024*1024))})
- const common=()=>({catalogRoot:runtime,catalogManifestSha256:manifestSha256,profileDir,stateRoot,highWaterPath,stageInput:stageInput()})
+ const seedBytes=readUpdatePhysical(profileDir,'pair-standard-seeds-v2.json',1024*1024)
+ const binding=canonicalWindowsRevisionBinding({configSha256:pin,manifestSha256,seedSha256:sha(seedBytes),catalogSha256:baseline.catalogSha256,highWater:config.highWater})
+ const consumeFreshAdmission=firstAdmission?()=>{
+  check();assert(process.env.PAIR_CANONICAL_WINDOWS_UPDATE_ADMIT_FIRST==='1'&&absent(stateRoot))
+  const seed=assertCanonicalFreshSeedCompatibility({profileDir,verified:baseline})
+  assert(readUpdatePhysical(profileDir,'pair-standard-seeds-v2.json',1024*1024).equals(seedBytes))
+  const prior=JSON.parse(readUpdatePhysical(profileRoot,'pair-standard-profile-owner-receipt.json',128*1024))
+  assertWindowsFirstRevisionAdmission({seed,baseline,manifestSha256,prior})
+ }:undefined
+ const writer=createWindowsUpdateRevisionPublication({runtimeRoot:runtime,base,manifestSha256,assertOwnerHeld:check},{...binding,...consumeFreshAdmission?{consumeFreshAdmission}:{}})
+ const stageInput=()=>({sourceRoot:config.sourceRoot,installed:config.installed,trust:config.trust,highWater:JSON.parse(writer.inspect().highWater),windowsMetadataBinding:binding})
+ const common=()=>({catalogRoot:runtime,catalogManifestSha256:manifestSha256,profileDir,stateRoot,highWaterPath,stageInput:stageInput(),windowsPublication:writer})
  const live=(generation,releaseSha256)=>{check();return inspectCanonicalWindowsLiveStage({...common(),generation,releaseSha256})}
  const cold=(expectedIntentDigest,phase)=>{check();return inspectCanonicalWindowsColdCandidate({...common(),expectedIntentDigest,phase})}
- return {base,runtime,manifestSha256,manifest,config,pin,baseline,slot,profileRoot,profileDir,stateRoot,highWaterPath,writer,check,stageInput,live,cold}
+ return {base,runtime,manifestSha256,manifest,config,pin,baseline,slot,profileRoot,profileDir,stateRoot,highWaterPath,writer,binding,check,stageInput,live,cold}
 }
 export function overlayBytes(runtime){
  const panel=pathToFileURL(join(runtime,'distribution','enterprise-update','native-panel','index.mjs')).href
  return Buffer.from(JSON.stringify([{insert:[{id:'pair-enterprise-update-qualification',name:panel,config:{qualificationOnly:true,windowsQualification:true}}]}]))
 }
 export function prepareWindowsCarrierUpdate({base,runtime,manifestSha256,assertOwnerHeld}){
- const b=makeBoundary({base,runtime,manifestSha256,assertOwnerHeld})
+ const firstAdmission=process.env.PAIR_CANONICAL_WINDOWS_UPDATE_ADMIT_FIRST==='1'
+ const b=makeBoundary({base,runtime,manifestSha256,assertOwnerHeld,firstAdmission})
  const seed=assertCanonicalFreshSeedCompatibility({profileDir:b.profileDir,verified:b.baseline})
  assert(seed&&equal(seed.fullOwners.map(row=>row.name),modelsSeedOrder))
  const overlay=join(root,b.slot.overlayFile),bytes=overlayBytes(runtime)
  if(absent(overlay))writeFileSync(overlay,bytes,{flag:'wx'})
  assert(readUpdatePhysical(root,b.slot.overlayFile,1024*1024).equals(bytes))
- rejectWindowsUpdateMetadataResidue(b.profileRoot)
- if(absent(b.highWaterPath)){
-  assert(absent(b.stateRoot))
-  const proof=b.writer.publish('high-water',Buffer.from(JSON.stringify(b.config.highWater)),null)
-  assert.equal(proof.digest,sha(Buffer.from(JSON.stringify(b.config.highWater))))
+ if(firstAdmission){
+  assert(absent(join(b.profileRoot,windowsUpdateAdmissionLeaf))&&absent(b.highWaterPath)&&absent(b.stateRoot))
+  const initial=b.writer.admitFresh(Buffer.from(JSON.stringify(b.config.highWater)))
+  assert(initial.generation===1&&initial.intent===null&&equal(JSON.parse(initial.highWater),b.config.highWater))
  }
+ const current=b.writer.inspect()
+ if(current.intent===null&&!absent(b.stateRoot))assert(readdirSync(b.stateRoot).length===0)
  let initialSelection
- if(!absent(b.stateRoot)&&!absent(join(b.stateRoot,'intent.json'))){
-  const raw=readUpdatePhysical(b.stateRoot,'intent.json',1024*1024),journal=JSON.parse(raw),phase=journal.phase
+ if(current.intent!==null){
+  const raw=current.intent,journal=JSON.parse(raw),phase=journal.phase
   if(phase==='ready'||phase==='rolled-back'){
    const selected=b.cold(sha(raw),phase)
    initialSelection=Object.freeze({stageInput:b.stageInput(),expectedIntentDigest:selected.intentDigest,phase:selected.phase})
@@ -208,12 +231,22 @@ export async function createWindowsStoppedAdapters(b,live){
  * permission for a caller-supplied selection. */
 export function admitWindowsChildAuthorization({runtime,work,manifestSha256,authorization}){
  assert(exact(authorization,['configSha256','base','selectedUpdate','successor'])&&hex(authorization.configSha256)&&work===join(authorization.base,'data'))
- const {config,pin}=readConfig(authorization.base,runtime,manifestSha256)
+ const {config,pin,baseline}=readConfig(authorization.base,runtime,manifestSha256)
  assert.equal(pin,authorization.configSha256)
- if(authorization.selectedUpdate===null){assert.equal(authorization.successor,null);return undefined}
- const selected=authorization.selectedUpdate,profileRoot=join(work,'profile')
+ const profileRoot=join(work,'profile'),profileDir=join(profileRoot,'profiles','web')
+ const binding=canonicalWindowsRevisionBinding({configSha256:pin,manifestSha256,seedSha256:sha(readUpdatePhysical(profileDir,'pair-standard-seeds-v2.json',1024*1024)),catalogSha256:baseline.catalogSha256,highWater:config.highWater})
+ const snapshot=inspectWindowsUpdateRevisionSnapshot({catalogRoot:runtime,catalogManifestSha256:manifestSha256,profileRoot,binding})
+ const actualInput={sourceRoot:config.sourceRoot,installed:config.installed,trust:config.trust,highWater:JSON.parse(snapshot.highWater),windowsMetadataBinding:binding}
+ if(authorization.selectedUpdate===null){
+  assert.equal(authorization.successor,null)
+  if(snapshot.intent!==null){const journal=JSON.parse(snapshot.intent)
+   assert(journal.phase==='live-staged')
+   inspectCanonicalWindowsLiveStage({catalogRoot:runtime,catalogManifestSha256:manifestSha256,profileDir,stateRoot:join(profileRoot,'.enterprise-update-qualification'),highWaterPath:join(profileRoot,windowsUpdateRevisionDirectory),stageInput:actualInput,generation:journal.generation,releaseSha256:journal.target.releaseSha256})
+  }
+  return undefined
+ }
+ const selected=authorization.selectedUpdate
  assert(exact(selected,['stageInput','expectedIntentDigest','phase'])&&hex(selected.expectedIntentDigest))
- const actualInput={sourceRoot:config.sourceRoot,installed:config.installed,trust:config.trust,highWater:JSON.parse(readUpdatePhysical(profileRoot,'high-water.json',1024*1024))}
  assert(equal(selected.stageInput,actualInput))
  const historical=['ready','rolled-back'].includes(selected.phase)
  if(historical)assert.equal(authorization.successor,null)
@@ -223,7 +256,7 @@ export function admitWindowsChildAuthorization({runtime,work,manifestSha256,auth
     uuid(successor.attemptId)&&uuid(successor.generation)&&hex(successor.releaseSha256)&&uuid(successor.carrierGeneration)&&/^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(successor.origin))
  }
  const verified=inspectCanonicalWindowsColdCandidate({catalogRoot:runtime,catalogManifestSha256:manifestSha256,profileDir:join(profileRoot,'profiles','web'),
-  highWaterPath:join(profileRoot,'high-water.json'),stateRoot:join(profileRoot,'.enterprise-update-qualification'),stageInput:actualInput,expectedIntentDigest:selected.expectedIntentDigest,phase:selected.phase})
+  highWaterPath:join(profileRoot,windowsUpdateRevisionDirectory),stateRoot:join(profileRoot,'.enterprise-update-qualification'),stageInput:actualInput,expectedIntentDigest:selected.expectedIntentDigest,phase:selected.phase})
  if(!historical)assert(verified.generation===authorization.successor.generation&&verified.releaseSha256===authorization.successor.releaseSha256)
  return selected
 }
@@ -287,7 +320,7 @@ export async function prepareWindowsChildUpdate({runtime,work,manifestSha256,aut
    return Object.freeze({status(){return {phase:'current',qualificationOnly:true,installAuthorized:false,restartEligible:false,installedComponents:selected.rows.map(({id,version})=>({id,version}))}},notice(){return this.status()},check(){return this.status()},prepare(){return this.status()},prepareDetected(){return this.status()}})
   }
   return controller??=createUpdatePanelController({sourceRoot:b.config.sourceRoot,stateRoot:b.stateRoot,highWaterPath:b.highWaterPath,trust:b.config.trust,installed:b.config.installed,
-   windowsPublication:b.writer,assertInstalledCurrent:()=>active(adopted.ctx)})
+   windowsPublication:b.writer,windowsMetadataBinding:b.binding,assertInstalledCurrent:()=>active(adopted.ctx)})
  }
  const selection=()=>authorization.selectedUpdate?b.cold(authorization.selectedUpdate.expectedIntentDigest,authorization.selectedUpdate.phase):null
  activeChild=Object.freeze({b,scope,panelController,selection,selected:!!authorization.selectedUpdate,

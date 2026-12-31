@@ -971,7 +971,10 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
  owner()
  if(!['ready','rolled-back'].includes(journal.phase)||!next?.child.connected||next.child.exitCode!==null||next.child.signalCode!==null)return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,journal,child:next?.child,ended:next?.ended,installAuthorized:false})
  assert(selected&&journal.generation===selected.generation&&journal.target.releaseSha256===selected.releaseSha256)
- const intentDigest=digestIntent(readFileSync(join(input.stateRoot,'intent.json')))
+ const terminalRaw=windows?input.windowsPublication.inspect().intent:readFileSync(join(input.stateRoot,'intent.json'))
+ assert(terminalRaw!==null)
+ if(windows)assert(terminalRaw.equals(Buffer.from(JSON.stringify(journal))),'PAIR_CANONICAL_UPDATE_TERMINAL_CHANGED')
+ const intentDigest=digestIntent(terminalRaw)
  await new Promise((resolve,reject)=>next.child.send({type:'pair-runtime-update-successor-ready',...successor,intentDigest,phase:journal.phase},error=>error?reject(error):resolve()))
  owner();assert(next.child.connected&&next.child.exitCode===null)
  // Do not release the original lease: the caller continues supervising

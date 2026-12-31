@@ -298,11 +298,11 @@ function resolveWindowsUpdateNative({runtimeRoot,base,manifestSha256,assertOwner
  const profileRoot=path.join(base,'data','profile');updatePhysicalDirectory(profileRoot);assertOwnerHeld()
  return {k:api(createRequire(nativePackage)),profileRoot}
 }
-export function createWindowsUpdateMetadataPublication(options){
- const {assertOwnerHeld}=options,{k,profileRoot}=resolveWindowsUpdateNative(options)
- const writer=makeWriter(k,profileRoot,assertOwnerHeld)
- productWriters.set(writer,Object.freeze({profileRoot,assertOwnerHeld}))
- return writer
+export function createWindowsUpdateMetadataPublication(){
+ nativePlatform()
+ // Historical replace capability survives only in the existing isolated
+ // diagnostic probe; no active Windows V1 publication authority remains.
+ fail('PAIR_UPDATE_WIN_REVISION_ORIGIN')
 }
 /** Native capability probe only, exact two official locked dependency
  * archives prepared by the dedicated hosted runner, not a product route. */
@@ -323,6 +323,8 @@ export function createWindowsUpdateMetadataProbe({assertOwnerHeld}){
 // revision digest chains the combined snapshot. No namespace power-loss or
 // deliberate whole-storage rollback guarantee. No automatic repair or GC.
 export const windowsUpdateRevisionDirectory='.pair-update-metadata-v2'
+export const windowsUpdateAdmissionLeaf='pair-update-admission-v2.json'
+export function windowsUpdateAdmissionBytes(binding){check(rkeys(binding,['originDigest','genesisHighWaterSha256'])&&hex(binding.originDigest)&&hex(binding.genesisHighWaterSha256),'PAIR_UPDATE_WIN_REVISION_ORIGIN');return rbytes({schema:'pair-update-metadata-admission/v2',...binding})}
 const revisionLimit=64, revisionByteLimit=3*1024*1024, revisionTotalLimit=16*1024*1024
 const revisionMarker='publication.pending.json', revisionOrigin='origin.json'
 const rbytes=x=>Buffer.from(JSON.stringify(x))
@@ -441,12 +443,13 @@ export function createWindowsUpdateRevisionLedger(io,{originDigest,genesisHighWa
 // Native I/O for the fixed V2 directory, with the same physical and ACL
 // observers as the original private metadata writer. No new lock, no
 // replacement and no removal of any immutable generation.
-function makeWindowsRevisionIO(k,profileRoot,assertOwnerHeld){
- const parent=path.join(profileRoot,windowsUpdateRevisionDirectory)
+function makeWindowsRevisionIO(k,profileRoot,assertOwnerHeld,admissionOnly=false){
+ const parent=admissionOnly?profileRoot:path.join(profileRoot,windowsUpdateRevisionDirectory)
+ const originLeaf=admissionOnly?windowsUpdateAdmissionLeaf:revisionOrigin,valid=leaf=>admissionOnly?leaf===originLeaf:revisionName(leaf)
  const write=k.koffi.load('kernel32.dll').func('__stdcall','WriteFile','int',['intptr','void*','uint32','void*','void*'])
  let poisoned=false
  const owned=()=>{check(!poisoned,'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN');assertOwnerHeld()}
- const io={initializeDirectory(){return io.transaction(null,undefined,true)},
+ const io={initializeDirectory(){check(!admissionOnly);return io.transaction(null,undefined,true)},
  transaction(operation,meter,initialize=false){
   owned();const target=initialize?profileRoot:parent;updatePhysicalDirectory(target)
   const handles=[],parents=[]
@@ -473,23 +476,23 @@ function makeWindowsRevisionIO(k,profileRoot,assertOwnerHeld){
    const file=(leaf,h)=>{const p=path.join(parent,leaf),before=observe(k,h,p,false),security=acl(k,h),raw=readUpdatePhysical(parent,leaf,revisionByteLimit,undefined,meter),after=observe(k,h,p,false)
     check(same(before,after)&&before.size===after.size&&BigInt(raw.length)===BigInt(after.size)&&acl(k,h)===security&&after.volume===parents[0].identity.volume,'PAIR_UPDATE_WIN_IDENTITY_CHANGED');return {identity:after,security,raw}}
    let originSecurity
-   const read=leaf=>{check(revisionName(leaf),'PAIR_UPDATE_WIN_REVISION_INVALID')
+   const read=leaf=>{check(valid(leaf),'PAIR_UPDATE_WIN_REVISION_INVALID')
     const h=open(path.join(parent,leaf),ACCESS_READ,READ_SHARE)
     try{const x=file(leaf,h)
-     if(leaf===revisionOrigin){if(originSecurity!==undefined)check(originSecurity===x.security,'PAIR_UPDATE_WIN_ACL_CHANGED');originSecurity=x.security}
+     if(leaf===originLeaf){if(originSecurity!==undefined)check(originSecurity===x.security,'PAIR_UPDATE_WIN_ACL_CHANGED');originSecurity=x.security}
      else check(originSecurity!==undefined&&x.security===originSecurity,'PAIR_UPDATE_WIN_ACL_CHANGED')
      return x
     }finally{close(h)}}
-   const create=(leaf,bytes)=>{check(revisionName(leaf)&&Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=revisionByteLimit,'PAIR_UPDATE_WIN_METADATA')
-    const destination=path.join(parent,leaf),stageLeaf='.pair-revision-'+randomUUID()+'.partial',stage=path.join(parent,stageLeaf)
+   const create=(leaf,bytes)=>{check(valid(leaf)&&Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=revisionByteLimit,'PAIR_UPDATE_WIN_METADATA')
+    const destination=path.join(parent,leaf),stageLeaf=(admissionOnly?'.pair-revision-admission-':'.pair-revision-')+randomUUID()+'.partial',stage=path.join(parent,stageLeaf)
     check(absent(destination)&&absent(stage),'PAIR_UPDATE_STARTUP_CONFLICT')
-    if(leaf!==revisionOrigin)read(revisionOrigin);else check(readdirSync(parent).length===0,'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+    if(leaf!==originLeaf)read(originLeaf);else if(!admissionOnly)check(readdirSync(parent).length===0,'PAIR_UPDATE_WIN_REVISION_ORIGIN')
     const fd=openSync(stage,'wx',0o600);let initial
     try{initial=fstatSync(fd,{bigint:true});check(initial.isFile()&&initial.nlink===1n&&initial.ino>0n&&initial.size===0n&&sameNode(initial,lstatSync(stage,{bigint:true})))}finally{closeSync(fd)}
     const h=open(stage,ACCESS_WRITE,READ_SHARE,WRITE_THROUGH)
     check(sameNode(initial,lstatSync(stage,{bigint:true})))
     const empty=observe(k,h,stage,false),security=acl(k,h)
-    check(empty.size==='0'&&empty.volume===parents[0].identity.volume&&(leaf===revisionOrigin||security===originSecurity),'PAIR_UPDATE_WIN_ACL_CHANGED')
+    check(empty.size==='0'&&empty.volume===parents[0].identity.volume&&(leaf===originLeaf||security===originSecurity),'PAIR_UPDATE_WIN_ACL_CHANGED')
     const count=Buffer.alloc(4)
     if(!write(h,bytes,bytes.length,count,null))fail('PAIR_UPDATE_WIN_NATIVE_PUBLICATION',k.error())
     check(count.readUInt32LE(0)===bytes.length,'PAIR_UPDATE_WIN_NATIVE_PUBLICATION')
@@ -505,7 +508,7 @@ function makeWindowsRevisionIO(k,profileRoot,assertOwnerHeld){
     return fresh
    }
    const retireMarker=expected=>{
-    verify();const p=path.join(parent,revisionMarker),h=open(p,(ACCESS_READ|DELETE)>>>0,READ_SHARE|DELETE_SHARE),current=file(revisionMarker,h)
+    check(!admissionOnly);verify();const p=path.join(parent,revisionMarker),h=open(p,(ACCESS_READ|DELETE)>>>0,READ_SHARE|DELETE_SHARE),current=file(revisionMarker,h)
     check(same(current.identity,expected.identity)&&current.identity.size===expected.identity.size&&current.security===expected.security&&current.raw.equals(expected.raw)&&current.security===originSecurity,'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
     // Exactly one transient marker is retired, by its original observed
     // native file identity. No other path can enter this branch.
@@ -518,18 +521,22 @@ function makeWindowsRevisionIO(k,profileRoot,assertOwnerHeld){
  return Object.freeze(io)
 }
 
-// Source boundary only until the original Carrier and all of its readers
-// are wired to V2 together. No V2 fallback from a V1 path. The actual
-// admission descriptor and original owner's single-use fresh capability
-// are supplied by the existing Carrier boundary, not by this primitive.
-function rejectLegacyRevisionMetadata(profileRoot){
+// The actual admission descriptor and original owner's single-use fresh
+// capability are supplied by the existing isolated Carrier boundary, never
+// by this primitive. No V2 fallback from a V1 path.
+function revisionFixtureScope(profileRoot,writer=false){
+ nativePlatform();const local=realpathSync(process.env.LOCALAPPDATA),base=path.dirname(path.dirname(profileRoot))
+ check([path.join(local,'PAIR-C'),path.join(local,'PAIR-C-R')].includes(base)&&realpathSync(base)===base&&process.env.GITHUB_REPOSITORY==='LiuChang0225/PAIR-Community'&&process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_ENVIRONMENT==='github-hosted'&&['pull_request','workflow_dispatch'].includes(process.env.GITHUB_EVENT_NAME)&&(!writer||process.connected&&process.env.PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE==='1'),'PAIR_UPDATE_WIN_OWNER_REQUIRED')
+}
+function rejectLegacyRevisionMetadata(profileRoot,{admissionInProgress=false}={}){
  rejectWindowsUpdateMetadataResidue(profileRoot)
+ if(!admissionInProgress)check(!readdirSync(profileRoot).some(n=>n.startsWith('.pair-revision-admission-')),'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN')
  check(absent(path.join(profileRoot,'high-water.json'))&&absent(path.join(profileRoot,'.enterprise-update-qualification','intent.json')),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
 }
-export function requireWindowsUpdateRevisionPublication(writer,profileRoot){
+export function requireWindowsUpdateRevisionPublication(writer,profileRoot,binding){
  nativePlatform()
  const authority=productWriters.get(writer)
- check(authority?.profileRoot===profileRoot&&authority.revision===true,'PAIR_UPDATE_WIN_OWNER_REQUIRED')
+ check(authority?.profileRoot===profileRoot&&authority.revision===true&&(binding===undefined||rkeys(binding,['originDigest','genesisHighWaterSha256'])&&binding.originDigest===authority.binding.originDigest&&binding.genesisHighWaterSha256===authority.binding.genesisHighWaterSha256),'PAIR_UPDATE_WIN_OWNER_REQUIRED')
  authority.assertOwnerHeld()
  return writer
 }
@@ -537,32 +544,69 @@ export function createWindowsUpdateRevisionPublication(options,{originDigest,gen
  // The original actual runtime manifest and selected source pin still
  // resolve the one sealed Koffi package. No caller-provided raw native API.
  const {k,profileRoot}=resolveWindowsUpdateNative(options),{assertOwnerHeld}=options
- rejectLegacyRevisionMetadata(profileRoot)
+ revisionFixtureScope(profileRoot,true);rejectLegacyRevisionMetadata(profileRoot)
  check(consumeFreshAdmission===undefined||typeof consumeFreshAdmission==='function','PAIR_UPDATE_WIN_REVISION_ORIGIN')
- const checkOwner=()=>{assertOwnerHeld();rejectLegacyRevisionMetadata(profileRoot)}
- const io=makeWindowsRevisionIO(k,profileRoot,checkOwner)
+ let admissionInProgress=false
+ const checkOwner=()=>{assertOwnerHeld();rejectLegacyRevisionMetadata(profileRoot,{admissionInProgress})}
+ const io=makeWindowsRevisionIO(k,profileRoot,checkOwner),admissionIO=makeWindowsRevisionIO(k,profileRoot,checkOwner,true),binding={originDigest,genesisHighWaterSha256}
+ const receipt=windowsUpdateAdmissionBytes(binding),admissionPath=path.join(profileRoot,windowsUpdateAdmissionLeaf)
+ let admissionWitness
+ const admittedReceipt=meter=>{checkOwner();const next=admissionIO.transaction(tx=>tx.read(windowsUpdateAdmissionLeaf),meter);check(next.raw.equals(receipt)&&(!admissionWitness||same(admissionWitness.identity,next.identity)&&admissionWitness.security===next.security),'PAIR_UPDATE_WIN_REVISION_ORIGIN');admissionWitness=next}
  const ledger=createWindowsUpdateRevisionLedger(io,{originDigest,genesisHighWaterSha256},{freshAdmission:consumeFreshAdmission!==undefined})
  let admitted=false
  const stage=makeWriter(k,profileRoot,checkOwner).confirmStagedGeneration
  const writer=Object.freeze({
-  inspect(meter){checkOwner();return ledger.inspect(meter)},
+  inspect(meter){admittedReceipt(meter);const snapshot=ledger.inspect(meter);admittedReceipt(meter);return snapshot},
   admitFresh(highWater,meter){
-   checkOwner();check(!admitted&&consumeFreshAdmission!==undefined&&absent(path.join(profileRoot,windowsUpdateRevisionDirectory)),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+   checkOwner();check(!admitted&&consumeFreshAdmission!==undefined&&absent(admissionPath)&&absent(path.join(profileRoot,windowsUpdateRevisionDirectory)),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
    // Original held owner consumes a separate explicit one-use admission,
    // never a flag or inferred missing storage. No automatic recovery.
    admitted=true;consumeFreshAdmission();checkOwner()
+   admissionInProgress=true
+   try{admissionWitness=admissionIO.transaction(tx=>tx.create(windowsUpdateAdmissionLeaf,receipt))}finally{admissionInProgress=false}
+   admittedReceipt()
    io.initializeDirectory();return ledger.admitFresh(highWater,meter)
   },
-  publish(role,bytes,expected,expectedSnapshot,meter){checkOwner();return ledger.publish(role,bytes,expected,expectedSnapshot,meter)},
+  publish(role,bytes,expected,expectedSnapshot,meter){admittedReceipt(meter);const result=ledger.publish(role,bytes,expected,expectedSnapshot,meter);admittedReceipt(meter);return result},
   confirmStagedGeneration(generation,verified,highWater){
-   const prior=ledger.inspect();check(prior.highWater.equals(rbytes(highWater)),'PAIR_UPDATE_HIGHWATER_REQUIRED')
+   admittedReceipt();const prior=ledger.inspect();check(prior.highWater.equals(rbytes(highWater)),'PAIR_UPDATE_HIGHWATER_REQUIRED')
    check(prior.intent!==null,'PAIR_UPDATE_WIN_REVISION_INVALID')
    const intent=rparse(prior.intent);check(intent.phase==='preparing'&&intent.generation===generation,'PAIR_UPDATE_WIN_REVISION_INVALID')
    const result=stage(generation,verified,highWater)
-   check(ledger.inspect().snapshotStamp===prior.snapshotStamp,'PAIR_UPDATE_STARTUP_CONFLICT')
+   check(ledger.inspect().snapshotStamp===prior.snapshotStamp,'PAIR_UPDATE_STARTUP_CONFLICT');admittedReceipt()
    return result
   }
  })
- productWriters.set(writer,Object.freeze({profileRoot,assertOwnerHeld:checkOwner,revision:true}))
+ productWriters.set(writer,Object.freeze({profileRoot,assertOwnerHeld:checkOwner,revision:true,binding:Object.freeze(binding)}))
  return writer
+}
+
+// No writer or registration is returned by the cold reader. Actual Windows
+// always resolves the same sealed native product program and exact receipt.
+export function inspectWindowsUpdateRevisionSnapshot({catalogRoot,catalogManifestSha256,profileRoot,binding,meter}){
+ const admission=windowsUpdateAdmissionBytes(binding)
+ if(process.platform==='win32'){
+  const base=path.dirname(path.dirname(profileRoot)),assertOwnerHeld=()=>revisionFixtureScope(profileRoot)
+  const {k,profileRoot:actual}=resolveWindowsUpdateNative({runtimeRoot:catalogRoot,base,manifestSha256:catalogManifestSha256,assertOwnerHeld})
+  check(actual===profileRoot,'PAIR_UPDATE_WIN_OWNER_REQUIRED')
+  const owner=()=>{assertOwnerHeld();rejectLegacyRevisionMetadata(profileRoot)}
+  const admissionIO=makeWindowsRevisionIO(k,profileRoot,owner,true),io=makeWindowsRevisionIO(k,profileRoot,owner)
+  const before=admissionIO.transaction(tx=>tx.read(windowsUpdateAdmissionLeaf),meter);check(before.raw.equals(admission),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+  const snapshot=createWindowsUpdateRevisionLedger(io,binding).inspect(meter),after=admissionIO.transaction(tx=>tx.read(windowsUpdateAdmissionLeaf),meter)
+  check(after.raw.equals(admission)&&same(before.identity,after.identity)&&before.security===after.security,'PAIR_UPDATE_WIN_REVISION_ORIGIN');return snapshot
+ }
+ // Ordinary Mac product never calls a Windows selector. This source-only
+ // synthetic reader supports the existing portable signed-candidate tests;
+ // no native witness, writer, stop or install authority is returned.
+ rejectWindowsUpdateMetadataResidue(profileRoot)
+ check(absent(localJoin(profileRoot,'high-water.json'))&&absent(localJoin(profileRoot,'.enterprise-update-qualification','intent.json')),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+ check(readUpdatePhysical(profileRoot,windowsUpdateAdmissionLeaf,1024*1024).equals(admission),'PAIR_UPDATE_WIN_REVISION_ORIGIN')
+ const parent=localJoin(profileRoot,windowsUpdateRevisionDirectory)
+ updatePhysicalDirectory(parent)
+ const io={transaction(operation){return operation({list:()=>readdirSync(parent),read(leaf){
+  check(revisionName(leaf),'PAIR_UPDATE_WIN_REVISION_INVALID')
+  const p=localJoin(parent,leaf),raw=readUpdatePhysical(parent,leaf,revisionByteLimit,undefined,meter),stat=lstatSync(p,{bigint:true})
+  return {raw,identity:{id:String(stat.ino),volume:String(stat.dev),size:String(stat.size)},security:'source-only-no-native-acl'}
+ }})}}
+ return createWindowsUpdateRevisionLedger(io,binding).inspect(meter)
 }

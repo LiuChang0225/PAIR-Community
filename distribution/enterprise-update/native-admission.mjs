@@ -4,7 +4,7 @@
  * in this cut: the real Loader and other native owners lack admission proofs.
  */
 import {createHash,randomUUID} from 'node:crypto'
-import {requireWindowsUpdatePublication} from './windows-update-publication.mjs'
+import {requireWindowsUpdateRevisionPublication} from './windows-update-publication.mjs'
 const demand=v=>{if(!v)throw new Error('PAIR_UPDATE_NATIVE_ADMISSION_UNQUALIFIED')}
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
@@ -19,7 +19,7 @@ export function bindWindowsNativeUpdateRoot(ctx,scope,writer){
  const root=nativeOriginal(ctx?.fiber),profile=nativeOriginal(ctx?.get('profileContext')),loader=nativeOriginal(ctx?.get('loader'))
  demand(process.platform==='win32'&&process.arch==='x64'&&process.connected&&!windowsUpdateRoot&&root?.uid===0&&root.runtime===null&&profile&&loader&&
    scope?.kind==='pair-canonical-windows-root-qualification'&&scope.profileDir===profile.dir&&typeof scope.active==='function'&&typeof scope.verify==='function'&&scope.active(ctx)===true)
- requireWindowsUpdatePublication(writer,profile.home)
+ requireWindowsUpdateRevisionPublication(writer,profile.home)
  windowsUpdateRoot=Object.freeze({ctx:nativeOriginal(ctx),root,profile,loader,scope,writer})
 }
 export function windowsNativeUpdateRootMatches(ctx,scope){
@@ -28,7 +28,7 @@ export function windowsNativeUpdateRootMatches(ctx,scope){
   if(process.platform!=='win32'||process.arch!=='x64'||!process.connected||!admitted||scope!==undefined&&scope!==admitted.scope)return false
   if(nativeOriginal(rootCtx)!==admitted.ctx||nativeOriginal(rootCtx.fiber)!==admitted.root||admitted.root.uid!==0||
       nativeOriginal(rootCtx.get('profileContext'))!==admitted.profile||nativeOriginal(rootCtx.get('loader'))!==admitted.loader||!admitted.scope.active(rootCtx))return false
-  requireWindowsUpdatePublication(admitted.writer,admitted.profile.home);return true
+  requireWindowsUpdateRevisionPublication(admitted.writer,admitted.profile.home);return true
  }catch{return false}
 }
 const nativeQualificationPlatform=ctx=>process.platform==='darwin'&&process.arch==='arm64'||windowsNativeUpdateRootMatches(ctx)

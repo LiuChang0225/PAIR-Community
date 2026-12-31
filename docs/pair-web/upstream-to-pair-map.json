@@ -1489,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/standard-profile-boot.mjs",
-      "sha256": "841d95606f7a7a59abe3ebaffd9dd884840e592a942fd241e586c76ea0a33636"
+      "sha256": "29ce7763dcef7b3c2d4783c2b6ac55753ff7b700ccae71b24e2ea54744f23b3b"
     },
     {
       "path": "packages/agent-factory/build-canonical-factory.mjs",
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "65b2636fbd34c6fa7a3642bd9bd284210e5e4763f6b3256788423a0be106273c"
+      "sha256": "85e1db04a57405fd6a354f98b728259f9cfe1af5f83ffb2bf31643162bb2396e"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1533,11 +1533,11 @@
     },
     {
       "path": "distribution/enterprise-update/startup-update.mjs",
-      "sha256": "7dc56c8685a5a61f99e1a081e54cfe7a9740d3da183add055c227efd88ec4e54"
+      "sha256": "0f56e72cc1f5d7102d02a54e4358b4a1f32bbfb3f5d6a457e3aa677d238b733c"
     },
     {
       "path": "distribution/enterprise-update/update-panel-controller.mjs",
-      "sha256": "e6d74c8e2bbc6da0eddc6edf713aeb8b9e7b5aac7f2cebc3d30c5a890e0ac0d9"
+      "sha256": "66dd9406d3f324d4ac8846fc2866458036bc51481e57f8c85236274340c57a06"
     },
     {
       "path": "distribution/enterprise-update/local-source.mjs",
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "083841d132fa734b3b149c89401cb546a982eb74bd00555eddc5ab5939b101ae"
+      "sha256": "0893bc0cc453dda66c7d0ea06b32ea729f951bd7b7f425dd4eab94cfbb644ba8"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
@@ -1637,7 +1637,7 @@
     },
     {
       "path": "apps/pair-web/standard-package-win-observer.py",
-      "sha256": "d833b1884361c36925c1501f78b32b36a811d9fea389b4138486d364b1b8b44d"
+      "sha256": "5702ad9ec217041f6594e374325c2c96ae5f927a17d2713be21bef621822314c"
     },
     {
       "path": "scripts/pair-runtime-prototype.mjs",
@@ -1649,15 +1649,15 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-publication.mjs",
-      "sha256": "ee215d2ec32e528f41893c818e0c19fc4568ad8e7c2e4db10015861229a60b9b"
+      "sha256": "498343d35cc528eebdf4f070a037259dea738b829354c907d814f8350f6b2c05"
     },
     {
       "path": "distribution/enterprise-update/intent-journal.mjs",
-      "sha256": "5f5e4ce2e88291ebf775b9fbed15bc533891ea817443129f2067469b3c684987"
+      "sha256": "e8dcb420e17473097aaec4dbbc89dafcf0abf82d6e08cbb4bf3eae11d8b3f382"
     },
     {
       "path": "distribution/enterprise-update/windows-update-owner.mjs",
-      "sha256": "58eb55afc224aba0650c006c536bf4f1061acd34d09c6b79a7acfc37bdd5ea8c"
+      "sha256": "b7effbf1136bc9877b6fa0c30af9db7f6f8220e9ee6adede6130a98b51f4ca3c"
     },
     {
       "path": "plugins/meeting-notes/package.json",
@@ -1705,7 +1705,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
-      "sha256": "35f2acbf02e072435ddd563e3aab850f98c5d4742acabce23cb9719acd6ede10"
+      "sha256": "58a5d8650fd7d411c064827a8c83ed66868baeaf81a5f8d087d0042d0dcb7a66"
     }
   ]
 }

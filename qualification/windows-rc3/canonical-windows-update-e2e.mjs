@@ -37,7 +37,7 @@ const deadline=(promise,ms,reason)=>{let timer;return Promise.race([promise,new 
 const paths=slot=>{
  const profile=join(slot.base,'data','profile')
  return {profile,seed:join(profile,'profiles','web','pair-standard-seeds-v2.json'),owner:join(profile,'pair-standard-profile-owner-receipt.json'),
-  intent:join(profile,'.enterprise-update-qualification','intent.json'),cwd:join(slot.base,'data','workspace'),status:join(slot.base,'status.json'),exit:join(slot.base,'last-exit.json')}
+  admission:join(profile,'pair-update-admission-v2.json'),metadataRoot:join(profile,'.pair-update-metadata-v2'),cwd:join(slot.base,'data','workspace'),status:join(slot.base,'status.json'),exit:join(slot.base,'last-exit.json')}
 }
 function verifyOwner(fixture,p,status,{seedSha,selected=false,terminal=false}){
  const owner=json(p.owner)
@@ -54,21 +54,23 @@ function verifyOwner(fixture,p,status,{seedSha,selected=false,terminal=false}){
  const seed=json(p.seed);assert.equal(seed.kind,'canonical-fresh-schema2');assert.equal(seed.schema,2);assert.equal(seed.state,'done');assert.equal(seed.fullOwners.length,6)
  assert.equal(sha(readFileSync(p.seed)),seedSha)
  if(selected){
-  const j=json(p.intent)
+  const j=JSON.parse(fixture.metadata().intent)
   assert.equal(j.phase,fixture.scenario==='rollback'?'rolled-back':'ready');assert.equal(j.target.releaseSha256,fixture.releaseIdentity)
   assert.equal(owner.selectedCatalogSha256,fixture.scenario==='rollback'?j.attempt.priorCatalogManifestSha256:j.attempt.targetCatalogManifestSha256)
   assert.equal(owner.originalSeedSha256,seedSha);assert(digest(owner.updateIntentDigest))
-  if(terminal)assert.equal(owner.updateIntentDigest,sha(readFileSync(p.intent)))
+  if(terminal)assert.equal(owner.updateIntentDigest,sha(fixture.metadata().intent))
  }else{
-  assert(!existsSync(p.intent));assert.equal(owner.selectedCatalogSha256,undefined);assert.equal(owner.updateIntentDigest,undefined)
+  assert.equal(fixture.metadata().intent,null);assert.equal(owner.selectedCatalogSha256,undefined);assert.equal(owner.updateIntentDigest,undefined)
  }
  return owner
 }
 
-async function withStart(fixture,p,fn){
+async function withStart(fixture,p,fn,{firstAdmission=false}={}){
  const {slot}=fixture,entry=join(slot.base,'pair-carrier.mjs'),node=join(slot.base,'node.exe')
  assert(!existsSync(p.status));const prior=observeStartupExitReceipt(p.exit)
  const env={...process.env,PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE:'1'}
+ delete env.PAIR_CANONICAL_WINDOWS_UPDATE_ADMIT_FIRST
+ if(firstAdmission)env.PAIR_CANONICAL_WINDOWS_UPDATE_ADMIT_FIRST='1'
  const observer=createStartupObserver(marker=>console.log('PAIR native update startup marker '+JSON.stringify(marker)))
  const child=fork(entry,['start','--base',slot.base,'--no-open','--diagnostics'],{execPath:node,env,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
  child.stdout.on('data',b=>observer.push('stdout',b));child.stderr.on('data',b=>observer.push('stderr',b))
@@ -89,7 +91,7 @@ async function withStart(fixture,p,fn){
   const waitUpdateComplete=async()=>{
    const x=await Promise.race([died,until(()=>{if(outcome)throw Error('Native Carrier exited');return completions[0]},8*60_000,'Carrier native successor terminal')])
    assert.equal(completions.length,1);assert.equal(x.source,fixture.source);assert.equal(x.phase,fixture.scenario==='rollback'?'rolled-back':'ready');assert.equal(x.installAuthorized,false);assert(digest(x.intentDigest))
-   assert.equal(x.intentDigest,sha(readFileSync(p.intent)))
+   assert.equal(x.intentDigest,sha(fixture.metadata().intent))
    return x
   }
   const result=await fn({url:ready,initial,waitUpdateComplete,completions})
@@ -131,13 +133,18 @@ async function qualify(scenario){
   assert(!existsSync(slot.base)&&!existsSync(slot.installRoot))
   run(join(carrier,'node.exe'),[join(carrier,'pair-carrier.mjs'),'setup','--base',slot.base,'--runtime-root',slot.installRoot,'--install-only','--no-shortcut'],1200000)
  }
- assert(!existsSync(p.status));assert(!existsSync(p.intent))
+ assert(!existsSync(p.status));assert(!existsSync(p.admission)&&!existsSync(p.metadataRoot))
  // The original standard seed is installed on first real Start. Success
  // already ran two ordinary baseline starts. The separate rollback slot must
  // also complete one ordinary Start/Stop before the gated update fixture.
  if(scenario==='rollback')await withOrdinaryBaseline(slot,p)
  const fixture={...await prepareHostedUpdateFixture({work,scenario}),scenario}
  const seedSha=sha(readFileSync(p.seed)),pointerSha=sha(readFileSync(join(slot.base,'current.json')))
+ const selectedRuntime=json(join(slot.base,'current.json')).runtime,config=json(slot.config),configSha256=sha(readFileSync(slot.config))
+ const ownerModule=await import(pathToFileURL(join(selectedRuntime,'distribution','enterprise-update','windows-update-owner.mjs')).href)
+ const metadataModule=await import(pathToFileURL(join(selectedRuntime,'distribution','enterprise-update','windows-update-publication.mjs')).href)
+ const binding=ownerModule.canonicalWindowsRevisionBinding({configSha256,manifestSha256:fixture.manifestSha256,seedSha256:seedSha,catalogSha256:fixture.catalogSha256,highWater:config.highWater})
+ fixture.metadata=()=>metadataModule.inspectWindowsUpdateRevisionSnapshot({catalogRoot:selectedRuntime,catalogManifestSha256:fixture.manifestSha256,profileRoot:p.profile,binding})
  const otherArgs={chromium,browserExe,userData,profile:p.profile,cwd:p.cwd,fixture,scenario}
  const result=await withStart(fixture,p,async({url,initial,waitUpdateComplete})=>{
   const beforeOwner=verifyOwner(fixture,p,initial,{seedSha})
@@ -146,13 +153,13 @@ async function qualify(scenario){
   const successor=verifyOwner(fixture,p,status,{seedSha,selected:true})
   assert.notEqual(successor.pid,beforeOwner.pid)
   return {browser,selectedVersion:successor.packages.find(x=>x.name===fixture.target.id).version,selectedCatalogSha256:successor.selectedCatalogSha256,
-   terminalIntentSha256:sha(readFileSync(p.intent))}
- })
+   terminalIntentSha256:sha(fixture.metadata().intent)}
+ },{firstAdmission:true})
  assert.equal(sha(readFileSync(join(slot.base,'current.json'))),pointerSha)
  const cold=await withStart(fixture,p,async({url,initial,completions})=>{
   const owner=verifyOwner(fixture,p,initial,{seedSha,selected:true,terminal:true})
   assert.equal(owner.selectedCatalogSha256,result.selectedCatalogSha256)
-  assert.equal(sha(readFileSync(p.intent)),result.terminalIntentSha256)
+  assert.equal(sha(fixture.metadata().intent),result.terminalIntentSha256)
   const confirmation=await verifyNativeColdBrowser({...otherArgs,url,prior:result.browser})
   assert.equal(completions.length,0,'Cold Start must not replay mutation')
   return confirmation

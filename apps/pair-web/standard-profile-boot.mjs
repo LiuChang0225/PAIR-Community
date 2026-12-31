@@ -238,7 +238,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
    // program closure before any native import.
    const {inspectCanonicalWindowsColdCandidate}=await import(pathToFileURL(path).href)
    readSelectedCandidate=()=>inspectCanonicalWindowsColdCandidate({catalogRoot:runtimeRoot,catalogManifestSha256:manifestSha256,profileDir,
-     stateRoot:join(profileRoot,'.enterprise-update-qualification'),highWaterPath:join(profileRoot,'high-water.json'),
+     stateRoot:join(profileRoot,'.enterprise-update-qualification'),highWaterPath:join(profileRoot,'.pair-update-metadata-v2'),
      stageInput:selectedUpdate.stageInput,expectedIntentDigest:selectedUpdate.expectedIntentDigest,phase:selectedUpdate.phase})
    selectedCandidate=readSelectedCandidate()
    for(const item of selectedCandidate.observedPaths)await observeWindowsPath({profileRoot,...item,mode:'update-private'})
@@ -364,7 +364,7 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
     // verification; an updated source/journal cannot change the activation.
     for(const item of selectedCandidate.observedPaths)await observeWindowsPath({profileRoot,...item,mode:'update-private'})
     const final=readSelectedCandidate()
-    if(final.intentDigest!==selectedCandidate.intentDigest||final.selectedCatalogSha256!==selectedCandidate.selectedCatalogSha256||
+    if(final.intentDigest!==selectedCandidate.intentDigest||final.metadataSnapshotStamp!==selectedCandidate.metadataSnapshotStamp||final.selectedCatalogSha256!==selectedCandidate.selectedCatalogSha256||
        final.originalSeedSha256!==selectedCandidate.originalSeedSha256)fail('PAIR_RC3_PROFILE_METADATA_CHANGED')
   }
   if(managedReference){mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE');await managedReference.dispose();managedReference=null}

@@ -138,14 +138,17 @@ def observe(req):
     elif mode == "update-private":
         need(set(req) == {"mode", "profileRoot", "target", "members"} and len(members) == 1)
         update = profile / ".enterprise-update-qualification"
-        need(target in (profile / "high-water.json", update) or update in target.parents)
+        revisions = profile / ".pair-update-metadata-v2"
+        admission = profile / "pair-update-admission-v2.json"
+        need(target in (admission, revisions, update) or target.parent == revisions or update in target.parents)
+        if target.parent == revisions:
+            need(target.name == "origin.json" or bool(re.fullmatch(r"revision-00(?:0[1-9]|[1-5][0-9]|6[0-4])-(?:pending|commit)\.json", target.name)))
         if update in target.parents:
             tail = target.relative_to(update).parts
-            if tail not in (("intent.json",),):
-                need(bool(re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", tail[0])))
-                need(tail[1:] in ((), ("channel.json",), ("objects",), ("objects", "sha256")) or
-                     (len(tail) == 4 and tail[1:3] == ("objects", "sha256") and
-                      bool(re.fullmatch(r"[0-9a-f]{64}\.(?:json|tgz)", tail[3]))))
+            need(bool(re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", tail[0])))
+            need(tail[1:] in ((), ("channel.json",), ("objects",), ("objects", "sha256")) or
+                 (len(tail) == 4 and tail[1:3] == ("objects", "sha256") and
+                  bool(re.fullmatch(r"[0-9a-f]{64}\.(?:json|tgz)", tail[3]))))
         api = native.Api()
     elif mode == "managed-private-root":
         need(set(req) == {"mode", "profileRoot", "target", "members"} and len(members) == 1)
