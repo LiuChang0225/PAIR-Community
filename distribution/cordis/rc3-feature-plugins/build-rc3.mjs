@@ -165,6 +165,20 @@ function stagePayload({key,out,built,store,source,original,peers,inlineLicense,v
   writeJson(join(out,'notices/dependency-notices.json'),evidence)
   return {pkg,graph,evidence,inlineDependencies}
 }
+/** The feature packer consumes the exact existing canonical workspace
+ * receipt when its genuine source-stage marker selects the current cohort.
+ * Historical five-package inputs remain on the original immutable lock. */
+export async function verifyFeatureWorkspaceLock({upstream,marker}){
+ const canonicalSourceOnly=marker?.product==='PAIR-Web-canonical/native-source-only'
+ // Require the original validated source-stage shape before using the derivative.
+ featureSourceSelection(marker)
+ const verified=await verifyUpstreamInputs(upstream,{canonicalSourceOnly})
+ if(canonicalSourceOnly){
+  assert.equal(verified.originalSha256,upstreamLock.pnpmLockSha256)
+  assert.deepEqual(verified,marker.canonicalWorkspaceLock,'canonical feature source build marker lock differs')
+ }
+ return verified
+}
 export async function packFeaturePlugins({upstream,nativeBuild,outDir}){
   assert.equal(process.versions.node,upstreamLock.node,'Pinned Node toolchain required')
   upstream=physicalDir(upstream);nativeBuild=physicalDir(nativeBuild)
@@ -176,7 +190,7 @@ export async function packFeaturePlugins({upstream,nativeBuild,outDir}){
   validateStageMarker(marker,commit);const selection=featureSourceSelection(marker);verifyGitInputs(commit,selection.trees)
   const origin=json(physicalFile(join(upstream,'.pair-upstream-origin.json')))
   assert.equal(origin.source,'vendored-git-tree');assert.equal(origin.commit,upstreamLock.commit);assert.equal(origin.tree,upstreamLock.tree);assert.equal(origin.lock,upstreamLock.pnpmLockSha256)
-  await verifyUpstreamInputs(upstream);assert.equal(shaFile(physicalFile(join(upstream,'packages/client/tsdown.client.ts'))),presetDigest)
+  const verifiedLock=await verifyFeatureWorkspaceLock({upstream,marker});assert.equal(shaFile(physicalFile(join(upstream,'packages/client/tsdown.client.ts'))),presetDigest)
   const store=physicalDir(join(upstream,'node_modules','.pnpm'))
   const builds=Object.fromEntries(Object.keys(layouts).map(key=>{const built=physicalDir(join(nativeBuild,key));return [key,{built,...verifySourceBuild({upstream,built,marker,key,store})}]}))
   // All source/compiler pins validated before creating the new staging directory.
@@ -195,7 +209,7 @@ export async function packFeaturePlugins({upstream,nativeBuild,outDir}){
     packages.push({name:pkg.name,version:pkg.version,file:packed.filename,bytes:packed.size,sha256:shaFile(artifact),integrity:packed.integrity,sourceTree:selection.trees['plugins/'+key],compiledOutputSHA256:b.outputSHA,privateDependencies:graph.length,dependencyNotices:evidence.length,inlineDependencies})
   }
   assert.equal(readGit('rev-parse','HEAD'),commit,'Source HEAD changed during packing');assert.equal(shaFile(markerFile),markerSha256,'Source stage marker changed during packing')
-  const receipt={schema:1,sourceCommit:commit,hostABI:host,dshCommit:upstreamLock.commit,dshTree:upstreamLock.tree,lockSha256:upstreamLock.pnpmLockSha256,platform:process.platform,arch:process.arch,node:process.versions.node,scope:'native-source-build-and-offline-package-only',sourceMarkerSha256:shaFile(markerFile),packages}
+  const receipt={schema:1,sourceCommit:commit,hostABI:host,dshCommit:upstreamLock.commit,dshTree:upstreamLock.tree,lockSha256:upstreamLock.pnpmLockSha256,...(verifiedLock?{canonicalWorkspaceLockSha256:verifiedLock.canonicalSha256}:{}),platform:process.platform,arch:process.arch,node:process.versions.node,scope:'native-source-build-and-offline-package-only',sourceMarkerSha256:shaFile(markerFile),packages}
   writeJson(join(out,'feature-plugin-receipt.json'),receipt);return receipt
 }
 function args(argv){const options={};for(let i=0;i<argv.length;i+=2){const flag=argv[i],value=argv[i+1],key={'--upstream':'upstream','--native-build':'nativeBuild','--out-dir':'outDir'}[flag];assert(key&&value&&!options[key],'Use --upstream, --native-build, --out-dir exactly once');options[key]=value}assert(Object.keys(options).length===3,'All three paths required');return options}

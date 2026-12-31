@@ -43,6 +43,7 @@ function copyOnlyBuildArtifact(build,dir,stem,canonicalSourceOnly){
  assert.equal(receiptSet.platform,'win32');assert.equal(receiptSet.arch,'x64');assert.equal(receiptSet.node,'24.22.3')
  assert.equal(receiptSet.scope,'native-source-build-and-offline-package-only')
  assert.equal(receiptSet.sourceMarkerSha256,hash(readFileSync(join(build,'pair-source-build.json'))))
+ if(canonicalSourceOnly){const {canonicalWorkspaceLock}=json(join(build,'pair-source-build.json'));assert.equal(receiptSet.lockSha256,canonicalWorkspaceLock.originalSha256);assert.equal(receiptSet.canonicalWorkspaceLockSha256,canonicalWorkspaceLock.canonicalSha256)}
  const receipt=receiptSet.packages.find(x=>x.name==='@pair/'+stem)
  assert.equal(receipt.name,'@pair/'+stem)
  assert.equal(receipt.version,canonicalSourceOnly?canonicalProductVersions[receipt.name]:'0.4.0-rc.1-pair.4')
@@ -63,7 +64,7 @@ export async function packStandardCohort({source,build,canonicalSourceOnly=false
  execFileSync(process.execPath,[join(source,'plugins/kb-lite/scripts/check-windows-standard-launcher-pin.mjs'),join(source,'scripts/pair-runtime-prototype.mjs')],{windowsHide:true,stdio:'inherit'})
  const marker=json(join(build,'pair-source-build.json'))
  assert.equal(marker.status,'staged-components');assert.equal(marker.product,canonicalSourceOnly?canonicalWindowsSourceProduct:'PAIR-Web-0.4.0-rc.3/native-source')
- if(canonicalSourceOnly){assert.equal(marker.canonicalHost?.windowsSourceOnly,true);assert.equal(marker.canonicalHost?.productionActivation,false);assert.equal(marker.canonicalHost?.nativeSourceIntegrationComplete,false)}
+ if(canonicalSourceOnly){assert.equal(marker.canonicalHost?.windowsSourceOnly,true);assert.equal(marker.canonicalHost?.productionActivation,false);assert.equal(marker.canonicalHost?.nativeSourceIntegrationComplete,false);assert(marker.canonicalWorkspaceLock&&typeof marker.canonicalWorkspaceLock==='object','canonical workspace lock receipt required')}
  assert.equal(marker.commit,git(source,['rev-parse','HEAD']));assert.equal(marker.platform,'win32');assert.equal(marker.arch,'x64');assert.equal(marker.node,process.versions.node)
  const origin=json(join(build,'upstream/.pair-upstream-origin.json')),dsh=json(join(source,'vendor/dsh-origin.json'))
  assert.equal(origin.commit,dsh.commit);assert.equal(origin.tree,dsh.tree)
@@ -95,8 +96,8 @@ export async function packStandardCohort({source,build,canonicalSourceOnly=false
    // portable archive bytes and the reviewed current source delta.
    const {buildNativeModelsCandidate}=await import('../../plugins/llm-provider/models-ui-native/build-native.mjs')
    const modelsDir=join(scratch,'A2c-models-build-canonical')
-   const models=buildNativeModelsCandidate({upstream:join(build,'upstream'),out:modelsDir})
-   assert.equal(models.sourceBuild,true);assert.equal(models.nativeBundle,true);assert.equal(models.typecheck,true);assert.equal(models.version,canonicalProductVersions['@pair/llm-provider-models-ui'])
+   const models=await buildNativeModelsCandidate({upstream:join(build,'upstream'),out:modelsDir,canonicalWorkspaceLock:marker.canonicalWorkspaceLock})
+   assert.equal(models.sourceBuild,true);assert.equal(models.nativeBundle,true);assert.equal(models.typecheck,true);assert.equal(models.canonicalWorkspaceLockSha256,marker.canonicalWorkspaceLock.canonicalSha256);assert.equal(models.version,canonicalProductVersions['@pair/llm-provider-models-ui'])
    const out=join(scratch,'canonical-pair');mkdirSync(out)
    execFileSync(python,['-B',join(source,'qualification/harness-v03/canonical-integrated-product/pack-models.py'),scratch,source,out,'--from-source','--provider-archive',p.path,'--community-provider-only'],{windowsHide:true,stdio:'inherit'})
    const paired=[pinArchive(join(out,'pair-llm-provider-canonical-'+canonicalProductVersions['@pair/llm-provider-canonical']+'.tgz'),'@pair/llm-provider-canonical',canonicalProductVersions['@pair/llm-provider-canonical']),pinArchive(join(modelsDir,models.archive),'@pair/llm-provider-models-ui',canonicalProductVersions['@pair/llm-provider-models-ui'])]

@@ -159,6 +159,20 @@ export function canonicalUpdateNativePackageMembers({upstream}){
  return result
 }
 
+/** The lower typed publication entry and original owner entry are two
+ * package exports of the same physical runtime. Require the emitted Store
+ * binding to remain external and every existing native caller to resolve
+ * both exports to that exact owner file. */
+export async function verifyCanonicalNativePublicationBundle({upstream,native}){
+ const authority=join(upstream,'.pair-host-core/session-authority/owner.mjs')
+ const aliases=['@pair/session-authority/owner','@pair/session-authority/native-publication']
+ const callers=[join(upstream,'packages/core/session-store'),join(upstream,'.pair-factory'),join(upstream,'.pair-host-core/session-metadata')]
+ const identities=await Promise.all(callers.flatMap(p=>aliases.map(async specifier=>realpath(createRequire(join(p,'package.json')).resolve(specifier)))))
+ assert(identities.every(path=>path===authority),'native publication owner must be one physical package')
+ // Match the actual named ESM import, not an arbitrary string in the bundle.
+ const external=/^import\s*\{[^}]*\btakeNativePublicationOwner\b[^}]*\}\s*from\s*(['"])@pair\/session-authority\/native-publication\1/m
+ assert(external.test(native)&&!native.includes('PAIR_NATIVE_PUBLICATION_CLAIM_INVALID'),'native Store cannot bundle the publication authority')
+}
 /** The standard upstream builder must complete its real Host and Client
  * phases. An existing old lib/index.js alone is not a generation witness. */
 export async function verifyCanonicalNativePackageBuild({upstream}){
@@ -169,12 +183,9 @@ export async function verifyCanonicalNativePackageBuild({upstream}){
   const stat=await lstat(path);assert(stat.isFile()&&!stat.isSymbolicLink()&&await realpath(path)===path)
   const digest=sha(await readFile(path));assert.equal(digest,sha(expected),'native host source changed: '+rel);hostSources[rel]=digest
  }
- const authority=join(upstream,'.pair-host-core/session-authority/owner.mjs')
- const identities=await Promise.all([store,join(upstream,'.pair-factory'),join(upstream,'.pair-host-core/session-metadata')].map(async p=>realpath(createRequire(join(p,'package.json')).resolve('@pair/session-authority/owner'))))
- assert(identities.every(path=>path===authority),'native publication owner must be one physical package')
  const outputs=Object.fromEntries(await Promise.all([join(store,'lib/index.js'),join(controller,'lib/index.js'),join(controller,'lib/client.js'),join(controller,'lib/typert.host.js')].map(async path=>[path,await readFile(path,'utf8')])))
  const native=outputs[join(store,'lib/index.js')],host=outputs[join(controller,'lib/index.js')],client=outputs[join(controller,'lib/client.js')],descriptor=outputs[join(controller,'lib/typert.host.js')]
- assert(native.includes('@pair/session-authority/owner')&&!native.includes('PAIR_NATIVE_PUBLICATION_CLAIM_INVALID'),'native Store cannot bundle the publication authority')
+ await verifyCanonicalNativePublicationBundle({upstream,native})
  assert(host.includes('session/capabilityProviderPreviewText')&&client.includes('capabilityProviderPreviewText'),'canonical Controller Host/Client phases required')
  assert(descriptor.includes('session/create')&&!descriptor.includes('capabilityProviderPreviewText'),'one strict SDK descriptor owner required')
  const updateOwnerOutputs=Object.fromEntries(await Promise.all(canonicalUpdateNativePackageMembers({upstream}).map(async path=>[path,sha(await readFile(path))])))

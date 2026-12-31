@@ -8,13 +8,28 @@ import {join,dirname,relative,isAbsolute,resolve,basename,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {readNativeModelsSources,repoRoot,modelsUiName,sha} from './source-contract.mjs'
 import {standardArchiveMemberRosterBytes} from '../../../apps/pair-web/standard-archive-roster.mjs'
+import {verifyCanonicalWorkspaceLock} from '../../../packages/host-integration/canonical-native-sources/compose.mjs'
 const json=path=>JSON.parse(readFileSync(path,'utf8'))
 const inside=(a,b)=>{const r=relative(a,b);return r!==''&&!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep)}
 function exactDir(p){
  assert(isAbsolute(p)&&realpathSync(p)===p&&lstatSync(p).isDirectory(),'physical absolute directory required')
  return p
 }
-export function buildNativeModelsCandidate({upstream,out}){
+/** The original SDK lock remains the independent Models source baseline.
+ * Canonical product source may use only its fully verified derivative,
+ * separately bound by the owning source build marker. */
+export async function verifyNativeModelsSdkLock({upstream,canonicalWorkspaceLock}){
+ const {lock}=readNativeModelsSources()
+ assert.equal(sha(readFileSync(join(upstream,'packages/client/tsdown.client.ts'))),lock.build.nativeClientPresetSha256,'native SDK pin drift')
+ if(canonicalWorkspaceLock!==undefined){
+  const verified=await verifyCanonicalWorkspaceLock({upstream})
+  assert.equal(verified.originalSha256,lock.build.pnpmLockSha256,'original native SDK lock pin drift')
+  assert.deepEqual(verified,canonicalWorkspaceLock,'canonical native SDK build marker lock differs')
+  return verified
+ }
+ assert.equal(sha(readFileSync(join(upstream,'pnpm-lock.yaml'))),lock.build.pnpmLockSha256,'native SDK pin drift')
+}
+export async function buildNativeModelsCandidate({upstream,out,canonicalWorkspaceLock}){
  const {lock,manifest,source}=readNativeModelsSources()
  assert.equal(process.versions.node,lock.build.node)
  upstream=exactDir(upstream);assert(isAbsolute(out)&&!existsSync(out)&&basename(out).startsWith('A2c-models-build-'))
@@ -26,7 +41,7 @@ export function buildNativeModelsCandidate({upstream,out}){
   assert(!existsSync(join(root,f)),'sealed runtime is not a source SDK')
  const donor=join(upstream,'packages/client/ui-settings-models')
  const nativeManifest=json(join(donor,'package.json')),req=createRequire(join(upstream,'package.json'))
- for(const [f,p] of [['pnpm-lock.yaml',lock.build.pnpmLockSha256],['packages/client/tsdown.client.ts',lock.build.nativeClientPresetSha256]])assert.equal(sha(readFileSync(join(upstream,f))),p,'native SDK pin drift')
+ const verifiedLock=await verifyNativeModelsSdkLock({upstream,canonicalWorkspaceLock})
  assert.equal(nativeManifest.name,lock.upstream.package);assert.equal(nativeManifest.version,lock.upstream.version)
  assert.deepEqual(nativeManifest.dsh.client,manifest.dsh.client)
  for(const [name,v] of [['typescript',lock.build.typescript],['tsdown',lock.build.tsdown]]){
@@ -113,10 +128,10 @@ export function buildNativeModelsCandidate({upstream,out}){
  const archive=join(out,packed.filename),bytes=readFileSync(archive),archiveSha256=sha(bytes)
  const roster=standardArchiveMemberRosterBytes({archiveBytes:bytes,expectedName:manifest.name,expectedVersion:manifest.version,expectedArchiveSha256:archiveSha256})
  writeFileSync(join(out,'members.json'),roster,{flag:'wx'})
- const receipt={kind:'maintained-source-native-models-candidate-not-production-admitted',name:manifest.name,version:manifest.version,archive:basename(archive),archiveSha256,bytes:bytes.length,memberCount:JSON.parse(roster).memberCount,memberRosterSha256:sha(roster),sourceRosterSha256:sha(source['SOURCE-ROSTER.json']),clientSha256:sha(readFileSync(join(pack,'lib/client.js'))),hostSha256:sha(readFileSync(join(pack,'lib/index.js'))),canonicalBackend:lock.canonical,sourceBuild:true,nativeBundle:true,typecheck:true,productQualified:false}
+ const receipt={kind:'maintained-source-native-models-candidate-not-production-admitted',name:manifest.name,version:manifest.version,archive:basename(archive),archiveSha256,bytes:bytes.length,memberCount:JSON.parse(roster).memberCount,memberRosterSha256:sha(roster),sourceRosterSha256:sha(source['SOURCE-ROSTER.json']),clientSha256:sha(readFileSync(join(pack,'lib/client.js'))),hostSha256:sha(readFileSync(join(pack,'lib/index.js'))),canonicalBackend:lock.canonical,sourceBuild:true,nativeBundle:true,typecheck:true,productQualified:false,...(verifiedLock?{canonicalWorkspaceLockSha256:verifiedLock.canonicalSha256}:{})}
  writeFileSync(join(out,'receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx'});return receipt
 }
 if(import.meta.main){
  const [upstream,out,...rest]=process.argv.slice(2);assert(upstream&&out&&!rest.length,'Usage: build-native.mjs EXACT_PREPARED_SDK ABSOLUTE_FRESH_A2c-models-build-DIR')
- console.log(JSON.stringify(buildNativeModelsCandidate({upstream,out}),null,2))
+ console.log(JSON.stringify(await buildNativeModelsCandidate({upstream,out}),null,2))
 }

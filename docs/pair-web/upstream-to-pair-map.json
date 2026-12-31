@@ -1467,7 +1467,7 @@
   "communityOwnedContracts": [
     {
       "path": "apps/pair-web/canonical-product-host.mjs",
-      "sha256": "62a760d9c34f98b6383e8c7af6437ed60698d51c12301dd23bfa7f1cdf5a1889"
+      "sha256": "0e3ed631ef1b671db41510478f0274e4d483cfd68ae3416cf33e4616aeb852b8"
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
@@ -1547,7 +1547,7 @@
     },
     {
       "path": "qualification/windows-rc3/pack-standard-cohort.mjs",
-      "sha256": "72b66bc33535069f81ebba653ddbce63dfe879e4c630fb2cbb91b6e1c970aa43"
+      "sha256": "adced61cfef785efddf59657923d4d63692d263984001ad9c5d02afe74a33596"
     },
     {
       "path": "qualification/harness-v03/canonical-integrated-product/pack-models.py",
@@ -1563,7 +1563,7 @@
     },
     {
       "path": "apps/pair-web/upstream.mjs",
-      "sha256": "b2a181ebf4f63cb7dc37c8ed73b3710b1661e2605f4483a79f7fadc885c44061"
+      "sha256": "d75b57bb9502ecf19d60e6e770b6149870dc7c57bd23ba6e6e0b77c965837150"
     },
     {
       "path": "apps/pair-web/build-plugins.mjs",
@@ -1596,6 +1596,18 @@
     {
       "path": "packages/host-integration/session-authority/reconcile-receipts.d.mts",
       "sha256": "4745febb1db2747471f32f0ce1b0879aa53b6c8984af816342b7e5d394a5f925"
+    },
+    {
+      "path": "apps/pair-web/canonical-product-host.test.mjs",
+      "sha256": "61523ca4873c9c986d7b1f4a475cdfa8489049139c5e0d6a859b86e36e57ff52"
+    },
+    {
+      "path": "distribution/cordis/rc3-feature-plugins/build-rc3.mjs",
+      "sha256": "3b17f383e324e472cb4519c99787d1e31fd7ca7c2923cc302cba6012b7d5f0fa"
+    },
+    {
+      "path": "plugins/llm-provider/models-ui-native/build-native.mjs",
+      "sha256": "319538134ed842ef3a5568d74c1fdced01902cc4e50337fc9a15260cc164b3a5"
     }
   ]
 }

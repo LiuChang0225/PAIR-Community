@@ -66,7 +66,7 @@ export async function verifyUpstreamInputs(upstream,{canonicalSourceOnly=false}=
       (!canonicalSourceOnly&&await digest(join(upstream,'pnpm-lock.yaml')) !== upstreamLock.pnpmLockSha256)) {
     throw new Error('The DSH workspace/lock does not match the reviewed PAIR Web 0.3 baseline.');
   }
-  if(canonicalSourceOnly)await verifyCanonicalWorkspaceLock({upstream});
+  if(canonicalSourceOnly)return verifyCanonicalWorkspaceLock({upstream});
 }
 async function getNpmCli() {
   const n = dirname(process.execPath);
