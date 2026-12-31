@@ -1,0 +1,70 @@
+name: PAIR native Windows update metadata publication probe (disposable)
+# Temporary branch only. No main PR, release, dependency build or artifact.
+on:
+  push:
+    branches: [qualification/windows-update-publication-probe]
+permissions:
+  contents: read
+jobs:
+  metadata-publication:
+    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.ref == 'refs/heads/qualification/windows-update-publication-probe' && !github.event.deleted }}
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - name: Require exact hosted Windows x64 and fresh local NTFS probe root
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'LiuChang0225/PAIR-Community' -or $env:GITHUB_REF -cne 'refs/heads/qualification/windows-update-publication-probe' -or $env:GITHUB_EVENT_NAME -cne 'push' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64' -or $env:GITHUB_SHA -cnotmatch '^[a-f0-9]{40}$') { throw 'Exact public standard native probe scope required' }
+          $os = Get-CimInstance Win32_OperatingSystem
+          if ([int]$os.BuildNumber -lt 26100) { throw 'Native Windows Server 2025 required' }
+          $volume = Get-Volume -DriveLetter C -ErrorAction Stop
+          if ($volume.FileSystem -cne 'NTFS' -or $volume.SizeRemaining -lt 1GB) { throw 'Local C: NTFS with 1GiB free required' }
+          if ((Get-Item -LiteralPath 'C:\').Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical C: root required' }
+          $root = 'C:\PAIR-QA'
+          if (Test-Path -LiteralPath $root) { throw 'Fresh disposable root required' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          if ((Get-Item -LiteralPath $root).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical disposable root required' }
+          Write-Host "Native Windows build $($os.BuildNumber), x64, NTFS"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify exact source and official signed Node then run scoped native metadata probe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA -or (git status --porcelain --untracked-files=all)) { throw 'Wrong exact clean probe source' }
+          $root = 'C:\PAIR-QA'
+          $archive = Join-Path $root 'official-node.zip'
+          $extract = Join-Path $root 'official-node'
+          if ((Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath $extract)) { throw 'Fresh official Node paths required' }
+          Invoke-WebRequest -Uri 'https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip' -OutFile $archive
+          if ((Get-Item -LiteralPath $archive).Length -ne 37762649 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f') { throw 'Wrong exact official Node archive' }
+          Expand-Archive -LiteralPath $archive -DestinationPath $extract
+          $dir = Join-Path $extract 'node-v24.22.3-win-x64'
+          $exe = Join-Path $dir 'node.exe'
+          $license = Join-Path $dir 'LICENSE'
+          foreach ($path in @($archive,$extract,$dir,$exe,$license)) {
+            if ((Get-Item -LiteralPath $path -ErrorAction Stop).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical official Node path required' }
+          }
+          if ((Get-Item -LiteralPath $license).Length -ne 160555 -or (Get-FileHash -LiteralPath $license -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ed34dd8e3f0a78dbaf00d0444ce8e285b015b765379c2e17880455f70370f8e9') { throw 'Wrong exact official Node license' }
+          $nodeSha = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sig = Get-AuthenticodeSignature -LiteralPath $exe
+          if ((Get-Item -LiteralPath $exe).Length -ne 93944648 -or $nodeSha -ne '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6' -or $sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '387DC5A15A4B785E506DF9870ED4590FD794F267' -or $sig.SignerCertificate.Subject -notmatch 'OpenJS Foundation') { throw 'Wrong exact official Node bytes or publisher' }
+          $identity = & $exe -p 'process.platform+"-"+process.arch+"-"+process.versions.node'
+          if ($LASTEXITCODE -ne 0 -or $identity -cne 'win32-x64-24.22.3') { throw 'Wrong exact native Node identity' }
+          $actualExe = & $exe -p 'process.execPath'
+          if ($LASTEXITCODE -ne 0 -or -not [string]::Equals($actualExe,$exe,[StringComparison]::OrdinalIgnoreCase)) { throw 'Wrong actual Node executable' }
+          Write-Host "Exact official Node sha256=$nodeSha Authenticode=Valid"
+          $probe = Join-Path $root 'update-publication'
+          if (Test-Path -LiteralPath $probe) { throw 'Fresh native publication probe required' }
+          New-Item -ItemType Directory -Path $probe | Out-Null
+          if ((Get-Item -LiteralPath $probe).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Physical probe path required' }
+          # Only the exact two already-reviewed native dependency archives.
+          # No package install, lifecycle scripts, workspace or W0 build.
+          Invoke-WebRequest -Uri 'https://registry.npmjs.org/koffi/-/koffi-3.1.1.tgz' -OutFile (Join-Path $probe 'koffi.tgz')
+          Invoke-WebRequest -Uri 'https://registry.npmjs.org/@koromix/koffi-win32-x64/-/koffi-win32-x64-3.1.1.tgz' -OutFile (Join-Path $probe 'koffi-win32-x64.tgz')
+          & $exe qualification/windows-rc3/canonical-update-publication-probe.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native update publication unconfirmed; see bounded phase receipt. No fallback.' }
