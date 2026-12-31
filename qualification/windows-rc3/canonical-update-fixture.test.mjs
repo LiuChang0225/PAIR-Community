@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {createHash} from 'node:crypto'
+import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
+import {inspectStandardArchiveMembers} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {deriveQualificationMeetingArchive,qualificationMeetingVersion,qualificationSlot} from './canonical-update-fixture.mjs'
+const sha=b=>createHash('sha256').update(b).digest('hex')
+test('only version manifest changes, same member identities, no payload modification',()=>{
+ const version='0.4.0-rc.1-pair.12',archiveBytes=fixtureArchive('@pair/meeting-notes',version,[{name:'package/lib/index.js',data:'export const original=true;'}])
+ const oldSha=sha(archiveBytes),r=deriveQualificationMeetingArchive({archiveBytes,version,archiveSha256:oldSha})
+ assert.equal(r.version,'0.4.0-rc.1-pair.13');assert.notEqual(r.archiveSha256,oldSha);assert.equal(sha(archiveBytes),oldSha)
+ const parse=(bytes,v)=>inspectStandardArchiveMembers({archiveBytes:bytes,expectedName:'@pair/meeting-notes',expectedVersion:v,expectedArchiveSha256:sha(bytes),selected:['package.json','lib/index.js']})
+ const old=parse(archiveBytes,version),next=parse(r.bytes,r.version)
+ assert.deepEqual(old.selectedBytes.get('lib/index.js'),next.selectedBytes.get('lib/index.js'))
+ assert.deepEqual(JSON.parse(next.selectedBytes.get('package.json')),{...JSON.parse(old.selectedBytes.get('package.json')),version:r.version})
+ assert.equal(sha(next.rosterBytes),r.memberRosterSha256)
+})
+test('reject invalid original archive identity, non-Meeting and non-native baseline versions',()=>{
+ const version='0.4.0-rc.1-pair.11',archiveBytes=fixtureArchive('@pair/skill-center',version)
+ assert.throws(()=>deriveQualificationMeetingArchive({archiveBytes,version,archiveSha256:sha(archiveBytes)}))
+ const good=fixtureArchive('@pair/meeting-notes',version);assert.throws(()=>deriveQualificationMeetingArchive({archiveBytes:good,version,archiveSha256:'a'.repeat(64)}))
+ assert.throws(()=>qualificationMeetingVersion('0.1.1'));assert.throws(()=>qualificationMeetingVersion('0.4.0-rc.1-pair.0'))
+})
+test('two separate fixed hosted scenario slots only',()=>{
+ const work='/synthetic/Q',localAppData='/synthetic/Profile'
+ const a=qualificationSlot({scenario:'success',work,localAppData}),b=qualificationSlot({scenario:'rollback',work,localAppData})
+ for(const key of Object.keys(a))assert.notEqual(a[key],b[key])
+ assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
+})
+
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope} from './canonical-update-browser.mjs'
+const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
+const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
+function observation(phase){
+ const f=observedFixture
+ return [
+  {action:'notice',phase:'detected',releaseIdentity:f.releaseIdentity,metadataVerified:true},
+  {action:'prepare-detected',phase:'staged',releaseIdentity:f.releaseIdentity,generation:u1,stageVerified:true,plannedHandoffQualification:true,
+   installAuthorized:false,changed:[{id:f.target.id,version:f.target.version,oldVersion:f.prior.version,bytes:1234}],totalBytes:1234},
+  {action:'handoff-start',phase:'starting'}, {action:'handoff-status',phase:'terminal',ended:true,finalReadAccepted:true,successorQualification:true},
+  {action:'handoff-successor-status',phase,stageGeneration:u1,releaseIdentity:f.releaseIdentity,attemptId:u2,carrierGeneration:u3,installAuthorized:false}
+ ]
+}
+test('observer requires the original actual panel sequence, pinned one-change target, final read and expected successor',()=>{
+ for(const [scenario,phase] of [['success','ready'],['rollback','rolled-back']]){
+  const events=observation(phase),input={events,fixture:observedFixture,scenario}
+  assert.equal(assertObservedHandoff(input).phase,phase)
+  assert.throws(()=>assertObservedHandoff({...input,events:events.slice(0,-1)}))
+  assert.throws(()=>assertObservedHandoff({...input,events:[...events,events[2]]}))
+  assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='prepare-detected'?{...x,plannedHandoffQualification:false}:x)}))
+  assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-status'?{...x,finalReadAccepted:false}:x)}))
+  assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-successor-status'?{...x,releaseIdentity:'b'.repeat(64)}:x)}))
+  assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-successor-status'?{...x,phase:phase==='ready'?'rolled-back':'ready'}:x)}))
+ }
+})
+test('browser observation never retains raw grant or bootstrap URL, cold draft scopes origin',()=>{
+ const observed=observedPanelValue('/api/pair-enterprise-update-qualification/handoff-status',{phase:'terminal',finalReadAccepted:true,grant:{secret:'never retain'},url:'http://loopback/?token=never',rawBody:'never'})
+ assert.equal(observed.action,'handoff-status');assert.equal(observed.finalReadAccepted,true)
+ assert(!/grant|secret|token=|rawBody/.test(JSON.stringify(observed)))
+ assert.equal(sameOriginDraftScope('http://127.0.0.1:1111','http://127.0.0.1:1111'),'same-origin-required')
+ assert.equal(sameOriginDraftScope('http://127.0.0.1:1111','http://127.0.0.1:2222'),'unverified-different-origin')
+})
