@@ -15,19 +15,23 @@ const ignoreImplicitDismiss = (): void => {}
  * @returns the body-portaled modal.
  */
 export function OnboardingModal({
-  title, focusTitle = false, children,
+  title, focusTitle = false, children, claimVisibleOwnership,
 }: {
   title: string
   focusTitle?: boolean
+  claimVisibleOwnership?: (() => void) | undefined
   children: ReactNode
 }): ReactNode {
   const titleRef = useRef<HTMLHeadingElement | null>(null)
+  const claim = useRef(claimVisibleOwnership)
+  claim.current = claimVisibleOwnership
 
   useEffect(() => {
     const appRoot = document.getElementById('root')
-    if (appRoot === null) return
+    if (appRoot === null) { claim.current?.(); return }
     const previous = appRoot.inert
     appRoot.inert = true
+    claim.current?.()
     return () => { appRoot.inert = previous }
   }, [])
 

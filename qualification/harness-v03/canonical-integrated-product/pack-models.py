@@ -10,7 +10,7 @@ import tarfile
 import subprocess
 import tempfile
 
-VERSION = "0.4.0-alpha.20"
+VERSION = "0.4.0-alpha.21"
 PREVIOUS = "0.4.0-community.2"
 PINS = {
     "azure-cli-guided-login.mjs": "3656b39e9064d0ec31dda92e2505af600defaae92bf4bc248cd8dc58f17d0d14",
@@ -117,7 +117,7 @@ def main():
         assert a.from_source and a.provider_archive is not None and a.ui_archive is None
         base = a.provider_archive.resolve()
         overlays = source_overlays(base, a.provider.resolve())
-        row = pack(base, a.out/"pair-llm-provider-canonical-0.4.0-alpha.20.tgz",
+        row = pack(base, a.out/"pair-llm-provider-canonical-0.4.0-alpha.21.tgz",
                    "@pair/llm-provider-canonical",
                    "38740ea8859b34e0bad5379f9fa756dc364dd6a048f429bea6a312d6ad43a1e9",
                    overlays, version=VERSION, public_metadata=True)

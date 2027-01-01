@@ -1483,7 +1483,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "cfbc52d2544f196ae7439e3bdf3a742e7f4227ab6c1de10a07aeaaec20211287"
+      "sha256": "bdebbd83f944c134fabf204f6af52fccce093841f906035d2591dab8b1e0e46e"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1563,7 +1563,7 @@
     },
     {
       "path": "qualification/harness-v03/canonical-integrated-product/pack-models.py",
-      "sha256": "1c4a25d099b93e1488df16ce819975226e372f861fd17706994bf912e9b9a595"
+      "sha256": "fea978261d3674a75636d7728a435bb4c8de55b88ec5616929b8cee7423bf183"
     },
     {
       "path": "packages/host-integration/session-authority/run-windows-native-qualification.mjs",
@@ -1635,7 +1635,7 @@
     },
     {
       "path": "plugins/llm-provider/models-ui-native/build-native.mjs",
-      "sha256": "064e71b0679343b9503745f8fd8a68394d26d25f09afb6da88fb373cab1619e6"
+      "sha256": "aea01507cd3de3582858a8f6d51cd5204a21fdd780ae2712a07ea5ada492192f"
     },
     {
       "path": "apps/pair-web/standard-archive-roster.mjs",
@@ -1716,6 +1716,26 @@
     {
       "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
       "sha256": "c91e556240d384023dc06f7e425ed18101c5cd2815199cd9e4f861f2eb05e936"
+    },
+    {
+      "path": "apps/pair-web/composition.mjs",
+      "sha256": "2f7d34d757786c6cd2dea58819b83db0221cdaa23e29b17c89d3efc61766ca61"
+    },
+    {
+      "path": "patches/dsh/onboarding-visible-owner.patch",
+      "sha256": "da4bcf67c328961ef01c4bcb336af91bbb30c839d56f4cbd1d523e1687e29325"
+    },
+    {
+      "path": "patches/dsh/onboarding-visible-owner.lock.json",
+      "sha256": "564c66fbb51042f40a280f29f04e91872a7b64ed7f2432263b83c20386e5b50e"
+    },
+    {
+      "path": "plugins/llm-provider/models-ui-native/SOURCE-ROSTER.json",
+      "sha256": "5932223822ebdcc821e550f2909fd5211df5bcfaf4f2f877a373fa572e18c24d"
+    },
+    {
+      "path": "plugins/llm-provider/models-ui-native/source-contract.mjs",
+      "sha256": "5f2b22e1a2fbd538adf4de9ba4e7c9ed0412664d451eafd177219f9f3115f82a"
     }
   ]
 }

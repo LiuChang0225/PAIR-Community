@@ -9,10 +9,10 @@ import {renderRc3StandardProfileSources} from './rc3-standard-profile-sources.mj
 import {inspectStandardArchiveMembers} from './standard-archive-roster.mjs'
 import {canonicalLock} from '../../packages/host-integration/provider/canonical-runtime.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
-export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.20','0.1.6','0.1.0-rc.9','0.4.0-rc.1-pair.12','0.4.0-rc.1-pair.7','0.4.0-alpha.20'][i]])))
+export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.21','0.1.6','0.1.0-rc.9','0.4.0-rc.1-pair.12','0.4.0-rc.1-pair.7','0.4.0-alpha.21'][i]])))
 export const canonicalModelsPairPins=Object.freeze({
- '@pair/llm-provider-canonical':'526d5cec1b741972d8518bf6862d5b31d81705edf80ad36e5747be75d2fcc6f6',
- '@pair/llm-provider-models-ui':'bd1d17c93b4f3ead690ac88cbaa446cd4da3cfb868b81dc4546eee3bcc0af990',
+ '@pair/llm-provider-canonical':'89ed6618ee83511e726a34db3a9fdc0b1cdcc792b064d619269e4dea331a9b2e',
+ '@pair/llm-provider-models-ui':'845c08f3a32ed57513f6852f80bf1b1e165adef9115590787e45c07f01c5888b',
 })
 export const canonicalPortableSeedPins=Object.freeze({...canonicalModelsPairPins,'@pair/document-processing':'6642c83ce5fce0b353397398d67992facea8dda5b170e2c3ed69b8b6a011c6dd','@pair/kb-lite':'8a89e7e5bb8f85626050036d7a2ed6b6441c8c9da3d85a05fddb1352bf994047'})
 const [backend,,,,,ui]=modelsSeedOrder
@@ -46,6 +46,9 @@ export function renderCanonicalProductCohort({archives,platform=process.platform
  }
  const be=rows[0],front=rows.at(-1)
  const modelsPair={version:be.version,backend:be.name,backendSha256:be.sha256,ui:front.name,uiSha256:front.sha256,uiMemberRosterSha256:front.memberRosterSha256,uiMemberCount:front.memberCount,wireSha256:wire}
+ // Keep the established schema-2 sealed-family identifier. It is a compatibility
+ // protocol label, not the Models artifact version; the latter is explicit in
+ // modelsPair and each exact package record, all bound by catalogSha256.
  const catalog={schema:2,cohort:'pair-canonical-sealed-alpha20',packages:rows,modelsPair}
  const catalogBytes=Buffer.from(JSON.stringify(catalog,null,2)+'\n'),catalogPath='pair-standard-seeds/catalog.json'
  files.set(catalogPath,catalogBytes)

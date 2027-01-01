@@ -45,6 +45,9 @@ export async function applyNativeSources({upstream}) {
   // Git invocations report exit 0 when they skip all patches under a parent repo.
   await applyLockedPatch(upstream,join(patches,'native-ui-and-presets.patch'),
     await json(join(patches,'native-ui-and-presets.lock.json')))
+  // A registered onboarding step can be invisible; only actual visible modal ownership dismisses Settings.
+  await applyLockedPatch(upstream,join(patches,'onboarding-visible-owner.patch'),
+    await json(join(patches,'onboarding-visible-owner.lock.json')))
   await applyProductPresetIdentitySources(upstream)
   await applyProductChatStatusSources(upstream)
   await applyProductSidebarBrandSources(upstream)

@@ -21,8 +21,8 @@ const portableModelsCssNamespaces=Object.freeze({
 })
 const approvedPortableModelsOutputs=Object.freeze({
  'lib/index.js':'b343efb48c5443f30915417829682cb5bf1292b86fd1a709317fcd8fe21e8eec',
- 'lib/client.js':'312e206796ab29e6e54423ba6ce820173858790e6d23ec4fb9e1ac73d331f495',
- 'lib/client.js.map':'2108408f98b5ac0cfaaa5ea5efb43f705beb415c36071a35e8b28d91cbd16374',
+ 'lib/client.js':'1c667f9e131debf137797acf59e66cbfa5deafd4237f6bcd9a0d047792ee269a',
+ 'lib/client.js.map':'df2d81df1fc3c3457a2983a1c2ce54f3f1d3afdb6c7694a35ded0c1ebdc4e611',
 })
 const json=path=>JSON.parse(readFileSync(path,'utf8'))
 const inside=(a,b)=>{const r=relative(a,b);return r!==''&&!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep)}

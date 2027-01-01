@@ -59,7 +59,7 @@ function assertNever(_value: never): never {
  * @returns the onboarding modal or null when onboarding needs no intervention.
  */
 export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): ReactNode {
-  const { complete, controller, useModels, useAutomatic, operations, schema, t, renderSlot, track, explicit = false } = props
+  const { complete, claimVisibleOwnership, controller, useModels, useAutomatic, operations, schema, t, renderSlot, track, explicit = false } = props
   const [apiKey, setApiKey] = useState(explicit)
   const automaticOnMount = useAutomatic(value => value)
   const [automatic] = useState(automaticOnMount)
@@ -115,7 +115,7 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
   if (row === undefined || namespace === undefined) return null
 
   const editor = (
-    <OnboardingModal title={t('onboardingTitle')}>
+    <OnboardingModal claimVisibleOwnership={claimVisibleOwnership} title={t('onboardingTitle')}>
       <p className={styles.description}>{t('onboardingDescription')}</p>
       <div className={styles.editor}>
         <ProviderEditor
@@ -140,5 +140,5 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
       </div>
     </OnboardingModal>
   )
-  return apiKey ? editor : renderSlot('settings.models.sign-in', { complete, useApiKey: () => { setApiKey(true) } }, { fallback: editor })
+  return apiKey ? editor : renderSlot('settings.models.sign-in', { complete, claimVisibleOwnership, useApiKey: () => { setApiKey(true) } }, { fallback: editor })
 }

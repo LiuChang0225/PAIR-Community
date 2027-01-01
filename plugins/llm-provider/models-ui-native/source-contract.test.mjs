@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import {canonicalModelsPairPins} from '../../../apps/pair-web/canonical-product-cohort.mjs'
 import test from 'node:test'
 import {readFileSync,existsSync} from 'node:fs'
-import {join} from 'node:path'
+import {mkdtemp,mkdir,writeFile,readFile,rm,realpath} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {applyLockedPatch} from '../../../apps/pair-web/composition.mjs'
+import {join,dirname} from 'node:path'
 import {readNativeModelsSources,renderNativeModelsOwner,checkModelsCohort,repoRoot,packageRoot,modelsUiName,backendName,sha} from './source-contract.mjs'
 import {rc3ModelUIHashes} from '../../../packages/host-integration/prepare-rc3-models-ui.mjs'
 const read=r=>readFileSync(join(repoRoot,r))
@@ -15,7 +18,7 @@ test('A2c exact maintained source, shared wire single authority and historical a
  for(const [f,row] of Object.entries(native.lock.files)){
   if(row.ownerSource){assert(!existsSync(join(packageRoot,f)));assert.equal(sha(native.source[f]),sha(read('plugins/llm-provider/'+row.ownerSource)))}
  }
- assert.equal(native.manifest.version,'0.4.0-alpha.20')
+ assert.equal(native.manifest.version,'0.4.0-alpha.21')
  assert.match(native.source['src/index.ts'].toString(),/credentialOnboarding: z\.boolean\(\)\.default\(true\)\.volatile\(\)/)
  assert.match(native.source['src/index.ts'].toString(),/welcomeNotice: z\.boolean\(\)\.default\(true\)\.volatile\(\)/)
  assert.equal(native.manifest.dsh.bundle.patch,'./cordis.patch.yml')
@@ -66,4 +69,28 @@ test('mixed/absent/disabled/changed roster/installation owner/old Loader name al
   e=>{e.owners.uiSettingsModels=native.lock.upstream.package}
  ]
  for(const change of changes){const e=evidence();change(e);assert.throws(()=>checkModelsCohort(e))}
+})
+
+test('exact visible onboarding layer preserves upstream bytes until source composition and binds all four maintained UI changes',async t=>{
+ const rel='patches/dsh/onboarding-visible-owner'
+ const patch=join(repoRoot,rel+'.patch'), lock=JSON.parse(read(rel+'.lock.json'))
+ const dir=await realpath(await mkdtemp(join(tmpdir(),'pair-visible-owner-')))
+ t.after(()=>rm(dir,{recursive:true,force:true}))
+ assert.equal(Object.keys(lock).length,11)
+ const previous=JSON.parse(read('patches/dsh/native-ui-and-presets.lock.json'))
+ for(const [path,[before,after]] of Object.entries(lock)){
+  assert(!Object.hasOwn(previous,path),'independent source layer must not overlap previous patch')
+  const b=read('vendor/dsh/'+path);assert.equal(sha(b),before);assert.notEqual(before,after)
+  const dest=join(dir,path);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,b,{flag:'wx'})
+ }
+ await applyLockedPatch(dir,patch,lock)
+ for(const [path,[,after]] of Object.entries(lock))assert.equal(sha(await readFile(join(dir,path))),after)
+ for(const file of ['OnboardingModal.tsx','DeepSeekOnboardingDialog.tsx','WelcomeNotice.tsx','slot-contract.ts']){
+  const path='packages/client/ui-settings-models/src/client/'+file
+  assert.equal(sha(native.source['src/client/'+file]),lock[path][1])
+ }
+ await applyLockedPatch(dir,patch,lock)
+ const affected=join(dir,'packages/client/ui-settings-general/src/client/SettingsRoot.tsx')
+ await writeFile(affected,Buffer.concat([await readFile(affected),Buffer.from('\n')]))
+ await assert.rejects(()=>applyLockedPatch(dir,patch,lock),/differs from its lock/)
 })

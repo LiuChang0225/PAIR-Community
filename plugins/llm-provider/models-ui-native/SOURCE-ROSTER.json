@@ -8,7 +8,7 @@
     "version": "0.4.0-rc.1"
   },
   "pair": {
-    "approvedUiVersion": "0.4.0-alpha.20",
+    "approvedUiVersion": "0.4.0-alpha.21",
     "sourceScope": "current-public-maintained-source"
   },
   "canonical": {
@@ -72,9 +72,9 @@
       "ownership": "upstream-unchanged"
     },
     "src/client/DeepSeekOnboardingDialog.tsx": {
-      "sha256": "d42019c968a79bbb519eb7800c88f4f98d1e72ec634081ea525ce77ed005129c",
+      "sha256": "9f6dabb0dca2b5947e3a146556007708d7e0af38698be5cc1c1689c647825794",
       "upstreamSha256": "d42019c968a79bbb519eb7800c88f4f98d1e72ec634081ea525ce77ed005129c",
-      "ownership": "upstream-unchanged"
+      "ownership": "PAIR-maintained-derived"
     },
     "src/client/EditorFooter.tsx": {
       "sha256": "36cd4c3aa489d63f56cf4db5cdda9be3b0b98470c1e75299b362c26cdb4b172d",
@@ -127,9 +127,9 @@
       "ownership": "upstream-unchanged"
     },
     "src/client/OnboardingModal.tsx": {
-      "sha256": "8caac48ef1f999a530912830482ff47726bf1c0a320f9f8004bb42040bc790f6",
+      "sha256": "422c49139b90ec04caa7d3ec1548c7a62cc5a56e11646ab2a4c3729c5d29e002",
       "upstreamSha256": "8caac48ef1f999a530912830482ff47726bf1c0a320f9f8004bb42040bc790f6",
-      "ownership": "upstream-unchanged"
+      "ownership": "PAIR-maintained-derived"
     },
     "src/client/PairProviderStatus.tsx": {
       "sha256": "2dbdcdc846e52cac1cb33d115ef9e0ac6aaefa5d4905291c22546733d75ac903",
@@ -167,9 +167,9 @@
       "ownership": "upstream-unchanged"
     },
     "src/client/WelcomeNotice.tsx": {
-      "sha256": "9d39882ff50ca7952b4834b0380bc2f8d547371cb11243779d01d4289283d846",
+      "sha256": "93a81604c11e093d18a8ade2926ca092e22f41ec08bb741c3c90495635b278f1",
       "upstreamSha256": "9d39882ff50ca7952b4834b0380bc2f8d547371cb11243779d01d4289283d846",
-      "ownership": "upstream-unchanged"
+      "ownership": "PAIR-maintained-derived"
     },
     "src/client/apiKey.ts": {
       "sha256": "34a8796c14f4bcf0431f8985b30b54b97d5fddb2008b50c937e6928918f53f60",
@@ -225,9 +225,9 @@
       "ownership": "upstream-unchanged"
     },
     "src/client/slot-contract.ts": {
-      "sha256": "85bbd88151b3efc136fad922455422b4aa5e6529206a54031af371c938ff290d",
+      "sha256": "bbe693b4df99a68e8f961b1f6ab30583101ac2873953948956dbf98d685a6a7b",
       "upstreamSha256": "85bbd88151b3efc136fad922455422b4aa5e6529206a54031af371c938ff290d",
-      "ownership": "upstream-unchanged"
+      "ownership": "PAIR-maintained-derived"
     },
     "src/client/store.ts": {
       "sha256": "64494da9ad0eb7407a3ea388e8fa510314178f62bf6d490aec324b73e0e91bf3",

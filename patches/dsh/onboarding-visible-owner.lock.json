@@ -1,0 +1,46 @@
+{
+  "packages/client/ui-settings-general/src/client/SettingsRoot.tsx": [
+    "61f06334f490e862320be526dab72ba46ce0f23500140aafe9cf60daa8d31330",
+    "6997ce6207213e7cbf33b8b7724870398175d5831027049d4a013a394f64190f"
+  ],
+  "packages/client/ui-settings/src/client/contract/slots.ts": [
+    "d7fcf38251f96d40698695a1166e8a8c3fe5a97f734ed5bd4930cc39e1aa8fb4",
+    "ea0462309f847556355b39d83634ce92a26050ff31b688eb2620d4ea72f1a3ee"
+  ],
+  "packages/client/ui-settings-models/src/client/OnboardingModal.tsx": [
+    "8caac48ef1f999a530912830482ff47726bf1c0a320f9f8004bb42040bc790f6",
+    "422c49139b90ec04caa7d3ec1548c7a62cc5a56e11646ab2a4c3729c5d29e002"
+  ],
+  "packages/client/ui-settings-models/src/client/DeepSeekOnboardingDialog.tsx": [
+    "d42019c968a79bbb519eb7800c88f4f98d1e72ec634081ea525ce77ed005129c",
+    "9f6dabb0dca2b5947e3a146556007708d7e0af38698be5cc1c1689c647825794"
+  ],
+  "packages/client/ui-settings-models/src/client/WelcomeNotice.tsx": [
+    "9d39882ff50ca7952b4834b0380bc2f8d547371cb11243779d01d4289283d846",
+    "93a81604c11e093d18a8ade2926ca092e22f41ec08bb741c3c90495635b278f1"
+  ],
+  "packages/client/ui-settings-models/src/client/slot-contract.ts": [
+    "85bbd88151b3efc136fad922455422b4aa5e6529206a54031af371c938ff290d",
+    "bbe693b4df99a68e8f961b1f6ab30583101ac2873953948956dbf98d685a6a7b"
+  ],
+  "packages/client/ui-settings-account/src/client/AccountOnboarding.tsx": [
+    "e5d7d4d3cebbd48d343c2c543815fb94756dfd33c910a057517f1993f582b4b8",
+    "3f32815d0b043ce3c8dc64e1a54f3ef3b309c0d9b1943227415e436b8dffda24"
+  ],
+  "packages/client/ui-settings-account/src/client/SignInDialog.tsx": [
+    "cca483d09799aa700f86ae24c7d54afe921dca755e638e7b5c29da92c70ccef7",
+    "c6a7529e31c638066d38be99dcea2b945b8e35573fc20c4651bc53d87d9bfb9b"
+  ],
+  "packages/client/ui-settings-general/tests/settings-root.client.spec.tsx": [
+    "e1a75858a24e6714a0a99cee3b47289d601f8d4381564c3246cc1c69dd25890b",
+    "ee608dccee18d48e3a89f1b591cbda74e1831c5cb5a13f6f304fe8a601e55be7"
+  ],
+  "packages/client/ui-settings-models/tests/onboarding-dialog.client.spec.tsx": [
+    "d7f92a2aab39069caa68442331e65ab4330cbd20b63bd1e87c5de930635297c6",
+    "b83739b5c9251cd09e79ded517a1342f159de40fc84e313c48c8b747dde1212a"
+  ],
+  "packages/client/ui-settings-account/tests/onboarding.client.spec.tsx": [
+    "eed6fb82da98bc0895f3f0baf684ae11c8bb05a519c77ca89c054c981b5a6a8d",
+    "82eeba0b8a633cd9932b0013aed72b762f9640bae7b3a1a44d2b02bc3297c7aa"
+  ]
+}

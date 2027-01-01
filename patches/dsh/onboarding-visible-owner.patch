@@ -1,0 +1,307 @@
+diff --git a/packages/client/ui-settings-general/src/client/SettingsRoot.tsx b/packages/client/ui-settings-general/src/client/SettingsRoot.tsx
+--- a/packages/client/ui-settings-general/src/client/SettingsRoot.tsx
++++ b/packages/client/ui-settings-general/src/client/SettingsRoot.tsx
+@@ -151,15 +151,11 @@
+     setCompletedOnboarding(new Set())
+   }, [onboardingActive])
+
+-  const onboardingStepSeen = useRef(onboardingStep)
+-  // An onboarding step owns the viewport and marks `#root` inert. The panel portals
+-  // beside `#root`, outside that mark, so a step that appears while the panel is open
+-  // takes the panel down rather than leaving it focusable behind the onboarding mask.
+-  useEffect(() => {
+-    const appeared = onboardingStepSeen.current === undefined && onboardingStep !== undefined
+-    onboardingStepSeen.current = onboardingStep
+-    if (appeared && open) close()
+-  }, [onboardingStep, open, close])
++  // The registrant owns visible blocking chrome. Null deciding/skipped
++  // steps never claim the foreground simply because their slot exists.
++  const claimVisibleOwnership = useCallback((): void => {
++    if (open) close()
++  }, [open, close])
+
+   useLayoutEffect(() => {
+     const previous = previousConnectionState.current
+@@ -271,6 +267,7 @@
+       {onboardingStep !== undefined && renderSlot('settings.onboarding', {
+         stepId: onboardingStep.id,
+         explicit: requestedOnboarding !== undefined,
++        claimVisibleOwnership,
+         complete: () => { completeOnboardingStep(onboardingStep.id) },
+         openSection,
+       }, { only: onboardingStep.id })}
+diff --git a/packages/client/ui-settings/src/client/contract/slots.ts b/packages/client/ui-settings/src/client/contract/slots.ts
+--- a/packages/client/ui-settings/src/client/contract/slots.ts
++++ b/packages/client/ui-settings/src/client/contract/slots.ts
+@@ -183,6 +183,8 @@
+   stepId: string
+   /** User explicitly reopened this step outside first-run onboarding. */
+   explicit?: boolean
++  /** Claim foreground ownership only when the step presents its actual blocking modal. */
++  claimVisibleOwnership?: (() => void) | undefined
+   /** Complete or skip this step and transfer ownership to the next entry. */
+   complete: () => void
+   /** Open the settings panel directly on one registered section. */
+diff --git a/packages/client/ui-settings-models/src/client/OnboardingModal.tsx b/packages/client/ui-settings-models/src/client/OnboardingModal.tsx
+--- a/packages/client/ui-settings-models/src/client/OnboardingModal.tsx
++++ b/packages/client/ui-settings-models/src/client/OnboardingModal.tsx
+@@ -15,19 +15,23 @@
+  * @returns the body-portaled modal.
+  */
+ export function OnboardingModal({
+-  title, focusTitle = false, children,
++  title, focusTitle = false, children, claimVisibleOwnership,
+ }: {
+   title: string
+   focusTitle?: boolean
++  claimVisibleOwnership?: (() => void) | undefined
+   children: ReactNode
+ }): ReactNode {
+   const titleRef = useRef<HTMLHeadingElement | null>(null)
++  const claim = useRef(claimVisibleOwnership)
++  claim.current = claimVisibleOwnership
+
+   useEffect(() => {
+     const appRoot = document.getElementById('root')
+-    if (appRoot === null) return
++    if (appRoot === null) { claim.current?.(); return }
+     const previous = appRoot.inert
+     appRoot.inert = true
++    claim.current?.()
+     return () => { appRoot.inert = previous }
+   }, [])
+
+diff --git a/packages/client/ui-settings-models/src/client/DeepSeekOnboardingDialog.tsx b/packages/client/ui-settings-models/src/client/DeepSeekOnboardingDialog.tsx
+--- a/packages/client/ui-settings-models/src/client/DeepSeekOnboardingDialog.tsx
++++ b/packages/client/ui-settings-models/src/client/DeepSeekOnboardingDialog.tsx
+@@ -59,7 +59,7 @@
+  * @returns the onboarding modal or null when onboarding needs no intervention.
+  */
+ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): ReactNode {
+-  const { complete, controller, useModels, useAutomatic, operations, schema, t, renderSlot, track, explicit = false } = props
++  const { complete, claimVisibleOwnership, controller, useModels, useAutomatic, operations, schema, t, renderSlot, track, explicit = false } = props
+   const [apiKey, setApiKey] = useState(explicit)
+   const automaticOnMount = useAutomatic(value => value)
+   const [automatic] = useState(automaticOnMount)
+@@ -115,7 +115,7 @@
+   if (row === undefined || namespace === undefined) return null
+
+   const editor = (
+-    <OnboardingModal title={t('onboardingTitle')}>
++    <OnboardingModal claimVisibleOwnership={claimVisibleOwnership} title={t('onboardingTitle')}>
+       <p className={styles.description}>{t('onboardingDescription')}</p>
+       <div className={styles.editor}>
+         <ProviderEditor
+@@ -140,5 +140,5 @@
+       </div>
+     </OnboardingModal>
+   )
+-  return apiKey ? editor : renderSlot('settings.models.sign-in', { complete, useApiKey: () => { setApiKey(true) } }, { fallback: editor })
++  return apiKey ? editor : renderSlot('settings.models.sign-in', { complete, claimVisibleOwnership, useApiKey: () => { setApiKey(true) } }, { fallback: editor })
+ }
+diff --git a/packages/client/ui-settings-models/src/client/WelcomeNotice.tsx b/packages/client/ui-settings-models/src/client/WelcomeNotice.tsx
+--- a/packages/client/ui-settings-models/src/client/WelcomeNotice.tsx
++++ b/packages/client/ui-settings-models/src/client/WelcomeNotice.tsx
+@@ -32,7 +32,7 @@
+  * @returns the welcome modal or null while the step decides not to show.
+  */
+ export function WelcomeNotice(props: WelcomeNoticeProps): ReactNode {
+-  const { complete, controller, useWelcome, t } = props
++  const { complete, claimVisibleOwnership, controller, useWelcome, t } = props
+   const state = useWelcome(snapshot => snapshot)
+   const finished = useRef(false)
+   const finish = useCallback((): void => {
+@@ -60,7 +60,7 @@
+   const paragraphs = t('welcomeBody').split('\n\n')
+
+   return (
+-    <OnboardingModal title={t('welcomeTitle')} focusTitle>
++    <OnboardingModal claimVisibleOwnership={claimVisibleOwnership} title={t('welcomeTitle')} focusTitle>
+       <div className={css.copy}>
+         {paragraphs.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+       </div>
+diff --git a/packages/client/ui-settings-models/src/client/slot-contract.ts b/packages/client/ui-settings-models/src/client/slot-contract.ts
+--- a/packages/client/ui-settings-models/src/client/slot-contract.ts
++++ b/packages/client/ui-settings-models/src/client/slot-contract.ts
+@@ -19,7 +19,7 @@
+      */
+     'settings.models.provider-card': { kind: 'keyed'; scope: 'root'; owner: ProviderCardExtrasOwnerProps }
+     /** Optional account login choice before the credential editor. */
+-    'settings.models.sign-in': { kind: 'single'; scope: 'root'; owner: { complete: () => void; useApiKey: () => void } }
++    'settings.models.sign-in': { kind: 'single'; scope: 'root'; owner: { complete: () => void; useApiKey: () => void; claimVisibleOwnership?: (() => void) | undefined } }
+     /**
+      * Ordered extension area after the provider rows and the add controls.
+      * Without a registrant the area renders nothing.
+diff --git a/packages/client/ui-settings-account/src/client/AccountOnboarding.tsx b/packages/client/ui-settings-account/src/client/AccountOnboarding.tsx
+--- a/packages/client/ui-settings-account/src/client/AccountOnboarding.tsx
++++ b/packages/client/ui-settings-account/src/client/AccountOnboarding.tsx
+@@ -6,7 +6,7 @@
+ import { SignInDialog } from './SignInDialog.tsx'
+
+ /** @param props - onboarding completion, account state and actions. @returns account dialog while signed out. */
+-export function AccountOnboarding({ complete, useApiKey, useAccount, useTheme, setOnboarding, showLogin, start, cancel, t }:
++export function AccountOnboarding({ complete, useApiKey, claimVisibleOwnership, useAccount, useTheme, setOnboarding, showLogin, start, cancel, t }:
+   PropsRuntime<'settings.models.sign-in'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>) {
+   const account = useAccount(value => value)
+   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
+@@ -15,6 +15,6 @@
+   const closeDialog = useCallback((): void => { showLogin(false); complete() }, [complete, showLogin])
+   const signInWithApiKey = useCallback((): void => { showLogin(false); useApiKey() }, [showLogin, useApiKey])
+   if (!account.view || account.view.status === 'credential-stored') return null
+-  return <SignInDialog account={account} colorScheme={colorScheme} start={start} cancel={cancel} t={t}
++  return <SignInDialog claimVisibleOwnership={claimVisibleOwnership} account={account} colorScheme={colorScheme} start={start} cancel={cancel} t={t}
+     close={closeDialog} useApiKey={signInWithApiKey} />
+ }
+diff --git a/packages/client/ui-settings-account/src/client/SignInDialog.tsx b/packages/client/ui-settings-account/src/client/SignInDialog.tsx
+--- a/packages/client/ui-settings-account/src/client/SignInDialog.tsx
++++ b/packages/client/ui-settings-account/src/client/SignInDialog.tsx
+@@ -1,5 +1,5 @@
+ /** Account authorization dialog; errors allow retry after cancelling any active attempt. */
+-import { useCallback, useEffect, useState } from 'react'
++import { useCallback, useEffect, useRef, useState } from 'react'
+ import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+ import type { AccountSnapshot } from './AccountSection.tsx'
+ import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+@@ -8,7 +8,7 @@
+ import css from './SignInDialog.module.css'
+
+ /** @param props - safe account state, localized copy, and user actions. @returns login dialog. */
+-export function SignInDialog({ account, colorScheme, start, cancel, close, useApiKey, t }: {
++export function SignInDialog({ account, colorScheme, start, cancel, close, useApiKey, claimVisibleOwnership, t }: {
+   account: AccountSnapshot
+   /** Resolved scheme of the active application theme; the copied link carries it. */
+   colorScheme: 'light' | 'dark'
+@@ -16,8 +16,13 @@
+   cancel: (id: SignInAttemptId) => Promise<void>
+   close: () => void
+   useApiKey: () => void
++  /** Called only for a mounted onboarding-owned login dialog. */
++  claimVisibleOwnership?: (() => void) | undefined
+   t: (key: AccountKey) => string
+ }) {
++  const claim = useRef(claimVisibleOwnership)
++  claim.current = claimVisibleOwnership
++  useEffect(() => { claim.current?.() }, [])
+   const [busy, setBusy] = useState(false)
+   const [failed, setFailed] = useState(false)
+   const [copyResult, setCopyResult] = useState<{ messageKey: 'copiedLink' | 'copyFailed' } | null>(null)
+diff --git a/packages/client/ui-settings-general/tests/settings-root.client.spec.tsx b/packages/client/ui-settings-general/tests/settings-root.client.spec.tsx
+--- a/packages/client/ui-settings-general/tests/settings-root.client.spec.tsx
++++ b/packages/client/ui-settings-general/tests/settings-root.client.spec.tsx
+@@ -457,13 +457,16 @@
+     expect(inactive).toHaveLength(0)
+   })
+
+-  it('takes the panel down when an onboarding step appears beneath it', () => {
+-    const { setOnboardingActive } = mount({ onboardingActive: false })
++  it('preserves Settings until an actual visible onboarding step claims ownership', () => {
++    const { setOnboardingActive, renderSlot } = mount({ onboardingActive: false })
+     openPanel()
+     expect(screen.getByRole('dialog')).toBeDefined()
+
+-    // The step's overlay marks only #root inert, and the panel is portalled beside it.
++    // Registration/deciding is not visible ownership.
+     setOnboardingActive(true)
++    expect(screen.getByRole('dialog')).toBeTruthy()
++    const step = renderSlot.mock.calls.filter(call => call[0] === 'settings.onboarding').at(-1)
++    act(() => { (step?.[1] as { claimVisibleOwnership: () => void }).claimVisibleOwnership() })
+     expect(screen.queryByRole('dialog')).toBeNull()
+   })
+
+@@ -549,8 +552,11 @@
+
+ it('explicitly reopens one onboarding editor during an existing session', () => {
+   const { renderSlot } = mount({ onboardingActive: false })
+-  const launcher = renderSlot.mock.calls.find(call => call[0] === 'settings.launcher')
++  openPanel()
++  expect(screen.getByRole('dialog')).toBeTruthy()
++  const launcher = renderSlot.mock.calls.filter(call => call[0] === 'settings.launcher').at(-1)
+   act(() => { (launcher?.[1] as { openOnboarding: (id: string) => void }).openOnboarding('credential') })
++  expect(screen.queryByRole('dialog')).toBeNull()
+   const call = renderSlot.mock.calls.filter(call => call[0] === 'settings.onboarding').at(-1)
+   expect(call?.[1]).toMatchObject({ stepId: 'credential', explicit: true })
+   act(() => { (call?.[1] as { complete: () => void }).complete() })
+diff --git a/packages/client/ui-settings-models/tests/onboarding-dialog.client.spec.tsx b/packages/client/ui-settings-models/tests/onboarding-dialog.client.spec.tsx
+--- a/packages/client/ui-settings-models/tests/onboarding-dialog.client.spec.tsx
++++ b/packages/client/ui-settings-models/tests/onboarding-dialog.client.spec.tsx
+@@ -144,11 +144,13 @@
+   const controller = new ModelsSettingsStore(ctx, settingsSchema, new SettingsDescribeMirror(ctx))
+   const openSection = vi.fn()
+   const complete = vi.fn()
++  const claimVisibleOwnership = vi.fn()
+   const unusedHook = (() => { throw new Error('unused standard hook') }) as never
+   const automatic = createSnapshotStore(options.automatic ?? true)
+   const props: DeepSeekOnboardingDialogProps = {
+     stepId: 'deepseek-official',
+     complete,
++    claimVisibleOwnership,
+     openSection,
+     renderSlot: (_name, _props, options) => options?.fallback,
+     useSessions: unusedHook,
+@@ -166,7 +168,7 @@
+     t: key => en[key],
+   }
+   return {
+-    automatic, controller, complete, openSection, props, mutate, set,
++    automatic, controller, complete, claimVisibleOwnership, openSection, props, mutate, set,
+     configure: () => { fileConfigured = true },
+   }
+ }
+@@ -293,11 +295,17 @@
+
+ it('offers account choice before reusing the existing API key editor', async () => {
+   const h = harness()
+-  h.props.renderSlot = (_name, owner: unknown) => <button onClick={(owner as { useApiKey: () => void }).useApiKey}>Choose API key</button>
++  h.props.renderSlot = (_name, owner: unknown) => {
++    const signIn = owner as { useApiKey: () => void; claimVisibleOwnership: () => void }
++    expect(signIn.claimVisibleOwnership).toBe(h.claimVisibleOwnership)
++    return <button onClick={signIn.useApiKey}>Choose API key</button>
++  }
+   render(<DeepSeekOnboardingDialog {...h.props} />)
+   await waitFor(() => { expect(screen.getByRole('button', { name: 'Choose API key' })).toBeTruthy() })
++  expect(h.claimVisibleOwnership).not.toHaveBeenCalled()
+   fireEvent.click(screen.getByRole('button', { name: 'Choose API key' }))
+   expect(screen.getByRole('dialog')).toBeTruthy()
++  expect(h.claimVisibleOwnership).toHaveBeenCalledOnce()
+   expect(h.complete).not.toHaveBeenCalled()
+ })
+ it('explicit account-menu setup reuses the editor without another login choice', async () => {
+@@ -327,12 +335,15 @@
+   expect(container.innerHTML).toBe('')
+   expect(h.complete).toHaveBeenCalled()
+   expect(load).not.toHaveBeenCalled()
++  expect(h.claimVisibleOwnership).not.toHaveBeenCalled()
+ })
+
+ it('keeps explicit API key setup available when automatic onboarding is disabled', async () => {
+   const h = harness({ automatic: false })
+   h.props.explicit = true
+   render(<DeepSeekOnboardingDialog {...h.props} />)
++  expect(h.claimVisibleOwnership).not.toHaveBeenCalled()
+   await waitFor(() => { expect(screen.getByRole('dialog')).toBeTruthy() })
++  expect(h.claimVisibleOwnership).toHaveBeenCalledOnce()
+   expect(h.complete).not.toHaveBeenCalled()
+ })
+diff --git a/packages/client/ui-settings-account/tests/onboarding.client.spec.tsx b/packages/client/ui-settings-account/tests/onboarding.client.spec.tsx
+--- a/packages/client/ui-settings-account/tests/onboarding.client.spec.tsx
++++ b/packages/client/ui-settings-account/tests/onboarding.client.spec.tsx
+@@ -30,7 +30,7 @@
+   const props = {
+     ...globals,
+     hasRunningAccountTasks: vi.fn(async () => false),
+-    complete: vi.fn(), useApiKey: vi.fn(), setOnboarding: vi.fn(), showLogin: vi.fn(),
++    complete: vi.fn(), useApiKey: vi.fn(), claimVisibleOwnership: vi.fn(), setOnboarding: vi.fn(), showLogin: vi.fn(),
+     useAccount: <T,>(select: (snapshot: AccountSnapshot) => T) => select(account),
+     useTheme: <T,>(select: (snapshot: ThemeSnapshot) => T) => select(theme),
+     start: vi.fn(async () => {}), cancel: vi.fn(async () => {}), signOut: vi.fn(async () => {}),
+@@ -41,8 +41,10 @@
+   const view = render(<AccountOnboarding {...props} />)
+   expect(props.setOnboarding).toHaveBeenCalledExactlyOnceWith(true)
+   expect(screen.queryByRole('dialog')).toBeNull()
++  expect(props.claimVisibleOwnership).not.toHaveBeenCalled()
+   account = { ...account, view: { status: 'signed-out', attempt: null, links: { usageUrl: '', topUpUrl: '' } } }
+   view.rerender(<AccountOnboarding {...props} />)
++  expect(props.claimVisibleOwnership).toHaveBeenCalledOnce()
+   fireEvent.click(screen.getByRole('button', { name: en.addApiKey }))
+   expect(props.showLogin).toHaveBeenLastCalledWith(false)
+   expect(props.useApiKey).toHaveBeenCalledOnce()
