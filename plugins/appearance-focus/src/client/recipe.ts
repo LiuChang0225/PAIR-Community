@@ -19,7 +19,7 @@ export const focusRecipe: PairAppearanceRecipe = Object.freeze({
     '--dsw-alias-label-primary': pair('#2C2C2B', '#E6E5E3'),
     '--dsw-alias-label-secondary': pair('#5C5D5B', '#B2B2AF'),
     '--dsw-alias-label-tertiary': pair('#656764', '#A3A3A0'),
-    '--dsw-alias-label-caption': pair('#686A67', '#A0A09D'),
+    '--dsw-alias-label-caption': pair('#61635F', '#A0A09D'),
     '--dsw-alias-label-primary-bluish': pair('#385D76', '#A4C6DD'),
     '--dsw-alias-label-primary-foreground': pair('#FFFFFF', '#171717'),
     '--dsw-alias-brand-primary': pair('#303235', '#E5E4E0'),

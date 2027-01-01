@@ -23,6 +23,22 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 describe('PAIR Focus actual native presentation', () => {
+  it('keeps caption text legible across both neutral palette stacks', () => {
+    const luminance = (color: string) => {
+      const channels = color.match(/[0-9a-f]{2}/gi)!.map(channel => parseInt(channel, 16) / 255)
+      const linear = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!
+    }
+    const tokens = focusRecipe.tokens
+    const surfaces = ['--dsw-alias-bg-base', '--dsw-alias-bg-layer-1', '--dsw-alias-bg-layer-2', '--dsw-alias-bg-layer-3', '--dsw-alias-interactive-bg-hover', '--dsw-alias-interactive-bg-active', '--dsw-specific-sidebar-fill', '--dsw-specific-sidebar-nav-item-active', '--dsw-specific-input-major', '--dsw-specific-selector', '--dsw-specific-bubble-highlight', '--pair-secondary-surface', '--pair-control', '--pair-selected'] as const
+    for (const scheme of ['light', 'dark'] as const) {
+      const ink = luminance(tokens['--dsw-alias-label-caption']![scheme])
+      for (const surface of surfaces) {
+        const paper = luminance(tokens[surface]![scheme])
+        expect((Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05), scheme + ':' + surface).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  })
   it('selects one real Cordis contribution, retains native scope, uses both palettes and disposes cleanly', async () => {
     const root = new Context()
     const container = document.createElement('div'); document.body.append(container)
