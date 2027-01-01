@@ -74,6 +74,39 @@ describe('PAIR Console native appearance', () => {
       expect(rule('[data-pair-model-notice]')?.style.marginInline).toBe('14px')
     } finally { style.remove() }
   })
+  it('keeps the native Console hero and quick actions quieter without removing their hit targets or focus affordance', () => {
+    const style = document.createElement('style')
+    document.body.append(style)
+    try {
+      style.textContent = consoleCss
+      const rules = [...style.sheet!.cssRules].filter(rule => 'selectorText' in rule) as CSSStyleRule[]
+      const prefix = "body[data-pair-appearance='pair-console'] [data-content-phase='hero'] "
+      const rule = (selector: string) => rules.find(r => r.selectorText === prefix + selector)
+      expect(rule("[data-pair-brand='hero']")?.style.borderBottom).toBe('')
+      const task = rule('[data-pair-task]')?.style
+      expect(task?.border).toBe('1px solid transparent')
+      expect(task?.background).toBe('transparent')
+      expect(task?.minHeight).toBe('34px')
+      expect(rule('[data-pair-task]:hover')?.style.background).toBe('var(--dsw-alias-interactive-bg-hover)')
+      expect(rule('[data-pair-task]:focus-visible')?.style.outline).toBe('2px solid var(--console-focus-ring)')
+      expect(rule('[data-pair-task]:focus-visible')?.style.outlineOffset).toBe('2px')
+      const forced = [...style.sheet!.cssRules].find(r => 'conditionText' in r && (r as CSSMediaRule).conditionText === '(forced-colors: active)') as CSSMediaRule | undefined
+      const forcedTask = [...forced!.cssRules].find(r => 'selectorText' in r && (r as CSSStyleRule).selectorText === prefix + '[data-pair-task]:focus-visible') as CSSStyleRule | undefined
+      expect(forcedTask?.style.outline).toBe('2px solid Highlight')
+    } finally { style.remove() }
+  })
+  it('retains the neutral selected state and softens only the native selected navigation weight', () => {
+    const style = document.createElement('style')
+    document.body.append(style)
+    try {
+      style.textContent = consoleCss
+      const rule = [...style.sheet!.cssRules].find(r => 'selectorText' in r &&
+        (r as CSSStyleRule).selectorText.includes("[data-sidebar-list-area] [role='treeitem'][aria-selected='true']")) as CSSStyleRule | undefined
+      expect(rule?.style.fontWeight).toBe('500')
+      expect(rule?.style.background).toBe('var(--pair-selected)')
+      expect(rule?.style.boxShadow).toBe('inset 2px 0 0 var(--pair-action)')
+    } finally { style.remove() }
+  })
   it('provides a 3:1 or stronger dedicated composer focus boundary on both neutral schemes', () => {
     const values = Console.consoleAppearance.tokens
     const focus = values['--console-focus-ring']

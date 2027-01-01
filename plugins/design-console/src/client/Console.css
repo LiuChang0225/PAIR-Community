@@ -32,7 +32,7 @@ body[data-pair-appearance='pair-console'] [data-sidebar-list-area] [role='treeit
   background: var(--pair-selected);
   box-shadow: inset 2px 0 0 var(--pair-action);
   border-radius: 6px;
-  font-weight: 550;
+  font-weight: 500;
 }
 body[data-pair-appearance='pair-console'] [data-slot='sidebar'] nav button {
   min-height: 34px;
@@ -85,7 +85,6 @@ body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair
   flex-direction: row;
   text-align: start;
   gap: 12px;
-  border-bottom: 1px solid var(--console-line);
 }
 body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-brand='hero'] svg {
   inline-size: 32px;
@@ -108,7 +107,9 @@ body[data-pair-appearance='pair-console'] [data-content-phase='hero'] nav:has(> 
   margin: 0;
 }
 body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-task] {
-  border: 1px solid var(--console-line);
+  /* Keep the original target geometry; the emphasis appears on interaction. */
+  border: 1px solid transparent;
+  background: transparent;
   min-height: 34px;
   padding: 5px 10px;
   font: inherit;
@@ -118,6 +119,10 @@ body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair
 body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-task]:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-task]:focus-visible {
+  outline: 2px solid var(--console-focus-ring);
+  outline-offset: 2px;
 }
 
 /* Native composer: precise edge, visually distinct control plane, existing
@@ -243,6 +248,7 @@ body[data-pair-appearance='pair-console'] [data-dockkit-strip] {
   body[data-pair-appearance='pair-console'] [data-pair-brand='hero'] svg path { animation: none; }
 }
 @media (forced-colors: active) {
+  body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-task]:focus-visible { outline: 2px solid Highlight; }
   body[data-pair-appearance='pair-console'] [data-composer-card] { outline: 1px solid CanvasText; box-shadow: none; }
   body[data-pair-appearance='pair-console'] [data-composer-card]:focus-within { outline: 2px solid Highlight; box-shadow: none; }
   body[data-pair-appearance='pair-console'] :is(button[aria-current], [role='treeitem'][aria-selected='true'], [role='tab'][aria-selected='true']) {
