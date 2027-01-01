@@ -25,6 +25,7 @@ assert.equal(Boolean(canonicalBuild),canonical,'Explicit source-build scope requ
 const id=canonical?canonicalProductCandidateIdentity(await verifyCanonicalSourceBuild({source:sourceRoot,build:canonicalBuild,receipt})):rc3DeliveryIdentity()
 const verify=()=>execFileSync(process.execPath,[join(r,'pair-runtime-prototype.mjs'),'verify','--runtime',r],{stdio:'inherit',windowsHide:true})
 verify()
+assert.equal(sha(readFileSync(manifest)),sha(original),'Original verified assembly bytes changed')
 execFileSync(process.execPath,[fileURLToPath(new URL('../../plugins/kb-lite/scripts/check-windows-standard-launcher-pin.mjs',import.meta.url)),join(r,'pair-runtime-prototype.mjs')],{stdio:'inherit',windowsHide:true})
 assert.equal(m.pair,id.pairCommit);assert.equal(m.dsh,id.upstream.commit);assert.equal(m.provider,id.provider.revision);assert.equal(m.platformScope,canonical?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate')
 assert.equal(m.provenance.productVersion,id.packageVersion);assert.equal(m.provenance.baselineReceiptSha256,sha(proof));assert.equal(m.releaseQualified,false)
@@ -88,12 +89,30 @@ if(canonical){
  const historical=originalHostNoticeEvidence(), prior=JSON.parse(historical)
  for(const [member,src] of Object.entries(hostNoticeSources)){const bytes=readFileSync(join(sourceRoot,src));const family=prior.newFamilies.find(x=>x.member===member);assert.equal(family?.noticeSha256,sha(bytes));add(member,bytes)}
  add(hostNoticeEvidenceMember,historical)
+ const provenanceMember='release-info/community-notice-provenance.json'
+ const provenanceScript=fileURLToPath(new URL('./community_notice_provenance.py',import.meta.url))
+ const noticeLedger=Object.fromEntries(['release-info/DSH-LICENSE.txt','release-info/PI-LICENSE.txt','release-info/host-notices/dsh-native-system-BSD3.txt',
+  ...supplementalNotices.map(supplementalMember),'release-info/provider-notices/standardwebhooks-MIT.txt'
+ ].map(name=>[name,m.files[name]]))
+ let provenanceBytes
+ try{
+  provenanceBytes=execFileSync(process.env.PAIR_RC3_PACK_PYTHON||'python',
+   ['-B',provenanceScript,sourceRoot,'--source-revision',m.pair,'--seal-stage',r,
+    '--verified-inventory-sha256',sha(original),'--verified-raw-audit-sha256',m.files['release-info/community-binary-notice-audit.json'].sha256],
+   {input:encode(noticeLedger),stdio:['pipe','pipe','ignore'],windowsHide:true,timeout:180000,maxBuffer:32*1024*1024})
+ }catch{throw Error('Current exact source/seed notice provenance refused (HOLD)')}
+ const provenance=JSON.parse(provenanceBytes)
+ assert.equal(provenance.sourceRevision,m.pair);assert.equal(provenance.verifiedAssemblyManifestSha256,sha(original))
+ assert.equal(provenance.verifiedRawAuditSha256,m.files['release-info/community-binary-notice-audit.json'].sha256)
+ assert.equal(provenance.releaseQualified,false);assert.equal(provenance.redistributionAuthorized,false)
+ assert.equal(provenance.sourceAndTermsReviewOutstanding,true)
+ add(provenanceMember,provenanceBytes)
  const scope=communityNoticeCensus(noticeAudit,providerEvidence,Object.fromEntries([...supplementalNotices.map(e=>[supplementalMember(e),supplementalBytes.get(e)]),['release-info/provider-notices/standardwebhooks-MIT.txt',webhooksNotice]]))
- add('release-info/canonical-notice-review.json',encode({schema:'pair-community-canonical-notice-review/v2',sourceRevision:m.pair,assemblyManifestSha256:sha(original),historicalHostApplicability:'not-established-for-current-archive',providerWholeArchiveMatched:scope.summary.providerWholeArchiveMatched,providerPriorManifestAssociationsOnly:scope.summary.providerPriorManifestAssociationsOnly,providerSupplementLinkedRows:scope.summary.providerSupplementLinkedRows,unresolvedPackageCount:noticeAudit.unresolvedPackageCount,review:'HOLD',sourceAndTermsReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}))
+ add('release-info/canonical-notice-review.json',encode({schema:'pair-community-canonical-notice-review/v2',sourceRevision:m.pair,assemblyManifestSha256:sha(original),provenanceSha256:m.files[provenanceMember].sha256,historicalHostApplicability:'not-established-for-current-archive',providerWholeArchiveMatched:scope.summary.providerWholeArchiveMatched,providerPriorManifestAssociationsOnly:scope.summary.providerPriorManifestAssociationsOnly,providerSupplementLinkedRows:scope.summary.providerSupplementLinkedRows,unresolvedPackageCount:noticeAudit.unresolvedPackageCount,review:'HOLD',sourceAndTermsReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}))
  // The exact same already-verified census, before browser acceptance. Only
  // fixed per-layer and reason counts, never package names, paths or notices.
  const {components,auxiliaryDescriptors,unresolvedRows,reasonCounts,perLayer}=scope.summary
- console.log('PAIR canonical preliminary notice census '+JSON.stringify({components,auxiliaryDescriptors,unresolvedRows,reasonCounts,perLayer,review:'HOLD',publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}))
+ console.log('PAIR canonical preliminary notice census '+JSON.stringify({components,auxiliaryDescriptors,unresolvedRows,reasonCounts,perLayer,provenanceSha256:m.files[provenanceMember].sha256,hostRows:provenance.hostRows.length,hostExactSourceLinkedRows:provenance.hostRows.filter(row=>row.sourceEvidence.startsWith('exact-')).length,providerLockLinkedRows:provenance.provider.rows.filter(row=>row.registryLock!==null).length,review:'HOLD',publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}))
 }else for(const [member,bytes] of prepareHostNoticeMembers(noticeAudit,m,name=>readFileSync(join(r,name))))add(member,bytes)
 
 console.log('Community physical archive and notice audit only: '+noticeAudit.declaredComponentCount+' npm package declarations and '+noticeAudit.auxiliaryModuleDescriptorCount+' auxiliary module descriptors; '+noticeAudit.unresolvedPackageCount+' unresolved by this preliminary inventory. No distribution approval.')

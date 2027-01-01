@@ -60,14 +60,14 @@ class Refused(Exception): pass
 AUDIT_PHASES=frozenset((
     'arguments','delivery-receipt','runtime-manifest','manifest-path-inventory','office-source-lock','w0-source-lock',
     'outer-input','outer-hash','outer-directory','outer-descriptor','outer-members','inner-materialize',
-    'inner-directory','inner-manifest','inner-members','nested-archive','nested-member','outer-final-hash','package-review','write-receipt','summary'
+    'inner-directory','inner-manifest','inner-members','nested-archive','nested-member','outer-final-hash','package-review','package-provenance','write-receipt','summary'
 ))
 AUDIT_REFUSALS=frozenset((
     'ANCESTRY_LIMIT','ARGS','AUDIT_PIN','CANDIDATE_IDENTITY','CARRIER_PIN','CASE_OR_DUPLICATE','DEPTH_LIMIT',
     'DIR_MEMBER','DUPLICATE_JSON_KEY','EXPANDED_LIMIT','FILE_DIR_OR_CASE_COLLISION','FORBIDDEN_PAYLOAD_NAME','GZIP_LIMIT',
     'INNER_CLOSURE','INNER_LIMIT','INNER_PIN','INPUT_CHANGED','INPUT_LIMIT','JSON_LIMIT','LINK_OR_SPECIAL',
     'MANIFEST_MEMBER','MANIFEST_PATH','MANIFEST_PIN','MEMBER_LIMIT','MEMBER_SIZE','OFFICE_SOURCE_PIN','OUTER_CHANGED',
-    'OUTER_CLOSURE','OUTER_PIN','PACKAGE_AUDIT','PACKAGE_REVIEW_METADATA','PATH','PHYSICAL_INPUT','PHYSICAL_OUTPUT',
+    'OUTER_CLOSURE','OUTER_PIN','PACKAGE_AUDIT','PACKAGE_REVIEW_METADATA','PROVENANCE_MEMBER_MISSING','PROVENANCE_MEMBER_BOUND','PROVENANCE_CURRENT_SOURCE_OR_MEMBER','PATH','PHYSICAL_INPUT','PHYSICAL_OUTPUT',
     'REPARSE_MEMBER','REVIEW_ROW_LIMIT','SCAN_LIMIT','SEALED_MEMBER_MISMATCH','SEED_COUNT','SOURCE','TAR_COUNT',
     'TAR_HEADER','TAR_LIMIT','TAR_READ','TAR_SIZE','TAR_SPECIAL','W0_SOURCE_PIN','ZIP_LIMIT','ZIP_METADATA','ZIP_NAME_METADATA'
 ))
@@ -354,13 +354,38 @@ def audits(outer,manifest_file,delivery_file,source,diagnostic=None):
                     diagnostic.mark('inner-manifest');require(zip_member(n,entries['pair-runtime-prototype.json'])==mb,'MANIFEST_MEMBER')
                     scan.scan('payload.zip!/pair-runtime-prototype.json',mb)
                     audit=None
+                    provenance_check=None
+                    provenance_inputs={}
+                    if canonical:
+                        from community_notice_provenance import (ExactSource, verify_sealed_provenance, PROOF_MEMBER,
+                            AUDIT_MEMBER, REVIEW_MEMBER, DELIVERY_NOTICE_SOURCES)
+                        diagnostic.mark('package-provenance')
+                        require(PROOF_MEMBER in entries and REVIEW_MEMBER in entries, 'PROVENANCE_MEMBER_MISSING')
+                        needed={PROOF_MEMBER,AUDIT_MEMBER,REVIEW_MEMBER,seed_rows[0]['archive'],seed_rows[0]['memberRoster'],
+                                *DELIVERY_NOTICE_SOURCES}
+                        needed.update('upstream/'+p['path']+'/package.json' for p in manifest['packages'])
                     for ordinal,(name,i) in enumerate(entries.items(),1):
                         diagnostic.mark('inner-members',ordinal)
                         if name=='pair-runtime-prototype.json':continue
                         b=zip_member(n,i);row_match(b,files[name],'size')
                         if name=='release-info/community-binary-notice-audit.json':audit=load_json(b)
+                        if canonical and name in needed:provenance_inputs[name]=b
                         scan.scan('payload.zip!/'+name,b)
                     require(audit and audit['sourceRevision']==source and audit['releaseQualified'] is False and audit['redistributionAuthorized'] is False,'AUDIT_PIN')
+                    if canonical:
+                        diagnostic.mark('package-provenance')
+                        # Artifact bytes were already scanned/pinned above. Read
+                        # only additional small source notice members as needed.
+                        # The one bounded portable Provider is reclassified from
+                        # its already captured bytes, not another full ZIP scan.
+                        def source_member(name):
+                            if name in provenance_inputs:return provenance_inputs[name]
+                            require(name in files and files[name]['size']<=16*1024*1024,'PROVENANCE_MEMBER_BOUND')
+                            value=zip_member(n,entries[name]);row_match(value,files[name],'size');return value
+                        try:
+                            provenance_check=verify_sealed_provenance(ExactSource(Path(__file__).resolve().parents[2],source),manifest,source_member,receipt['verifiedAssemblyManifestSha256'])
+                        except (OSError,ValueError,TypeError,KeyError,AttributeError,tarfile.TarError):
+                            raise Refused('PROVENANCE_CURRENT_SOURCE_OR_MEMBER')
         diagnostic.mark('outer-final-hash');outer_file.seek(0);require(stream_hash(outer_file)==(outer_size,outer_sha),'OUTER_CHANGED')
     diagnostic.mark('package-review');require(len(audit['embeddedStandardArchives'])==len(seed_names)==(6 if canonical else 5),'SEED_COUNT')
     if canonical:
@@ -378,7 +403,7 @@ def audits(outer,manifest_file,delivery_file,source,diagnostic=None):
             unresolved.append({'id':sha((c['manifest']+'\0'+str(c.get('name'))+'\0'+str(c.get('version'))).encode()),'manifestSha256':c['manifestSha256'],'reasonCodes':c['unresolved'],'noticeSha256':[n['sha256'] for n in c['noticeFiles']]})
     require(len(unresolved)==audit['unresolvedPackageCount'] and len(unresolved)<=MAX_ROWS,'PACKAGE_AUDIT')
     source_asset_inventory={name:{'matchingAssets':sum(scan.observed[h] for h in assets),'matchingNotices':sum(bool(scan.observed[h]) for h in notes),'expectedNotices':len(notes),'sourceNoticePresentWhenUsed':not any(scan.observed[h] for h in assets) or all(scan.observed[h] for h in notes)} for name,(assets,notes) in SOURCE_ASSET_NOTICES.items()}
-    return {'sourceAssetInventory':source_asset_inventory,'schema':'pair-community-exact-final-byte-audit/v2' if canonical else 'pair-community-exact-final-byte-audit/v1',**({'profileSchema':2} if canonical else {}),'sourceRevision':source,'outerSha256':outer_sha,'outerBytes':outer_size,'innerSha256':desc['release']['archiveSha256'],'manifestSha256':sha(mb),'outerMembers':len(oz),'innerMembers':len(entries),'recursiveScannedMembers':scan.count,'recursiveExpandedBytes':scan.total,'magicCounts':dict(sorted(scan.kinds.items())),'findingCounts':dict(sorted(scan.flags.items())),'findings':scan.rows,'packageUnresolved':unresolved,'sourceAndTermsReviewOutstanding':True,'nonFileArchiveMetadataReviewOutstanding':True,'publicTransportAuthorized':False,'redistributionAuthorized':False,'releaseQualified':False}
+    return {'sourceAssetInventory':source_asset_inventory,'schema':'pair-community-exact-final-byte-audit/v2' if canonical else 'pair-community-exact-final-byte-audit/v1',**({'profileSchema':2,'noticeProvenance':provenance_check} if canonical else {}),'sourceRevision':source,'outerSha256':outer_sha,'outerBytes':outer_size,'innerSha256':desc['release']['archiveSha256'],'manifestSha256':sha(mb),'outerMembers':len(oz),'innerMembers':len(entries),'recursiveScannedMembers':scan.count,'recursiveExpandedBytes':scan.total,'magicCounts':dict(sorted(scan.kinds.items())),'findingCounts':dict(sorted(scan.flags.items())),'findings':scan.rows,'packageUnresolved':unresolved,'sourceAndTermsReviewOutstanding':True,'nonFileArchiveMetadataReviewOutstanding':True,'publicTransportAuthorized':False,'redistributionAuthorized':False,'releaseQualified':False}
 
 if __name__=='__main__':
     diagnostic=AuditDiagnostic()
