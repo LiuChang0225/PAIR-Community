@@ -50,7 +50,7 @@ test('candidate admission requires actual seal identity and review HOLD, never a
 
 import {canonicalFreshChecks,verifyFinalByteAudit} from './community-fresh-receipt.mjs'
 test('schema2 exact outer receipt remains HOLD and rejects stale or distribution-qualified evidence',()=>{
- const proof={profileSchema:2,source:'a'.repeat(40),run:'1',attempt:'1',delivery:{name:'candidate.zip',bytes:10,sha256:'b'.repeat(64)},archiveSha256:'c'.repeat(64),manifestSha256:'d'.repeat(64),nativeChecks:canonicalFreshChecks,freshDisposableDefault:true,foreignFixturePreserved:true,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false,uninstallSelectionRefusal:true,officeFixtureOmitted:true,noticeInventory:{unresolvedPackages:0},ordinaryNoFixture:true,review:'HOLD',upgradeQualified:false,releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,candidateOnly:true}
+ const proof={profileSchema:2,source:'a'.repeat(40),run:'1',attempt:'1',delivery:{name:'candidate.zip',bytes:10,sha256:'b'.repeat(64)},archiveSha256:'c'.repeat(64),manifestSha256:'d'.repeat(64),nativeChecks:canonicalFreshChecks,freshDisposableDefault:true,foreignFixturePreserved:true,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false,uninstallSelectionRefusal:true,officeFixtureOmitted:true,noticeInventory:{unresolvedPackages:0},ordinaryNoFixture:true,browserTraffic:{contexts:8,observedPages:8,sameOriginHttpRequests:12,sameOriginWsConnections:4,sameOriginMuxFrames:7,nativeHttpSendAttempts:0,nativeMuxSendAttempts:0,nativeSendAttempts:0,nonlocalHttpAttempts:0,nonlocalWsAttempts:0,serverProviderNetworkQualified:false},review:'HOLD',upgradeQualified:false,releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,candidateOnly:true}
  const env={PAIR_SOURCE_SHA:proof.source,GITHUB_SHA:'9'.repeat(40),GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1'},audit={schema:'pair-community-exact-final-byte-audit/v2',profileSchema:2,sourceRevision:proof.source,outerSha256:proof.delivery.sha256,outerBytes:10,innerSha256:proof.archiveSha256,manifestSha256:proof.manifestSha256,outerMembers:1,innerMembers:1,recursiveScannedMembers:2,recursiveExpandedBytes:10,magicCounts:{},findingCounts:{},findings:[],packageUnresolved:[],sourceAssetInventory:{'dsh-montserrat':{matchingAssets:0,matchingNotices:0,expectedNotices:1,sourceNoticePresentWhenUsed:true},'official-pinned-skill-shadcn':{matchingAssets:0,matchingNotices:0,expectedNotices:2,sourceNoticePresentWhenUsed:true}},sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
  const r=verifyFinalByteAudit(audit,proof,env);assert.equal(r.review,'HOLD');assert.equal(r.publicTransportAuthorized,false)
  for(const bad of [{...audit,schema:'pair-community-exact-final-byte-audit/v1'},{...audit,outerSha256:'e'.repeat(64)},{...audit,releaseQualified:true},{...audit,nonFileArchiveMetadataReviewOutstanding:false}])assert.throws(()=>verifyFinalByteAudit(bad,proof,env))
@@ -63,4 +63,23 @@ test('G uses the same native source preparation and exact extracted candidate wi
  assert.match(runner,/verifyCanonicalSourceBuild[\s\S]*seal-delivery\.mjs[\s\S]*pair-win-carrier-pack\.mjs[\s\S]*Expand-Archive[\s\S]*native-e2e\.mjs[\s\S]*community-final-byte-audit\.py[\s\S]*verifyFinalByteAudit/)
  assert.match(runner,/PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE,undefined/);assert.match(runner,/review:'HOLD'/)
  const native=readFileSync(new URL('./native-e2e.mjs',import.meta.url),'utf8');assert.match(native,/installedBase=join\(localAppData,canonical\?'PAIR':'PAIR-C'\)/);assert.match(native,/existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false/);assert.match(native,/canonical\?'PAIR-Windows-one-click-carrier':'PAIR-Community-Windows-one-click-carrier'/)
+})
+
+test('G actual browser binding aborts native HTTP sends, observes actual mux sends and refuses nonlocal WS before connection',async()=>{
+ const {createCanonicalGTrafficObservation,assertCanonicalGTraffic}=await import('./community-native-browser-observer.mjs')
+ const {EventEmitter}=await import('node:events'),traffic=createCanonicalGTrafficObservation(),origin='http://127.0.0.1:12345'
+ let route,matchWs,routeWs
+ const ctx={route:async(pattern,fn)=>{assert.equal(pattern,'**/*');route=fn},routeWebSocket:async(match,fn)=>{matchWs=match;routeWs=fn}}
+ const observe=await traffic.bindContext(ctx,origin),page=new EventEmitter();observe(page)
+ let aborted=0,continued=0,closed=0
+ const request=url=>route({request:()=>({url:()=>url}),abort:()=>++aborted,continue:()=>++continued})
+ request(origin+'/api/session/list');request(origin+'/api/session/prompt');request(origin+'/api/session/submitText');request('https://example.invalid/x')
+ assert.equal(continued,1);assert.equal(aborted,3)
+ assert(matchWs(new URL('wss://example.invalid/x')));assert.equal(matchWs(new URL('ws://127.0.0.1:12345/mux')),false);routeWs({close:()=>++closed});assert.equal(closed,1)
+ const ws=new EventEmitter();ws.url=()=>origin.replace('http:','ws:')+'/mux';page.emit('websocket',ws)
+ ws.emit('framesent',{payload:JSON.stringify({endpoint:'session/list'})});ws.emit('framesent',{payload:JSON.stringify({endpoint:'session/prompt'})});ws.emit('framesent',{payload:JSON.stringify({method:'session/submitText'})})
+ const proof=traffic.snapshot();assert.equal(proof.contexts,1);assert.equal(proof.observedPages,1);assert.equal(proof.sameOriginMuxFrames,3);assert.equal(proof.nativeHttpSendAttempts,2);assert.equal(proof.nativeMuxSendAttempts,2);assert.equal(proof.nativeSendAttempts,4);assert.equal(proof.nonlocalHttpAttempts,1);assert.equal(proof.nonlocalWsAttempts,1)
+ assert.throws(()=>traffic.check());assert.throws(()=>assertCanonicalGTraffic(proof))
+ const measured={contexts:8,observedPages:8,sameOriginHttpRequests:12,sameOriginWsConnections:4,sameOriginMuxFrames:7,nativeHttpSendAttempts:0,nativeMuxSendAttempts:0,nativeSendAttempts:0,nonlocalHttpAttempts:0,nonlocalWsAttempts:0,serverProviderNetworkQualified:false}
+ assert.doesNotThrow(()=>assertCanonicalGTraffic(measured));for(const bad of [{...measured,contexts:0},{...measured,sameOriginMuxFrames:0},{...measured,nativeMuxSendAttempts:1},{...measured,nonlocalWsAttempts:1},{...measured,serverProviderNetworkQualified:true}])assert.throws(()=>assertCanonicalGTraffic(bad))
 })

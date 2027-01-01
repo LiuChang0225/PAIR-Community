@@ -15,6 +15,7 @@ import {verifyWindowsStandardHost} from '../../plugins/kb-lite/scripts/verify-wi
 import {inspectStandardProgram} from '../../plugins/kb-lite/host/windows-standard-source.mjs'
 import {canonicalStandardProfileInventory} from '../../apps/pair-web/canonical-product-cohort.mjs'
 import {observeWindowsAssemblySignatures} from '../../apps/pair-web/windows-product-assembly.mjs'
+import {createCanonicalGTrafficObservation,assertCanonicalGTraffic} from './community-native-browser-observer.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
 import {uninstallSteps,summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-observer.mjs'
 
@@ -218,7 +219,8 @@ async function observeCommunityNamespace(){
  isolation.foreignMarkerRefused=true
 }
 const doc=await readFile(fixtureArg);assert.equal(doc.subarray(0,2).toString(),'PK');const docSha=sha(doc)
-const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0,uninstallSelectionRefusal:false,...(canonical?{freshDisposableDefault:isolation,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false}:{communityIsolation:isolation})}
+const browserTraffic=canonical?createCanonicalGTrafficObservation():null
+const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,...(canonical?{}:{cloudModelCalls:0}),uninstallSelectionRefusal:false,...(canonical?{freshDisposableDefault:isolation,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false}:{communityIsolation:isolation})}
 let browser,stage='open',activeHost=null
 let kbProgress=null,uninstallProgress=null
 const kbStep=step=>{assert(kbSteps.includes(step));kbProgress={step}}
@@ -227,9 +229,10 @@ const mark=name=>{kbProgress=null;uninstallProgress=null;stage=name;console.log(
 async function contextFor(origin){
  const ctx=await browser.newContext({locale:'en-US',viewport:{width:1440,height:900},acceptDownloads:true,serviceWorkers:'block'})
  let remote=0,errors=0
- await ctx.route('**/*',req=>{const u=new URL(req.request().url());if(u.origin===origin||['data:','blob:','about:'].includes(u.protocol))return req.continue();remote++;return req.abort()})
- const p=await ctx.newPage();p.setDefaultTimeout(60000);p.on('pageerror',()=>errors++)
- return {ctx,p,check(){assert.equal(remote,0);assert.equal(errors,0)}}
+ const watch=browserTraffic?await browserTraffic.bindContext(ctx,origin):null
+ if(!browserTraffic)await ctx.route('**/*',req=>{const u=new URL(req.request().url());if(u.origin===origin||['data:','blob:','about:'].includes(u.protocol))return req.continue();remote++;return req.abort()})
+ const p=await ctx.newPage();if(watch)watch(p);p.setDefaultTimeout(60000);p.on('pageerror',()=>errors++)
+ return {ctx,p,check(){if(browserTraffic)browserTraffic.check();else assert.equal(remote,0);assert.equal(errors,0)}}
 }
 async function installer({mode,expected,cancel=false,sourceCarrier=carrier,sourceLaunchers=launchers}){
  const uninstall=mode==='uninstall',observe=(step,details)=>{if(uninstall)uninstallStep(step,details)}
@@ -586,6 +589,7 @@ try{
 finally{
  if(activeHost)try{await stopHost()}catch{observations.normalCleanupUnconfirmed=true;process.exitCode=1;failure??='normal-cleanup'}
  if(browser)await browser.close().catch(()=>{})
+ if(browserTraffic){observations.browserTraffic=browserTraffic.snapshot();if(!failure)try{assertCanonicalGTraffic(observations.browserTraffic)}catch{failure='browser-traffic-observation';process.exitCode=1}}
  const result={kind:canonical?'PAIR-actual-canonical-windows-product-candidate-lifecycle':'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:descriptor.release.pair,manifestSha256:descriptor.release.manifestSha256,archiveSha256:descriptor.release.archiveSha256,checks,timings,observations,failedPhase:failure,releaseQualified:false,enterpriseQualified:false}
  await writeFile(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(result))
 }

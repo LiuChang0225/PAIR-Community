@@ -16,6 +16,7 @@ import {verifyCommunityOfficeFixtureOmitted} from './community-production-omissi
 import {canonicalProductCandidateIdentity,renderCanonicalNoticeSource} from './delivery-identity.mjs'
 import {canonicalStandardProfileInventory} from '../../apps/pair-web/canonical-product-cohort.mjs'
 import {makeCarrierPins} from '../../scripts/pair-delivery-pins.mjs'
+import {assertCanonicalGTraffic} from './community-native-browser-observer.mjs'
 export const target=Object.freeze({repo:'LiuChang0225/PAIR-Community',ref:'refs/heads/main',tag:'community-source-0.4.0-rc.3',name:'PAIR-Community-source-candidate-windows-x64.zip'})
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const hash=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)
@@ -135,7 +136,7 @@ function lifecycle(v,source,manifest,archive,canonical=false){
  assert.equal(v.sourceRevision,source);assert.equal(v.manifestSha256,manifest);assert.equal(v.archiveSha256,archive)
  assert.equal(v.failedPhase,null);assert.equal(v.releaseQualified,false);assert.equal(v.enterpriseQualified,false)
  assert.deepEqual(v.checks,canonical?canonicalFreshChecks:freshChecks)
- const o=v.observations;if(canonical)assert.equal(o.ordinaryNoFixture,true);assert.equal(o.differentVersionUpdate,false);assert.equal(o.cloudModelCalls,0);assert.equal(o.uninstallSelectionRefusal,true);assert.equal(o.uninstallFailure,undefined)
+ const o=v.observations;if(canonical){assert.equal(o.ordinaryNoFixture,true);assert(!Object.hasOwn(o,'cloudModelCalls'));assertCanonicalGTraffic(o.browserTraffic)}else assert.equal(o.cloudModelCalls,0);assert.equal(o.differentVersionUpdate,false);assert.equal(o.uninstallSelectionRefusal,true);assert.equal(o.uninstallFailure,undefined)
  for(const k of ['explorerSetupDoubleClick','explorerShortcutDoubleClick','sharePointEnterprise'])assert.equal(o[k],false)
  assert(o.normalCleanupUnconfirmed===undefined||o.normalCleanupUnconfirmed===false)
  assert(!Object.hasOwn(o,'historicalDistributionUnchanged'))
@@ -205,14 +206,14 @@ export function verifyCanonicalCandidate(env,r){
  assert.deepEqual(fresh.observations.relocatedPythonSignatures,r.pythonSignatures);assert.equal(r.pythonSignatures.length,3)
  for(const sig of r.pythonSignatures){assert.equal(sig.status,'Valid');assert.match(sig.subject,/(^|,\s*)CN=Python Software Foundation(,|$)/i);assert(hash(sig.sha256));assert.match(sig.thumbprint,/^[0-9a-f]{40}$/i)}
  assert.deepEqual(fresh.observations.relocatedNodePublisher,{status:'Valid',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'});assert.equal(delivery.files['node.exe'].sha256,'86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6')
- return {profileSchema:2,source,sourceTree:identity.tree,acceptedUpdateQualification:identity.acceptedUpdateQualification,manifestSha256,archiveSha256:inner.sha256,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,delivery:delivery.delivery,seedPackages:cohort.packages.map(p=>({name:p.name,version:p.version,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256})),nativeChecks:[...canonicalFreshChecks],freshDisposableDefault:true,foreignFixturePreserved:true,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false,uninstallSelectionRefusal:true,officeFixtureOmitted,noticeInventory,ordinaryNoFixture:true,review:'HOLD',upgradeQualified:false,releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,candidateOnly:true}
+ return {profileSchema:2,source,sourceTree:identity.tree,acceptedUpdateQualification:identity.acceptedUpdateQualification,manifestSha256,archiveSha256:inner.sha256,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,delivery:delivery.delivery,seedPackages:cohort.packages.map(p=>({name:p.name,version:p.version,archiveSha256:p.sha256,memberRosterSha256:p.memberRosterSha256})),nativeChecks:[...canonicalFreshChecks],freshDisposableDefault:true,foreignFixturePreserved:true,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false,uninstallSelectionRefusal:true,officeFixtureOmitted,noticeInventory,ordinaryNoFixture:true,browserTraffic:fresh.observations.browserTraffic,review:'HOLD',upgradeQualified:false,releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,candidateOnly:true}
 }
 // Never emit local audit rows; independently bind its bounded counts to the
 // just-verified same-run native proof. Review decisions are not part of this gate.
 export function verifyFinalByteAudit(a,proof,env){
  const canonical=proof.profileSchema===2
  assert.equal(a.schema,'pair-community-exact-final-byte-audit/v'+(canonical?2:1))
- if(canonical){assert.equal(a.profileSchema,2);assert.equal(proof.review,'HOLD');assert.equal(proof.ordinaryNoFixture,true);for(const f of ['installAuthorized','productionActivation','redistributionAuthorized'])assert.equal(proof[f],false)}
+ if(canonical){assert.equal(a.profileSchema,2);assert.equal(proof.review,'HOLD');assert.equal(proof.ordinaryNoFixture,true);assertCanonicalGTraffic(proof.browserTraffic);for(const f of ['installAuthorized','productionActivation','redistributionAuthorized'])assert.equal(proof[f],false)}
  assert.equal(proof.source,canonical?env.PAIR_SOURCE_SHA:env.GITHUB_SHA);assert.equal(proof.run,env.GITHUB_RUN_ID);assert.equal(proof.attempt,env.GITHUB_RUN_ATTEMPT)
  assert.equal(a.sourceRevision,proof.source);assert.equal(a.outerSha256,proof.delivery.sha256);assert.equal(a.outerBytes,proof.delivery.bytes)
  assert.equal(a.innerSha256,proof.archiveSha256);assert.equal(a.manifestSha256,proof.manifestSha256)
