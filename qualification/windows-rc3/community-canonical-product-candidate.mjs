@@ -31,14 +31,24 @@ assert.equal(identity.pairCommit,process.env.PAIR_SOURCE_SHA)
 mkdirSync(receipts)
 console.log('PAIR canonical product candidate — native source verified')
 command(process.execPath,[join(root,'scripts/pair-runtime-prototype.mjs'),'assemble','--source',root,'--build',build,'--out',stage,'--receipt',receipt])
+const verifiedAssemblyManifestSha256=sha(readFileSync(join(stage,'pair-runtime-prototype.json')))
 const identityPath=join(receipts,'source-identity.json')
 command(process.execPath,[join(root,'qualification/windows-rc3/seal-delivery.mjs'),stage,receipt,nodeDir,nodeProof,identityPath,build])
 assert.deepEqual(json(identityPath),identity)
 const manifestPath=join(stage,'pair-runtime-prototype.json'),manifestBytes=readFileSync(manifestPath),manifest=JSON.parse(manifestBytes),manifestSha256=sha(manifestBytes)
+assert.equal(json(join(stage,'release-info/community-notice-provenance.json')).verifiedAssemblyManifestSha256,verifiedAssemblyManifestSha256)
+// Read the exact post-seal inventory and bounded notice/Provider metadata.
+// Do this before packing/lifecycle; it is not another native install, full-runtime verification, or build.
+let provenanceCheck
+try{
+ provenanceCheck=JSON.parse(command(python,[ '-B',join(root,'qualification/windows-rc3/community_notice_provenance.py'),root,
+  '--source-revision',identity.pairCommit,'--check-stage',stage,'--verified-inventory-sha256',manifestSha256,'--verified-assembly-sha256',verifiedAssemblyManifestSha256],
+ {timeout:180000,stdio:['ignore','pipe','ignore']}))
+}catch{throw Error('Actual relocated source/seed notice provenance refused (HOLD)')}
 const inventory=inventoryFromStage(stage);assert.equal(inventory.embeddedStandardBundles,6);assert.equal(inventory.releaseQualified,false);write('binary-inventory.json',inventory)
 command(python,[join(root,'scripts/pair-runtime-win-archive.py'),'pack',stage,innerPath])
 const inner=await fileDigest(innerPath)
-const lock={schema:2,kind:'PAIR-canonical-native-product-candidate-admission',pair:identity.pairCommit,releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,noticeReviewSha256:manifest.files['release-info/canonical-notice-review.json'].sha256,originalManifestSha256:manifestSha256,manifestSha256,archive:inner}
+const lock={schema:2,kind:'PAIR-canonical-native-product-candidate-admission',pair:identity.pairCommit,releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,noticeReviewSha256:manifest.files['release-info/canonical-notice-review.json'].sha256,noticeProvenanceSha256:manifest.files['release-info/community-notice-provenance.json'].sha256,verifiedAssemblyManifestSha256,originalManifestSha256:manifestSha256,manifestSha256,archive:inner}
 const lockPath=write('runtime-admission.json',lock)
 command(process.execPath,[join(root,'scripts/pair-win-carrier-pack.mjs'),'--inner',innerPath,'--identity',identityPath,'--runtime-lock',lockPath,'--node-dir',nodeDir,'--node-proof',nodeProof,'--out',carrier,'--python',python,'--qualification-build',build,'--qualification-receipt',receipt])
 // Exactly the ordinary carrier files, not CI scratch, profile, trust or test
@@ -49,7 +59,7 @@ const d=json(join(shared,'carrier.json')),original=json(join(carrier,'carrier.js
 assert.deepEqual(d,original);assert.deepEqual(readdirSync(shared).sort(),['carrier.json',...Object.keys(d.files)].sort())
 const actualCarrierFiles={};for(const name of Object.keys(d.files)){assert(/^[A-Za-z0-9._-]+$/.test(name)&&name!=='.'&&name!=='..');actualCarrierFiles[name]=await fileDigest(join(shared,name))}
 assert.deepEqual(actualCarrierFiles,d.files);assert.deepEqual(actualCarrierFiles['payload.zip'],inner)
-const delivery={kind:'PAIR-native-windows-canonical-product-candidate',sourceRevision:identity.pairCommit,carrierVersion:d.carrierVersion,release:d.release,files:d.files,delivery:{name:'PAIR-Community-Windows-x64-product-candidate.zip',...zip},scope:'Ordinary Community candidate; fresh install only; HOLD external distribution',releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false}
+const delivery={kind:'PAIR-native-windows-canonical-product-candidate',sourceRevision:identity.pairCommit,verifiedAssemblyManifestSha256,carrierVersion:d.carrierVersion,release:d.release,files:d.files,delivery:{name:'PAIR-Community-Windows-x64-product-candidate.zip',...zip},scope:'Ordinary Community candidate; fresh install only; HOLD external distribution',releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false}
 const deliveryPath=write('delivery-receipt.json',delivery),freshPath=join(receipts,'native-lifecycle.json')
 console.log('PAIR canonical product candidate — exact outer assembled, beginning ordinary lifecycle')
 command(python,[join(root,'scripts/pair-ci-docx.py'),fixture])
@@ -57,7 +67,7 @@ const pw=realpathSync(join(build,'upstream','node_modules','.pnpm','playwright-c
 command(join(shared,'node.exe'),[join(root,'qualification/windows-rc3/native-e2e.mjs'),shared,deliveryPath,manifestPath,fixture,scratch,freshPath],{timeout:3600000,env:{...process.env,PAIR_WEB_UI_PLAYWRIGHT:pw,PAIR_WEB_UI_BROWSER:edge}})
 assert.deepEqual(await fileDigest(outer),zip,'Exact tested outer bytes changed')
 const noticeMembers=Object.fromEntries(canonicalNoticeMembers.map(name=>[name,readFileSync(join(stage,name))]))
-const proof=verifyCanonicalCandidate(process.env,{identity,verified,manifest,manifestSha256,admission:lock,delivery,zip,inner,fresh:json(freshPath),actualDescriptor:d,actualCarrierFiles,noticeMembers,identitySha256:sha(readFileSync(identityPath)),buildSha256:sha(readFileSync(receipt)),pythonSignatures:json(join(stage,'release-info/windows-rc3-signed-components.json')).signatures})
+const proof=verifyCanonicalCandidate(process.env,{identity,verified,manifest,manifestSha256,admission:lock,delivery,zip,inner,fresh:json(freshPath),actualDescriptor:d,actualCarrierFiles,noticeMembers,provenanceCheck,identitySha256:sha(readFileSync(identityPath)),buildSha256:sha(readFileSync(receipt)),pythonSignatures:json(join(stage,'release-info/windows-rc3-signed-components.json')).signatures})
 write('native-product-candidate-proof.json',proof)
 const auditPath=join(receipts,'final-byte-audit.json')
 console.log('PAIR canonical product candidate — exact final outer byte and notice audit (HOLD)')

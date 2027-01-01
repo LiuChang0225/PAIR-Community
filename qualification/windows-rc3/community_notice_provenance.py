@@ -6,12 +6,16 @@ execution. Do not use these rows to clear any original audit flag.
 """
 import argparse
 import ast
+import copy
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
+import sys
 import tarfile
+from bisect import bisect_left
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -62,11 +66,14 @@ def digest(value):
 class ExactSource:
     """Read fixed Git blobs, not a mutable checkout or a fetched latest branch."""
 
-    def __init__(self, repo):
+    def __init__(self, repo, revision=BASE):
         self.repo = Path(repo).resolve(strict=True)
-        require(self.git("rev-parse", BASE + ":vendor/dsh").decode().strip() == DSH_TREE, "DSH_TREE")
+        require(re.fullmatch(r"[0-9a-f]{40}", revision)
+                and self.git("rev-parse", revision + "^{commit}").decode().strip() == revision, "SOURCE_REVISION")
+        self.revision = revision
+        require(self.git("rev-parse", revision + ":vendor/dsh").decode().strip() == DSH_TREE, "DSH_TREE")
         self.tree = {}
-        for entry in self.git("ls-tree", "-r", "-z", BASE).split(b"\0"):
+        for entry in self.git("ls-tree", "-r", "-z", revision).split(b"\0"):
             if not entry:
                 continue
             meta, path = entry.split(b"\t", 1)
@@ -74,10 +81,14 @@ class ExactSource:
             if typ == "blob" and mode in ("100644", "100755"):
                 self.tree[path.decode()] = oid
         self.cache = {}
-        self.tree_sha = self.git("rev-parse", BASE + "^{tree}").decode().strip()
+        self.tree_sha = self.git("rev-parse", revision + "^{tree}").decode().strip()
 
     def git(self, *args, data=None):
-        return subprocess.check_output(["git", "-C", str(self.repo), *args], input=data, timeout=60)
+        try:
+            return subprocess.check_output(["git", "-C", str(self.repo), *args], input=data,
+                                           stderr=subprocess.DEVNULL, timeout=60)
+        except subprocess.SubprocessError as exc:
+            raise ValueError("SOURCE_GIT_OBJECT_REFUSED") from exc
 
     def read_many(self, paths):
         paths = sorted(set(paths) - self.cache.keys())
@@ -190,18 +201,31 @@ def source_catalog(source):
             # may match those bytes; absent/mismatched copies stay unresolved.
             refs.append({"role": "native-system-root-original", **source.ref(BSD_LICENSE),
                          "deliveryCandidates": ["upstream/native/system/LICENSE",
-                                                "upstream/" + workspace + "/LICENSE"]})
+                                                "upstream/" + workspace + "/LICENSE",
+                                                "release-info/host-notices/dsh-native-system-BSD3.txt"]})
         rows.append({"workspacePath": workspace, "name": name, "version": version, "declaredLicense": declared,
                      "sourceManifest": original, "adaptedManifest": adapted.get(path), "ownerEvidence": owner,
                      "explicitRepositoryDirectory": exact_repo, "notices": refs,
                      "canonicalSourceLockTargets": sorted(p for p in canonical_targets
                                                           if workspace and p.startswith(workspace + "/")),
                      "termsReview": TERMS})
-    return {"schema": "pair-community-exact-dsh-source-catalog/v1", "sourceRevision": BASE,
+    return {"schema": "pair-community-exact-dsh-source-catalog/v1", "sourceRevision": source.revision,
             "sourceTree": source.tree_sha, "dshRevision": DSH_REV, "dshTree": DSH_TREE,
             "declaredPatchSources": patch_refs, "declaredPatchSetSha256": digest(patch_refs),
             "scope": "fixed source objects only; no delivered host member or terms qualification",
             "rows": rows, "termsReview": TERMS, "releaseQualified": False, "redistributionAuthorized": False}
+
+
+def prefix_rows(files, ordered_paths, prefix):
+    # Avoid scanning 70k unrelated inventory paths once per installed package.
+    # The old exact notice classifier receives the same complete prefix slice.
+    result = {}
+    for i in range(bisect_left(ordered_paths, prefix), len(ordered_paths)):
+        path = ordered_paths[i]
+        if not path.startswith(prefix):
+            break
+        result[path] = files[path]
+    return result
 
 
 def member_roster(files, prefix, roots):
@@ -217,24 +241,15 @@ def member_roster(files, prefix, roots):
     return {"memberCount": len(result), "memberSetSha256": digest(result)}
 
 
-def bind_host(source, stage, inventory_bytes, raw_audit_bytes, verified_inventory_sha, verified_audit_sha):
-    """Match exact admitted physical source path, original/adapted manifest and
-    notice bytes. Member roster binds assembly hashes; this does not rehash
-    every delivered generated file or prove its source. Call only after the
-    original native physical verifier, and never as a replacement for it.
-    Input hashes must come from the caller's verified current inventory/audit
-    receipt, not be constructed by this module as a substitute for verification.
-    """
-    require(HEX.fullmatch(verified_inventory_sha) and HEX.fullmatch(verified_audit_sha)
-            and sha(inventory_bytes) == verified_inventory_sha and sha(raw_audit_bytes) == verified_audit_sha,
-            "HOST_VERIFIED_INPUT_DIGEST")
-    catalog = source_catalog(source)
-    m, raw = audit.json_value(inventory_bytes, audit.MAX_MANIFEST), audit.json_value(raw_audit_bytes, audit.MAX_MANIFEST)
-    stage = Path(stage).resolve(strict=True)
-    require(m["pair"] == raw["sourceRevision"] == BASE and m["dsh"] == DSH_REV
+def host_scope(source, m, raw):
+    require(m["pair"] == raw["sourceRevision"] == source.revision and m["dsh"] == DSH_REV
             and m["releaseQualified"] is raw["releaseQualified"] is raw["redistributionAuthorized"] is False
             and raw["schema"] == "pair-community-candidate-notice-audit/v2"
             and m["platformScope"] == "win32-x64-canonical-standard-profile-candidate", "HOST_SCOPE")
+
+
+def host_rows(source, catalog, m, raw, reader):
+    host_scope(source, m, raw)
     files = m["files"]
     source_rows = {"upstream/" + r["workspacePath"] + "/package.json": r for r in catalog["rows"] if r["workspacePath"]}
     package_rows = m["packages"]
@@ -243,16 +258,20 @@ def bind_host(source, stage, inventory_bytes, raw_audit_bytes, verified_inventor
     roots = [p[:-len("package.json")] for p in by_manifest]
     require(len(by_manifest) == len(package_rows) == len({p.casefold() for p in by_manifest}), "HOST_DUPLICATE_PACKAGE")
     rows, seen = [], set()
+    ordered_paths = sorted(files)
     for r in raw["runtimePackages"]:
         path = audit.checked_name(r["manifest"])
         require(path in by_manifest and path not in seen, "HOST_AUDIT_PATH")
         seen.add(path)
         # Recompute the original raw row from the actual manifest and inventory.
-        body = audit.read_row(stage, files, path)
+        body = reader(path)
+        require(len(body) == files[path]["size"] and sha(body) == files[path]["sha256"], "HOST_MANIFEST_MEMBER")
         metadata = audit.json_value(body)
+        prefix = path[:-len("package.json")]
+        scoped = prefix_rows(files, ordered_paths, prefix)
         pkg = by_manifest[path]
         require((metadata["name"], metadata["version"]) == (pkg["name"], pkg["version"])
-                and audit.license_component(metadata, path, files, sha(body)) == r, "HOST_RAW_AUDIT_CHANGED")
+                and audit.license_component(metadata, path, scoped, sha(body)) == r, "HOST_RAW_AUDIT_CHANGED")
         candidate = source_rows.get(path)
         identity = "no-exact-workspace-source"
         bound = []
@@ -266,7 +285,9 @@ def bind_host(source, stage, inventory_bytes, raw_audit_bytes, verified_inventor
                     matched = []
                     for destination in set(notice["deliveryCandidates"]):
                         if destination in files:
-                            actual = audit.read_row(stage, files, destination)
+                            actual = reader(destination)
+                            require(len(actual) == files[destination]["size"] and
+                                    sha(actual) == files[destination]["sha256"], "HOST_NOTICE_MEMBER")
                             if sha(actual) == notice["sha256"]:
                                 matched.append(destination)
                     bound.append({**notice, "matchedDeliveredLocations": sorted(matched),
@@ -276,28 +297,50 @@ def bind_host(source, stage, inventory_bytes, raw_audit_bytes, verified_inventor
         elif candidate:
             identity = "source-owner-unresolved"
         rows.append({"rawAudit": r, "sourceEvidence": identity, "sourceWorkspace": candidate if identity.startswith("exact-") else None,
-                     "notices": bound, **member_roster(files, path[:-len("package.json")], roots),
+                     "notices": bound, **member_roster(scoped, prefix, roots),
                      "memberSourceEvidence": "assembly-roster-bound-generated-origin-unverified", "termsReview": TERMS})
     require(seen == set(by_manifest), "HOST_AUDIT_CLOSURE")
-    return {"schema": "pair-community-host-source-provenance-pilot/v1", "sourceRevision": BASE, "dshTree": DSH_TREE,
+    return rows
+
+
+def bind_host(source, stage, inventory_bytes, raw_audit_bytes, verified_inventory_sha, verified_audit_sha):
+    """Offline pilot: exact current verified inventory/audit pins, no full generated-file reread."""
+    require(HEX.fullmatch(verified_inventory_sha) and HEX.fullmatch(verified_audit_sha)
+            and sha(inventory_bytes) == verified_inventory_sha and sha(raw_audit_bytes) == verified_audit_sha,
+            "HOST_VERIFIED_INPUT_DIGEST")
+    catalog = source_catalog(source)
+    m, raw = audit.json_value(inventory_bytes, audit.MAX_MANIFEST), audit.json_value(raw_audit_bytes, audit.MAX_MANIFEST)
+    stage = Path(stage).resolve(strict=True)
+    rows = host_rows(source, catalog, m, raw, lambda path: audit.read_row(stage, m["files"], path))
+    return {"schema": "pair-community-host-source-provenance-pilot/v1", "sourceRevision": source.revision, "dshTree": DSH_TREE,
             "assemblyInventorySha256": sha(inventory_bytes), "rawAuditSha256": sha(raw_audit_bytes),
             "declaredPatchSetSha256": catalog["declaredPatchSetSha256"], "rows": rows, "termsReview": TERMS,
             "releaseQualified": False, "redistributionAuthorized": False,
             "scope": "host manifest/notice bytes and physical assembly member roster binding; not full member source or final ZIP verification"}
 
 
-def provider_members(archive_path, source):
-    archive_path = Path(archive_path).absolute()
-    raw = audit.read_verified(archive_path.parent, archive_path.name, archive_path.stat().st_size,
-                              PROVIDER_SHA, audit.MAX_ARCHIVE)
-    require((f"'{PROVIDER_NAME}':'{PROVIDER_SHA}'").encode() in source.read(COHORT), "PROVIDER_COHORT_PIN")
+def provider_source_inputs(source):
+    assignments = [n for n in ast.parse(source.read(PACKER)).body if isinstance(n, ast.Assign)]
+    def literal(name):
+        matches = [n for n in assignments if any(isinstance(t, ast.Name) and t.id == name for t in n.targets)]
+        require(len(matches) == 1, "PROVIDER_PACKER_CONSTANT")
+        return ast.literal_eval(matches[0].value)
+    version, previous, pins = literal("VERSION"), literal("PREVIOUS"), literal("PINS")
+    matches = re.findall(r"'@pair/llm-provider-canonical'\s*:\s*'([0-9a-f]{64})'", source.read(COHORT).decode())
+    require(len(matches) == 1 and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-[A-Za-z0-9.-]+", version),
+            "PROVIDER_COHORT_PIN")
+    return version, matches[0], previous, pins
+
+
+def provider_members(raw, source, version, archive_sha):
+    current_version, current_sha, previous, pins = provider_source_inputs(source)
+    require((version, archive_sha) == (current_version, current_sha) and len(raw) <= audit.MAX_ARCHIVE
+            and sha(raw) == archive_sha, "PROVIDER_CURRENT_ARCHIVE_PIN")
     payload = source.json(PROVIDER + "canonical-payload.lock.json")
-    require(payload["version"] == "0.4.0-community.2", "PAYLOAD_VERSION")
+    require(payload["version"] == previous == "0.4.0-community.2", "PAYLOAD_VERSION")
     lock = {p: {"mode": mode, "size": size, "sha256": h} for p, mode, size, h in payload["members"]}
     require(len(lock) == payload["memberCount"] == 18424, "PAYLOAD_ROSTER")
-    # Read the exact fixed packer output pins, not execute the packer.
-    assignments = [n for n in ast.parse(source.read(PACKER)).body if isinstance(n, ast.Assign)]
-    pins = ast.literal_eval(next(n.value for n in assignments if any(isinstance(t, ast.Name) and t.id == "PINS" for t in n.targets)))
+    # Exact reviewed packer constants above; no execution of package code.
     require(len(pins) == 6 and set(pins) - set(lock) == {"sdk-text-preview-route.mjs"}, "PROVIDER_DERIVATION")
     import io
     files, manifests, changed, found_casefold = {}, {}, [], set()
@@ -333,13 +376,22 @@ def provider_members(archive_path, source):
                     require(path != "package.json", "PROVIDER_ROOT_JSON")
                     manifests[path] = {}
     require(set(files) == set(lock) | set(pins) and set(changed) == set(pins) | {"package.json"}, "PROVIDER_PAYLOAD_CLOSURE")
-    require(manifests["package.json"]["name"] == PROVIDER_NAME and manifests["package.json"]["version"] == PROVIDER_VERSION
+    require(manifests["package.json"]["name"] == PROVIDER_NAME and manifests["package.json"]["version"] == version
             and manifests["package.json"]["license"] == "MIT", "PROVIDER_ROOT_IDENTITY")
-    return files, manifests, sorted(changed), total, raw
+    return files, manifests, sorted(changed), total
 
 
 def provider_pilot(source, archive_path):
-    files, manifests, changed, total, raw = provider_members(archive_path, source)
+    # Standalone reproducibility on the exact source-selected local portable archive.
+    version, archive_sha, _, _ = provider_source_inputs(source)
+    archive_path = Path(archive_path).absolute()
+    raw = audit.read_verified(archive_path.parent, archive_path.name, archive_path.stat().st_size,
+                              archive_sha, audit.MAX_ARCHIVE)
+    return provider_pilot_bytes(source, raw, version, archive_sha)
+
+
+def provider_pilot_bytes(source, raw, version, archive_sha):
+    files, manifests, changed, total = provider_members(raw, source, version, archive_sha)
     components, descriptors = audit.classify_manifests(manifests, files)
     roots = [r["manifest"][:-len("package.json")] for r in components if audit.package_root(r["manifest"])]
     locks = {}
@@ -360,7 +412,7 @@ def provider_pilot(source, archive_path):
                            "family": family}
     require(len(locks) == 137 and set(locks) | {"package.json"} == {r["manifest"] for r in components}, "PROVIDER_LOCK_CLOSURE")
     historical = source.json(HISTORICAL)
-    require(historical["redistributionAuthorized"] is False and historical["canonicalProviderArchiveSha256"] != PROVIDER_SHA,
+    require(historical["redistributionAuthorized"] is False and historical["canonicalProviderArchiveSha256"] != archive_sha,
             "HISTORICAL_ARCHIVE_SCOPE")
     # Existing fixed six current manifest associations; no same-name shortcut.
     pins = {(n, v): h for n, v, h in re.findall(r"\['([^']+)','([^']+)','([0-9a-f]{64})'\]", source.read(CENSUS).decode())}
@@ -374,6 +426,7 @@ def provider_pilot(source, archive_path):
         report = t.extractfile("package/THIRD-PARTY-NOTICES.txt").read()
     require(pi_notice in report and sha(report) == sha(source.read(PROVIDER + "canonical-notices.txt")), "PROVIDER_PI_NOTICE_BYTES")
     rows = []
+    ordered_paths = sorted(files)
     for r in components:
         path = r["manifest"]
         lock = locks.get(path)
@@ -414,10 +467,10 @@ def provider_pilot(source, archive_path):
                          "runtimeDeliveryLocationProposed": "release-info/PI-LICENSE.txt",
                          "currentRuntimeDeliveryVerified": False})
         rows.append({"rawAudit": r, "sourceEvidence": "exact-delivered-member-set-to-locked-registry-identity" if lock else "exact-provider-root-and-derived-payload",
-                     "registryLock": lock, **member_roster(files, path[:-len("package.json")], roots),
+                     "registryLock": lock, **member_roster(prefix_rows(files, ordered_paths, path[:-len("package.json")]), path[:-len("package.json")], roots),
                      "noticeAssociations": refs, "termsReview": TERMS})
-    return {"schema": "pair-community-provider-provenance-pilot/v1", "sourceRevision": BASE, "archiveName": PROVIDER_NAME,
-            "archiveVersion": PROVIDER_VERSION, "archiveSha256": PROVIDER_SHA, "archiveBytes": len(raw),
+    return {"schema": "pair-community-provider-provenance-pilot/v1", "sourceRevision": source.revision, "archiveName": PROVIDER_NAME,
+            "archiveVersion": version, "archiveSha256": archive_sha, "archiveBytes": len(raw),
             "memberCount": len(files), "logicalBytes": total, "memberInventorySha256": digest(files),
             "payloadLock": source.ref(PROVIDER + "canonical-payload.lock.json"), "changedVsPayloadLock": changed,
             "derivationSource": source.ref(PACKER), "cohortSource": source.ref(COHORT),
@@ -428,19 +481,273 @@ def provider_pilot(source, archive_path):
             "scope": "actual exact portable seed bytes against member selection, derived source pins, registry lock metadata and original notice evidence; no Windows delivery or terms approval"}
 
 
+# The existing G seal has precisely one reviewed product-member omission;
+# every other addition is supplementary file evidence outside this package/seed
+# projection. This contract never changes the original assembler or raw audit.
+PROOF_MEMBER = "release-info/community-notice-provenance.json"
+AUDIT_MEMBER = "release-info/community-binary-notice-audit.json"
+REVIEW_MEMBER = "release-info/canonical-notice-review.json"
+FIXTURE = "upstream/packages/skill/skill-office/tests/fixtures/encrypted.xlsx"
+FIXTURE_OMISSION = {"path": FIXTURE.removeprefix("upstream/"),
+                    "reason": "Pinned upstream Office test-only fixture outside published package files",
+                    "size": 224, "sha256": "c77b1106480e52879f95d446df8f2e901a70ce46cd925e098632383d29b83027",
+                    "packageManifestSha256": "cca16f3eb8797a5923b182ebdc6e701f9dae83316582444b0e176eee20e0fb57"}
+DELIVERY_NOTICE_SOURCES = {
+    "release-info/DSH-LICENSE.txt": DSH_LICENSE,
+    "release-info/PI-LICENSE.txt": PI_RUNTIME_NOTICE_SOURCE,
+    "release-info/host-notices/dsh-native-system-BSD3.txt": BSD_LICENSE,
+    **{"release-info/provider-notices/" + name: "qualification/windows-rc3/community-" + name
+       for name in ("aws-sdk-Apache-2.0.txt", "proxy-agent-negotiate-MIT.txt", "fast-sha256-Unlicense.txt",
+                    "standardwebhooks-MIT.txt")},
+}
+
+
+def unique_json(raw, limit=audit.MAX_MANIFEST):
+    require(len(raw) <= limit, "PROVENANCE_JSON_BOUND")
+    def pairs(entries):
+        obj = {}
+        for key, value in entries:
+            require(key not in obj, "PROVENANCE_DUPLICATE_JSON_KEY")
+            obj[key] = value
+        return obj
+    result = json.loads(raw, object_pairs_hook=pairs)
+    require(isinstance(result, dict), "PROVENANCE_JSON_TYPE")
+    return result
+
+
+def package_projection(m):
+    """Non-circular subset: package/seed files and links only; no proof or
+    later release-info/W0/Node evidence additions. Existing whole-inventory
+    verification still owns the rest of the actual bytes."""
+    files = {p: row for p, row in m["files"].items()
+             if p.startswith(("upstream/", "pair-standard-seeds/"))}
+    return {"pair": m["pair"], "dsh": m["dsh"], "packages": m["packages"], "files": files,
+            "links": m["links"], "omissions": m["omissions"], "profileStandardBundles": m["profileStandardBundles"]}
+
+
+def fixture_state(m, omitted):
+    """Do not permit a second/alias/same-byte omission or a changed Office owner."""
+    require(m["logicalBytes"] == sum(r["size"] for r in m["files"].values()), "PROJECTION_LOGICAL_BYTES")
+    owner = [r for r in m["packages"] if r["name"] == "@deepseek-ai/dsh-skill-office"]
+    require(len(owner) == 1 and owner[0]["path"] == "packages/skill/skill-office" and owner[0]["version"] == "0.4.0-rc.1",
+            "PROJECTION_OFFICE_OWNER")
+    mp = "upstream/" + owner[0]["path"] + "/package.json"
+    require(m["files"][mp]["sha256"] == FIXTURE_OMISSION["packageManifestSha256"], "PROJECTION_OFFICE_MANIFEST")
+    require(not any(p.casefold() in (FIXTURE.casefold(), mp.casefold()) or target.casefold() == FIXTURE.casefold()
+                    for p, target in m["links"].items()), "PROJECTION_OFFICE_ALIAS")
+    matching = [x for x in m["omissions"] if isinstance(x.get("path"), str)
+                and x["path"].casefold() == FIXTURE_OMISSION["path"].casefold()]
+    paths = [p for p in m["files"] if p.casefold() == FIXTURE.casefold()]
+    hashes = [p for p, r in m["files"].items() if r["sha256"] == FIXTURE_OMISSION["sha256"]]
+    if omitted:
+        require(not paths and not hashes and matching == [FIXTURE_OMISSION]
+                and m["omissions"][-1] == FIXTURE_OMISSION, "PROJECTION_OMISSION")
+    else:
+        require(paths == hashes == [FIXTURE] and not matching, "PROJECTION_ORIGINAL_FIXTURE")
+        row = m["files"][FIXTURE]
+        require(row["size"] == FIXTURE_OMISSION["size"] and row["sha256"] == FIXTURE_OMISSION["sha256"]
+                and type(row.get("mode")) is int, "PROJECTION_ORIGINAL_ROW")
+        return row
+
+
+def expected_projection(m):
+    """Given the verified original native manifest, derive just the existing
+    deterministic omission. No current archive/terms authority is created."""
+    fixture_row = fixture_state(m, False)
+    final = {**m, "files": dict(m["files"]), "omissions": m["omissions"] + [FIXTURE_OMISSION],
+             "logicalBytes": m["logicalBytes"] - fixture_row["size"]}
+    del final["files"][FIXTURE]
+    fixture_state(final, True)
+    return final, fixture_row
+
+
+def checked_member(m, reader, path, limit=audit.MAX_JSON):
+    row = m["files"][audit.checked_name(path)]
+    require(type(row["size"]) is int and 0 <= row["size"] <= limit and HEX.fullmatch(row["sha256"]),
+            "PROVENANCE_MEMBER_BOUND")
+    data = reader(path)
+    require(len(data) == row["size"] and sha(data) == row["sha256"], "PROVENANCE_ACTUAL_MEMBER")
+    return data
+
+
+def verify_notice_ledger(source, manifest, reader):
+    ledger = {}
+    for member, path in DELIVERY_NOTICE_SOURCES.items():
+        raw = checked_member(manifest, reader, member)
+        require(raw == source.read(path), "PROVENANCE_DELIVERED_NOTICE")
+        ledger[member] = {"source": source.ref(path), "size": len(raw), "sha256": sha(raw)}
+    return ledger
+
+
+def current_provider(source, m, raw, reader, ledger):
+    seed_rows = audit.canonical_seed_rows(m)
+    raw_seeds = raw["embeddedStandardArchives"]
+    require(raw.get("profileSchema") == 2 and len(raw_seeds) == len(seed_rows)
+            and all(all(a.get(k) == b[v] for k, v in (("name", "name"), ("version", "version"),
+                ("archive", "archive"), ("archiveSha256", "sha256"), ("memberRosterSha256", "memberRosterSha256"),
+                ("verifiedMembers", "memberCount"))) for a, b in zip(raw_seeds, seed_rows)), "PROVENANCE_SEED_RAW_SCOPE")
+    all_rows = raw["runtimePackages"] + [c for seed in raw_seeds for c in seed["components"]]
+    require(raw["declaredComponentCount"] == len(all_rows)
+            and raw["auxiliaryModuleDescriptorCount"] == sum(len(seed["auxiliaryModuleDescriptors"]) for seed in raw_seeds)
+            and raw["unresolvedPackageCount"] == sum(bool(r["unresolved"]) for r in all_rows), "PROVENANCE_RAW_COUNTS")
+    seed = seed_rows[0]
+    pinned = checked_member(m, reader, seed["archive"], audit.MAX_ARCHIVE)
+    proof = provider_pilot_bytes(source, pinned, seed["version"], seed["sha256"])
+    roster = unique_json(checked_member(m, reader, seed["memberRoster"], audit.MAX_MANIFEST))
+    require(roster["schema"] == 1 and roster["archiveSha256"] == seed["sha256"]
+            and roster["name"] == seed["name"] and roster["version"] == seed["version"]
+            and roster["memberCount"] == seed["memberCount"] == proof["memberCount"]
+            and roster["logicalBytes"] == proof["logicalBytes"]
+            and digest(roster["files"]) == proof["memberInventorySha256"], "PROVENANCE_PROVIDER_ROSTER")
+    old_raw = raw["embeddedStandardArchives"][0]
+    require(old_raw["archiveSha256"] == seed["sha256"] and old_raw["memberRosterSha256"] == seed["memberRosterSha256"]
+            and old_raw["components"] == proof["rawAudit"]["components"]
+            and old_raw["auxiliaryModuleDescriptors"] == proof["rawAudit"]["auxiliaryModuleDescriptors"], "PROVENANCE_PROVIDER_RAW_AUDIT")
+    for row in proof["rows"]:
+        for notice in row["noticeAssociations"]:
+            location = notice.get("runtimeDeliveryLocationProposed")
+            if location:
+                require(ledger[location]["sha256"] == notice["sha256"], "PROVENANCE_PROVIDER_NOTICE_LINK")
+                notice["currentRuntimeDeliveryVerified"] = True
+    proof["currentSeedMemberRosterSha256"] = seed["memberRosterSha256"]
+    return proof
+
+
+def provenance_rows(source, m, raw, reader):
+    catalog = source_catalog(source)
+    ledger = verify_notice_ledger(source, m, reader)
+    host = host_rows(source, catalog, m, raw, reader)
+    provider = current_provider(source, m, raw, reader, ledger)
+    return {"sourceTree": source.tree_sha, "dshTree": DSH_TREE,
+            "declaredPatchSetSha256": catalog["declaredPatchSetSha256"],
+            "noticeLedger": ledger, "hostRows": host, "provider": provider,
+            "remainingLayers": "raw-audit-only-source-and-terms-unresolved",
+            "termsReview": TERMS, "sourceAndTermsReviewOutstanding": True,
+            "releaseQualified": False, "redistributionAuthorized": False, "publicTransportAuthorized": False}
+
+
+def seal_provenance(source, stage, verified_assembly_sha, verified_raw_audit_sha, appended_notices):
+    """Called after actual native verify + exact omission + notice writes,
+    while the original verified assembly manifest remains physically on disk."""
+    stage = Path(stage).resolve(strict=True)
+    name = "pair-runtime-prototype.json"
+    original = audit.read_verified(stage, name, (stage / name).stat().st_size,
+                                   verified_assembly_sha, audit.MAX_MANIFEST)
+    raw_bytes = audit.read_verified(stage, AUDIT_MEMBER, (stage / AUDIT_MEMBER).stat().st_size,
+                                    verified_raw_audit_sha, audit.MAX_MANIFEST)
+    m, raw = unique_json(original), unique_json(raw_bytes)
+    host_scope(source, m, raw)
+    final, fixture_row = expected_projection(m)
+    require(m["provenance"]["dshTree"] == DSH_TREE, "PROVENANCE_DSH_TREE")
+    require(not os.path.lexists(stage / FIXTURE), "PROVENANCE_FIXTURE_PRESENT")
+    require(set(appended_notices) == set(DELIVERY_NOTICE_SOURCES)
+            and not any(p in m["files"] or p in m["links"] for p in appended_notices), "PROVENANCE_NOTICE_APPEND_CLOSURE")
+    for path, row in appended_notices.items():
+        require(set(row) == {"size", "sha256", "mode"} and type(row["mode"]) is int, "PROVENANCE_NOTICE_APPEND_ROW")
+        final["files"][path] = row
+    # No full manifest rehash or second native build. Check just actual manifest,
+    # source notice and bounded Provider/roster members against their rows.
+    def reader(path):
+        limit = audit.MAX_ARCHIVE if path == final["profileStandardBundles"]["packages"][0]["archive"] else audit.MAX_MANIFEST
+        return audit.read_row(stage, final["files"], path, limit)
+    facts = provenance_rows(source, final, raw, reader)
+    return {"schema": "pair-community-sealed-notice-provenance/v1", "sourceRevision": source.revision,
+            "verifiedAssemblyManifestSha256": verified_assembly_sha, "verifiedRawAuditSha256": verified_raw_audit_sha,
+            "originalPackageProjectionSha256": digest(package_projection(m)),
+            "finalPackageProjectionSha256": digest(package_projection(final)),
+            "officeOmission": FIXTURE_OMISSION, "originalFixtureFileRow": fixture_row,
+            **facts}
+
+
+def verify_sealed_provenance(source, m, reader, verified_assembly_sha):
+    """Shared cold-stage/final-inner-zip check. Recompute exact projection,
+    original pre-omission projection, raw rows, current source and actual
+    notice/portable Provider associations. No broad physical scan beyond
+    the existing verifier/ZIP audit; bounded package metadata + Provider."""
+    fixture_state(m, True)
+    require(m["provenance"]["dshTree"] == DSH_TREE, "PROVENANCE_DSH_TREE")
+    proof_bytes = checked_member(m, reader, PROOF_MEMBER, audit.MAX_MANIFEST)
+    proof_sha = sha(proof_bytes)
+    require(HEX.fullmatch(verified_assembly_sha)
+            and [name for name, row in m["files"].items() if row["sha256"] == proof_sha] == [PROOF_MEMBER]
+            and [name for name in m["files"] if name.casefold() == PROOF_MEMBER.casefold()] == [PROOF_MEMBER]
+            and not any(name.casefold() == PROOF_MEMBER.casefold() or target.casefold() == PROOF_MEMBER.casefold()
+                        for name, target in m["links"].items()), "PROVENANCE_MEMBER_UNIQUENESS")
+    raw_bytes = checked_member(m, reader, AUDIT_MEMBER, audit.MAX_MANIFEST)
+    review_bytes = checked_member(m, reader, REVIEW_MEMBER)
+    proof = unique_json(proof_bytes)
+    raw = unique_json(raw_bytes)
+    review = unique_json(review_bytes)
+    require(review["schema"] == "pair-community-canonical-notice-review/v2" and review["sourceRevision"] == source.revision
+            and review["review"] == "HOLD" and review["sourceAndTermsReviewOutstanding"] is True
+            and review["provenanceSha256"] == proof_sha
+            and review["assemblyManifestSha256"] == proof["verifiedAssemblyManifestSha256"] == verified_assembly_sha
+            and sha(raw_bytes) == proof["verifiedRawAuditSha256"]
+            and review["unresolvedPackageCount"] == raw["unresolvedPackageCount"]
+            and all(review[k] is False for k in ("releaseQualified", "publicTransportAuthorized", "redistributionAuthorized")),
+            "PROVENANCE_SEALED_REVIEW")
+    final_projection = package_projection(m)
+    original_projection = copy.deepcopy(final_projection)
+    row = proof["originalFixtureFileRow"]
+    require(proof["officeOmission"] == FIXTURE_OMISSION and set(row) == {"size", "sha256", "mode"}
+            and row["sha256"] == FIXTURE_OMISSION["sha256"] and row["size"] == FIXTURE_OMISSION["size"]
+            and type(row["mode"]) is int, "PROVENANCE_ORIGINAL_FIXTURE_ROW")
+    original_projection["files"][FIXTURE] = row
+    original_projection["omissions"] = original_projection["omissions"][:-1]
+    facts = provenance_rows(source, m, raw, reader)
+    expected = {"schema": "pair-community-sealed-notice-provenance/v1", "sourceRevision": source.revision,
+                "verifiedAssemblyManifestSha256": review["assemblyManifestSha256"],
+                "verifiedRawAuditSha256": sha(raw_bytes), "originalPackageProjectionSha256": digest(original_projection),
+                "finalPackageProjectionSha256": digest(final_projection), "officeOmission": FIXTURE_OMISSION,
+                "originalFixtureFileRow": row, **facts}
+    # This verifies independent package/seed projection closure. The full
+    # pre-seal assembly manifest SHA was observed by the original verifier;
+    # we do not claim the later final ZIP reconstructs its exact JSON bytes.
+    require(proof == expected and proof_bytes == encoded(expected), "PROVENANCE_PROJECTION_OR_ASSOCIATION")
+    return {"schema": "pair-community-sealed-notice-provenance-check/v1", "sourceRevision": source.revision,
+            "provenanceSha256": proof_sha, "rawAuditSha256": sha(raw_bytes),
+            "verifiedAssemblyManifestSha256": verified_assembly_sha,
+            "packageProjectionSha256": expected["finalPackageProjectionSha256"],
+            "sourceAndTermsReviewOutstanding": True, "releaseQualified": False, "redistributionAuthorized": False,
+            "publicTransportAuthorized": False}
+
+
+def check_stage(source, stage, verified_final_sha, verified_assembly_sha):
+    stage = Path(stage).resolve(strict=True)
+    name = "pair-runtime-prototype.json"
+    b = audit.read_verified(stage, name, (stage / name).stat().st_size, verified_final_sha, audit.MAX_MANIFEST)
+    m = unique_json(b)
+    def reader(path):
+        limit = audit.MAX_ARCHIVE if path == m["profileStandardBundles"]["packages"][0]["archive"] else audit.MAX_MANIFEST
+        return audit.read_row(stage, m["files"], path, limit)
+    return verify_sealed_provenance(source, m, reader, verified_assembly_sha)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", type=Path)
+    parser.add_argument("--source-revision", default=BASE)
     parser.add_argument("--provider-archive", type=Path)
+    parser.add_argument("--seal-stage", type=Path)
+    parser.add_argument("--check-stage", type=Path)
     parser.add_argument("--host-stage", type=Path)
     parser.add_argument("--inventory", type=Path)
     parser.add_argument("--raw-audit", type=Path)
     parser.add_argument("--verified-inventory-sha256")
     parser.add_argument("--verified-raw-audit-sha256")
+    parser.add_argument("--verified-assembly-sha256")
     args = parser.parse_args()
-    source = ExactSource(args.repo)
-    require(not (args.provider_archive and args.host_stage), "MODE")
-    if args.host_stage:
+    source = ExactSource(args.repo, args.source_revision)
+    require(sum(bool(x) for x in (args.provider_archive, args.host_stage, args.seal_stage, args.check_stage)) <= 1, "MODE")
+    if args.seal_stage:
+        require(args.verified_inventory_sha256 and args.verified_raw_audit_sha256, "SEAL_INPUT")
+        ledger = unique_json(sys.stdin.buffer.read(65537), 65536)
+        output = seal_provenance(source, args.seal_stage, args.verified_inventory_sha256,
+                                 args.verified_raw_audit_sha256, ledger)
+    elif args.check_stage:
+        require(args.verified_inventory_sha256 and args.verified_assembly_sha256, "CHECK_INPUT")
+        output = check_stage(source, args.check_stage, args.verified_inventory_sha256, args.verified_assembly_sha256)
+    elif args.host_stage:
         require(args.inventory and args.raw_audit and args.verified_inventory_sha256 and args.verified_raw_audit_sha256,
                 "HOST_INPUT")
         require(args.inventory.stat().st_size <= audit.MAX_MANIFEST
@@ -451,7 +758,9 @@ def main():
         output = provider_pilot(source, args.provider_archive)
     else:
         output = source_catalog(source)
-    print(encoded(output).decode(), end="")
+    # Seal pins the exact emitted UTF-8 bytes. Text stdout on a Windows
+    # pipe can translate newlines or use a locale codec; never use it here.
+    sys.stdout.buffer.write(encoded(output))
 
 
 if __name__ == "__main__":

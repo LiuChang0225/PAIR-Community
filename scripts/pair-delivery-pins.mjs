@@ -19,6 +19,7 @@ export function assertCanonicalProductAdmission(identity,m,lock){
  const identitySha=createHash('sha256').update(JSON.stringify(identity,null,2)+'\n').digest('hex')
  assert.equal(m.files['release-info/source-identity.json']?.sha256,identitySha,'Sealed product source identity differs')
  assert(sha.test(lock.noticeReviewSha256));assert.equal(m.files['release-info/canonical-notice-review.json']?.sha256,lock.noticeReviewSha256,'Sealed notice review differs')
+ assert(sha.test(lock.verifiedAssemblyManifestSha256));assert(sha.test(lock.noticeProvenanceSha256));assert.equal(m.files['release-info/community-notice-provenance.json']?.sha256,lock.noticeProvenanceSha256,'Sealed notice provenance differs')
  for(const name of ['release-info/community-binary-notice-audit.json','release-info/runtime-sbom.json'])assert(sha.test(m.files[name]?.sha256),'Missing actual candidate notice evidence')
 }
 export function makeCarrierPins(identity,m,lock,actual){

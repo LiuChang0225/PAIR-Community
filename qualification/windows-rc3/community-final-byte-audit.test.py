@@ -72,11 +72,13 @@ class Tests(unittest.TestCase):
    self.assertEqual(result['magicCounts']['wasm'],1);self.assertEqual(result['magicCounts']['font'],1)
    self.assertEqual(result['packageUnresolved'][0]['reasonCodes'],['no-package-local-notice-located'])
    raw=json.dumps(result);self.assertNotIn('never-emit-this-path',raw);self.assertNotIn('renamed.bin',raw)
- def test_schema2_exact_six_outer_and_nested_audit_remains_HOLD(self):
+ def test_schema2_exact_six_without_current_provenance_refuses(self):
+  # The old artificial six-archive fixture is not a current sealed proof.
+  # The separate real portable-Provider + synthetic host projection test
+  # exercises successful proof verification without asserting Windows G.
   with tempfile.TemporaryDirectory() as d:
-   result=a.audits(*self.candidate(Path(d).resolve(),canonical=True));self.assertEqual(result['schema'],'pair-community-exact-final-byte-audit/v2');self.assertEqual(result['profileSchema'],2)
-   for key in ('releaseQualified','publicTransportAuthorized','redistributionAuthorized'):self.assertFalse(result[key])
-   self.assertTrue(result['sourceAndTermsReviewOutstanding'])
+   with self.assertRaisesRegex(a.Refused,'PROVENANCE_MEMBER_MISSING'):
+    a.audits(*self.candidate(Path(d).resolve(),canonical=True))
   for bad in ('audit-roster','wrong-name','five','wrong-scope','extra','changed'):
    with tempfile.TemporaryDirectory() as d:
     with self.assertRaises(a.Refused):a.audits(*self.candidate(Path(d).resolve(),bad,canonical=True))

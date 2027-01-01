@@ -58,8 +58,9 @@ export const originalNoticeSources=Object.freeze({
 })
 export const noticeMembers=Object.freeze([...Object.keys(originalNoticeSources),sourceRouteMember,auditMember,sbomMember,...hostNoticeMembers])
 const noticeTemplateSource='qualification/windows-rc3/community-binary-notices.md'
-export const canonicalNoticeMembers=Object.freeze([...noticeMembers,'release-info/canonical-notice-review.json'])
-function verifyNoticeEvidence(actual,manifest,cohort,source,canonical=false){
+const provenanceMember='release-info/community-notice-provenance.json'
+export const canonicalNoticeMembers=Object.freeze([...noticeMembers,provenanceMember,'release-info/canonical-notice-review.json'])
+function verifyNoticeEvidence(actual,manifest,cohort,source,canonical=false,provenanceCheck){
  const expected=canonical?canonicalNoticeMembers:noticeMembers
  assert.deepEqual(Object.keys(actual).sort(),[...expected].sort(),'Missing/extra candidate notice receipt member')
  for(const key of expected){
@@ -122,13 +123,32 @@ function verifyNoticeEvidence(actual,manifest,cohort,source,canonical=false){
  }
  const census=communityNoticeCensus(audit,provider,actual)
  if(canonical){
-   const review=parse('release-info/canonical-notice-review.json');assert.equal(review.schema,'pair-community-canonical-notice-review/v2');assert.equal(review.sourceRevision,source);assert(hash(review.assemblyManifestSha256));assert.equal(review.historicalHostApplicability,hostSupplementalNoticeEvidence.historicalHostApplicability)
+   const provenance=parse(provenanceMember)
+   const review=parse('release-info/canonical-notice-review.json');
+   assert.equal(review.provenanceSha256,sha(actual[provenanceMember]))
+   assert.equal(provenance.verifiedRawAuditSha256,sha(actual[auditMember]))
+   assert.equal(provenance.verifiedAssemblyManifestSha256,review.assemblyManifestSha256)
+   assert.deepEqual(provenance.hostRows.map(row=>row.rawAudit),audit.runtimePackages)
+   assert.deepEqual(provenance.provider.rawAudit.components,audit.embeddedStandardArchives[0].components)
+   assert.deepEqual(provenance.provider.rawAudit.auxiliaryModuleDescriptors,audit.embeddedStandardArchives[0].auxiliaryModuleDescriptors)
+   assert.equal(provenance.provider.archiveSha256,cohort.packages[0].sha256)
+   assert.equal(provenance.provider.currentSeedMemberRosterSha256,cohort.packages[0].memberRosterSha256)
+   assert.equal(provenance.sourceRevision,source);assert.equal(provenance.releaseQualified,false)
+   assert.equal(provenance.sourceAndTermsReviewOutstanding,true);assert.equal(provenance.redistributionAuthorized,false)
+   assert.equal(provenanceCheck?.schema,'pair-community-sealed-notice-provenance-check/v1')
+   assert.deepEqual(provenanceCheck,{
+     schema:'pair-community-sealed-notice-provenance-check/v1',sourceRevision:source,
+     provenanceSha256:sha(actual[provenanceMember]),rawAuditSha256:sha(actual[auditMember]),
+     verifiedAssemblyManifestSha256:review.assemblyManifestSha256,packageProjectionSha256:provenance.finalPackageProjectionSha256,
+     sourceAndTermsReviewOutstanding:true,releaseQualified:false,redistributionAuthorized:false,publicTransportAuthorized:false
+   });assert(hash(provenanceCheck.packageProjectionSha256))
+   assert.equal(review.schema,'pair-community-canonical-notice-review/v2');assert.equal(review.sourceRevision,source);assert(hash(review.assemblyManifestSha256));assert.equal(review.historicalHostApplicability,hostSupplementalNoticeEvidence.historicalHostApplicability)
    assert.equal(review.providerWholeArchiveMatched,census.summary.providerWholeArchiveMatched);assert.equal(review.providerPriorManifestAssociationsOnly,census.summary.providerPriorManifestAssociationsOnly);assert.equal(review.providerSupplementLinkedRows,census.summary.providerSupplementLinkedRows);assert.equal(review.unresolvedPackageCount,audit.unresolvedPackageCount)
    assert.equal(review.review,'HOLD');assert.equal(review.sourceAndTermsReviewOutstanding,true);for(const k of ['publicTransportAuthorized','redistributionAuthorized','releaseQualified'])assert.equal(review[k],false)
  }
  return {exactRelocatedMembers:true,officeIdentityMatched:true,embeddedArchives:cohort.packages.length,
    declaredComponents:audit.declaredComponentCount,auxiliaryDescriptors:auxiliary,unresolvedPackages:audit.unresolvedPackageCount,
-   noticeCensus:census.summary,noticePages:census.pages,hostSupplementalNoticeEvidence,releaseQualified:false,redistributionAuthorized:false}
+   noticeCensus:census.summary,noticePages:census.pages,hostSupplementalNoticeEvidence,...(canonical?{noticeProvenance:provenanceCheck}:{}),releaseQualified:false,redistributionAuthorized:false}
 }
 
 function lifecycle(v,source,manifest,archive,canonical=false){
@@ -201,7 +221,9 @@ export function verifyCanonicalCandidate(env,r){
  assert.equal(delivery.kind,'PAIR-native-windows-canonical-product-candidate');assert.equal(delivery.sourceRevision,source);assert.deepEqual(delivery.release,proof.release);assert.equal(delivery.delivery.name,'PAIR-Community-Windows-x64-product-candidate.zip');assert.deepEqual(delivery.delivery,{name:delivery.delivery.name,...zip});assert(hash(zip.sha256)&&size(zip.bytes))
  for(const flag of ['releaseQualified','redistributionAuthorized','productionActivation','installAuthorized'])assert.equal(delivery[flag],false)
  assert.equal(actualDescriptor.kind,'PAIR-Windows-one-click-carrier');assert.equal(actualDescriptor.schema,1);assert.equal(actualDescriptor.carrierSourceRevision,source);assert.deepEqual(actualDescriptor.release,delivery.release);assert.deepEqual(actualDescriptor.files,delivery.files);assert.deepEqual(actualCarrierFiles,delivery.files);assert.deepEqual(delivery.files['payload.zip'],inner)
- const officeFixtureOmitted=verifyCommunityOfficeFixtureOmitted(manifest),noticeInventory=verifyNoticeEvidence(r.noticeMembers,manifest,cohort,source,true)
+ const officeFixtureOmitted=verifyCommunityOfficeFixtureOmitted(manifest),noticeInventory=verifyNoticeEvidence(r.noticeMembers,manifest,cohort,source,true,r.provenanceCheck)
+ assert.equal(noticeInventory.noticeProvenance.verifiedAssemblyManifestSha256,admission.verifiedAssemblyManifestSha256)
+ assert.equal(delivery.verifiedAssemblyManifestSha256,admission.verifiedAssemblyManifestSha256)
  lifecycle(fresh,source,manifestSha256,inner.sha256,true)
  assert.deepEqual(fresh.observations.relocatedPythonSignatures,r.pythonSignatures);assert.equal(r.pythonSignatures.length,3)
  for(const sig of r.pythonSignatures){assert.equal(sig.status,'Valid');assert.match(sig.subject,/(^|,\s*)CN=Python Software Foundation(,|$)/i);assert(hash(sig.sha256));assert.match(sig.thumbprint,/^[0-9a-f]{40}$/i)}
@@ -229,6 +251,12 @@ export function verifyFinalByteAudit(a,proof,env){
  const provenance=['dsh-montserrat','official-pinned-skill-shadcn','verified-office-upstream-byte','verified-official-node-byte','verified-w0-original-byte','sealed-w0-path-scope','office-path-scope','node-path-scope','sealed-seed-archive','sealed-seed-member-scope','sealed-candidate-member']
  const packageReasons=['unclassified-package-identity','missing-or-unclassified-license-declaration','license-expression-or-special-terms-review','no-package-local-notice-located','unclassified-nested-package-manifest']
  const safeCounts=(obj,allowed)=>{assert(obj&&typeof obj==='object'&&!Array.isArray(obj));for(const [k,v] of Object.entries(obj)){assert(allowed.includes(k)&&count(v))}return Object.fromEntries(Object.entries(obj).sort(([a],[b])=>a.localeCompare(b)))}
+ if(canonical){
+   assert.deepEqual(a.noticeProvenance,proof.noticeInventory.noticeProvenance)
+   assert.equal(a.noticeProvenance?.schema,'pair-community-sealed-notice-provenance-check/v1')
+   assert.equal(a.noticeProvenance.sourceRevision,proof.source);assert(hash(a.noticeProvenance.provenanceSha256))
+   assert.equal(a.noticeProvenance.releaseQualified,false);assert.equal(a.noticeProvenance.sourceAndTermsReviewOutstanding,true)
+ }
  const magicCounts=safeCounts(a.magicCounts,kinds),findingCounts=safeCounts(a.findingCounts,reasons)
  assert(Array.isArray(a.findings)&&a.findings.length<=20000)
  const actualCounts={}
@@ -242,7 +270,7 @@ export function verifyFinalByteAudit(a,proof,env){
    const x=a.sourceAssetInventory[key];assert(count(x.matchingAssets)&&count(x.matchingNotices,expected)&&x.expectedNotices===expected);assert.equal(x.sourceNoticePresentWhenUsed,x.matchingAssets===0||x.matchingNotices===expected)
    sourceAssetInventory[key]={matchingAssets:x.matchingAssets,matchingNotices:x.matchingNotices,expectedNotices:expected,sourceNoticePresentWhenUsed:x.sourceNoticePresentWhenUsed}
  }
- return {result:'exact-final-byte-evidence-only',...(canonical?{profileSchema:2,review:'HOLD'}:{}),source:proof.source,run:proof.run,attempt:proof.attempt,outerSha256:a.outerSha256,outerBytes:a.outerBytes,innerSha256:a.innerSha256,manifestSha256:a.manifestSha256,recursiveScannedMembers:a.recursiveScannedMembers,recursiveExpandedBytes:a.recursiveExpandedBytes,magicCounts,findingCounts,unresolvedPackages:a.packageUnresolved.length,uninstallSelectionRefusal:true,officeFixtureOmitted:true,sourceAssetInventory,sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
+ return {result:'exact-final-byte-evidence-only',...(canonical?{profileSchema:2,review:'HOLD',noticeProvenance:a.noticeProvenance}:{}),source:proof.source,run:proof.run,attempt:proof.attempt,outerSha256:a.outerSha256,outerBytes:a.outerBytes,innerSha256:a.innerSha256,manifestSha256:a.manifestSha256,recursiveScannedMembers:a.recursiveScannedMembers,recursiveExpandedBytes:a.recursiveExpandedBytes,magicCounts,findingCounts,unresolvedPackages:a.packageUnresolved.length,uninstallSelectionRefusal:true,officeFixtureOmitted:true,sourceAssetInventory,sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
 }
 async function physicalFile(path){const s=await lstat(path);assert(s.isFile()&&!s.isSymbolicLink()&&await realpath(path)===path);return s}
 async function digestFile(path){const s=await physicalFile(path),h=createHash('sha256');for await(const chunk of createReadStream(path))h.update(chunk);return {bytes:s.size,sha256:h.digest('hex')}}

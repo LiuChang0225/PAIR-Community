@@ -1,4 +1,4 @@
-# R4 offline notice provenance pilot (not a seal or release gate)
+# Notice provenance: R4 offline pilot + packaging-only integration candidate
 
 This qualification-only source candidate keeps three independent facts:
 **raw package audit**, **exact source/notice linkage**, and **terms review**.
@@ -66,26 +66,56 @@ changed notice refusals, identical name at wrong path, modified manifest,
 unproven owner, substituted inventory receipt, changed raw flag, wrong
 upstream, duplicate rows and changed physical manifest.
 
-## Next real host step — still HOLD
+## Packaging-only integration candidate — still HOLD
 
-The host binder accepts the actual **already verified** current inventory
-and raw-audit bytes plus their independent expected SHA-256 pins. It
-recomputes each host package metadata row from the physical manifest,
-matches only exact original/adapted source path and digest, and reads any
-proposed delivered notice path against its inventory digest and source
-bytes. The physical member roster digest excludes nested package roots.
-It binds assembly file hashes; it does not rehash every generated host
-member or establish corresponding source for those bytes. A changed
-inventory gets a different identity, never the previous receipt's proof.
-The caller must obtain both input hashes from existing actual native
-verification, not self-authorize by hashing a substituted input.
+The fixed R4 direct CLI above remains reproducible. The new canonical G
+packaging path takes the **actual reviewed Community revision** and selects
+the provider version and SHA from that revision's existing cohort and
+packer constants, comparing the actual seed bytes and all selected members.
+It refuses an unsupported source/seed derivation; an old alpha.20 proof
+cannot qualify a different alpha.21 archive. No live new Windows archive
+has been qualified here.
 
-There is no real R4 Windows stage/final ZIP in this pilot. The R4-only
-binder has not been wired into sealing, SBOM, admission or final byte
-audit. A reviewed future exact source revision and its verified same-job
-current physical host inventory (including aggregate notice files) are
-required before using it as the next build's early diagnostic. The 428
-preliminary raw flags, actual Windows lifecycle and final outer recursive
-byte, native-component/source, retention/transport/privacy, and terms
-review gates remain separate. No changes to the existing product
-candidate allowlist or gate are made here.
+The existing seal reuses the already verified original physical assembly
+manifest and raw audit (exact SHA-256). It performs the existing separately
+verified Office fixture omission, and adds the existing original source
+notices. Before the final manifest is written, the provenance resolver
+independently derives the package/seed file-and-link projection by that
+**one** exact omission, then verifies actual appended notice bytes against
+source and inventory. It adds just one `release-info/community-notice-provenance.json`.
+The existing notice-review digest and builder-only admission now require
+this actual member digest. The projection excludes subsequent non-package
+seal additions, including its own proof, so no self-referential hash or
+second full runtime scan is introduced. Original assembly SHA is an
+observed verified input retained independently by the candidate orchestrator
+immediately after the assembler, before calling seal. The actual same-run
+admission/delivery receipt and stage/final verifier must agree with this
+independently observed hash, not just the proof's own field. This is not a
+claim that the final ZIP reconstructs the complete original JSON bytes.
+
+The candidate rechecks the same actual sealed stage before packing and
+lifecycle; the existing fresh-receipt path consumes its exact check and
+actual relocated notice member bytes. Both reuse the same package metadata
+and bounded portable Provider resolver. The existing final-byte audit verifies
+the independently
+observed **inner ZIP** provenance member and recomputes its projected package
+identity (including reversed exact omission), source linkage, raw rows,
+current seed roster and notice delivery. It reuses the captured portable
+Provider member bytes from the existing scan and reads only bounded
+additional metadata, not another whole-runtime scan. Unknown source owners,
+other seed/native components, generated member correspondence and all
+terms remain explicit **HOLD**. No raw flag is cleared. Only exact new
+qualification/source paths enter the existing G packaging path allowlist;
+no product/runtime path exemption or prior F qualification substitution.
+
+Focused evidence includes the actual old pinned portable Provider inside
+a disposable **synthetic host/other-seed** fixture and synthetic outer/inner
+ZIP. The original Office fixture is physically omitted; the exact
+projection and actual inner proof pass. A substituted proof with
+regenerated synthetic archive/receipt hashes, forged independent original
+assembly digest, duplicate proof or wrong appended notice bytes, wrong source/seed, wrong or
+second omission, unexpected removed member, copied omitted bytes, changed
+raw flags, or duplicate owner rows refuses. Current product release, actual
+Windows host/ZIP/signatures, old profiles, remaining source coverage and
+independent terms review are still unqualified. Preserve the original
+full Windows lifecycle+final-byte gate on the next reviewed source.
