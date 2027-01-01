@@ -793,7 +793,7 @@
       "target": "packages/client/connection/src/authentication.ts",
       "before": "13ef4c53a29e82f9ddaec163f5b74a8c18afcb29957981a5c58be400575aa38a",
       "source": "packages/host-integration/canonical-native-sources/src/packages/client/connection/src/authentication.ts",
-      "after": "be2cb9282632286055f78d919c50fe02e9e2ce25c67a66f04acab5d5184fc0fd",
+      "after": "ce66f4f281a97e1d87dd05a58fcab32ea234dc6d6450897d54c800ae5b466e6a",
       "origin": {
         "acceptedLane": "M25",
         "owner": "@deepseek-ai/dsh-client-connection",
@@ -1705,7 +1705,7 @@
       "target": "packages/host/authentication-token/src/index.ts",
       "before": "871b94c02e55933f0b5b78b42ec77109f4cc1746316a8f809ffcc3e5c5e72cd3",
       "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/index.ts",
-      "after": "aaf203ef55c1f846db12680ea137c4909f18cfaa171f014d12c03404c6046281",
+      "after": "ecb52990316ae19413a8db705b709e43de766a68bbc0ee656601608ad666acd7",
       "origin": {
         "acceptedLane": "M23",
         "owner": "@deepseek-ai/dsh-host-authentication-token",

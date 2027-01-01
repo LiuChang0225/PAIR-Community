@@ -185,6 +185,19 @@ const handoffActions=new Set(['handoff-arm','handoff-start','handoff-final-read'
 const armDiagnosticPhases=new Set(['active-attempt','owner-input','native-client','native-client-binding','stage-binding','product-owners','business-owners'])
 const armDiagnosticCodes=new Set(['refused','PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_BLANK_OWNER_UNCONFIRMED','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
 const handoffPhase=new Set(['armed','starting','refused','unknown','terminal'])
+// Bounded, body-free observations of ordinary status polls (not explicit
+// final read). A refused native status is meaningful even without JSON.
+export function createNativeStatusHttpObservation(){
+ let requests=0,networkFailures=0
+ const responses={200:0,400:0,401:0,403:0,409:0,503:0,other:0}
+ const bounded=n=>Math.min(512,n+1)
+ return Object.freeze({
+  request(){requests=bounded(requests)},
+  response(status){if(!Number.isInteger(status)||status<100||status>599)return;const key=Object.hasOwn(responses,status)?status:'other';responses[key]=bounded(responses[key])},
+  failed(){networkFailures=bounded(networkFailures)},
+  snapshot(){return {requests,responses:{...responses},networkFailures}},
+ })
+}
 export function createNativeHandoffHttpObservation(){
  const rows=Object.fromEntries([...handoffActions].map(action=>[action,{requests:0,responses:[],networkFailures:0}]))
  return Object.freeze({
@@ -250,7 +263,7 @@ async function openContext({chromium,browserExe,userData,url}){
   args:['--disable-background-networking','--disable-sync','--disk-cache-size=1048576','--media-cache-size=1048576'],
   viewport:{width:1440,height:900},locale:'en-US',serviceWorkers:'block'})
  const p=ctx.pages()[0]??await ctx.newPage();p.setDefaultTimeout(60000)
- const events=[],stagedOwner=createStagedOwnerObservation(),snapshots=new Map(),sendObserver=createNativeSendObserver(),handoffWire=createNativeHandoffWireObservation(),handoffHttp=createNativeHandoffHttpObservation();let remote=0,physical=0,navigations=0,pageErrors=0
+ const events=[],stagedOwner=createStagedOwnerObservation(),snapshots=new Map(),sendObserver=createNativeSendObserver(),handoffWire=createNativeHandoffWireObservation(),handoffHttp=createNativeHandoffHttpObservation(),statusHttp=createNativeStatusHttpObservation();let remote=0,physical=0,navigations=0,pageErrors=0
  const handoffAction=request=>{
   const u=new URL(request.url()),action=u.pathname.slice(u.pathname.lastIndexOf('/')+1)
   if(request.method()!=='POST'||u.origin!==origin||u.pathname!=='/api/pair-enterprise-update-qualification/'+action)return undefined
@@ -259,8 +272,9 @@ async function openContext({chromium,browserExe,userData,url}){
   }
   return handoffActions.has(action)&&action!=='handoff-final-read'?action:undefined
  }
- p.on('request',r=>handoffHttp.request(handoffAction(r)))
- p.on('requestfailed',r=>handoffHttp.failed(handoffAction(r)))
+ const ordinaryStatus=request=>request.method()==='POST'&&new URL(request.url()).origin===origin&&new URL(request.url()).pathname==='/api/pair-enterprise-update-qualification/handoff-status'&&handoffAction(request)!=='handoff-final-read'
+ p.on('request',r=>{handoffHttp.request(handoffAction(r));if(ordinaryStatus(r))statusHttp.request()})
+ p.on('requestfailed',r=>{handoffHttp.failed(handoffAction(r));if(ordinaryStatus(r))statusHttp.failed()})
  p.on('pageerror',()=>{pageErrors=Math.min(99,pageErrors+1)})
  await ctx.route('**/*',r=>{
   const u=new URL(r.request().url())
@@ -284,6 +298,7 @@ async function openContext({chromium,browserExe,userData,url}){
   const u=new URL(r.url())
   if(u.origin!==origin||!u.pathname.startsWith('/api/pair-enterprise-update-qualification/'))return
   const action=handoffAction(r.request())
+  if(ordinaryStatus(r.request()))statusHttp.response(r.status())
   if(!r.ok()&&!action)return
   // Non-2xx arm/start headers are retained even if body parsing never
   // completes. Ordinary successful observation remains the existing record.
@@ -292,7 +307,7 @@ async function openContext({chromium,browserExe,userData,url}){
   if(r.ok())stagedOwner.observe(u.pathname.slice(u.pathname.lastIndexOf('/')+1),body)
  })
  const stats=()=>({remote,sends:sendObserver.count(),physical,navigations})
- return {ctx,p,origin,events,stagedOwner,snapshots,stats,handoffWire,handoffHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
+ return {ctx,p,origin,events,stagedOwner,snapshots,stats,handoffWire,handoffHttp,statusHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
 }
 async function openNative(view,url){
  const p=view.p
@@ -445,7 +460,7 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   return {seeded,origin:view.origin,observed,automaticReload:true,sameOriginDraft:true,noSend:true,physicalConnections:view.stats().physical}
  }catch(e){
   const planned=dialog?classifyVisiblePlannedStatus(await dialog.getByRole('status').allTextContents().catch(()=>[])):'not-visible'
-  console.error('PAIR native browser update proof incomplete '+JSON.stringify({stats:view.stats(),events:view.events.slice(-20),readiness:readiness??null,handoff:view.handoffHttp.snapshot(),planned,pageErrors:view.pageErrors(),pageErrorsAfterClick:pageErrorsBeforeClick===undefined?null:view.pageErrors()-pageErrorsBeforeClick}))
+  console.error('PAIR native browser update proof incomplete '+JSON.stringify({stats:view.stats(),events:view.events.slice(-20),readiness:readiness??null,handoff:view.handoffHttp.snapshot(),statusHttp:view.statusHttp.snapshot(),planned,pageErrors:view.pageErrors(),pageErrorsAfterClick:pageErrorsBeforeClick===undefined?null:view.pageErrors()-pageErrorsBeforeClick}))
   throw e
  }finally{await view.ctx.close()}
 }

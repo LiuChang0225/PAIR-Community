@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "77c0299d4f81a07ad5bbf4b28f2a41e6f7394ce1cb069d3fa946fbae9871c941",
+    "sha256": "73aaf04c019cf3230c992d3b1db5aa3b9d37d8d30dda11dd10becbc78cc76282",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -440,7 +440,7 @@
         "target": "packages/client/connection/src/authentication.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/client/connection/src/authentication.ts",
         "upstreamBeforeSha256": "13ef4c53a29e82f9ddaec163f5b74a8c18afcb29957981a5c58be400575aa38a",
-        "currentSha256": "be2cb9282632286055f78d919c50fe02e9e2ce25c67a66f04acab5d5184fc0fd"
+        "currentSha256": "ce66f4f281a97e1d87dd05a58fcab32ea234dc6d6450897d54c800ae5b466e6a"
       },
       {
         "target": "packages/client/connection/src/rpc-host.ts",
@@ -920,7 +920,7 @@
         "target": "packages/host/authentication-token/src/index.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/index.ts",
         "upstreamBeforeSha256": "871b94c02e55933f0b5b78b42ec77109f4cc1746316a8f809ffcc3e5c5e72cd3",
-        "currentSha256": "aaf203ef55c1f846db12680ea137c4909f18cfaa171f014d12c03404c6046281"
+        "currentSha256": "ecb52990316ae19413a8db705b709e43de766a68bbc0ee656601608ad666acd7"
       },
       {
         "target": "packages/host/authentication-token/src/login-management.ts",
@@ -1703,7 +1703,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "f3635f8d9f444c53e159b5b6892bc0476e17c9b6f25fce72a9ee2a2aeab13c70"
+      "sha256": "ce5e80fb667af533e5bf0fe3427316cd076966b3df57aa3eda32f04f493eca44"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

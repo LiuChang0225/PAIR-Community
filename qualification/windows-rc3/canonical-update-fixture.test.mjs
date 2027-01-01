@@ -31,7 +31,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,createNativeStatusHttpObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -44,6 +44,13 @@ function observation(phase){
   {action:'handoff-successor-status',phase,stageGeneration:u1,releaseIdentity:f.releaseIdentity,attemptId:u2,carrierGeneration:u3,installAuthorized:false}
  ]
 }
+test('ordinary native status polling retains bounded fixed HTTP categories without raw response bodies',()=>{
+ const seen=createNativeStatusHttpObservation()
+ for(let n=0;n<600;n++){seen.request();seen.response(403);seen.failed()}
+ for(const value of [200,400,401,409,503,418,undefined,'secret',99])seen.response(value)
+ assert.deepEqual(seen.snapshot(),{requests:512,responses:{200:1,400:1,401:1,403:512,409:1,503:1,other:1},networkFailures:512})
+ assert(!JSON.stringify(seen.snapshot()).includes('secret'))
+})
 test('observer requires the original actual panel sequence, pinned one-change target, final read and expected successor',()=>{
  for(const [scenario,phase] of [['success','ready'],['rollback','rolled-back']]){
   const events=observation(phase),input={events,fixture:observedFixture,scenario}

@@ -86,7 +86,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const late=request.signal&&lateReads.get(request.signal)
       if(late){
         lateReads.delete(request.signal!)
-        if(late.socket!==request.socket||apiPeers.size!==0||!apiSocketsQuiet()||ctx.connection.authentication.observesOnlyFencedProvider(tokenProvider)!==true)return undefined
+        if(late.socket!==request.socket||apiPeers.size!==0||!apiSocketsQuiet()||ctx.connection.authentication.observesFencedProvider(tokenProvider)!==true)return undefined
         let admitted:PeerScope|undefined
         auth.observeExistingBrowser(request,secure,credential=>{
           admitted=peers.admitLateUpdateHttp(late.peer,late.mux,request,credential,browserDeviceIdentity(credential,request,secure),eligible)
@@ -226,8 +226,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
         apiPeers.size===0&&apiSocketsQuiet()&&peers.ownsLiveUpdateHttpCarrier(peer,socket,(fingerprint,expiresAt)=>ledger.retainableUpdateLogin(fingerprint,expiresAt)),
       prepareLateUpdateRead:(peer:PeerScope,mux:Parameters<TokenLoginPeers['observeLateUpdateLogin']>[1],request:ConnectionTrustRequest):boolean=>{
         const signal=request.signal,socket=request.socket,secure=ctx.get('webServer')?.protocol==='https:'
-        if(!signal||signal.aborted||!socket||socket.destroyed||lateReads.has(signal)||apiPeers.size!==0||!apiSocketsQuiet()||ctx.connection.authentication.observesOnlyFencedProvider(tokenProvider)!==true)return false
+        if(!signal||signal.aborted||!socket||socket.destroyed||lateReads.has(signal)||apiPeers.size!==0||!apiSocketsQuiet()||ctx.connection.authentication.observesFencedProvider(tokenProvider)!==true)return false
         if(!auth.observeExistingBrowser(request,secure,credential=>peers.observeLateUpdateLogin(peer,mux,credential,browserDeviceIdentity(credential,request,secure),eligible)))return false
+        if(ctx.connection.authentication.prepareFencedUpdateVerification(tokenProvider,request)!==true)return false
         lateReads.set(signal,{peer,mux,socket})
         // A Connection refusal before the Token callback cannot leave a
         // reusable credential admission on the request's private signal.
