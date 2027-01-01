@@ -27,9 +27,11 @@ does not copy vendor component implementations or import fonts/assets from Verce
 
 Use the native source-mode client test environment with the maintained layout source alias for
 the appearance seam. Enable Vitest CSS processing for `/Console\.css/` so the raw stylesheet
-test exercises the real rules, not an empty CSS stub. The two tests cover the actual Cordis
+test exercises the real rules, not an empty CSS stub. The tests cover the actual Cordis
 client fiber, native theme, slots, original AppFrame, switch/default/unload, narrow responsive
 geometry, local appearance preference, unchanged user font sizes and the same mounted synthetic
 scope textarea/draft. CSS parsing independently confirms that every style rule is scoped and
-that a composer-card surface reverts outside Console. This is native renderer source-mode
+that a composer-card surface reverts outside Console. A dedicated solid 3px composer focus ring
+is contrast-checked against both-mode canvas and adjacent surfaces; the original forced-color
+Highlight outline remains active. This is native renderer source-mode
 qualification with synthetic backing data, not a whole product browser or Windows proof.

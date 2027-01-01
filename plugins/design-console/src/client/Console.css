@@ -133,7 +133,8 @@ body[data-pair-appearance='pair-console'] [data-composer-card] {
   box-shadow: 0 0 0 1px var(--console-strong);
 }
 body[data-pair-appearance='pair-console'] [data-composer-card]:focus-within {
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l4), 0 0 0 3px var(--pair-focus);
+  /* A solid neutral boundary, >=3:1 against adjacent Console canvases. */
+  box-shadow: 0 0 0 3px var(--console-focus-ring);
 }
 body[data-pair-appearance='pair-console'] [data-composer-card] > div:last-child:has(button[aria-label]) {
   margin-top: 4px;

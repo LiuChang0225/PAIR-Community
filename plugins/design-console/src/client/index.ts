@@ -15,6 +15,7 @@ export const consoleAppearance = {
     '--pair-graphite': { light: '#171717', dark: '#EDEDED' },
     // Green belongs to the existing PAIR mark and positive business state only.
     '--pair-tint': { light: '#171717', dark: '#EDEDED' },
+    '--console-focus-ring': { light: '#595959', dark: '#B3B3B3' },
     '--pair-focus': { light: 'rgba(0,0,0,.32)', dark: 'rgba(255,255,255,.38)' },
     '--pair-secondary-surface': { light: '#FAFAFA', dark: '#0A0A0A' },
     '--pair-control': { light: '#F5F5F5', dark: '#171717' },

@@ -54,6 +54,29 @@ describe('PAIR Console native appearance', () => {
       style.remove(); card.remove()
     }
   })
+  it('provides a 3:1 or stronger dedicated composer focus boundary on both neutral schemes', () => {
+    const values = Console.consoleAppearance.tokens
+    const focus = values['--console-focus-ring']
+    const luminance = (hex: string) => {
+      expect(hex).toMatch(/^#[0-9A-Fa-f]{6}$/)
+      const channels = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255)
+        .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+      return .2126 * channels[0]! + .7152 * channels[1]! + .0722 * channels[2]!
+    }
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const surface of ['--dsw-alias-bg-base', '--dsw-alias-bg-layer-1', '--dsw-alias-bg-layer-2', '--pair-secondary-surface'] as const) {
+        const a = luminance(focus[scheme]), b = luminance(values[surface][scheme])
+        expect((Math.max(a, b) + .05) / (Math.min(a, b) + .05)).toBeGreaterThanOrEqual(3)
+      }
+    }
+    const style = document.createElement('style')
+    document.body.append(style)
+    try {
+      style.textContent = consoleCss
+      const rule = [...style.sheet!.cssRules].find(rule => 'selectorText' in rule && (rule as CSSStyleRule).selectorText === "body[data-pair-appearance='pair-console'] [data-composer-card]:focus-within") as CSSStyleRule | undefined
+      expect(rule?.style.boxShadow).toBe('0 0 0 3px var(--console-focus-ring)')
+    } finally { style.remove() }
+  })
   it('switches the actual plugin fiber in both schemes and disposes without replacing the mounted native frame/draft', async () => {
     const root = new Context()
     const container = document.createElement('div'); document.body.append(container)
@@ -140,6 +163,7 @@ describe('PAIR Console native appearance', () => {
       expect(JSON.parse(localStorage.getItem('pair-native-appearance-v1')!)).toBe('pair-console')
       expect(appearance.getSnapshot().active.navigation).toBe('column')
       expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toBe('#FFFFFF')
+      expect(theme.getTheme().active.tokens['--console-focus-ring']).toBe('#595959')
       expect(theme.getTheme().active.tokens['--pair-green']).toBe('#00893d')
       expect(theme.getTheme().active.tokens['--dsw-alias-brand-primary']).toBe('#171717')
       expect(theme.getTheme().active.tokens['--dsw-alias-state-business-primary']).toBe('#171717')
@@ -148,6 +172,7 @@ describe('PAIR Console native appearance', () => {
       await act(async () => theme.setTheme('dark'))
       expect(theme.getTheme().active.colorScheme).toBe('dark')
       expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toBe('#080808')
+      expect(theme.getTheme().active.tokens['--console-focus-ring']).toBe('#B3B3B3')
       expect(theme.getTheme().active.tokens['--pair-green']).toBe('#00893d')
       expect(theme.getTheme().fontSizes).toEqual(fonts)
       await act(async () => appearance.select('pair-default'))
