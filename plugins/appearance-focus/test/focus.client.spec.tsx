@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // Native Cordis/Renderer/Theme/Layout with synthetic scoped content only.
 import { useState, useEffect } from 'react'
+import { readFileSync } from 'node:fs'
+import { URL as FileURL } from 'node:url'
 import { describe, it, expect, vi } from 'vitest'
 import { act, fireEvent } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
@@ -23,6 +25,21 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 describe('PAIR Focus actual native presentation', () => {
+  it('uses the shared native hero width and clearance, with styled native setup controls', () => {
+    const css = readFileSync(new FileURL('../src/client/focus.css', import.meta.url), 'utf8')
+    const scope = "body[data-pair-appearance='pair-focus']"
+    const hero = scope + " [data-conversation-content][data-conversation-variant='main'][data-content-phase='hero']"
+    const rule = (selector: string) => {
+      const start = css.indexOf(selector + ' {')
+      expect(start, selector).toBeGreaterThanOrEqual(0)
+      return css.slice(start, css.indexOf('}', start))
+    }
+    expect(rule(hero)).toContain('--dsh-composer-card-max-width: min(calc(var(--dsh-chat-content-width) + 32px), 764px)')
+    expect(rule(hero + " [data-composer-card]")).not.toContain('max-width:')
+    expect(rule(hero + " [data-pair-brand='hero'] + nav:has([data-pair-task])")).toContain('padding-inline: max(0px, calc(12px + var(--dsh-composer-side-clearance) - 24px))')
+    expect(rule(scope + ' [data-composer-card] [data-pair-model-setup]')).toContain('min-height: 30px')
+    expect(rule(scope + ' [data-composer-card] [data-pair-model-notice]')).toContain('margin-inline: 12px')
+  })
   it('keeps caption text legible across both neutral palette stacks', () => {
     const luminance = (color: string) => {
       const channels = color.match(/[0-9a-f]{2}/gi)!.map(channel => parseInt(channel, 16) / 255)

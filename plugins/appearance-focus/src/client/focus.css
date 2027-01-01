@@ -58,12 +58,21 @@ body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] h1 {
   letter-spacing: -.022em;
   font-weight: 525;
 }
-body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] + nav:has([data-pair-task]) {
+/* Set the cap on the native hero group, not just the card. Its stack and
+   card both consume this inherited axis; the workspace row retains its
+   native clearance and shortcuts align with the card's inner content. */
+body[data-pair-appearance='pair-focus'] [data-conversation-content][data-conversation-variant='main'][data-content-phase='hero'] {
+  --dsh-composer-card-max-width: min(calc(var(--dsh-chat-content-width) + 32px), 764px);
+}
+body[data-pair-appearance='pair-focus'] [data-conversation-content][data-conversation-variant='main'][data-content-phase='hero'] [data-pair-brand='hero'] + nav:has([data-pair-task]) {
+  box-sizing: border-box;
   justify-content: start;
   flex-wrap: wrap;
   gap: 4px 8px;
   margin-top: 12px;
-  padding-inline: 0;
+  /* HeroShell already contributes 24px, while the InputBar uses the
+     native clearance. Match the notice's 12px inner card inset. */
+  padding-inline: max(0px, calc(12px + var(--dsh-composer-side-clearance) - 24px));
 }
 body[data-pair-appearance='pair-focus'] [data-pair-task] {
   border-radius: 999px;
@@ -89,9 +98,56 @@ body[data-pair-appearance='pair-focus'] [data-composer-card] {
 body[data-pair-appearance='pair-focus'] [data-composer-card]:focus-within {
   box-shadow: 0 0 0 1px var(--pair-focus-capsule-focus), 0 0 0 3px var(--pair-focus);
 }
-body[data-pair-appearance='pair-focus'] [data-content-phase='hero'] [data-composer-card] {
-  max-width: min(var(--dsh-composer-card-max-width), 764px);
+body[data-pair-appearance='pair-focus'] [data-conversation-content][data-conversation-variant='main'][data-content-phase='hero'] [data-composer-card] {
   border-radius: 29px;
+}
+/* The owner's original setup button and notice remain exactly where they
+   render. Do not leave the native button unstyled when stock CSS is inert. */
+body[data-pair-appearance='pair-focus'] [data-composer-card] [data-pair-model-setup] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 10px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: 999px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--pair-control);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--pair-motion), color var(--pair-motion);
+}
+body[data-pair-appearance='pair-focus'] [data-composer-card] [data-pair-model-setup] svg { flex: none; }
+body[data-pair-appearance='pair-focus'] [data-composer-card] [data-pair-model-setup] span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body[data-pair-appearance='pair-focus'] [data-composer-card] [data-pair-model-setup]:enabled:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+body[data-pair-appearance='pair-focus'] [data-composer-card] [data-pair-model-setup]:focus-visible {
+  outline: 2px solid var(--pair-focus-capsule-focus);
+  outline-offset: 2px;
+}
+body[data-pair-appearance='pair-focus'] [data-composer-card] [data-pair-model-setup]:disabled {
+  opacity: .55;
+  cursor: default;
+}
+body[data-pair-appearance='pair-focus'] [data-composer-card] [data-pair-model-notice] {
+  align-self: stretch;
+  margin-inline: 12px;
+  padding-block: 6px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 body[data-pair-appearance='pair-focus'] [data-composer-placeholder] {
   color: var(--dsw-alias-label-tertiary);

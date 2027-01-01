@@ -54,6 +54,26 @@ describe('PAIR Console native appearance', () => {
       style.remove(); card.remove()
     }
   })
+  it('uses the existing adaptive hero width and no empty-header or enlarged-editor decoration', () => {
+    const style = document.createElement('style')
+    document.body.append(style)
+    try {
+      style.textContent = consoleCss
+      const rules = [...style.sheet!.cssRules].filter(rule => 'selectorText' in rule) as CSSStyleRule[]
+      const prefix = "body[data-pair-appearance='pair-console'] "
+      const rule = (selector: string) => rules.find(r => r.selectorText === prefix + selector)
+      const hero = rule("[data-content-phase='hero'] [data-pair-brand='hero']")
+      const tasks = rule("[data-content-phase='hero'] nav:has(> [data-pair-task])")
+      expect(hero?.style.width).toBe('100%')
+      expect(tasks?.style.width).toBe('100%')
+      expect(hero?.style.marginBlock).toBe('0px')
+      expect(tasks?.style.margin).toBe('0px')
+      expect(rule("[data-slot='conversation.header'] header")).toBeUndefined()
+      expect(rule('[data-conversation-header-leading]')).toBeUndefined()
+      expect(consoleCss).not.toContain('min-height: 66px')
+      expect(rule('[data-pair-model-notice]')?.style.marginInline).toBe('14px')
+    } finally { style.remove() }
+  })
   it('provides a 3:1 or stronger dedicated composer focus boundary on both neutral schemes', () => {
     const values = Console.consoleAppearance.tokens
     const focus = values['--console-focus-ring']
