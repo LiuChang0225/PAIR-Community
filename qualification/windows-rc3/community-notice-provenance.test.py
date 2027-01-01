@@ -1,0 +1,193 @@
+"""Actual fixed source plus disposable host inventories; no host installation."""
+import copy
+import os
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+import community_notice_provenance as p
+
+
+class Provenance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = p.ExactSource(Path(__file__).resolve().parents[2])
+        cls.catalog = p.source_catalog(cls.source)
+        cls.by_workspace = {r["workspacePath"]: r for r in cls.catalog["rows"]}
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.stage = Path(self.temp.name).resolve()
+
+    def inventory(self, packages, extras=()):
+        files, rows, raw = {}, [], []
+        def add(path, data):
+            file = self.stage / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(data)
+            files[path] = {"size": len(data), "sha256": p.sha(data)}
+
+        for workspace, body in packages:
+            path = "upstream/" + workspace
+            add(path + "/package.json", body)
+            add(path + "/lib/synthetic.js", b"synthetic generated member; no source proof")
+            meta = p.audit.json_value(body)
+            rows.append({"path": workspace, "name": meta["name"], "version": meta["version"], "license": meta.get("license")})
+        for path, data in extras:
+            add(path, data)
+        for row in rows:
+            path = "upstream/" + row["path"] + "/package.json"
+            raw.append(p.audit.license_component(p.audit.json_value((self.stage / path).read_bytes()), path, files, files[path]["sha256"]))
+        m = {"pair": p.BASE, "dsh": p.DSH_REV, "releaseQualified": False,
+             "platformScope": "win32-x64-canonical-standard-profile-candidate", "packages": rows, "files": files}
+        a = {"schema": "pair-community-candidate-notice-audit/v2", "sourceRevision": p.BASE,
+             "releaseQualified": False, "redistributionAuthorized": False, "runtimePackages": raw}
+        return m, a
+
+    def bind(self, m, a):
+        mb, ab = p.encoded(m), p.encoded(a)
+        # This disposable fixture's exact verified inventory/audit input pins.
+        result = p.bind_host(self.source, self.stage, mb, ab, p.sha(mb), p.sha(ab))
+        self.assertEqual([r["rawAudit"] for r in result["rows"]], a["runtimePackages"])
+        self.assertFalse(result["releaseQualified"])
+        self.assertFalse(result["redistributionAuthorized"])
+        self.assertTrue(all(r["termsReview"] == p.TERMS for r in result["rows"]))
+        return result
+
+    def original(self, workspace):
+        return self.source.read(self.by_workspace[workspace]["sourceManifest"]["sourcePath"])
+
+    def test_exact_source_catalog(self):
+        c = self.catalog
+        self.assertEqual((c["dshTree"], c["dshRevision"]), (p.DSH_TREE, p.DSH_REV))
+        self.assertEqual(len(c["rows"]), 481)
+        count = Counter(r["ownerEvidence"] for r in c["rows"])
+        self.assertEqual(count["exact-dsh-workspace-owner"] + count["exact-dsh-workspace-mixed-notice"], 449)
+        self.assertEqual(count["exact-native-system-bsd-owner"], 6)
+        self.assertEqual(sum(r["adaptedManifest"] is not None for r in c["rows"]), 4)
+        self.assertEqual(self.by_workspace["apps/desktop"]["ownerEvidence"], "source-owner-unresolved")
+        self.assertFalse(any(n["role"] == "repository-root-original" for n in self.by_workspace["apps/desktop"]["notices"]))
+        native = self.by_workspace["native/system/packages/entry"]
+        self.assertIn(p.BSD_SHA, {n["sha256"] for n in native["notices"]})
+        self.assertNotIn(p.DSH_LICENSE_SHA, {n["sha256"] for n in native["notices"]})
+        mixed = self.by_workspace["packages/fs/fs-patch"]
+        self.assertEqual(mixed["ownerEvidence"], "exact-dsh-workspace-mixed-notice")
+        self.assertIn(p.FS_SHA, {n["sha256"] for n in mixed["notices"]})
+        self.assertFalse(c["releaseQualified"])
+
+    def test_exact_source_root_links_without_clearing_raw_flag(self):
+        path = "packages/api/gateway"
+        original = self.original(path)
+        m, raw = self.inventory([(path, original)], [("release-info/DSH-LICENSE.txt", self.source.read(p.DSH_LICENSE))])
+        bound = self.bind(m, raw)["rows"][0]
+        self.assertEqual(bound["sourceEvidence"], "exact-original-workspace-manifest")
+        self.assertIn("no-package-local-notice-located", bound["rawAudit"]["unresolved"])
+        self.assertEqual(bound["memberCount"], 2)
+        self.assertEqual(bound["memberSourceEvidence"], "assembly-roster-bound-generated-origin-unverified")
+        self.assertEqual(bound["notices"][-1]["matchedDeliveredLocations"], ["release-info/DSH-LICENSE.txt"])
+        changed = copy.deepcopy(m)
+        generated = "upstream/" + path + "/lib/synthetic.js"
+        changed["files"][generated]["sha256"] = p.sha(b"changed generated bytes in a later inventory")
+        # A changed inventory binds a different member-set and inventory
+        # digest, never old member proof. Physical verification is separate.
+        with self.assertRaisesRegex(ValueError, "HOST_VERIFIED_INPUT_DIGEST"):
+            p.bind_host(self.source, self.stage, p.encoded(changed), p.encoded(raw),
+                        p.digest(m), p.digest(raw))
+        # A distinct inventory ("verified" only by this fixture) gets a
+        # distinct member identity; final generated-source qualification is
+        # still expressly absent.
+        changed = self.bind(changed, raw)["rows"][0]
+        self.assertNotEqual(bound["memberSetSha256"], changed["memberSetSha256"])
+
+    def test_missing_or_wrong_notice_remains_unproven(self):
+        path = "packages/api/gateway"
+        m, raw = self.inventory([(path, self.original(path))], [("release-info/DSH-LICENSE.txt", b"not original")])
+        row = self.bind(m, raw)["rows"][0]
+        self.assertEqual(row["sourceEvidence"], "exact-original-workspace-manifest")
+        self.assertEqual(row["notices"][-1]["noticeEvidence"], "source-notice-delivery-unproven")
+        self.assertEqual(row["notices"][-1]["matchedDeliveredLocations"], [])
+        # Physical bytes no longer match a previously verified inventory.
+        (self.stage / "release-info/DSH-LICENSE.txt").write_bytes(b"late substitution")
+        with self.assertRaises(ValueError):
+            self.bind(m, raw)
+
+    def test_exact_adapted_manifest_and_mixed_and_bsd(self):
+        w = "packages/api/session-controller"
+        adapted = self.source.read(self.by_workspace[w]["adaptedManifest"]["sourcePath"])
+        fs = "packages/fs/fs-patch"
+        native = "native/system/packages/entry"
+        m, raw = self.inventory([(w, adapted), (fs, self.original(fs)), (native, self.original(native))],
+                                [("release-info/DSH-LICENSE.txt", self.source.read(p.DSH_LICENSE)),
+                                 ("upstream/" + fs + "/LICENSE", self.source.read(p.FS_LICENSE)),
+                                 ("upstream/native/system/packages/entry/LICENSE", self.source.read(p.BSD_LICENSE))])
+        a, mixed, bsd = self.bind(m, raw)["rows"]
+        self.assertEqual(a["sourceEvidence"], "exact-adapted-workspace-manifest")
+        self.assertEqual(mixed["sourceWorkspace"]["ownerEvidence"], "exact-dsh-workspace-mixed-notice")
+        self.assertIn(p.FS_SHA, {n["sha256"] for n in mixed["notices"] if n["matchedDeliveredLocations"]})
+        self.assertIn(p.BSD_SHA, {n["sha256"] for n in bsd["notices"] if n["matchedDeliveredLocations"]})
+        self.assertNotIn(p.DSH_LICENSE_SHA, {n["sha256"] for n in bsd["notices"]})
+
+    def test_refuse_name_only_wrong_path_and_manifest_changed(self):
+        path = "packages/api/gateway"
+        original = self.original(path)
+        changed = p.audit.json_value(original)
+        changed["description"] = "modified synthetic source manifest"
+        m, raw = self.inventory([(path, p.encoded(changed)), ("node_modules/@deepseek-ai/dsh-api-gateway", original),
+                                 ("apps/desktop", self.original("apps/desktop"))],
+                                [("release-info/DSH-LICENSE.txt", self.source.read(p.DSH_LICENSE))])
+        bound = self.bind(m, raw)["rows"]
+        self.assertEqual([r["sourceEvidence"] for r in bound], ["source-manifest-mismatch", "no-exact-workspace-source", "source-owner-unresolved"])
+        self.assertTrue(all(not r["notices"] for r in bound))
+
+    def test_refuse_raw_flag_edits_wrong_source_duplicate_and_physical_manifest(self):
+        path = "packages/api/gateway"
+        m, raw = self.inventory([(path, self.original(path))])
+        wrong = copy.deepcopy(raw)
+        wrong["runtimePackages"][0]["unresolved"] = []
+        with self.assertRaises(ValueError):
+            self.bind(m, wrong)
+        wrong = copy.deepcopy(m); wrong["dsh"] = "0" * 40
+        with self.assertRaises(ValueError):
+            self.bind(wrong, raw)
+        wrong = copy.deepcopy(m); wrong["packages"].append(wrong["packages"][0])
+        wrong_a = copy.deepcopy(raw); wrong_a["runtimePackages"].append(wrong_a["runtimePackages"][0])
+        with self.assertRaises(ValueError):
+            self.bind(wrong, wrong_a)
+        (self.stage / "upstream" / path / "package.json").write_bytes(b"bad")
+        with self.assertRaises(ValueError):
+            self.bind(m, raw)
+
+    def test_wrong_provider_never_parsed(self):
+        fake = self.stage / "fake.tgz"
+        fake.write_bytes(b"not the exact fixed archive")
+        with self.assertRaises(ValueError):
+            p.provider_pilot(self.source, fake)
+
+    @unittest.skipUnless(os.environ.get("PAIR_NOTICE_PROVIDER_ARCHIVE"), "exact local portable archive not supplied")
+    def test_actual_pinned_provider(self):
+        result = p.provider_pilot(self.source, Path(os.environ["PAIR_NOTICE_PROVIDER_ARCHIVE"]))
+        self.assertEqual(result["archiveSha256"], p.PROVIDER_SHA)
+        self.assertEqual(result["memberCount"], 18425)
+        self.assertEqual(len(result["changedVsPayloadLock"]), 7)
+        self.assertEqual(len(result["rows"]), 138)
+        self.assertEqual(len(result["rawAudit"]["auxiliaryModuleDescriptors"]), 57)
+        self.assertEqual([r["rawAudit"] for r in result["rows"]], result["rawAudit"]["components"])
+        flags = Counter(reason for r in result["rows"] for reason in r["rawAudit"]["unresolved"])
+        self.assertEqual(flags, {"no-package-local-notice-located": 7, "license-expression-or-special-terms-review": 1})
+        self.assertEqual(sum(r["registryLock"] is not None for r in result["rows"]), 137)
+        roles = Counter(n["role"] for r in result["rows"] for n in r["noticeAssociations"])
+        self.assertEqual(roles, {"historical-publisher-source-text": 6, "exact-current-readme-by-historical-pin": 1,
+                                 "exact-pi-original-text-contained-in-provider-notice": 3})
+        schema = next(r for r in result["rows"] if r["rawAudit"]["name"] == "@earendil-works/pi-schema")
+        self.assertEqual(len(schema["rawAudit"]["noticeFiles"]), 1)
+        self.assertIn("typebox-LICENSE", schema["rawAudit"]["noticeFiles"][0]["path"])
+        self.assertTrue(schema["noticeAssociations"][0]["packageLocalOmissionPreserved"])
+        self.assertFalse(result["historicalWholeProviderArchiveMatched"])
+        self.assertFalse(result["originalRegistryTarballsReverified"])
+        self.assertFalse(result["redistributionAuthorized"])
+        self.assertTrue(all(r["termsReview"] == p.TERMS for r in result["rows"]))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
