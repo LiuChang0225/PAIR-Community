@@ -14,6 +14,8 @@ const targets=[
  'packages/bundle/web-app/presets/ptc.patch.yml',
  'packages/bundle/web-app/presets/standard.patch.yml',
  'packages/client/ui-agent-preset/src/client/locales.ts',
+ 'packages/client/ui-agent-preset/src/client/guide-locales.ts',
+ 'packages/client/ui-entry-customization/src/client/locales.ts',
  'packages/context/harness-dev-context/src/index.ts',
 ]
 const samePath=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b

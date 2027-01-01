@@ -32,6 +32,16 @@
       "upstreamBefore": "d23d44bb9b4556d99502feeca66912281da17f91722e4448005e051bac2c52bd",
       "sha256": "2d71e44380d8e002a10d1676466c453f0685e053f14dfaaeff60288710b88c09"
     },
+    "packages/client/ui-agent-preset/src/client/guide-locales.ts": {
+      "source": "src/packages/client/ui-agent-preset/src/client/guide-locales.ts",
+      "upstreamBefore": "6734b1f9f24709a4783f69ddefb174c4f1ac6bde3c706d37f2ed4e995dfbf813",
+      "sha256": "64d05efac529fa242444fc4f043abe898090124823af7cc21cf6eea0aaa75e67"
+    },
+    "packages/client/ui-entry-customization/src/client/locales.ts": {
+      "source": "src/packages/client/ui-entry-customization/src/client/locales.ts",
+      "upstreamBefore": "cc9e93ac4cfeefe9ccb76050081ee5a3234a39ced837b8df22444274a55e7d10",
+      "sha256": "54d93215a90b3654de8fc0045d764eb250bb36348c937daab96e93b46b5a54a3"
+    },
     "packages/context/harness-dev-context/src/index.ts": {
       "source": "src/packages/context/harness-dev-context/src/index.ts",
       "upstreamBefore": "3211b69e828cad6a7546de94b63b6ff7a35acf8385a88553623c192eef9d49b6",
