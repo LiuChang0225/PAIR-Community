@@ -31,7 +31,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,createNativeStatusHttpObservation,createSuccessorNetworkObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,retainedSessionObservation,observeSelectedResumeMarker,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,createNativeStatusHttpObservation,createSuccessorNetworkObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -134,6 +134,21 @@ test('ordinary native minted session identifiers remain exact and distinct from 
  assert.throws(()=>assertObservedHandoff({events,fixture:observedFixture,scenario:'success'}))
 })
 
+test('fixture retains exact physical original session bytes, never accepts a later append or replacement',t=>{
+ const profile=realpathSync(mkdtempSync(join(tmpdir(),'pair-retained-session-')));t.after(()=>rmSync(profile,{recursive:true,force:true}))
+ const id='session-'+randomUUID(),dir=join(profile,'sessions','workspace',id);mkdirSync(dir,{recursive:true})
+ const path=join(dir,'session.v4.jsonl'),raw=Buffer.from('synthetic original bytes'),accepted={seq:0,title:'synthetic'}
+ writeFileSync(path,raw)
+ const baseline={sample:{witness:sessionWitness(profile,id),raw},accepted}
+ const absentSource=join(profile,'no-private-parser')
+ assert.deepEqual(retainedSessionObservation(profile,id,baseline,absentSource),{exact:true})
+ assert.deepEqual(observeSelectedResumeMarker(profile,id,baseline,absentSource),{state:'pending'})
+ writeFileSync(path,Buffer.concat([raw,Buffer.from('later append')]))
+ assert.deepEqual(retainedSessionObservation(profile,id,baseline,absentSource),{exact:false,difference:'prefix-extended',decoded:'unqualified'})
+ writeFileSync(path,Buffer.alloc(raw.length,1))
+ assert.deepEqual(retainedSessionObservation(profile,id,baseline,absentSource),{exact:false,difference:'same-size-bytes',decoded:'unqualified'})
+ assert.deepEqual(observeSelectedResumeMarker(profile,id,baseline,absentSource),{state:'invalid',difference:'changed-prefix'})
+})
 test('browser fixture retains only closed native notice diagnostics and actual bounded read metrics',()=>{
  const input={phase:'unavailable',plannedHandoffQualification:true,installAuthorized:false,
   qualificationMetadataDiagnostic:{step:'high-water-publish',code:'PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN',nativePhase:'replace-file',nativeCauseCode:'PAIR_UPDATE_WIN_NATIVE_PUBLICATION',win32Error:32,raw:'SECRET'},
@@ -175,6 +190,18 @@ test('actual pre-click wire census is complete only for one active mux with twel
  wire.close(1);assert.equal(wire.snapshot(selected).activeMuxes,0)
 })
 
+test('selected cold resume requires one actual new mux activate follow and matching native snapshot',()=>{
+ const wire=createNativeHandoffWireObservation(),selected='session-'+randomUUID(),foreign='session-'+randomUUID()
+ const open=(epoch,id,which,activate)=>wire.frame(epoch,'out',{type:'open',streamId:id,endpoint:'session/follow',payload:{args:{request:{address:{kind:'session',sessionId:which},activate}}}})
+ const snapshot=(epoch,id,which)=>wire.frame(epoch,'in',{type:'item',streamId:id,value:{type:'snapshot',header:{id:which}}})
+ wire.open(1);open(1,1,selected,true);snapshot(1,1,selected)
+ assert(wire.activatedFollow(selected,1));assert(!wire.activatedFollow(selected,2));wire.close(1)
+ wire.open(2);open(2,2,selected,false);snapshot(2,2,selected);assert(!wire.activatedFollow(selected,2))
+ wire.frame(2,'in',{type:'end',streamId:2});open(2,3,selected,true);snapshot(2,3,foreign);assert(!wire.activatedFollow(selected,2))
+ wire.frame(2,'in',{type:'end',streamId:3});open(2,4,selected,true);assert(!wire.activatedFollow(selected,2))
+ snapshot(2,4,selected);assert(wire.activatedFollow(selected,2));assert(!wire.activatedFollow(foreign,2))
+ wire.open(3);assert(!wire.activatedFollow(selected,2));wire.close(3);wire.close(2);assert(!wire.activatedFollow(selected,2))
+})
 test('handoff request observer keeps bounded non-2xx headers, body state, network failure and closed diagnosis without raw payload',()=>{
  const http=createNativeHandoffHttpObservation();http.request('handoff-arm')
  assert.equal(http.result('handoff-arm'),null)

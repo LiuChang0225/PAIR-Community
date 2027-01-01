@@ -149,7 +149,8 @@ async function qualify(scenario){
  const metadataModule=await import(pathToFileURL(join(selectedRuntime,'distribution','enterprise-update','windows-update-publication.mjs')).href)
  const binding=ownerModule.canonicalWindowsRevisionBinding({configSha256,manifestSha256:fixture.manifestSha256,seedSha256:seedSha,catalogSha256:fixture.catalogSha256,highWater:config.highWater})
  fixture.metadata=()=>metadataModule.inspectWindowsUpdateRevisionSnapshot({catalogRoot:selectedRuntime,catalogManifestSha256:fixture.manifestSha256,profileRoot:p.profile,binding})
- const otherArgs={chromium,browserExe,userData,profile:p.profile,cwd:p.cwd,fixture,scenario}
+ const nativeSourceRoot=join(work,'b','upstream','packages','session','session-persistence-jsonl','src');assert.equal(realpathSync(nativeSourceRoot),nativeSourceRoot)
+ const otherArgs={chromium,browserExe,userData,profile:p.profile,cwd:p.cwd,fixture,scenario,nativeSourceRoot}
  const result=await withStart(fixture,p,async({url,initial,waitUpdateComplete})=>{
   const beforeOwner=verifyOwner(fixture,p,initial,{seedSha})
   const browser=await runNativeUpdateBrowser({...otherArgs,url,waitUpdateComplete})
@@ -164,7 +165,7 @@ async function qualify(scenario){
   try{const owner=verifyOwner(fixture,p,initial,{seedSha,selected:true,terminal:true})
    assert.equal(owner.selectedCatalogSha256,result.selectedCatalogSha256);assert.equal(sha(fixture.metadata().intent),result.terminalIntentSha256)}catch{throw Error(nativePostClickFailure('cold-owner'))}
   let confirmation
-  try{confirmation=await verifyNativeColdBrowser({...otherArgs,url,prior:result.browser});assert.equal(completions.length,0,'Cold Start must not replay mutation')}catch{throw Error(nativePostClickFailure('cold-browser'))}
+  try{confirmation=await verifyNativeColdBrowser({...otherArgs,url,prior:result.browser});assert.equal(completions.length,0,'Cold Start must not replay mutation')}catch(e){throw Error(classifyNativePostClickFailure(e?.message)??nativePostClickFailure('cold-browser'))}
   return confirmation
  })
  assert.equal(sha(readFileSync(join(slot.base,'current.json'))),pointerSha)

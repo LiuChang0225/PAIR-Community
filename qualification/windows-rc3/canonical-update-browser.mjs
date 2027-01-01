@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict'
 import {pollStandardKbStatus,standardReasons} from './kb-gate-observer.mjs'
 import {createHash,randomUUID} from 'node:crypto'
-import {lstatSync,readFileSync,readdirSync,realpathSync} from 'node:fs'
+import {lstatSync,readFileSync,readdirSync,realpathSync,openSync,closeSync,fstatSync,readSync,constants} from 'node:fs'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {qualificationMetadataDiagnostic} from '../../distribution/enterprise-update/update-panel-controller.mjs'
 import {createQualificationNativeDrainTrace} from '../../distribution/enterprise-update/native-admission.mjs'
@@ -71,7 +73,7 @@ export function meetingWitness(profile,id){
  const pcm=physicalBytes(join(dir,id,'0.pcm'),3200);assert.equal(pcm.length,3200);assert(pcm.every(x=>x===0))
  return {metadataSha256:sha(physicalBytes(join(dir,id+'.json'),1024*1024)),pcmSha256:sha(pcm),pcmBytes:pcm.length}
 }
-export function sessionWitness(profile,id){
+function sessionRawWitness(profile,id){
  assert(nativeSessionId(id));const root=join(profile,'sessions');physicalDirectory(root)
  const projects=readdirSync(root,{withFileTypes:true});assert(projects.length<=128)
  const matches=[]
@@ -82,12 +84,70 @@ export function sessionWitness(profile,id){
   if(!readdirSync(project).includes(id))continue
   physicalDirectory(dir)
   for(const n of readdirSync(dir))if(/^session\.v[1-9][0-9]*\.jsonl(?:\.zstd)?$/.test(n)){
-   const bytes=physicalBytes(join(dir,n),16*1024*1024);assert(bytes.length>0)
-   matches.push({name:n,sha256:sha(bytes),bytes:bytes.length})
+   const path=join(dir,n),before=lstatSync(path,{bigint:true})
+   assert(before.isFile()&&!before.isSymbolicLink()&&before.nlink===1n&&realpathSync(path)===path&&before.size>0n&&before.size<=16n*1024n*1024n)
+   const same=s=>['dev','ino','size','mtimeNs','ctimeNs','mode','nlink'].every(k=>s[k]===before[k])
+   const stable=s=>{if(!same(s))throw Object.assign(Error('Native session sample changed'),{code:'PAIR_FIXTURE_SESSION_SAMPLE_CHANGED'})}
+   const fd=openSync(path,constants.O_RDONLY|(process.platform==='win32'?0:constants.O_NOFOLLOW??0))
+   let bytes
+   try{stable(fstatSync(fd,{bigint:true}));bytes=Buffer.alloc(Number(before.size))
+    let offset=0;while(offset<bytes.length){const n=readSync(fd,bytes,offset,bytes.length-offset,null);if(!n)throw Object.assign(Error('Native session sample changed'),{code:'PAIR_FIXTURE_SESSION_SAMPLE_CHANGED'});offset+=n}
+    stable(fstatSync(fd,{bigint:true}));stable(lstatSync(path,{bigint:true}));assert(realpathSync(path)===path)
+   }finally{closeSync(fd)}
+   matches.push({witness:{name:n,sha256:sha(bytes),bytes:bytes.length},raw:bytes})
   }
  }
  assert.equal(matches.length,1,'Actual native original primary session must already exist')
  return matches[0]
+}
+export function sessionWitness(profile,id){return sessionRawWitness(profile,id).witness}
+const decoder=fileURLToPath(new URL('./native-session-witness-decoder.mjs',import.meta.url))
+export function nativeSessionCommitObservation(nativeSourceRoot,id,accepted,sample){
+ try{
+  const out=execFileSync(process.execPath,['--experimental-transform-types',decoder,nativeSourceRoot,sample.witness.name,id,String(accepted.seq),accepted.title],
+   {input:sample.raw,encoding:'utf8',maxBuffer:4096,timeout:5000,windowsHide:true,stdio:['pipe','pipe','ignore']})
+  const value=JSON.parse(out)
+  assert(['pending','committed','resume-marker','wrong-rename','extra-after-rename','unqualified'].includes(value.state)&&Number.isSafeInteger(value.events)&&value.events>=0&&value.events<=4096)
+  return {state:value.state,events:value.events,...['workspace-root','title','other'].includes(value.suffix)?{suffix:value.suffix}:{}}
+ }catch{return {state:'unqualified',events:0}}
+}
+export function committedSessionWitness(profile,id,accepted,nativeSourceRoot){
+ const sample=sessionRawWitness(profile,id),proof=nativeSessionCommitObservation(nativeSourceRoot,id,accepted,sample)
+ return {sample,proof}
+}
+export function retainedSessionObservation(profile,id,baseline,nativeSourceRoot){
+ try{
+  const actual=sessionRawWitness(profile,id)
+  if(actual.witness.name===baseline.sample.witness.name&&actual.witness.bytes===baseline.sample.witness.bytes&&actual.witness.sha256===baseline.sample.witness.sha256&&actual.raw.equals(baseline.sample.raw))return {exact:true}
+  const prefix=actual.raw.length>baseline.sample.raw.length&&actual.raw.subarray(0,baseline.sample.raw.length).equals(baseline.sample.raw)
+  const difference=actual.witness.name!==baseline.sample.witness.name?'generation':prefix?'prefix-extended':actual.raw.length===baseline.sample.raw.length?'same-size-bytes':'size'
+  const proof=nativeSessionCommitObservation(nativeSourceRoot,id,baseline.accepted,actual)
+  return {exact:false,difference,decoded:proof.state,...proof.suffix?{suffix:proof.suffix}:{}}
+ }catch{return {exact:false,difference:'unqualified'}}
+}
+// The ordinary legacy Session restore constructor appends one untagged
+// session/end-seed event when title was last. This is not a second baseline:
+// original raw bytes are retained and the only possible extension is decoded
+// strictly from that exact prefix, after a real selected activate follow.
+export function observeSelectedResumeMarker(profile,id,baseline,nativeSourceRoot){
+ try{
+  const actual=sessionRawWitness(profile,id),prior=baseline.sample
+  if(actual.witness.name!==prior.witness.name)return {state:'invalid',difference:'generation'}
+  if(actual.raw.equals(prior.raw))return {state:'pending'}
+  if(actual.raw.length<=prior.raw.length||!actual.raw.subarray(0,prior.raw.length).equals(prior.raw))return {state:'invalid',difference:'changed-prefix'}
+  const proof=nativeSessionCommitObservation(nativeSourceRoot,id,baseline.accepted,actual)
+  if(proof.state==='resume-marker')return {state:'confirmed',sample:actual}
+  return {state:'invalid',difference:'prefix-extended',decoded:proof.state,...proof.suffix?{suffix:proof.suffix}:{}}
+ }catch(e){return e?.code==='PAIR_FIXTURE_SESSION_SAMPLE_CHANGED'?{state:'pending'}:{state:'invalid',difference:'unqualified'}}
+}
+export function retainedSelectedResume(profile,id,baseline,resume,nativeSourceRoot){
+ const observed=observeSelectedResumeMarker(profile,id,baseline,nativeSourceRoot)
+ if(observed.state!=='confirmed')return {exact:false,state:observed.state}
+ return {exact:observed.sample.witness.name===resume.witness.name&&observed.sample.raw.equals(resume.raw)}
+}
+function demandRetainedSession(profile,id,baseline,nativeSourceRoot,role,stage='retained'){
+ const result=retainedSessionObservation(profile,id,baseline,nativeSourceRoot)
+ if(!result.exact){console.error('PAIR native retained session '+JSON.stringify({role,stage,...result}));throw Error('Native post-click evidence: '+stage+'-'+role)}
 }
 export function observedPanelValue(path,value){
  // Never persist cookie, grant, raw request/response, browser URL or token.
@@ -150,7 +210,7 @@ export function createNativeHandoffWireObservation(){
     if(rows.size>=128||rows.has(f.streamId)){overflow=true;return}
     const endpoint=Object.hasOwn(handoffInitial,f.endpoint)?f.endpoint:'unexpected'
     const address=endpoint==='session/follow'?f.payload?.args?.request?.address?.sessionId:undefined
-    rows.set(f.streamId,{endpoint,initial:false,selectedRequest:nativeSessionId(address)?address:undefined})
+    rows.set(f.streamId,{endpoint,initial:false,selectedRequest:nativeSessionId(address)?address:undefined,activateRequested:endpoint==='session/follow'&&f.payload?.args?.request?.activate===true})
    }else if((direction==='out'&&f.type==='cancel')||(direction==='in'&&['end','error'].includes(f.type))){
     if(seal?.epoch===epoch){
      const endpoint=seal.remaining.get(f.streamId),grant=f.plannedUpdate
@@ -179,6 +239,11 @@ export function createNativeHandoffWireObservation(){
    const eventClientReady=event?.clientReady===true,unexpectedStreams=active.filter(row=>row.endpoint==='unexpected').length
    const ready=!overflow&&muxes.size===1&&active.length===12-missingOptional.length&&!missing.length&&!duplicate.length&&!missingInitial.length&&!unexpectedStreams&&selectedFollowMatch&&eventClientReady
    return {ready,activeMuxes:muxes.size,activeStreams:active.length,missing,missingOptional,duplicate,missingInitial,unexpectedStreams,selectedFollowMatch,eventClientReady,overflow}
+  },
+  activatedFollow(selected,minEpoch){
+   if(!nativeSessionId(selected)||!Number.isSafeInteger(minEpoch)||minEpoch<1||overflow||muxes.size!==1||!muxes.has(minEpoch))return false
+   const active=[...muxes.get(minEpoch).values()].filter(row=>row.endpoint==='session/follow')
+   return active.length===1&&active[0].activateRequested===true&&active[0].selectedRequest===selected&&active[0].selectedSnapshot===selected&&active[0].initial===true
   },
   seal(){if(seal||muxes.size!==1)return;const [epoch,rows]=muxes.entries().next().value;const roster=new Map([...rows].map(([id,row])=>[id,row.endpoint]));seal={epoch,roster,remaining:new Map(roster),ends:[],closed:false,invalid:overflow,grant:null,arm:null,clientId:[...rows.values()].find(row=>row.endpoint==='$events')?.clientId}},
   acceptArm(grant){if(!seal)return;const key=grantKey(grant);if(!key||seal.arm&&seal.arm!==key)seal.invalid=true;else seal.arm=key},
@@ -252,7 +317,7 @@ export function createStagedOwnerObservation(){
   }
  })
 }
-const postClickReasons=new Set(['successor-observer-unavailable','carrier-completion','completion-identity','completion-digest','autonomous-reload','successor-response','handoff-receipts','final-read-http','completion-phase','wire-terminal','selected-draft','retained-meeting','retained-primary','no-send','successor-owner','cold-owner','cold-browser'])
+const postClickReasons=new Set(['successor-observer-unavailable','carrier-completion','completion-identity','completion-digest','autonomous-reload','successor-response','handoff-receipts','final-read-http','completion-phase','wire-terminal','selected-draft','retained-meeting','retained-primary','retained-companion','selected-activation','preclick-primary-commit','preclick-companion-commit','preclick-primary','preclick-companion','no-send','successor-owner','cold-owner','cold-browser'])
 export function classifyNativePostClickFailure(message){
  for(const reason of postClickReasons)if(message==='Native post-click evidence: '+reason)return message
 }
@@ -453,7 +518,7 @@ async function verifyMeeting(view,profile,record){
  assert.equal(read.revision,record.revision)
  assert.deepEqual(meetingWitness(profile,record.id),record.witness)
 }
-async function seedNative(view,profile,cwd){
+async function seedNative(view,profile,cwd,nativeSourceRoot){
  const {p}=view
  console.log('PAIR native browser: seed actual session metadata')
  const composer=p.locator('[data-composer-session]').first();await composer.waitFor()
@@ -481,20 +546,30 @@ async function seedNative(view,profile,cwd){
  await editorFor(p,id).fill(draft)
  await until(()=>storedDraft(p,id,draft),15000,'native draft persistence')
  await assertSession(view,{id,draft},1,true)
- const readPrimary=async id=>until(()=>{
-  try{return sessionWitness(profile,id)}catch(e){if(e?.code==='ENOENT'||e?.message==='Actual native original primary session must already exist')return false;throw e}
- },30000,'native primary retained')
- const primary=await readPrimary(id),companion=await readPrimary(other.sessionId)
+ const readPrimary=async(id,accepted,role)=>{
+  let lastState='missing';try{const baseline=await until(()=>{
+   try{
+    const observed=committedSessionWitness(profile,id,accepted,nativeSourceRoot)
+    lastState=observed.proof.state;if(observed.proof.state==='committed')return {sample:observed.sample,accepted:{seq:accepted.seq,title:accepted.title}}
+    if(['pending','unqualified'].includes(observed.proof.state))return false
+    console.error('PAIR native initial session '+JSON.stringify({role,state:observed.proof.state}))
+    throw Error('Native post-click evidence: preclick-'+role+'-commit')
+   }catch(e){if(e?.code==='ENOENT'||e?.code==='PAIR_FIXTURE_SESSION_SAMPLE_CHANGED'||e?.message==='Actual native original primary session must already exist')return false;throw e}
+  },30000,'native '+role+' committed title')
+  return baseline}catch{console.error('PAIR native initial session commitment unconfirmed '+JSON.stringify({role,lastState}));throw Error('Native post-click evidence: preclick-'+role+'-commit')}
+ }
+ const primary=await readPrimary(id,renamed,'primary'),companion=await readPrimary(other.sessionId,otherTitle,'companion')
+ console.log('PAIR native initial committed session witnesses '+JSON.stringify({primary:true,companion:true}))
  await verifyMeeting(view,profile,record);view.check()
  return {session:{id,draft,primary,companionId:other.sessionId,companion},record}
 }
 
-export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,profile,cwd,fixture,scenario,waitUpdateComplete}){
+export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,profile,cwd,fixture,scenario,waitUpdateComplete,nativeSourceRoot}){
  const view=await openContext({chromium,browserExe,userData,url,observeSuccessor:true})
  let readiness,dialog,pageErrorsBeforeClick,proofStage='pre-click'
  try{
   await openNative(view,url)
-  const seeded=await seedNative(view,profile,cwd)
+  const seeded=await seedNative(view,profile,cwd,nativeSourceRoot)
   console.log('PAIR native browser: wait native notice and prepare')
   const p=view.p,toast=p.getByRole('status').filter({hasText:/A PAIR update is available|PAIR 有新版本/})
   await toast.waitFor({timeout:100000})
@@ -524,6 +599,10 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   },120000,'advertised native owner readiness')
   const authority=await p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/authority/status',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{accept:'application/json'}});if(!r.ok)return false;const x=await r.json();return x?.supported===true&&x?.profileLibraries===true}).catch(()=>false)
   if(authority!==true)demandPreClick('authority-unconfirmed')
+  // The exact complete accepted-title baseline cannot silently advance
+  // while the operator waits for the original native update banner.
+  demandRetainedSession(profile,seeded.session.id,seeded.session.primary,nativeSourceRoot,'primary','preclick')
+  demandRetainedSession(profile,seeded.session.companionId,seeded.session.companion,nativeSourceRoot,'companion','preclick')
   const before=view.stats();pageErrorsBeforeClick=view.pageErrors()
   const wireAtClick=view.handoffWire.snapshot(seeded.session.id)
   view.handoffWire.seal();view.successorNetwork.arm()
@@ -548,10 +627,20 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   proofStage='wire-terminal';const wireTerminal=view.handoffWire.terminal();assert(wireTerminal.confirmed&&wireTerminal.plannedEnds===wireAtClick.activeStreams&&wireTerminal.finalEnds===3,'Actual planned native physical end proof incomplete');console.log('PAIR native planned source terminal '+JSON.stringify(wireTerminal))
   proofStage='selected-draft';await assertSession(view,seeded.session,before.physical+1,true)
   proofStage='retained-meeting';await verifyMeeting(view,profile,seeded.record)
-  console.log('PAIR native browser: actual selected draft and retained native bytes')
-  proofStage='retained-primary';assert.deepEqual(sessionWitness(profile,seeded.session.id),seeded.session.primary)
-  assert.deepEqual(sessionWitness(profile,seeded.session.companionId),seeded.session.companion)
+  proofStage='selected-activation'
+  assert(view.handoffWire.activatedFollow(seeded.session.id,before.physical+1),'Actual selected native activation unconfirmed')
+  proofStage='retained-primary'
+  const resumed=await until(()=>{
+   const observed=observeSelectedResumeMarker(profile,seeded.session.id,seeded.session.primary,nativeSourceRoot)
+   if(observed.state==='pending')return false
+   if(observed.state==='confirmed')return observed.sample
+   console.error('PAIR native selected resume witness '+JSON.stringify({state:observed.state,difference:observed.difference,decoded:observed.decoded,suffix:observed.suffix}))
+   throw Error(nativePostClickFailure('retained-primary'))
+  },30000,'native selected committed resume marker')
+  seeded.session.primaryResume=resumed
+  proofStage='retained-companion';demandRetainedSession(profile,seeded.session.companionId,seeded.session.companion,nativeSourceRoot,'companion')
   proofStage='no-send';view.check()
+  console.log('PAIR native browser: actual selected draft and retained native bytes')
   return {seeded,origin:view.origin,observed,automaticReload:true,sameOriginDraft:true,noSend:true,physicalConnections:view.stats().physical}
  }catch(e){
   const planned=dialog?classifyVisiblePlannedStatus(await dialog.getByRole('status').allTextContents().catch(()=>[])):'not-visible'
@@ -562,7 +651,7 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   throw e
  }finally{await view.ctx.close()}
 }
-export async function verifyNativeColdBrowser({chromium,browserExe,userData,url,profile,prior}){
+export async function verifyNativeColdBrowser({chromium,browserExe,userData,url,profile,prior,nativeSourceRoot}){
  const view=await openContext({chromium,browserExe,userData,url})
  try{
   await openNative(view,url)
@@ -584,8 +673,9 @@ export async function verifyNativeColdBrowser({chromium,browserExe,userData,url,
    }
   }
   await verifyMeeting(view,profile,prior.seeded.record)
-  assert.deepEqual(sessionWitness(profile,prior.seeded.session.id),prior.seeded.session.primary)
-  assert.deepEqual(sessionWitness(profile,prior.seeded.session.companionId),prior.seeded.session.companion)
+  const selectedRetained=retainedSelectedResume(profile,prior.seeded.session.id,prior.seeded.session.primary,prior.seeded.session.primaryResume,nativeSourceRoot)
+  if(!selectedRetained.exact){console.error('PAIR native retained selected resume '+JSON.stringify(selectedRetained));throw Error(nativePostClickFailure('retained-primary'))}
+  demandRetainedSession(profile,prior.seeded.session.companionId,prior.seeded.session.companion,nativeSourceRoot,'companion')
   view.check()
   return {meetingPreserved:true,primaryPreserved:true,companionPreserved:true,noSend:true,
    draftScope:sameOriginDraftScope(prior.origin,view.origin),draftPreserved:requireDraft?true:null}
