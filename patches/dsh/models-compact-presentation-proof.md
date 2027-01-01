@@ -1,0 +1,7 @@
+# Native Models-only geometry proof (isolated, not product composition)
+
+Base: public 73200100, exact onboarding-visible-owner output for SettingsRoot.tsx plus unchanged native SettingsRoot.module.css. The genuine Settings panel adds the active registered models marker; a desktop-only rule uses the existing title/header/nav/options seats to render a 640×≤640 centered panel with horizontal section navigation. Other Settings sections retain existing native or PAIR-brand dimensions, and the original narrower browser rule still applies. No provider source, wire, package, credential, route, Save, dismissal, or onboarding ownership is changed.
+
+This exact patch is intentionally **not** registered in applyNativeSources: the Settings source is already owned by the earlier visible-onboarding lock, which rejects an unrecognized later revision on repeat preparation. The proof applies the new two-file lock explicitly to the exact prepared owner and reruns it idempotently, without weakening existing locks. Formal adoption needs one coherent separately reviewed Settings source ownership migration and fresh product qualification.
+
+Run the bounded source test in a full source checkout with pinned Node: node --test tests/pair-models-compact-presentation-proof.test.mjs. Real native browser geometry, scrolling, focus, tab/draft and no-send receipts are independent Mac donor evidence (not Windows, current full package, real auth or release).
