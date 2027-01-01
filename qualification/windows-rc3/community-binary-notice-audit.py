@@ -12,6 +12,7 @@ import stat
 import sys
 import tarfile
 from pathlib import Path
+from community_seed_schema import canonical_seed_rows
 
 SCHEMA = "pair-community-candidate-notice-audit/v1"
 MAX_JSON = 16 * 1024 * 1024
@@ -285,7 +286,10 @@ def audit(root, office_file):
     mp, st = safe_file(root, "pair-runtime-prototype.json")
     require(st.st_size <= MAX_MANIFEST, "MANIFEST_BOUND")
     m = json_value(mp.read_bytes(), MAX_MANIFEST)
-    require(m["releaseQualified"] is False and m["platformScope"] == "win32-x64-rc3-standard-profile-candidate", "SCOPE")
+    canonical = m["platformScope"] == "win32-x64-canonical-standard-profile-candidate"
+    require(m["releaseQualified"] is False and (canonical or m["platformScope"] == "win32-x64-rc3-standard-profile-candidate"), "SCOPE")
+    rows = canonical_seed_rows(m) if canonical else m["profileStandardBundles"]["packages"]
+    require(len(rows) == (6 if canonical else 5), "SEED_COUNT")
     files = m["files"]
     for p in files:
         checked_name(p)
@@ -299,11 +303,13 @@ def audit(root, office_file):
         p = json_value(raw)
         require(p["name"] == package["name"] and p["version"] == package["version"], "PACKAGE_IDENTITY")
         components.append(license_component(p, name, files, sha(raw)))
-    seeds = [audit_seed(root, files, row) for row in m["profileStandardBundles"]["packages"]]
-    require(len(seeds) == 5, "SEED_COUNT")
+    seeds = [audit_seed(root, files, row) for row in rows]
+    if canonical:
+        for row, seed in zip(rows, seeds):
+            seed.update(name=row["name"], version=row["version"])
     all_rows = components + [c for seed in seeds for c in seed["components"]]
     return {
-        "schema": SCHEMA, "sourceRevision": m["pair"], "scope": "verified runtime stage and physically read sealed seed members; outer downloadable ZIP and recursively embedded non-package assets remain unqualified",
+        "schema": "pair-community-candidate-notice-audit/v2" if canonical else SCHEMA, **({"profileSchema": 2} if canonical else {}), "sourceRevision": m["pair"], "scope": "verified runtime stage and physically read sealed seed members; outer downloadable ZIP and recursively embedded non-package assets remain unqualified",
         "office": office_evidence, "runtimePackages": components, "embeddedStandardArchives": seeds,
         "unresolvedPackageCount": sum(bool(x["unresolved"]) for x in all_rows), "declaredComponentCount": len(all_rows),
         "auxiliaryModuleDescriptorCount": sum(len(seed["auxiliaryModuleDescriptors"]) for seed in seeds),

@@ -1,12 +1,25 @@
 /** Builder-only admission for the exact, freshly built and reviewed runtime.
  * No source code may pretend its own future archive hash was known at commit time. */
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {startupInventory,verifyWindowsDocumentOuterManifest} from './pair-runtime-prototype.mjs'
 const sha=/^[a-f0-9]{64}$/u
 const commit=/^[a-f0-9]{40}$/u
 const marker='/* @PAIR_GENERATED_CARRIER_PINS@ */null'
 function pathOk(name){
  return typeof name==='string'&&name.length>0&&!name.includes('\\')&&name.split('/').every(p=>p&&p!=='.'&&p!=='..'&&!/[<>:"|?*\x00-\x1f]/u.test(p)&&!/[ .]$/u.test(p)&&! /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/iu.test(p))
+}
+// Product-candidate admission is distinct from the disposable update fixture.
+// The packer independently reconstructs identity from physical native source.
+export function assertCanonicalProductAdmission(identity,m,lock){
+ assert.equal(identity.schema,'pair-canonical-product-candidate/v2');assert.equal(identity.scope,'community-owner-test-product-candidate')
+ assert.equal(m.platformScope,'win32-x64-canonical-standard-profile-candidate');assert.equal(m.pair,identity.pairCommit);assert.equal(m.releaseQualified,false)
+ assert.equal(lock.schema,2);assert.equal(lock.kind,'PAIR-canonical-native-product-candidate-admission');assert.equal(lock.pair,m.pair)
+ for(const k of ['releaseQualified','productionActivation','installAuthorized','redistributionAuthorized']){assert.equal(identity[k],false);assert.equal(lock[k],false)}
+ const identitySha=createHash('sha256').update(JSON.stringify(identity,null,2)+'\n').digest('hex')
+ assert.equal(m.files['release-info/source-identity.json']?.sha256,identitySha,'Sealed product source identity differs')
+ assert(sha.test(lock.noticeReviewSha256));assert.equal(m.files['release-info/canonical-notice-review.json']?.sha256,lock.noticeReviewSha256,'Sealed notice review differs')
+ for(const name of ['release-info/community-binary-notice-audit.json','release-info/runtime-sbom.json'])assert(sha.test(m.files[name]?.sha256),'Missing actual candidate notice evidence')
 }
 export function makeCarrierPins(identity,m,lock,actual){
  assert(commit.test(identity.pairCommit)&&commit.test(identity.upstream.commit)&&commit.test(identity.upstream.tree)&&commit.test(identity.provider.revision),'Invalid tested source identity')
@@ -20,12 +33,14 @@ export function makeCarrierPins(identity,m,lock,actual){
  // Windows product. Only the distinct full native product graph is eligible
  // for the ordinary private reviewed packaging path below.
  const canonical=m.platformScope==='win32-x64-canonical-standard-profile-candidate'
+ const candidate=canonical&&identity.schema==='pair-canonical-product-candidate/v2'
  const rc3=canonical||m.platformScope==='win32-x64-rc3-standard-profile-candidate'
  assert(rc3||(m.platformScope!=='win32-x64-core-plus-document-private-qualification'&&m.nativeComponents?.documentProcessing?.kind!=='PAIR-native-document-processing-Windows-internal-candidate'),'Passive Windows document qualification cannot be an installer')
  const product=m.platformScope==='win32-x64-native-product-private-qualification'
  let launchPreflightEntries
  if(rc3){
-   assert(identity.schema===(canonical?'pair-canonical-sealed-qualification/v2':'pair-rc3-source-candidate/v1')&&identity.scope===(canonical?'local-synthetic-canonical-qualification':'public-community-fresh-candidate')&&identity.packageVersion==='0.4.0-rc.3'&&identity.releaseQualified===false)
+   assert(identity.schema===(candidate?'pair-canonical-product-candidate/v2':canonical?'pair-canonical-sealed-qualification/v2':'pair-rc3-source-candidate/v1')&&identity.scope===(candidate?'community-owner-test-product-candidate':canonical?'local-synthetic-canonical-qualification':'public-community-fresh-candidate')&&identity.packageVersion==='0.4.0-rc.3'&&identity.releaseQualified===false)
+   if(candidate)assertCanonicalProductAdmission(identity,m,lock)
    assert.equal(m.provenance.productVersion,identity.packageVersion)
    if(canonical){
      assert.equal(m.provenance.markerSha256,identity.sourceBuildSha256)
@@ -50,7 +65,7 @@ export function makeCarrierPins(identity,m,lock,actual){
  // original manifest and physical ZIP must match the independently checked
  // admission below. The existing lean approval remains mandatory otherwise.
  if(rc3){
-   assert(lock?.kind===(canonical?'PAIR-canonical-native-unmodified-qualification-admission':'PAIR-rc3-native-unmodified-candidate-admission')&&lock.schema===(canonical?2:1)&&lock.pair===m.pair&&lock.releaseQualified===false&&m.releaseQualified===false,'Wrong exact private RC3 candidate admission')
+   assert(lock?.kind===(candidate?'PAIR-canonical-native-product-candidate-admission':canonical?'PAIR-canonical-native-unmodified-qualification-admission':'PAIR-rc3-native-unmodified-candidate-admission')&&lock.schema===(canonical?2:1)&&lock.pair===m.pair&&lock.releaseQualified===false&&m.releaseQualified===false,'Wrong exact private RC3 candidate admission')
    assert(!Object.hasOwn(m,'leanOptimization')&&!Object.hasOwn(lock,'policyLockSha256'))
    assert.equal(lock.originalManifestSha256,actual.manifestSha256,'Original RC3 manifest changed')
  }else if(lock?.kind==='PAIR-native-unmodified-payload-admission'){

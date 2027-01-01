@@ -31,12 +31,29 @@ def tdata(name,b,link=False):
  return f.getvalue()
 
 class Tests(unittest.TestCase):
- def candidate(self,root,bad=None):
+ def candidate(self,root,bad=None,canonical=False):
   src='a'*40;data={'upstream/compiled/font.bin':b'wOF2'+b'0'*50,'upstream/renamed.bin':b'MZ'+b'0'*50,'upstream/archive.bin':tdata('package/hidden.bin',b'\0asm')}
   for k in range(5):data[f'seed-{k}.tgz']=tdata('package/index.js',b'// example')
   ar={'sourceRevision':src,'releaseQualified':False,'redistributionAuthorized':False,'runtimePackages':[{'name':'synthetic','version':'0.1','manifest':'never-emit-this-path','manifestSha256':'d'*64,'unresolved':['no-package-local-notice-located'],'noticeFiles':[]}],'embeddedStandardArchives':[{'components':[]} for k in range(5)],'unresolvedPackageCount':1}
   data['release-info/community-binary-notice-audit.json']=encode(ar)
   m={'pair':src,'releaseQualified':False,'files':{k:{'size':len(v),'sha256':a.sha(v)} for k,v in data.items()},'profileStandardBundles':{'packages':[{'archive':f'seed-{k}.tgz'} for k in range(5)]}}
+  if canonical:
+   names=['@pair/llm-provider-canonical','@pair/document-processing','@pair/kb-lite','@pair/meeting-notes','@pair/skill-center','@pair/llm-provider-models-ui']
+   for k in range(5):del data[f'seed-{k}.tgz']
+   rows=[]
+   for i,name in enumerate(names):
+    stem=name[6:];archive=f'pair-standard-seeds/pair-{stem}-1.0.0.tgz';roster=f'pair-standard-seeds/{stem}.members.json'
+    data[archive]=tdata('package/index.js',b'// example');data[roster]=encode({'memberCount':1})
+    rows.append(dict(name=name,version='1.0.0',archive=archive,sha256=a.sha(data[archive]),bytes=len(data[archive]),platforms=['win32-x64'],memberRoster=roster,memberRosterSha256=a.sha(data[roster]),memberCount=1))
+   b,u=rows[0],rows[-1];pair=dict(version=b['version'],backend=b['name'],backendSha256=b['sha256'],ui=u['name'],uiSha256=u['sha256'],uiMemberRosterSha256=u['memberRosterSha256'],uiMemberCount=1,wireSha256=dict(providerAccount='2'*64,azureSetup='3'*64))
+   catalog='pair-standard-seeds/catalog.json';data[catalog]=encode(dict(schema=2,packages=rows,modelsPair=pair))
+   ar.update(schema='pair-community-candidate-notice-audit/v2',profileSchema=2,embeddedStandardArchives=[dict(name=r['name'],version=r['version'],archive=r['archive'],archiveSha256=r['sha256'],memberRosterSha256=r['memberRosterSha256'],verifiedMembers=1,components=[]) for r in rows])
+   if bad=='audit-roster':ar['embeddedStandardArchives'][-1]['memberRosterSha256']='9'*64
+   if bad=='wrong-name':rows[-1]['name']=rows[0]['name']
+   if bad=='five':rows.pop()
+   data['release-info/community-binary-notice-audit.json']=encode(ar)
+   m.update(platformScope='win32-x64-canonical-standard-profile-candidate',profileStandardBundles=dict(schema=2,catalog=catalog,catalogSha256=a.sha(data[catalog]),packages=rows,modelsPair=pair),files={k:{'size':len(v),'sha256':a.sha(v)} for k,v in data.items()})
+   if bad=='wrong-scope':m['platformScope']='win32-x64-rc3-standard-profile-candidate'
   if bad=='manifest-marker':m['fixtureMarker']='-----BEGIN PRIVATE KEY-----'
   mb=encode(m);data['pair-runtime-prototype.json']=mb
   if bad=='extra':data['not-in-manifest']=b'no'
@@ -55,6 +72,14 @@ class Tests(unittest.TestCase):
    self.assertEqual(result['magicCounts']['wasm'],1);self.assertEqual(result['magicCounts']['font'],1)
    self.assertEqual(result['packageUnresolved'][0]['reasonCodes'],['no-package-local-notice-located'])
    raw=json.dumps(result);self.assertNotIn('never-emit-this-path',raw);self.assertNotIn('renamed.bin',raw)
+ def test_schema2_exact_six_outer_and_nested_audit_remains_HOLD(self):
+  with tempfile.TemporaryDirectory() as d:
+   result=a.audits(*self.candidate(Path(d).resolve(),canonical=True));self.assertEqual(result['schema'],'pair-community-exact-final-byte-audit/v2');self.assertEqual(result['profileSchema'],2)
+   for key in ('releaseQualified','publicTransportAuthorized','redistributionAuthorized'):self.assertFalse(result[key])
+   self.assertTrue(result['sourceAndTermsReviewOutstanding'])
+  for bad in ('audit-roster','wrong-name','five','wrong-scope','extra','changed'):
+   with tempfile.TemporaryDirectory() as d:
+    with self.assertRaises(a.Refused):a.audits(*self.candidate(Path(d).resolve(),bad,canonical=True))
  def test_manifest_fails_closed(self):
   for bad in ('extra','changed'):
    with tempfile.TemporaryDirectory() as d:

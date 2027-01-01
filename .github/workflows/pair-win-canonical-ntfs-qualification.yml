@@ -10,6 +10,11 @@ on:
         description: Exact independently reviewed Community source commit (40 lowercase hex)
         type: string
         required: true
+      product_candidate:
+        description: Qualify the exact ordinary Community product candidate without publishing
+        type: boolean
+        default: false
+        required: false
 permissions:
   contents: read
 
@@ -26,6 +31,7 @@ jobs:
       PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
       PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
       PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PAIR_G_PRODUCT_CANDIDATE: ${{ ((github.event_name == 'workflow_dispatch' && inputs.product_candidate == true) || (github.event_name == 'pull_request' && github.head_ref == 'feat/g-canonical-product-candidate')) && '1' || '0' }}
       PAIR_PROVIDER_INPUT_MODE: mirror
       DSH_TELEMETRY_DISABLED: '1'
       DSH_TELEMETRY_MODE: DISABLED
@@ -175,6 +181,17 @@ jobs:
           if ((& $pythonExe -c 'import platform; print(platform.python_version())') -cne '3.12.10') { throw 'Wrong exact source pack Python' }
           "PAIR_RC3_PACK_PYTHON=$pythonExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "Exact reviewed source $env:EXPECTED_COMMIT, signed official Node 24.22.3 x64, bundled npm $nativeNpmVersion"
+      - name: Focused product-candidate source and audit regressions (before full source build)
+        if: ${{ env.PAIR_G_PRODUCT_CANDIDATE == '1' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & $env:PAIR_OFFICIAL_NODE_EXE --test qualification/windows-rc3/community-canonical-candidate.test.mjs qualification/windows-rc3/community-fresh-receipt.test.mjs qualification/windows-rc3/community-distribution-inventory.test.mjs tests/pair-release-delivery.test.mjs tests/pair-canonical-windows-source.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:PAIR_RC3_PACK_PYTHON -B qualification/windows-rc3/community-binary-notice-audit.test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:PAIR_RC3_PACK_PYTHON -B qualification/windows-rc3/community-final-byte-audit.test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native publication diagnostics (before full source build)
         shell: pwsh
         run: |
@@ -234,7 +251,7 @@ jobs:
           $sourceHash = (Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($candidate.schema -cne 'pair-canonical-win-source-ntfs/v2' -or $candidate.scope -cne 'win32-x64-canonical-schema2-source-candidate' -or $candidate.source -cne $source.commit -or $candidate.sourceBuildSha256 -cne $sourceHash -or $candidate.profile.descriptor.catalogSha256 -cne $source.profileStandardBundles.catalogSha256 -or $candidate.ntfs.pass -ne 8 -or $candidate.ntfs.skipped -ne 2 -or $candidate.installAuthorized -ne $false -or $candidate.releaseQualified -ne $false -or $candidate.productionActivation -ne $false -or $candidate.nativeSourceIntegrationComplete -ne $false) { throw 'Not the actual source-only schema2 qualification receipt' }
           @{schema=$candidate.schema;source=$source.commit;sourceBuildSha256=$sourceHash;candidateSha256=(Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash.ToLowerInvariant();catalogSha256=$source.profileStandardBundles.catalogSha256;platform='win32-x64';fileSystem='NTFS';osBuild=(Get-CimInstance Win32_OperatingSystem).BuildNumber;nativePrimitivesQualified=$true;installAuthorized=$false;productionActivation=$false;releaseQualified=$false;nativeSourceIntegrationComplete=$false} | ConvertTo-Json -Compress
-      - name: Ordinary sealed canonical Carrier install and cold Start on disposable native runner
+      - name: Ordinary canonical Carry path or exact product candidate (disposable native runner)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -246,10 +263,15 @@ jobs:
           [IO.File]::WriteAllText($proofPath,($proof | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
           # Current exact same-job source artifacts only. No upload, personal data,
           # external model credentials, production installation or update.
-          & $env:PAIR_OFFICIAL_NODE_EXE qualification/windows-rc3/canonical-sealed-start.mjs $root $env:PAIR_OFFICIAL_NODE $proofPath
+          if ($env:PAIR_G_PRODUCT_CANDIDATE -ceq '1') {
+            & $env:PAIR_OFFICIAL_NODE_EXE qualification/windows-rc3/community-canonical-product-candidate.mjs $root $env:PAIR_OFFICIAL_NODE $proofPath
+          } else {
+            & $env:PAIR_OFFICIAL_NODE_EXE qualification/windows-rc3/canonical-sealed-start.mjs $root $env:PAIR_OFFICIAL_NODE $proofPath
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ((git rev-parse HEAD) -cne $env:EXPECTED_COMMIT -or (git status --porcelain --untracked-files=all)) { throw 'Source tree changed' }
       - name: Actual native canonical update, browser continuity and rollback (disposable only)
+        if: ${{ env.PAIR_G_PRODUCT_CANDIDATE != '1' }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

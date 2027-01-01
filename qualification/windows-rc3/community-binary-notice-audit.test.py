@@ -57,6 +57,26 @@ class NoticeAudit(unittest.TestCase):
                        "sha256": a.sha(raw), "memberCount": len(rfiles),
                        "memberRoster": "roster.json", "memberRosterSha256": a.sha(roster)}
 
+    def test_canonical_six_seed_descriptor_is_exact_not_count_only(self):
+        names = ["@pair/llm-provider-canonical", "@pair/document-processing", "@pair/kb-lite", "@pair/meeting-notes", "@pair/skill-center", "@pair/llm-provider-models-ui"]
+        rows, files = [], {"pair-standard-seeds/catalog.json": {"sha256": "a" * 64, "size": 11}}
+        for i, name in enumerate(names):
+            stem = name[6:]
+            archive, roster = f"pair-standard-seeds/pair-{stem}-1.0.0.tgz", f"pair-standard-seeds/{stem}.members.json"
+            row = dict(name=name, version="1.0.0", archive=archive, sha256=str(i) * 64, bytes=10, platforms=["win32-x64"], memberRoster=roster, memberRosterSha256="f"*64, memberCount=1)
+            rows.append(row); files[archive] = {"sha256":row["sha256"], "size":10}; files[roster] = {"sha256":row["memberRosterSha256"], "size":20}
+        b,u = rows[0],rows[-1]
+        descriptor = dict(schema=2, catalog="pair-standard-seeds/catalog.json", catalogSha256="a"*64, packages=rows, modelsPair=dict(version=b["version"],backend=b["name"],backendSha256=b["sha256"],ui=u["name"],uiSha256=u["sha256"],uiMemberRosterSha256=u["memberRosterSha256"],uiMemberCount=1,wireSha256=dict(providerAccount="b"*64,azureSetup="c"*64)))
+        manifest = dict(platformScope="win32-x64-canonical-standard-profile-candidate",profileStandardBundles=descriptor, files=files, releaseQualified=False)
+        self.assertEqual(a.canonical_seed_rows(manifest),rows)
+        for change in ('name','schema','sha256','modelsPair'):
+            wrong=copy.deepcopy(manifest); d=wrong['profileStandardBundles']
+            if change=='name':d['packages'][-1]['name']=d['packages'][0]['name']
+            elif change=='schema':d['schema']=1
+            elif change=='sha256':d['packages'][0]['sha256']='e'*64
+            else:d['modelsPair']['uiSha256']='a'*64
+            with self.assertRaisesRegex(ValueError,"SEED_"):a.canonical_seed_rows(wrong)
+
     def test_actual_members_and_unresolved_nested_package(self):
         stage, row = self.seed()
         result = a.audit_seed(self.root, stage, row)

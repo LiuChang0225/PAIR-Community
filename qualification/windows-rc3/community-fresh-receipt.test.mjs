@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {readFileSync,realpathSync,mkdtempSync,mkdirSync,writeFileSync,existsSync,rmSync,unlinkSync,linkSync,renameSync,symlinkSync} from 'node:fs'
 import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 import {freshChecks,verify,verifyFinalByteAudit,target,originalNoticeSources,noticeMembers as noticeMemberNames} from './community-fresh-receipt.mjs'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
 import {hostNoticeSources,hostNoticeMembers,hostNoticeEvidenceMember,originalHostNoticeEvidence,prepareHostNoticeMembers,verifyHostNoticeEvidence} from './community-host-supplemental.mjs'
@@ -21,6 +22,9 @@ const src='a'.repeat(40),dep='b'.repeat(40),tree='c'.repeat(40),manifestHash='d'
 const env={GITHUB_REPOSITORY:target.repo,GITHUB_REF:target.ref,GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_ACTIONS:'true',GITHUB_SHA:src,PAIR_SOURCE_SHA:src,GITHUB_RUN_ID:'1234',GITHUB_RUN_ATTEMPT:'1'}
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex'),encode=x=>Buffer.from(JSON.stringify(x))
 const sourceRoot=realpathSync(fileURLToPath(new URL('../../',import.meta.url)))
+// The strict v1 workflow was retired before the canonical source migration.
+// Inspect its exact historical Git blob, not an absent checkout or a v2 substitute.
+const historicalFreshWorkflow=()=>{const raw=execFileSync('git',['-C',sourceRoot,'show','3ab6a119cddbafd42d439d4fb4b9f8b43c9c5611:.github/workflows/community-windows-fresh.yml']);assert.equal(sha(raw),'252af7c586178590ee73c76321c4594f10bae279dc0b957409bfa86ad90d4326');return raw.toString('utf8')}
 const pristineFixture=join(sourceRoot,'vendor/dsh',officeFixtureOmission.path)
 const pristineManifest=join(sourceRoot,'vendor/dsh',officePackage.path,'package.json')
 const officeManifestBytes=readFileSync(pristineManifest),officeFixtureBytes=readFileSync(pristineFixture)
@@ -169,7 +173,7 @@ test('additive host aggregate evidence preserves original 15 paths and only perm
  assert.deepEqual(noticeMemberNames.slice(0,15),original.map(n=>'release-info/'+n))
  assert.deepEqual(noticeMemberNames.slice(15),hostNoticeMembers)
  assert.equal(hostNoticeMembers.length,6)
- const workflow=readFileSync(new URL('../../.github/workflows/community-windows-fresh.yml',import.meta.url),'utf8')
+ const workflow=historicalFreshWorkflow()
  const line=workflow.split('\n').find(line=>line.includes('foreach($name in @(')&&line.includes('PAIR-LICENSE.txt'))
  assert(line)
  assert.deepEqual([...line.matchAll(/'([^']+)'/g)].map(x=>'release-info/'+x[1]),noticeMemberNames)
@@ -249,7 +253,7 @@ test('uninstall diagnostic distinguishes actual worker refusal and unfinished mo
 })
 
 test('Community native lane has no publishing permissions, private baselines, PR execution or external upload',async()=>{
- const workflow=await readFile(new URL('../../.github/workflows/community-windows-fresh.yml',import.meta.url),'utf8')
+ const workflow=historicalFreshWorkflow()
  const seal=await readFile(new URL('./seal-delivery.mjs',import.meta.url),'utf8')
  assert.match(seal,/verify\(\)[\s\S]*noticeAudit\.embeddedStandardArchives\.length[\s\S]*omitCommunityOfficeFixture\([\s\S]*verifyCommunityOfficeFixtureOmitted\(m\)[\s\S]*writeFileSync\(manifest,encode\(m\)\);verify\(\)/)
  assert.match(workflow,/workflow_dispatch:/);assert.match(workflow,/permissions:\n  contents: read/)

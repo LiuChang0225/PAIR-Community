@@ -12,6 +12,9 @@ import {setTimeout as delay} from 'node:timers/promises'
 import {connect} from 'node:net'
 import {readGlobalManagerState,kbSteps,summarizeKbFailure,pollStandardKbStatus,standardReasons,observeStandardKbStatus} from './kb-gate-observer.mjs'
 import {verifyWindowsStandardHost} from '../../plugins/kb-lite/scripts/verify-windows-standard-host.mjs'
+import {inspectStandardProgram} from '../../plugins/kb-lite/host/windows-standard-source.mjs'
+import {canonicalStandardProfileInventory} from '../../apps/pair-web/canonical-product-cohort.mjs'
+import {observeWindowsAssemblySignatures} from '../../apps/pair-web/windows-product-assembly.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
 import {uninstallSteps,summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-observer.mjs'
 
@@ -54,20 +57,28 @@ const carrier=await realpath(carrierArg),scratch=resolve(scratchArg),receipt=res
 // Run only the maintainer-triggered public Windows CI lane. Both real default
 // namespaces must be absent: never open a pre-existing user's PAIR directory.
 assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.GITHUB_REPOSITORY,'LiuChang0225/PAIR-Community')
-assert.equal(process.env.GITHUB_REF,'refs/heads/main');assert.equal(process.env.GITHUB_EVENT_NAME,'workflow_dispatch')
-const localAppData=await realpath(process.env.LOCALAPPDATA),installedBase=join(localAppData,'PAIR-C'),privateBase=join(localAppData,'PAIR')
+assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(process.env.GITHUB_ACTIONS,'true')
+const delivery=await json(deliveryArg),descriptorBytes=await readFile(join(carrier,'carrier.json')),descriptor=JSON.parse(descriptorBytes)
+const manifestBytes=await readFile(manifestArg),manifest=JSON.parse(manifestBytes)
+const canonical=delivery.kind==='PAIR-native-windows-canonical-product-candidate'
+const localAppData=await realpath(process.env.LOCALAPPDATA),installedBase=join(localAppData,canonical?'PAIR':'PAIR-C'),privateBase=join(localAppData,canonical?'PAIR-C':'PAIR')
 assert(same(await realpath(process.execPath),join(carrier,'node.exe')),'Run with exact shipped Node')
 assert(!await exists(scratch)&&!await exists(receipt)&&!await exists(installedBase)&&!await exists(privateBase));assert(same(await realpath(dirname(scratch)),dirname(scratch)))
 assert(!within(carrier,scratch)&&!within(scratch,carrier)&&!within(scratch,receipt)&&!within(installedBase,receipt))
-const delivery=await json(deliveryArg),descriptorBytes=await readFile(join(carrier,'carrier.json')),descriptor=JSON.parse(descriptorBytes)
-const manifestBytes=await readFile(manifestArg),manifest=JSON.parse(manifestBytes)
-assert.equal(delivery.kind,'PAIR-native-windows-delivery-candidate');assert.equal(descriptor.kind,'PAIR-Community-Windows-one-click-carrier');assert.equal(descriptor.schema,1)
+ if(canonical){
+  assert.equal(process.env.PAIR_G_PRODUCT_CANDIDATE,'1');assert.equal(process.env.PAIR_CI_ROOT,'C:\\PAIR-QA');assert.equal(process.env.PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE,undefined)
+  for(const n of ['canonical-update-owner.json','canonical-update-owner-rollback.json','update-source','update-source-rollback'])assert(!await exists(join(process.env.PAIR_CI_ROOT,n)))
+  assert.equal(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8',windowsHide:true}).trim(),process.env.PAIR_SOURCE_SHA)
+  assert((process.env.GITHUB_EVENT_NAME==='workflow_dispatch'&&process.env.GITHUB_SHA===process.env.PAIR_SOURCE_SHA)||(process.env.GITHUB_EVENT_NAME==='pull_request'&&process.env.PR_HEAD_SHA===process.env.PAIR_SOURCE_SHA&&process.env.PR_HEAD_REPOSITORY===process.env.GITHUB_REPOSITORY&&process.env.PR_BASE_REF==='main'))
+ }else{assert.equal(process.env.GITHUB_REF,'refs/heads/main');assert.equal(process.env.GITHUB_EVENT_NAME,'workflow_dispatch');assert.equal(delivery.kind,'PAIR-native-windows-delivery-candidate')}
+ assert.equal(descriptor.kind,canonical?'PAIR-Windows-one-click-carrier':'PAIR-Community-Windows-one-click-carrier');assert.equal(descriptor.schema,1)
 assert(/^[a-f0-9]{40}$/.test(process.env.PAIR_SOURCE_SHA??''));assert.equal(delivery.sourceRevision,process.env.PAIR_SOURCE_SHA);assert.equal(descriptor.carrierSourceRevision,delivery.sourceRevision)
 assert.deepEqual(descriptor.release,delivery.release);assert.deepEqual(descriptor.files,delivery.files);assert.equal(manifest.pair,descriptor.release.pair);assert.equal(sha(manifestBytes),descriptor.release.manifestSha256)
 assert.equal(manifest.platform,'win32');assert.equal(manifest.arch,'x64');assert.equal(manifest.releaseQualified,false)
-assert.equal(manifest.platformScope,'win32-x64-rc3-standard-profile-candidate')
-assert.equal(descriptor.release.profileMode,'standard-profile-v1')
-assert.equal(manifest.profileStandardBundles.packages.length,5)
+assert.equal(manifest.platformScope,canonical?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate')
+assert.equal(descriptor.release.profileMode,canonical?'standard-profile-v2':'standard-profile-v1')
+assert.equal(manifest.profileStandardBundles.packages.length,canonical?6:5)
+if(canonical)canonicalStandardProfileInventory(manifest.profileStandardBundles,'win32-x64')
 for(const row of manifest.profileStandardBundles.packages)assert(!manifest.packages.some(p=>p.name===row.name))
 assert(manifest.nativeComponents?.documentProcessing&&!manifest.nativeComponents?.kbLite)
 const snapshot={...descriptor.files,'carrier.json':{bytes:descriptorBytes.length,sha256:sha(descriptorBytes)}}
@@ -86,9 +97,9 @@ const playwright=await realpath(process.env.PAIR_WEB_UI_PLAYWRIGHT),browserExe=a
 const pkg=await json(join(playwright,'package.json'));assert.equal(pkg.name,'playwright-core');assert.equal(pkg.version,'1.61.1')
 const {chromium}=await import(pathToFileURL(join(playwright,'index.mjs')))
 await mkdir(scratch);const shortcutDir=join(scratch,'desktop'),runtimeRoot=join(parse(scratch).root,'PAIR-C');assert(!await exists(runtimeRoot));await mkdir(shortcutDir)
-const shortcut=join(shortcutDir,'PAIR Community.lnk'),privateShortcut=join(shortcutDir,'PAIR.lnk'),privateRuntime=join(scratch,'o')
+const shortcut=join(shortcutDir,canonical?'PAIR.lnk':'PAIR Community.lnk'),privateShortcut=join(shortcutDir,canonical?'PAIR-foreign.lnk':'PAIR.lnk'),privateRuntime=join(scratch,'o')
 const data=join(installedBase,'data'),profile=join(data,'profile'),docName='PAIR-synthetic-Office.docx'
-const isolation={defaultOwnerBase:false,foreignBaseRefused:false,foreignRuntimeRefused:false,foreignMarkerRefused:false,communityOwnerAndShortcut:false,privateFixtureUnchanged:false}
+const isolation=canonical?{freshDefaultOwnerBase:false,unownedForeignBaseRefused:false,personalOverlapAndJunctionRefused:false,unownedDefaultBaseRefused:false,actualDefaultOwnerAndShortcut:false,foreignFixtureUnchanged:false}:{defaultOwnerBase:false,foreignBaseRefused:false,foreignRuntimeRefused:false,foreignMarkerRefused:false,communityOwnerAndShortcut:false,privateFixtureUnchanged:false}
 let privateFixture=null
 async function shortcutFingerprint(file=privateShortcut){
  const st=await lstat(file,{bigint:true});assert(st.isFile()&&!st.isSymbolicLink()&&st.nlink===1n&&same(await realpath(file),file))
@@ -106,6 +117,35 @@ async function refusal(args){
  const c=spawn(join(carrier,'node.exe'),[join(carrier,'pair-carrier.mjs'),...args],{stdio:['ignore','pipe','pipe'],windowsHide:true,shell:false})
  const ended=childOutcome(c);c.stdout.resume();c.stderr.resume()
  assert.deepEqual(await eventDeadline(ended,120000,'Community foreign target refusal did not finish'),{code:1,signal:null})
+}
+// Current generic PAIR carrier has no Community/enterprise namespace. Test
+// the real fresh default, refuse specifically unowned inputs, and keep a
+// separate synthetic sentinel. This does not qualify existing PAIR migration.
+async function observeCanonicalNamespace(){
+ assert(!await exists(privateBase)&&!await exists(installedBase))
+ const plan=execFileSync(join(carrier,'node.exe'),[join(carrier,'pair-carrier.mjs'),'plan','--runtime-root',runtimeRoot],{encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:true,timeout:120000,maxBuffer:65536})
+ const rows=plan.split(/\r?\n/).filter(x=>x.startsWith('PAIR_INSTALL_PLAN='));assert.equal(rows.length,1)
+ const expected=JSON.parse(rows[0].slice('PAIR_INSTALL_PLAN='.length));assert.equal(expected.installed,false);assert(same(expected.profile,data));assert(same(expected.root,runtimeRoot));assert(!await exists(installedBase))
+ isolation.freshDefaultOwnerBase=true
+ await mkdir(privateBase);await mkdir(join(privateBase,'data','profile'),{recursive:true});await mkdir(privateRuntime)
+ await writeFile(join(privateBase,'carrier-owner.json'),JSON.stringify({kind:'PAIR-synthetic-unowned',schema:1}),{flag:'wx'})
+ await writeFile(join(privateBase,'data','profile','synthetic.txt'),'Unowned disposable foreign sentinel only.',{flag:'wx'})
+ await writeFile(join(privateBase,'Start.bat'),'@echo off\r\nexit /b 1\r\n',{flag:'wx'})
+ await writeFile(join(privateRuntime,'synthetic.txt'),'Foreign runtime synthetic sentinel only.',{flag:'wx'})
+ const ps=join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe')
+ execFileSync(ps,['-NoLogo','-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $l=$w.CreateShortcut($env:PAIR_QA_LINK); $l.TargetPath=$env:PAIR_QA_TARGET; $l.WorkingDirectory=$env:PAIR_QA_BASE; $l.Arguments='--base '+[char]34+$env:PAIR_QA_BASE+[char]34; $l.Save()"],{env:{...process.env,PAIR_QA_LINK:privateShortcut,PAIR_QA_TARGET:join(privateBase,'Start.bat'),PAIR_QA_BASE:privateBase},stdio:['ignore','pipe','pipe'],windowsHide:true,timeout:15000,maxBuffer:65536})
+ privateFixture={base:await fixtureTree(privateBase),runtime:await fixtureTree(privateRuntime),shortcut:await shortcutFingerprint()}
+ for(const cmd of [['plan','--base',privateBase],['setup','--base',privateBase,'--runtime-root',runtimeRoot,'--install-only','--no-shortcut'],['start','--base',privateBase,'--no-open'],['stop','--base',privateBase],['uninstall','--base',privateBase,'--confirm']]){await refusal(cmd);await assertPrivateFixture();assert(!await exists(installedBase)&&!await exists(runtimeRoot))}
+ isolation.unownedForeignBaseRefused=true
+ const overlap=join(installedBase,'data')
+ await refusal(['plan','--runtime-root',overlap]);await refusal(['setup','--runtime-root',overlap,'--install-only','--no-shortcut']);assert(!await exists(installedBase))
+ await symlink(privateRuntime,runtimeRoot,'junction');await refusal(['plan','--runtime-root',runtimeRoot]);await refusal(['setup','--runtime-root',runtimeRoot,'--no-shortcut','--install-only'])
+ assert((await lstat(runtimeRoot)).isSymbolicLink()&&same(await realpath(runtimeRoot),privateRuntime));assert(!await exists(installedBase));await rm(runtimeRoot,{force:true});await assertPrivateFixture()
+ isolation.personalOverlapAndJunctionRefused=true
+ await mkdir(installedBase);const marker=join(installedBase,'carrier-owner.json');await writeFile(marker,JSON.stringify({kind:'PAIR-synthetic-unowned',schema:1}),{flag:'wx'})
+ const unowned=await fixtureTree(installedBase)
+ for(const cmd of [['plan','--runtime-root',runtimeRoot],['setup','--runtime-root',runtimeRoot,'--no-shortcut','--install-only'],['start','--no-open'],['stop'],['uninstall','--confirm']]){await refusal(cmd);assert.equal(await fixtureTree(installedBase),unowned);assert(!await exists(runtimeRoot));await assertPrivateFixture()}
+ await unlink(marker);await rmdir(installedBase);isolation.unownedDefaultBaseRefused=true
 }
 async function observeCommunityNamespace(){
  assert(!await exists(privateBase)&&!await exists(installedBase))
@@ -178,7 +218,7 @@ async function observeCommunityNamespace(){
  isolation.foreignMarkerRefused=true
 }
 const doc=await readFile(fixtureArg);assert.equal(doc.subarray(0,2).toString(),'PK');const docSha=sha(doc)
-const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0,uninstallSelectionRefusal:false,communityIsolation:isolation}
+const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,cloudModelCalls:0,uninstallSelectionRefusal:false,...(canonical?{freshDisposableDefault:isolation,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false}:{communityIsolation:isolation})}
 let browser,stage='open',activeHost=null
 let kbProgress=null,uninstallProgress=null
 const kbStep=step=>{assert(kbSteps.includes(step));kbProgress={step}}
@@ -227,10 +267,9 @@ async function installer({mode,expected,cancel=false,sourceCarrier=carrier,sourc
 }
 async function checkInstalled(){
  const current=await json(join(installedBase,'current.json'))
- assert.equal(current.kind,'PAIR-Community-selected-runtime')
- assert.deepEqual(await json(join(installedBase,'carrier-owner.json')),{kind:'PAIR-Community-local-carrier',schema:1})
- assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())})
- sealed.assertCommunityMarker(join(installedBase,'carrier-owner.json'),sealed.communityIdentity.ownerKind);sealed.assertCommunityMarker(join(runtimeRoot,sealed.communityIdentity.runtimeMarker),sealed.communityIdentity.runtimeKind,installedBase,runtimeRoot)
+ assert.equal(current.kind,canonical?'PAIR-selected-runtime':'PAIR-Community-selected-runtime')
+ assert.deepEqual(await json(join(installedBase,'carrier-owner.json')),{kind:canonical?'PAIR-local-carrier':'PAIR-Community-local-carrier',schema:1})
+ if(!canonical){assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())});sealed.assertCommunityMarker(join(installedBase,'carrier-owner.json'),sealed.communityIdentity.ownerKind);sealed.assertCommunityMarker(join(runtimeRoot,sealed.communityIdentity.runtimeMarker),sealed.communityIdentity.runtimeKind,installedBase,runtimeRoot)}
  assert.equal(current.pair,descriptor.release.pair);assert.equal(current.manifestSha256,descriptor.release.manifestSha256);assert.equal(current.archiveSha256,descriptor.release.archiveSha256)
  assert(within(runtimeRoot,current.runtime)&&!same(runtimeRoot,current.runtime)&&!within(current.runtime,data));assert.equal(current.installVerification.policy,'full-install-verification');assert.equal(current.installVerification.manifestSha256,descriptor.release.manifestSha256)
  assert.equal(sha(await readFile(join(current.runtime,'pair-runtime-prototype.json'))),descriptor.release.manifestSha256)
@@ -241,7 +280,15 @@ async function checkInstalled(){
  const ps=join(process.env.ProgramFiles,'PowerShell','7','pwsh.exe')
  const link=JSON.parse(execFileSync(ps,['-NoLogo','-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; $w=New-Object -ComObject WScript.Shell; $l=$w.CreateShortcut($env:PAIR_QA_LINK); @{target=$l.TargetPath; args=$l.Arguments; cwd=$l.WorkingDirectory; icon=$l.IconLocation} | ConvertTo-Json -Compress"],{env:{...process.env,PAIR_QA_LINK:shortcut},encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:true,timeout:15000,maxBuffer:65536}))
  assert(same(link.target,join(installedBase,'Start.bat'))&&same(link.cwd,installedBase));assert.equal(link.args,'--base \"'+installedBase+'\"');assert(same(link.icon,join(installedBase,'pair.ico')+',0'))
- isolation.communityOwnerAndShortcut=true;await assertPrivateFixture()
+ if(canonical){
+  const signed=await json(join(current.runtime,'release-info/windows-rc3-signed-components.json'))
+  const signatures=observeWindowsAssemblySignatures(join(current.runtime,'native/document-processing'))
+  assert.deepEqual(signatures,signed.signatures)
+  const publisher=JSON.parse(execFileSync(ps,['-NoLogo','-NoProfile','-NonInteractive','-Command',"$ErrorActionPreference='Stop'; $s=Get-AuthenticodeSignature -LiteralPath $env:PAIR_QA_NODE; @{status=$s.Status.ToString();thumbprint=$s.SignerCertificate.Thumbprint} | ConvertTo-Json -Compress"],{env:{...process.env,PAIR_QA_NODE:join(installedBase,'node.exe')},encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:true,timeout:30000,maxBuffer:65536}))
+  assert.deepEqual(publisher,{status:'Valid',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'})
+  observations.relocatedPythonSignatures=signatures;observations.relocatedNodePublisher=publisher
+ }
+ isolation[canonical?'actualDefaultOwnerAndShortcut':'communityOwnerAndShortcut']=true;await assertPrivateFixture()
  return current
 }
 // Read only this synthetic installed owner's small exit receipt and do
@@ -295,7 +342,7 @@ async function stopHost(){
 async function observeSeedOwner(phase) {
  const owner=await json(join(profile,'pair-standard-profile-owner-receipt.json'))
  const status=await json(join(installedBase,'status.json'))
- assert.equal(owner.schema,1);assert.equal(owner.stage,'profile-resolved-before-native-activation')
+ assert.equal(owner.schema,canonical?2:1);assert.equal(owner.packages.length,canonical?6:5);assert.equal(owner.stage,'profile-resolved-before-native-activation')
  assert.equal(owner.pid,status.hostPid);assert.equal(owner.manifestSha256,descriptor.release.manifestSha256)
  assert.equal(owner.catalogSha256,manifest.profileStandardBundles.catalogSha256);assert.equal(owner.noInstallationFallback,true)
  for(const expected of manifest.profileStandardBundles.packages){
@@ -306,15 +353,31 @@ async function observeSeedOwner(phase) {
   if(phase==='first')assert.equal(actual.verification,'full')
  }
  const profileDir=join(profile,'profiles','web')
- const journal=await json(join(profileDir,'pair-standard-seeds-v1.json'))
+ const journalFile=join(profileDir,canonical?'pair-standard-seeds-v2.json':'pair-standard-seeds-v1.json')
+ const journal=await json(journalFile)
+ if(canonical){assert.equal(journal.schema,2);assert.equal(journal.kind,'canonical-fresh-schema2');assert(!await exists(join(profileDir,'pair-standard-seeds-v1.json')));assert(!Object.hasOwn(owner,'updateIntentDigest'))}
  assert.equal(journal.state,'done')
  assert.equal(journal.catalogSha256,manifest.profileStandardBundles.catalogSha256)
- assert.equal(journal.fullOwners.length,5)
+ assert.equal(journal.fullOwners.length,canonical?6:5)
  for(const expected of manifest.profileStandardBundles.packages){
   assert.deepEqual(journal.fullOwners.find(row=>row.name===expected.name),{name:expected.name,version:expected.version,archiveSha256:expected.sha256,memberRosterSha256:expected.memberRosterSha256})
  }
- const bytes=await readFile(join(profileDir,'pair-standard-seeds-v1.json'))
+ const bytes=await readFile(journalFile)
  return sha(bytes)
+}
+async function verifyCanonicalKb(page){
+ const d=await page.evaluate(async()=>{const a=await fetch('/api/pair-kc/standard/status'),b=await fetch('/api/pair-kc/v1/authority/status');if(a.status!==200||b.status!==200)throw Error('Canonical native KB authority unavailable');return {standard:await a.json(),native:await b.json()}})
+ assert.equal(d.native.supported,true);assert.equal(d.native.profileLibraries,true);assert.equal(d.standard.ready,true);assert.equal(d.standard.reason,null)
+ const rows=manifest.profileStandardBundles.packages,doc=rows.find(x=>x.name==='@pair/document-processing'),kb=rows.find(x=>x.name==='@pair/kb-lite')
+ assert.deepEqual(d.standard.qualification,{kind:'windows-standard-kc-v1',kbVersion:kb.version,toolboxVersion:doc.version,kcVersion:'1.4.7',sourceMembers:165,pythonVersion:'3.14.11'})
+ const web=join(profile,'profiles','web','node_modules')
+ for(const row of [doc,kb]){const path=await realpath(join(web,row.name));assert.ok(path.startsWith(web+'\\'));const pkg=await json(join(path,'package.json'));assert.equal(pkg.name,row.name);assert.equal(pkg.version,row.version)}
+ const projected=join(profile,'pair-kb-lite','.pair-kc-code','kc147-ea3dcc0314a4')
+ assert.equal(await realpath(projected),projected);assert((await lstat(projected)).isDirectory())
+ const audit=await inspectStandardProgram(projected,{privateProjection:true,signal:AbortSignal.timeout(30000)});assert.equal(audit.files,165)
+ // No fixture-owned qualification panel routes on the ordinary installed host.
+ const panel=await page.evaluate(async()=>{const r=await fetch('/api/pair-enterprise-update-qualification/status');return {status:r.status,contentType:r.headers.get('content-type')||''}})
+ assert(panel.status===404||(!panel.contentType.includes('application/json')&&panel.status===200),'Unexpected synthetic update authority in ordinary candidate')
 }
 async function kbState(p){return p.evaluate(readGlobalManagerState)}
 async function openKb(url){
@@ -331,7 +394,7 @@ async function openKb(url){
    ()=>p.evaluate(pollStandardKbStatus,standardReasons))
   if(status.code!=='ready'){kbProgress=status;throw Error('Actual standard KB admission refused')}
   kbStep('verify-native-owner')
-  await verifyWindowsStandardHost({page:p,profileRoot:profile})
+  if(canonical){await verifyCanonicalKb(p);observations.ordinaryNoFixture=true}else await verifyWindowsStandardHost({page:p,profileRoot:profile})
   kbStep('authority')
   const authority=await p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/authority/status');if(!r.ok)throw Error('Native KB authority unavailable');return r.json()});assert.equal(authority.profileLibraries,true)
   kbStep('open-manager')
@@ -461,11 +524,11 @@ const known=(x,v)=>({id:x.selectedVaultId,snapshot:x.vault.snapshotId,generation
 let saved=null,failure=null,seedJournal=null
 try{
  browser=await chromium.launch({headless:true,executablePath:browserExe,chromiumSandbox:true})
- mark('community-isolation');await observeCommunityNamespace()
- mark('cancel-install');await installer({mode:'setup',expected:'安装 PAIR Community',cancel:true});assert(!await exists(installedBase));await assertPrivateFixture();checks.push('cancel-before-mutation')
- mark('install');await installer({mode:'setup',expected:'安装 PAIR Community'});const installed=await checkInstalled();checks.push('actual-confirmed-web-install-and-shortcut-created')
+ mark(canonical?'fresh-disposable-default':'community-isolation');if(canonical)await observeCanonicalNamespace();else await observeCommunityNamespace()
+ mark('cancel-install');await installer({mode:'setup',expected:canonical?'安装 PAIR':'安装 PAIR Community',cancel:true});assert(!await exists(installedBase));await assertPrivateFixture();checks.push('cancel-before-mutation')
+ mark('install');await installer({mode:'setup',expected:canonical?'安装 PAIR':'安装 PAIR Community'});const installed=await checkInstalled();checks.push('actual-confirmed-web-install-and-shortcut-created')
  mark('start');const url=await startHost();checks.push('installed-sealed-supervisor-ready');await assertPrivateFixture()
- mark('actual-five-profile-owner');seedJournal=await observeSeedOwner('first');checks.push('five-exact-profile-selected-full-closure-no-installation-fallback')
+ mark(canonical?'actual-six-profile-owner':'actual-five-profile-owner');seedJournal=await observeSeedOwner('first');checks.push(canonical?'six-exact-profile-selected-full-closure-no-installation-fallback':'five-exact-profile-selected-full-closure-no-installation-fallback')
  mark('canonical-models');await observeModels(url);checks.push('actual-native-canonical-models-and-azure-shared-settings')
  mark('meeting-and-skill-connector');await meetingMetadataAndSkillCatalog(url)
  mark('global-kb-and-original');const view=await openKb(url),p=view.p
@@ -496,7 +559,7 @@ try{
    view.check();checks.push('global-kb-original-approved-parser-wiki-graph-without-session');await assertPrivateFixture()
  }finally{await view.ctx.close()}
  mark('stop');await stopHost();checks.push('ordinary-stop');await assertPrivateFixture()
- mark('repair');await installer({mode:'setup',expected:'更新或修复 PAIR Community'});await checkInstalled();checks.push('web-same-version-repair')
+ mark('repair');await installer({mode:'setup',expected:canonical?'更新或修复 PAIR':'更新或修复 PAIR Community'});await checkInstalled();checks.push('web-same-version-repair')
  mark('cold-reopen');const second=await startHost();assert.equal(await observeSeedOwner('cold'),seedJournal)
  const reopened=await openKb(second)
  try{
@@ -511,19 +574,18 @@ try{
  // Use the selected repaired receipt, not a prior install's descriptor.
  const selected=await checkInstalled()
  await observeUninstallSelectionRefusal(selected,personal,retained)
- await installer({mode:'uninstall',expected:'卸载 PAIR Community'})
+ await installer({mode:'uninstall',expected:canonical?'卸载 PAIR':'卸载 PAIR Community'})
  uninstallStep('runtime-removed');assert(!await exists(installed.runtime));assert(!await exists(selected.runtime))
  uninstallStep('shortcut-removed');assert(!await exists(shortcut))
  uninstallStep('pointer-removed');assert(!await exists(join(installedBase,'current.json')))
  uninstallStep('profile-preserved');assert.equal(await fixtureTree(personal),retained)
- uninstallStep('runtime-marker');assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())})
- sealed.assertCommunityMarker(join(runtimeRoot,sealed.communityIdentity.runtimeMarker),sealed.communityIdentity.runtimeKind,installedBase,runtimeRoot)
+ uninstallStep('runtime-marker');if(!canonical){assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())});sealed.assertCommunityMarker(join(runtimeRoot,sealed.communityIdentity.runtimeMarker),sealed.communityIdentity.runtimeKind,installedBase,runtimeRoot)}else assert.deepEqual(await json(join(installedBase,'carrier-owner.json')),{kind:'PAIR-local-carrier',schema:1})
  uninstallStep('private-fixture');await assertPrivateFixture();checks.push('actual-web-uninstall-retained-profile-and-removed-shortcut')
- mark('source-unchanged');await verifySource();assert.equal(sha(await readFile(fixtureArg)),docSha);await assertPrivateFixture();isolation.privateFixtureUnchanged=true;checks.push('exact-distribution-source-and-fixture-unchanged')
+ mark('source-unchanged');await verifySource();assert.equal(sha(await readFile(fixtureArg)),docSha);await assertPrivateFixture();isolation[canonical?'foreignFixtureUnchanged':'privateFixtureUnchanged']=true;checks.push('exact-distribution-source-and-fixture-unchanged')
 }catch(e){failure=stage;if(kbProgress)observations.kbFailure=summarizeKbFailure(kbProgress);if(uninstallProgress)observations.uninstallFailure=summarizeUninstallFailure(uninstallProgress);process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
 finally{
  if(activeHost)try{await stopHost()}catch{observations.normalCleanupUnconfirmed=true;process.exitCode=1;failure??='normal-cleanup'}
  if(browser)await browser.close().catch(()=>{})
- const result={kind:'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:descriptor.release.pair,manifestSha256:descriptor.release.manifestSha256,archiveSha256:descriptor.release.archiveSha256,checks,timings,observations,failedPhase:failure,releaseQualified:false,enterpriseQualified:false}
+ const result={kind:canonical?'PAIR-actual-canonical-windows-product-candidate-lifecycle':'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:descriptor.release.pair,manifestSha256:descriptor.release.manifestSha256,archiveSha256:descriptor.release.archiveSha256,checks,timings,observations,failedPhase:failure,releaseQualified:false,enterpriseQualified:false}
  await writeFile(receipt,JSON.stringify(result,null,2)+'\n',{flag:'wx'});console.log(JSON.stringify(result))
 }

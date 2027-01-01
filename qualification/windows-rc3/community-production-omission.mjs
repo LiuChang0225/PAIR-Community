@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {lstatSync,readFileSync,realpathSync,unlinkSync} from 'node:fs'
 import {join,relative,isAbsolute,sep} from 'node:path'
+import {canonicalStandardProfileInventory} from '../../apps/pair-web/canonical-product-cohort.mjs'
 
 const packagePath='packages/skill/skill-office'
 export const officePackage=Object.freeze({name:'@deepseek-ai/dsh-skill-office',version:'0.4.0-rc.1',path:packagePath})
@@ -42,7 +43,8 @@ function readPinned(p,expected,size){
  return {bytes,before}
 }
 function assertOfficePackage(m){
- assert.equal(m.platformScope,'win32-x64-rc3-standard-profile-candidate')
+ if(m.platformScope==='win32-x64-canonical-standard-profile-candidate')canonicalStandardProfileInventory(m.profileStandardBundles,'win32-x64')
+ else assert.equal(m.platformScope,'win32-x64-rc3-standard-profile-candidate')
  assert.equal(m.platform,'win32');assert.equal(m.arch,'x64');assert.equal(m.releaseQualified,false)
  assert(Array.isArray(m.packages)&&Array.isArray(m.omissions)&&m.files&&m.links)
  const selected=m.packages.filter(p=>p.name===officePackage.name)

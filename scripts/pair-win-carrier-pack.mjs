@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { sealedCarrier, bundledNode, carrierVersion, distributionFiles, validateNodeProof, carrierDescriptorKind } from '../distribution/windows/pair-carrier.mjs'
 import { localSourceIdentity, verifySourceIdentity } from './pair-release-manifest.mjs'
-import {rc3DeliveryIdentity,canonicalSealedQualificationIdentity} from '../qualification/windows-rc3/delivery-identity.mjs'
+import {rc3DeliveryIdentity,canonicalSealedQualificationIdentity,canonicalProductCandidateIdentity} from '../qualification/windows-rc3/delivery-identity.mjs'
 import { makeCarrierPins, renderCarrierSource } from './pair-delivery-pins.mjs'
 const source=fileURLToPath(new URL('../distribution/windows/',import.meta.url))
 const exact=distributionFiles.filter(name=>!['node.exe','NODE-LICENSE.txt','NODE-PROVENANCE.json','payload.zip'].includes(name))
@@ -25,11 +25,12 @@ const {values}=parseArgs({options:{inner:{type:'string'},out:{type:'string'},'no
 assert(!sealedCarrier&&process.platform==='win32'&&process.arch==='x64'&&process.versions.node==='24.22.3','Run the canonical unsealed source packer on native Windows')
 assert(values.inner&&values.out&&values['node-dir']&&values['node-proof']&&values.identity&&values['runtime-lock'],'Usage: node scripts/pair-win-carrier-pack.mjs --inner <approved Win ZIP> --identity <source identity> --runtime-lock <reviewed native admission> --node-dir <verified official Node directory> --node-proof <native evidence JSON> --out <new carrier dir>')
 const identity=JSON.parse(readFileSync(values.identity,'utf8')),lock=JSON.parse(readFileSync(values['runtime-lock'],'utf8'))
-if(identity.schema==='pair-canonical-sealed-qualification/v2'){
+if(['pair-canonical-sealed-qualification/v2','pair-canonical-product-candidate/v2'].includes(identity.schema)){
  assert(values['qualification-build']&&values['qualification-receipt'])
  const {verifyCanonicalSourceBuild}=await import('../qualification/windows-rc3/source-build-receipt.mjs')
  const verified=await verifyCanonicalSourceBuild({source:root,build:values['qualification-build'],receipt:values['qualification-receipt']})
- assert.deepEqual(identity,canonicalSealedQualificationIdentity(verified))
+ if(identity.schema==='pair-canonical-product-candidate/v2')assert.deepEqual(identity,canonicalProductCandidateIdentity(verified))
+ else assert.deepEqual(identity,canonicalSealedQualificationIdentity(verified))
  assert.equal(verified.pairCommit,identity.pairCommit)
 }else if(identity.schema==='pair-rc3-source-candidate/v1')assert.deepEqual(identity,rc3DeliveryIdentity());else verifySourceIdentity(localSourceIdentity(identity.releaseTag,{candidate:identity.scope==='private-native-candidate'}),identity)
 assert.equal(identity.pairCommit,carrierSourceRevision)

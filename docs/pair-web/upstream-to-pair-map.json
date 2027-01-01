@@ -1587,7 +1587,7 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",
-      "sha256": "ebeb10e854f0f30a3bb34dc6db920cd27851cc19587f906fa90f3f114cf01684"
+      "sha256": "36f850fca8ed333e124f8b575f4ff0158c135ef4d00d33d27f1d2bdbdbd5cd4b"
     },
     {
       "path": "apps/pair-web/upstream.mjs",

@@ -1,0 +1,66 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+import {canonicalProductVersions,canonicalPortableSeedPins} from '../../apps/pair-web/canonical-product-cohort.mjs'
+import {inspectDistribution} from './community-distribution-inventory.mjs'
+import {communityNoticeCensus} from './community-notice-census.mjs'
+import {readFileSync} from 'node:fs'
+const names=Object.keys(canonicalProductVersions),pins=canonicalPortableSeedPins
+const digest=x=>createHash('sha256').update(x).digest('hex')
+const components=[{name:'@deepseek-ai/libreoffice-kit',version:'0.2.5',licenses:[{license:{name:'MPL-2.0'}}],properties:[{name:'pair:license.notice.paths',value:'["upstream/NOTICE"]'}]}]
+const input={components,files:['upstream/NOTICE'],rosters:names.map(name=>({name,files:['package.json']})),commit:'a'.repeat(40),profileSchema:2}
+test('current candidate accepts exact schema2 six named inventory, refuses historical or wrong names',()=>{
+ const r=inspectDistribution(input);assert.equal(r.embeddedStandardBundles,6);assert.equal(r.releaseQualified,false);assert.equal(r.redistributionAuthorized,false)
+ for(const rosters of [input.rosters.slice(0,5),[...input.rosters.slice(0,5),input.rosters[0]],input.rosters.map((r,i)=>i===5?{...r,name:'@pair/foreign'}:r)])assert.throws(()=>inspectDistribution({...input,rosters}))
+ assert.throws(()=>inspectDistribution({...input,profileSchema:1}))
+ for(const name of ['@openai/codex-win32-x64','@anthropic-ai/claude-agent-sdk-win32-x64'])assert.throws(()=>inspectDistribution({...input,components:[...components,{name,version:'1.0.0'}]}))
+ for(const path of ['vendor/bin/codex.exe','node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/bin'])assert.throws(()=>inspectDistribution({...input,files:[...input.files,path]}))
+})
+const prior=JSON.parse(readFileSync(new URL('./community-provider-notice-evidence.json',import.meta.url)))
+const actual=Object.fromEntries(['aws-sdk-Apache-2.0.txt','proxy-agent-negotiate-MIT.txt','fast-sha256-Unlicense.txt','standardwebhooks-MIT.txt'].map(f=>['release-info/provider-notices/'+f,readFileSync(new URL('./community-'+f,import.meta.url))]))
+const rows=names.map(name=>({name,version:canonicalProductVersions[name],archiveSha256:pins[name]??digest(name),components:[],auxiliaryModuleDescriptors:[]}))
+const audit={schema:'pair-community-candidate-notice-audit/v2',profileSchema:2,releaseQualified:false,redistributionAuthorized:false,runtimePackages:[],embeddedStandardArchives:rows,declaredComponentCount:0,unresolvedPackageCount:0,auxiliaryModuleDescriptorCount:0}
+test('canonical notice census reports historical archive mismatch, never current whole-archive applicability',()=>{
+ const r=communityNoticeCensus(audit,prior,actual);assert.equal(r.summary.providerWholeArchiveMatched,false);assert.equal(r.summary.sourceAndTermsReviewOutstanding,true)
+ assert.equal(r.summary.perLayer['models-ui-seed'].components,0)
+ assert.throws(()=>communityNoticeCensus({...audit,embeddedStandardArchives:rows.slice(0,5)},prior,actual))
+ assert.throws(()=>communityNoticeCensus({...audit,embeddedStandardArchives:[...rows.slice(0,5),rows[0]]},prior,actual))
+})
+import * as deliveryIdentity from './delivery-identity.mjs'
+test('formal product candidate stays distinct from synthetic qualification and explicitly withholds distribution',()=>{
+ const base={schema:'pair-canonical-sealed-qualification/v2',scope:'local-synthetic-canonical-qualification',pairCommit:'a'.repeat(40),tree:'b'.repeat(40),releaseQualified:false}
+ const accepted={schema:'pair-canonical-update-qualification-reference/v1',source:'c'.repeat(40),tree:'d'.repeat(40),run:'53123792570',job:'164504794032',receiptSha256:'e'.repeat(64),releaseQualified:false,productionActivation:false,installAuthorized:false}
+ const id=deliveryIdentity.productCandidateFromVerified(base,accepted)
+ assert.equal(id.schema,'pair-canonical-product-candidate/v2');assert.equal(id.scope,'community-owner-test-product-candidate');assert.equal(id.releaseQualified,false);assert.equal(id.productionActivation,false);assert.equal(id.installAuthorized,false);assert.equal(id.redistributionAuthorized,false);assert.deepEqual(id.acceptedUpdateQualification,accepted)
+ assert.throws(()=>deliveryIdentity.productCandidateFromVerified({...base,releaseQualified:true},accepted))
+ assert.throws(()=>deliveryIdentity.productCandidateFromVerified(base,{...accepted,receiptSha256:'stale'}))
+ assert.throws(()=>deliveryIdentity.productCandidateFromVerified(base,{...accepted,installAuthorized:true}))
+})
+import * as pinsModule from '../../scripts/pair-delivery-pins.mjs'
+test('candidate admission requires actual seal identity and review HOLD, never accepts a synthetic F lock or stale seal',()=>{
+ const base={schema:'pair-canonical-sealed-qualification/v2',scope:'local-synthetic-canonical-qualification',pairCommit:'a'.repeat(40),tree:'b'.repeat(40),releaseQualified:false}
+ const id=deliveryIdentity.productCandidateFromVerified(base,deliveryIdentity.acceptedCanonicalUpdateQualification)
+ const manifest={pair:id.pairCommit,releaseQualified:false,platformScope:'win32-x64-canonical-standard-profile-candidate',files:{'release-info/source-identity.json':{sha256:digest(JSON.stringify(id,null,2)+'\n')},'release-info/canonical-notice-review.json':{sha256:'e'.repeat(64)},'release-info/community-binary-notice-audit.json':{sha256:'f'.repeat(64)},'release-info/runtime-sbom.json':{sha256:'1'.repeat(64)}}}
+ const lock={schema:2,kind:'PAIR-canonical-native-product-candidate-admission',pair:id.pairCommit,releaseQualified:false,noticeReviewSha256:'e'.repeat(64),redistributionAuthorized:false,productionActivation:false,installAuthorized:false}
+ assert.doesNotThrow(()=>pinsModule.assertCanonicalProductAdmission(id,manifest,lock))
+ for(const bad of [{...lock,kind:'PAIR-canonical-native-unmodified-qualification-admission'},{...lock,noticeReviewSha256:'2'.repeat(64)},{...lock,redistributionAuthorized:true}])assert.throws(()=>pinsModule.assertCanonicalProductAdmission(id,manifest,bad))
+ assert.throws(()=>pinsModule.assertCanonicalProductAdmission(base,manifest,lock))
+ assert.throws(()=>pinsModule.assertCanonicalProductAdmission(id,{...manifest,files:{}},lock))
+})
+
+import {canonicalFreshChecks,verifyFinalByteAudit} from './community-fresh-receipt.mjs'
+test('schema2 exact outer receipt remains HOLD and rejects stale or distribution-qualified evidence',()=>{
+ const proof={profileSchema:2,source:'a'.repeat(40),run:'1',attempt:'1',delivery:{name:'candidate.zip',bytes:10,sha256:'b'.repeat(64)},archiveSha256:'c'.repeat(64),manifestSha256:'d'.repeat(64),nativeChecks:canonicalFreshChecks,freshDisposableDefault:true,foreignFixturePreserved:true,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false,uninstallSelectionRefusal:true,officeFixtureOmitted:true,noticeInventory:{unresolvedPackages:0},ordinaryNoFixture:true,review:'HOLD',upgradeQualified:false,releaseQualified:false,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,candidateOnly:true}
+ const env={PAIR_SOURCE_SHA:proof.source,GITHUB_SHA:'9'.repeat(40),GITHUB_RUN_ID:'1',GITHUB_RUN_ATTEMPT:'1'},audit={schema:'pair-community-exact-final-byte-audit/v2',profileSchema:2,sourceRevision:proof.source,outerSha256:proof.delivery.sha256,outerBytes:10,innerSha256:proof.archiveSha256,manifestSha256:proof.manifestSha256,outerMembers:1,innerMembers:1,recursiveScannedMembers:2,recursiveExpandedBytes:10,magicCounts:{},findingCounts:{},findings:[],packageUnresolved:[],sourceAssetInventory:{'dsh-montserrat':{matchingAssets:0,matchingNotices:0,expectedNotices:1,sourceNoticePresentWhenUsed:true},'official-pinned-skill-shadcn':{matchingAssets:0,matchingNotices:0,expectedNotices:2,sourceNoticePresentWhenUsed:true}},sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
+ const r=verifyFinalByteAudit(audit,proof,env);assert.equal(r.review,'HOLD');assert.equal(r.publicTransportAuthorized,false)
+ for(const bad of [{...audit,schema:'pair-community-exact-final-byte-audit/v1'},{...audit,outerSha256:'e'.repeat(64)},{...audit,releaseQualified:true},{...audit,nonFileArchiveMetadataReviewOutstanding:false}])assert.throws(()=>verifyFinalByteAudit(bad,proof,env))
+ for(const bad of [{...proof,review:'approved'},{...proof,redistributionAuthorized:true},{...proof,ordinaryNoFixture:false}])assert.throws(()=>verifyFinalByteAudit(audit,bad,env))
+})
+test('G uses the same native source preparation and exact extracted candidate without upload or fixture activation',()=>{
+ const workflow=readFileSync(new URL('../../.github/workflows/pair-win-canonical-ntfs-qualification.yml',import.meta.url),'utf8'),runner=readFileSync(new URL('./community-canonical-product-candidate.mjs',import.meta.url),'utf8')
+ assert.match(workflow,/product_candidate:/);assert.match(workflow,/PAIR_G_PRODUCT_CANDIDATE/);assert.match(workflow,/community-canonical-product-candidate\.mjs/);assert.match(workflow,/canonical-windows-update-e2e\.mjs/);assert.match(workflow,/permissions:\n  contents: read/)
+ assert.doesNotMatch(workflow,/contents: write|secrets\.|github\.token|pull_request_target|upload-artifact|continue-on-error/i)
+ assert.match(runner,/verifyCanonicalSourceBuild[\s\S]*seal-delivery\.mjs[\s\S]*pair-win-carrier-pack\.mjs[\s\S]*Expand-Archive[\s\S]*native-e2e\.mjs[\s\S]*community-final-byte-audit\.py[\s\S]*verifyFinalByteAudit/)
+ assert.match(runner,/PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE,undefined/);assert.match(runner,/review:'HOLD'/)
+ const native=readFileSync(new URL('./native-e2e.mjs',import.meta.url),'utf8');assert.match(native,/installedBase=join\(localAppData,canonical\?'PAIR':'PAIR-C'\)/);assert.match(native,/existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false/);assert.match(native,/canonical\?'PAIR-Windows-one-click-carrier':'PAIR-Community-Windows-one-click-carrier'/)
+})

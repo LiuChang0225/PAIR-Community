@@ -21,6 +21,7 @@ import tempfile
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
+from community_seed_schema import canonical_seed_rows
 
 CHUNK = 1024*1024
 MAX_FILE = 256*CHUNK
@@ -318,7 +319,13 @@ def audits(outer,manifest_file,delivery_file,source,diagnostic=None):
         if scope in seed_names:return 'sealed-seed-archive'
         if any(scope.startswith(s+'!/') for s in seed_names):return 'sealed-seed-member-scope'
         return 'sealed-candidate-member'
-    seed_names={'payload.zip!/'+p['archive'] for p in manifest['profileStandardBundles']['packages']}
+    canonical=manifest.get('platformScope')=='win32-x64-canonical-standard-profile-candidate'
+    require(canonical or manifest['profileStandardBundles'].get('schema',1)==1,'SEED_COUNT')
+    try:
+        seed_rows=canonical_seed_rows(manifest) if canonical else manifest['profileStandardBundles']['packages']
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raise Refused('SEED_COUNT')
+    seed_names={'payload.zip!/'+p['archive'] for p in seed_rows}
     scan=Scan(known,owner,diagnostic)
     diagnostic.mark('outer-input')
     with physical_file(outer,MAX_ZIP) as outer_file:
@@ -355,7 +362,11 @@ def audits(outer,manifest_file,delivery_file,source,diagnostic=None):
                         scan.scan('payload.zip!/'+name,b)
                     require(audit and audit['sourceRevision']==source and audit['releaseQualified'] is False and audit['redistributionAuthorized'] is False,'AUDIT_PIN')
         diagnostic.mark('outer-final-hash');outer_file.seek(0);require(stream_hash(outer_file)==(outer_size,outer_sha),'OUTER_CHANGED')
-    diagnostic.mark('package-review');require(len(audit['embeddedStandardArchives'])==len(seed_names)==5,'SEED_COUNT')
+    diagnostic.mark('package-review');require(len(audit['embeddedStandardArchives'])==len(seed_names)==(6 if canonical else 5),'SEED_COUNT')
+    if canonical:
+        require(audit.get('schema')=='pair-community-candidate-notice-audit/v2' and audit.get('profileSchema')==2,'SEED_COUNT')
+        for row, observed in zip(seed_rows, audit['embeddedStandardArchives']):
+            require(all(observed.get(k)==row[v] for k,v in [('name','name'),('version','version'),('archive','archive'),('archiveSha256','sha256'),('memberRosterSha256','memberRosterSha256'),('verifiedMembers','memberCount')]),'SEED_COUNT')
     components=[*audit['runtimePackages'],*(c for seed in audit['embeddedStandardArchives'] for c in seed['components'])]
     # Report hash-indexed unresolved package rows, no potentially private names,
     # paths, metadata text or secret values. Review against separately authorized local source.
@@ -367,7 +378,7 @@ def audits(outer,manifest_file,delivery_file,source,diagnostic=None):
             unresolved.append({'id':sha((c['manifest']+'\0'+str(c.get('name'))+'\0'+str(c.get('version'))).encode()),'manifestSha256':c['manifestSha256'],'reasonCodes':c['unresolved'],'noticeSha256':[n['sha256'] for n in c['noticeFiles']]})
     require(len(unresolved)==audit['unresolvedPackageCount'] and len(unresolved)<=MAX_ROWS,'PACKAGE_AUDIT')
     source_asset_inventory={name:{'matchingAssets':sum(scan.observed[h] for h in assets),'matchingNotices':sum(bool(scan.observed[h]) for h in notes),'expectedNotices':len(notes),'sourceNoticePresentWhenUsed':not any(scan.observed[h] for h in assets) or all(scan.observed[h] for h in notes)} for name,(assets,notes) in SOURCE_ASSET_NOTICES.items()}
-    return {'sourceAssetInventory':source_asset_inventory,'schema':'pair-community-exact-final-byte-audit/v1','sourceRevision':source,'outerSha256':outer_sha,'outerBytes':outer_size,'innerSha256':desc['release']['archiveSha256'],'manifestSha256':sha(mb),'outerMembers':len(oz),'innerMembers':len(entries),'recursiveScannedMembers':scan.count,'recursiveExpandedBytes':scan.total,'magicCounts':dict(sorted(scan.kinds.items())),'findingCounts':dict(sorted(scan.flags.items())),'findings':scan.rows,'packageUnresolved':unresolved,'sourceAndTermsReviewOutstanding':True,'nonFileArchiveMetadataReviewOutstanding':True,'publicTransportAuthorized':False,'redistributionAuthorized':False,'releaseQualified':False}
+    return {'sourceAssetInventory':source_asset_inventory,'schema':'pair-community-exact-final-byte-audit/v2' if canonical else 'pair-community-exact-final-byte-audit/v1',**({'profileSchema':2} if canonical else {}),'sourceRevision':source,'outerSha256':outer_sha,'outerBytes':outer_size,'innerSha256':desc['release']['archiveSha256'],'manifestSha256':sha(mb),'outerMembers':len(oz),'innerMembers':len(entries),'recursiveScannedMembers':scan.count,'recursiveExpandedBytes':scan.total,'magicCounts':dict(sorted(scan.kinds.items())),'findingCounts':dict(sorted(scan.flags.items())),'findings':scan.rows,'packageUnresolved':unresolved,'sourceAndTermsReviewOutstanding':True,'nonFileArchiveMetadataReviewOutstanding':True,'publicTransportAuthorized':False,'redistributionAuthorized':False,'releaseQualified':False}
 
 if __name__=='__main__':
     diagnostic=AuditDiagnostic()

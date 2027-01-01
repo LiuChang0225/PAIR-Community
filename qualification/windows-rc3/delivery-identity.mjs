@@ -43,3 +43,37 @@ export function canonicalSealedQualificationIdentity(verified){
   sourceBuildSha256:verified.sourceBuildSha256,nativeReceiptSha256:verified.nativeReceiptSha256,factorySha256:verified.factorySha256,dshLockSha256:verified.dshLockSha256,
   releaseQualified:false,evidence:'Native synthetic install/start qualification only; not authorized for distribution'}
 }
+
+// Independently accepted disposable F25 update/rollback qualification. This
+// is an immutable reference to an observed native run, not a local substitute
+// receipt or permission to distribute. Changes to native product source need
+// a fresh actual qualification and independently reviewed reference.
+export const acceptedCanonicalUpdateQualification=Object.freeze({schema:'pair-canonical-update-qualification-reference/v1',source:'248bd6aa265409045a7111267c9b3a7b192e5c1e',tree:'143e6b29a0a99ea93199907b898b4fe4ef52c2da',run:'53123792570',job:'164504794032',receiptSha256:'c5ced948cd0fbda5148c1247f36808ebd966f72a9c50bc2c4762fa187dc512ca',releaseQualified:false,productionActivation:false,installAuthorized:false})
+const candidatePackagingPaths=new Set([
+ '.github/workflows/pair-win-canonical-ntfs-qualification.yml','GOALS.md','PRINCIPLES.md','EVIDENCE.md','docs/pair-web/upstream-to-pair-map.json','tests/pair-canonical-windows-source.test.mjs',
+ 'scripts/pair-delivery-pins.mjs','scripts/pair-win-carrier-pack.mjs',
+ ...['delivery-identity.mjs','seal-delivery.mjs','community_seed_schema.py','community-binary-notice-audit.py','community-binary-notice-audit.test.py','community-distribution-inventory.mjs','community-notice-census.mjs','community-final-byte-audit.py','community-final-byte-audit.test.py','community-fresh-receipt.mjs','community-fresh-receipt.test.mjs','community-production-omission.mjs','community-canonical-candidate.test.mjs','community-canonical-product-candidate.mjs','community-canonical-product-candidate.md','native-e2e.mjs'].map(n=>'qualification/windows-rc3/'+n)
+])
+export function productCandidateFromVerified(base,accepted){
+ assert.equal(base.schema,'pair-canonical-sealed-qualification/v2');assert.equal(base.scope,'local-synthetic-canonical-qualification');assert.equal(base.releaseQualified,false)
+ assert.equal(accepted.schema,'pair-canonical-update-qualification-reference/v1')
+ for(const k of ['source','tree'])assert.match(accepted[k],/^[a-f0-9]{40}$/)
+ for(const k of ['run','job'])assert.match(accepted[k],/^[1-9]\d*$/)
+ assert.match(accepted.receiptSha256,/^[a-f0-9]{64}$/)
+ for(const k of ['releaseQualified','productionActivation','installAuthorized'])assert.equal(accepted[k],false)
+ return {...base,schema:'pair-canonical-product-candidate/v2',scope:'community-owner-test-product-candidate',releaseTag:'community-canonical-product-candidate-v2',acceptedUpdateQualification:accepted,productionActivation:false,installAuthorized:false,redistributionAuthorized:false,evidence:'Current native product packaging candidate; F update/rollback reference applies only to unchanged product source. External transfer and all release authority remain withheld.'}
+}
+export function canonicalProductCandidateIdentity(verified){
+ const base=canonicalSealedQualificationIdentity(verified),accepted=acceptedCanonicalUpdateQualification
+ assert.equal(git(['rev-parse',accepted.source+'^{tree}']),accepted.tree,'Exact native qualification reference tree differs')
+ execFileSync('git',['-C',root,'merge-base','--is-ancestor',accepted.source,base.pairCommit],{windowsHide:true})
+ const changed=git(['diff','--name-only','--no-renames',accepted.source,base.pairCommit]).split('\n').filter(Boolean)
+ assert(changed.every(p=>candidatePackagingPaths.has(p)),'Product source changed since independently accepted native qualification')
+ return productCandidateFromVerified(base,accepted)
+}
+
+export function renderCanonicalNoticeSource(noticeTemplate,source){
+ assert.equal(noticeTemplate.split('@PAIR_SOURCE_REVISION@').length,2);assert.equal(noticeTemplate.split('## Provider archive supplemental source evidence').length,2)
+ const canonicalNotices=noticeTemplate.split('## Provider archive supplemental source evidence')[0]+`## Historical supplemental evidence (not current full-byte correspondence)\n\nOriginal publisher notices and historical Provider and host evidence are retained with their original archive/manifest pins. They are not a claim that current aggregate archives or host package instances match those prior proofs. Current exact seed member and package notice inventory is in community-binary-notice-audit.json and runtime-sbom.json. The six current archives are separately bound by the native schema-2 cohort. A current manifest hash association is only evidence for the original notice text; current full-package, native, corresponding-source and all applicable terms remain subject to independent review.\n\nThe product candidate remains HOLD for transfer/redistribution. No enterprise or production update authority is supplied.\n`
+ return canonicalNotices.replace('@PAIR_SOURCE_REVISION@',source)
+}

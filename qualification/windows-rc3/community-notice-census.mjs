@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
 const isHash=x=>typeof x==='string'&&/^[0-9a-f]{64}$/.test(x)
-const layers=Object.freeze(['host-runtime','provider-seed','document-seed','knowledge-seed','meeting-seed','skill-seed'])
+import {modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
+const legacyLayers=Object.freeze(['host-runtime','provider-seed','document-seed','knowledge-seed','meeting-seed','skill-seed'])
+const canonicalLayers=Object.freeze([...legacyLayers,'models-ui-seed'])
 const codes=Object.freeze(['unclassified-package-identity','unclassified-nested-package-manifest','missing-or-unclassified-license-declaration','license-expression-or-special-terms-review','no-package-local-notice-located'])
 const primary=Object.freeze(['identity-unclassified','license-declaration-unclassified','license-expression-or-special-terms','local-notice-missing'])
 const zero=keys=>Object.fromEntries(keys.map(k=>[k,0]))
@@ -35,8 +37,15 @@ function verifiedSupplementMap(provider,actual){
 }
 export function communityNoticeCensus(audit,provider,actual){
  assert(audit.releaseQualified===false&&audit.redistributionAuthorized===false&&provider.redistributionAuthorized===false)
+ const canonical=audit.schema==='pair-community-candidate-notice-audit/v2'
+ const layers=canonical?canonicalLayers:legacyLayers
+ if(canonical){assert.equal(audit.profileSchema,2);assert.deepEqual(audit.embeddedStandardArchives.map(x=>x.name),modelsSeedOrder)}
  const rows=[{label:layers[0],components:audit.runtimePackages,auxiliary:0},...audit.embeddedStandardArchives.map((a,i)=>({label:layers[i+1],components:a.components,auxiliary:a.auxiliaryModuleDescriptors.length}))]
- assert.equal(rows.length,6);assert.equal(audit.embeddedStandardArchives[0].archiveSha256,provider.canonicalProviderArchiveSha256)
+ assert.equal(rows.length,layers.length)
+ const providerWholeArchiveMatched=audit.embeddedStandardArchives[0].archiveSha256===provider.canonicalProviderArchiveSha256
+ if(!canonical)assert(providerWholeArchiveMatched)
+ // For v2, the prior archive proof is never relabelled. Exact current manifest
+ // digest links may identify the original notice text only, not whole packages.
  const supplements=verifiedSupplementMap(provider,actual),stats={},globalUnique=new Set(),unresolvedUnique=new Set(),groups=new Map()
  const total={components:0,auxiliaryDescriptors:0,unresolvedRows:0,unflaggedRows:0,reasonCounts:zero(codes),primaryBuckets:zero(primary),providerSupplementLinkedRows:0}
  for(const row of rows){
@@ -66,5 +75,5 @@ export function communityNoticeCensus(audit,provider,actual){
  assert.equal(total.components,audit.declaredComponentCount);assert.equal(total.unresolvedRows,audit.unresolvedPackageCount);assert.equal(total.auxiliaryDescriptors,audit.auxiliaryModuleDescriptorCount)
  const all=[...groups.values()].sort((a,b)=>a.id.localeCompare(b.id)),shown=all.slice(0,MAX_GROUPS),omitted=all.length-shown.length,pages=[]
  for(let i=0;i<shown.length;i+=PAGE_GROUPS){const items=shown.slice(i,i+PAGE_GROUPS);pages.push({result:'notice-census-hash-page',page:pages.length+1,groups:items,nextCursor:i+items.length<all.length?items.at(-1).id:null,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false})}
- return {summary:{...total,uniqueManifestDigests:globalUnique.size,uniqueUnresolvedManifestDigests:unresolvedUnique.size,perLayer:stats,reasonBitOrder:codes,groupCount:all.length,emittedGroups:shown.length,omittedGroups:omitted,emittedInstances:shown.reduce((sum,g)=>sum+g.instances,0),omittedInstances:all.slice(MAX_GROUPS).reduce((sum,g)=>sum+g.instances,0),lastEmittedCursor:shown.at(-1)?.id??null,moreGroupsAfterCursor:omitted>0,pageSize:PAGE_GROUPS,maxGroups:MAX_GROUPS,sourceAndTermsReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false},pages}
+ return {summary:{...total,...(canonical?{providerWholeArchiveMatched,providerPriorManifestAssociationsOnly:!providerWholeArchiveMatched}:{}),uniqueManifestDigests:globalUnique.size,uniqueUnresolvedManifestDigests:unresolvedUnique.size,perLayer:stats,reasonBitOrder:codes,groupCount:all.length,emittedGroups:shown.length,omittedGroups:omitted,emittedInstances:shown.reduce((sum,g)=>sum+g.instances,0),omittedInstances:all.slice(MAX_GROUPS).reduce((sum,g)=>sum+g.instances,0),lastEmittedCursor:shown.at(-1)?.id??null,moreGroupsAfterCursor:omitted>0,pageSize:PAGE_GROUPS,maxGroups:MAX_GROUPS,sourceAndTermsReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false},pages}
 }

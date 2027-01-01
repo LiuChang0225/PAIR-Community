@@ -7,28 +7,39 @@ import {lstatSync,statSync,realpathSync,existsSync,mkdirSync,readFileSync,writeF
 import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {supplementalNotices,supplementalMember,verifySupplementalNotices} from './community-provider-supplemental.mjs'
-import {prepareHostNoticeMembers} from './community-host-supplemental.mjs'
-import {rc3DeliveryIdentity} from './delivery-identity.mjs'
+import {prepareHostNoticeMembers,hostNoticeSources,hostNoticeEvidenceMember,originalHostNoticeEvidence} from './community-host-supplemental.mjs'
+import {rc3DeliveryIdentity,canonicalProductCandidateIdentity,renderCanonicalNoticeSource} from './delivery-identity.mjs'
+import {verifyCanonicalSourceBuild} from './source-build-receipt.mjs'
+import {canonicalStandardProfileInventory} from '../../apps/pair-web/canonical-product-cohort.mjs'
+import {communityNoticeCensus} from './community-notice-census.mjs'
 import {appendWindowsDocumentSbom,windowsNode} from '../../scripts/pair-runtime-delivery.mjs'
 import {verifyWindowsDocumentOuterManifest} from '../../scripts/pair-runtime-prototype.mjs'
 import {omitCommunityOfficeFixture,verifyCommunityOfficeFixtureOmitted} from './community-production-omission.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex'),encode=x=>Buffer.from(JSON.stringify(x,null,2)+'\n')
-const [runtime,receipt,nodeDir,nodeProof,identityOut]=process.argv.slice(2)
+const [runtime,receipt,nodeDir,nodeProof,identityOut,canonicalBuild]=process.argv.slice(2)
 assert(runtime&&receipt&&nodeDir&&nodeProof&&identityOut&&process.platform==='win32'&&process.arch==='x64'&&process.versions.node==='24.22.3')
-const r=realpathSync(runtime),manifest=join(r,'pair-runtime-prototype.json'),m=JSON.parse(readFileSync(manifest)),id=rc3DeliveryIdentity(),proof=readFileSync(receipt)
+const r=realpathSync(runtime),manifest=join(r,'pair-runtime-prototype.json'),original=readFileSync(manifest),m=JSON.parse(original),proof=readFileSync(receipt)
+const sourceRoot=realpathSync(fileURLToPath(new URL('../../',import.meta.url)))
+const canonical=m.platformScope==='win32-x64-canonical-standard-profile-candidate'
+assert.equal(Boolean(canonicalBuild),canonical,'Explicit source-build scope required')
+const id=canonical?canonicalProductCandidateIdentity(await verifyCanonicalSourceBuild({source:sourceRoot,build:canonicalBuild,receipt})):rc3DeliveryIdentity()
 const verify=()=>execFileSync(process.execPath,[join(r,'pair-runtime-prototype.mjs'),'verify','--runtime',r],{stdio:'inherit',windowsHide:true})
 verify()
 execFileSync(process.execPath,[fileURLToPath(new URL('../../plugins/kb-lite/scripts/check-windows-standard-launcher-pin.mjs',import.meta.url)),join(r,'pair-runtime-prototype.mjs')],{stdio:'inherit',windowsHide:true})
-assert.equal(m.pair,id.pairCommit);assert.equal(m.dsh,id.upstream.commit);assert.equal(m.provider,id.provider.revision);assert.equal(m.platformScope,'win32-x64-rc3-standard-profile-candidate')
+assert.equal(m.pair,id.pairCommit);assert.equal(m.dsh,id.upstream.commit);assert.equal(m.provider,id.provider.revision);assert.equal(m.platformScope,canonical?'win32-x64-canonical-standard-profile-candidate':'win32-x64-rc3-standard-profile-candidate')
 assert.equal(m.provenance.productVersion,id.packageVersion);assert.equal(m.provenance.baselineReceiptSha256,sha(proof));assert.equal(m.releaseQualified,false)
 assert(!m.derivative&&!m.leanOptimization)
 assert(verifyWindowsDocumentOuterManifest(m))
-const ev=JSON.parse(proof);assert.equal(ev.schema,'pair-rc3-native-build-receipt/v1');assert.equal(ev.pair,m.pair);assert.equal(ev.normalPrepare,true);assert.equal(ev.upstreamBuildGates,10)
+const ev=JSON.parse(proof)
+if(canonical){
+ canonicalStandardProfileInventory(m.profileStandardBundles,'win32-x64')
+ assert.equal(ev.schema,'pair-canonical-win-source-ntfs/v2');assert.equal(ev.source,m.pair);assert.deepEqual(ev.profile.descriptor,m.profileStandardBundles)
+ assert.equal(m.provenance.markerSha256,id.sourceBuildSha256);assert.equal(m.provenance.factorySha256,id.factorySha256);assert.equal(m.provenance.dshLockSha256,id.dshLockSha256);assert.equal(m.profileStandardBundles.catalogSha256,id.catalogSha256)
+}else{assert.equal(ev.schema,'pair-rc3-native-build-receipt/v1');assert.equal(ev.pair,m.pair);assert.equal(ev.normalPrepare,true);assert.equal(ev.upstreamBuildGates,10)}
 const add=(name,bytes)=>{const p=join(r,name);assert(!existsSync(p)&&!m.files[name]&&!m.links[name]);mkdirSync(dirname(p),{recursive:true});assert.equal(realpathSync(dirname(p)),dirname(p));writeFileSync(p,bytes,{flag:'wx'});m.files[name]={size:bytes.length,sha256:sha(bytes),mode:statSync(p).mode&0o777}}
 // Add a release-readable original-license/source route and an independent
 // read-only audit of the *actual sealed seed archive members*. This is evidence,
 // not approval to redistribute the runtime or any unresolved component.
-const sourceRoot=fileURLToPath(new URL('../../',import.meta.url))
 const auditFile=fileURLToPath(new URL('./community-binary-notice-audit.py',import.meta.url))
 const officeFile=fileURLToPath(new URL('./community-office-upstream-roster.json',import.meta.url))
 const officeBytes=readFileSync(officeFile)
@@ -38,12 +49,13 @@ try{
  noticeAudit=JSON.parse(execFileSync(process.env.PAIR_RC3_PACK_PYTHON||'python',[auditFile,r,officeFile],
    {stdio:['ignore','pipe','pipe'],encoding:'utf8',windowsHide:true,timeout:180000,maxBuffer:32*1024*1024}))
 }catch{throw Error('Community actual archive/notice inventory refused')}
-assert.equal(noticeAudit.schema,'pair-community-candidate-notice-audit/v1')
+assert.equal(noticeAudit.schema,'pair-community-candidate-notice-audit/v'+(canonical?2:1))
 assert.equal(noticeAudit.sourceRevision,m.pair)
 assert.equal(noticeAudit.releaseQualified,false);assert.equal(noticeAudit.redistributionAuthorized,false)
 assert.equal(noticeAudit.office.completeUpstreamFileIdentityMatched,true)
 assert.equal(noticeAudit.office.sourceRosterSha256,sha(officeBytes))
-assert.equal(noticeAudit.embeddedStandardArchives.length,5)
+assert.equal(noticeAudit.embeddedStandardArchives.length,canonical?6:5)
+if(canonical)for(const [i,row] of m.profileStandardBundles.packages.entries()){const a=noticeAudit.embeddedStandardArchives[i];assert.equal(a.name,row.name);assert.equal(a.version,row.version);assert.equal(a.archive,row.archive);assert.equal(a.archiveSha256,row.sha256);assert.equal(a.memberRosterSha256,row.memberRosterSha256);assert.equal(a.verifiedMembers,row.memberCount)}
 // The preliminary inventory concerns package metadata, notices and seed bytes.
 // Remove one exact test-only source member before final sealing; no package or notice changes.
 omitCommunityOfficeFixture({runtimeRoot:r,sourceRoot:realpathSync(sourceRoot),manifest:m})
@@ -56,13 +68,13 @@ for(const [src,dest] of [
  ['plugins/kb-lite/NOTICE','KC-NOTICE.txt']])add('release-info/'+dest,readFileSync(join(sourceRoot,src)))
 const noticeTemplate=readFileSync(fileURLToPath(new URL('./community-binary-notices.md',import.meta.url)),'utf8')
 assert.equal(noticeTemplate.split('@PAIR_SOURCE_REVISION@').length,2)
-add('release-info/COMMUNITY-NOTICES.md',Buffer.from(noticeTemplate.replace('@PAIR_SOURCE_REVISION@',m.pair),'utf8'))
+add('release-info/COMMUNITY-NOTICES.md',Buffer.from(canonical?renderCanonicalNoticeSource(noticeTemplate,m.pair):noticeTemplate.replace('@PAIR_SOURCE_REVISION@',m.pair),'utf8'))
 add('release-info/community-office-upstream-roster.json',officeBytes)
 add('release-info/community-binary-notice-audit.json',encode(noticeAudit))
 const providerNoticeEvidence=readFileSync(fileURLToPath(new URL('./community-provider-notice-evidence.json',import.meta.url)))
 const providerEvidence=JSON.parse(providerNoticeEvidence)
 assert.equal(providerEvidence.redistributionAuthorized,false)
-assert.equal(providerEvidence.canonicalProviderArchiveSha256,m.profileStandardBundles.packages.find(x=>x.name==='@pair/llm-provider-canonical').sha256)
+if(!canonical)assert.equal(providerEvidence.canonicalProviderArchiveSha256,m.profileStandardBundles.packages.find(x=>x.name==='@pair/llm-provider-canonical').sha256)
 const webhooksNotice=readFileSync(fileURLToPath(new URL('./community-standardwebhooks-MIT.txt',import.meta.url)))
 assert.equal(sha(webhooksNotice),'5ec8c7b26b64d881a6706617bed25c049f97f2f35de034c756de8546fd6dbe27')
 add('release-info/provider-notices/standardwebhooks-MIT.txt',webhooksNotice)
@@ -72,7 +84,13 @@ for(const entry of supplementalNotices)add(supplementalMember(entry),supplementa
 add('release-info/community-provider-notice-evidence.json',providerNoticeEvidence)
 // Add only the five fixed original source texts and one exact evidence manifest.
 // Existing notice pins and package-local audit flags remain unchanged.
-for(const [member,bytes] of prepareHostNoticeMembers(noticeAudit,m,name=>readFileSync(join(r,name))))add(member,bytes)
+if(canonical){
+ const historical=originalHostNoticeEvidence(), prior=JSON.parse(historical)
+ for(const [member,src] of Object.entries(hostNoticeSources)){const bytes=readFileSync(join(sourceRoot,src));const family=prior.newFamilies.find(x=>x.member===member);assert.equal(family?.noticeSha256,sha(bytes));add(member,bytes)}
+ add(hostNoticeEvidenceMember,historical)
+ const scope=communityNoticeCensus(noticeAudit,providerEvidence,Object.fromEntries([...supplementalNotices.map(e=>[supplementalMember(e),supplementalBytes.get(e)]),['release-info/provider-notices/standardwebhooks-MIT.txt',webhooksNotice]]))
+ add('release-info/canonical-notice-review.json',encode({schema:'pair-community-canonical-notice-review/v2',sourceRevision:m.pair,assemblyManifestSha256:sha(original),historicalHostApplicability:'not-established-for-current-archive',providerWholeArchiveMatched:scope.summary.providerWholeArchiveMatched,providerPriorManifestAssociationsOnly:scope.summary.providerPriorManifestAssociationsOnly,providerSupplementLinkedRows:scope.summary.providerSupplementLinkedRows,unresolvedPackageCount:noticeAudit.unresolvedPackageCount,review:'HOLD',sourceAndTermsReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}))
+}else for(const [member,bytes] of prepareHostNoticeMembers(noticeAudit,m,name=>readFileSync(join(r,name))))add(member,bytes)
 
 console.log('Community physical archive and notice audit only: '+noticeAudit.declaredComponentCount+' npm package declarations and '+noticeAudit.auxiliaryModuleDescriptorCount+' auxiliary module descriptors; '+noticeAudit.unresolvedPackageCount+' unresolved by this preliminary inventory. No distribution approval.')
 const sbom={bomFormat:'CycloneDX',specVersion:'1.6',version:1,metadata:{component:{type:'application',name:'PAIR',version:id.packageVersion},properties:[{name:'pair:source.commit',value:m.pair},{name:'pair:scope',value:'Native RC3 candidate inventory; independent full distribution licensing and enterprise review still required'}]},components:[]}
