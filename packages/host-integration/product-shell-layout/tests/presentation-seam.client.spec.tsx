@@ -61,7 +61,7 @@ describe('PAIR presentation-only native seam', () => {
       const nativeEntry = slots.entries('root')[0]!
       const nativeStore = nativeEntry.store as any
       const widths = () => { const p = nativeStore.create().getSnapshot().layoutInfo; return [p.sidebar, p.rightbar] }
-      const initialWidths = widths()
+      let expectedWidths = widths()
       let mounts = 0, unmounts = 0
       function FixtureSession({ sessionId: id }: { sessionId: string }) {
         const [text, setText] = useState('')
@@ -74,7 +74,8 @@ describe('PAIR presentation-only native seam', () => {
         'pair.appearance.probe.session': { kind: 'single', scope: 'session' },
       } }, ({ renderSlot }) => <>{renderSlot('pair.appearance.probe.session', {})}</>)
       slots.register({ name: 'pair.appearance.probe.session' }, FixtureSession as never)
-      slots.register({ name: 'rightbar' }, () => <div data-probe-rightbar />)
+      slots.register({ name: 'rightbar' }, ({ width, viewportWidth, canShow }) =>
+        <div data-probe-rightbar data-probe-width={width} data-probe-viewport={viewportWidth} data-probe-can-show={String(canShow)} />)
       const theme = root.get('theme')!
       const preference = theme.getTheme().preference
       const font = theme.getTheme().fontSizes
@@ -111,7 +112,7 @@ describe('PAIR presentation-only native seam', () => {
       expect(document.body.hasAttribute('data-pair-appearance')).toBe(false)
       expect(container.querySelectorAll('[data-probe-design]')).toHaveLength(0)
       const assertStable = () => {
-        expect(widths()).toEqual(initialWidths)
+        expect(widths()).toEqual(expectedWidths)
         expect(root.get('layout')).toBe(layout)
         expect(slots.entries('root')).toHaveLength(1)
         expect(slots.entries('root')[0]).toBe(nativeEntry)
@@ -148,6 +149,75 @@ describe('PAIR presentation-only native seam', () => {
       expect(container.querySelector('[data-probe-design="test-drawer"]')).not.toBeNull()
       expect(container.querySelector('[data-probe-design="test-inset"]')).toBeNull()
       assertStable()
+      // The actual native rightbar receives its pre-open eligibility and
+      // normal width from AppFrame. Compare stock and forced-wide layouts
+      // using the same persisted native width preference and actual slot.
+      const right = () => {
+        const el = container.querySelector<HTMLElement>('[data-probe-rightbar]')!
+        return { width: Number(el.dataset.probeWidth), viewport: Number(el.dataset.probeViewport), canShow: el.dataset.probeCanShow === 'true' }
+      }
+      const resize = async (width: number) => {
+        paintWidth = width
+        await act(async () => { observe?.(); await new Promise(resolve => requestAnimationFrame(resolve)) })
+      }
+      await resize(1100)
+      await act(async () => { nativeStore.create().actions.setSidebar(420) })
+      expectedWidths = [420, null]
+      assertStable()
+      await act(async () => appearance.select('pair-default'))
+      const stock = right()
+      await act(async () => appearance.select('test-drawer'))
+      const forced = right()
+      assertStable()
+
+      // The grid and rightbar drag handle must agree about the same width,
+      // even when a wide drawer overlays the center rather than taking space.
+      await resize(1280)
+      await act(async () => {
+        nativeStore.create().actions.setRightbar(650)
+        layout.openRightbar(true, false)
+      })
+      expectedWidths = [420, 650]
+      assertStable()
+      const handle = container.querySelector<HTMLElement>('[data-side="rightbar"]')!
+      const frame = container.querySelector<HTMLElement>('[data-sidebar-drawer]')!
+      const beforeDrag = { ...right(), handleLeft: handle.style.left,
+        track: Number(frame.style.gridTemplateColumns.match(/minmax\(0px, (\d+)px\)$/)?.[1]) }
+      // jsdom has no pointer capture; provide the primitive on this actual
+      // handle only. Native DragHandle actions, not fixture arithmetic,
+      // consume an actual 30px pointer movement from its rendered position.
+      let captured: number | undefined
+      Object.defineProperties(handle, {
+        setPointerCapture: { value: (id: number) => { captured = id } },
+        hasPointerCapture: { value: (id: number) => captured === id },
+        releasePointerCapture: { value: () => { captured = undefined } },
+      })
+      const pointer = (kind: string, x: number) => {
+        const e = new MouseEvent(kind, { bubbles: true, clientX: x, button: 0 })
+        Object.defineProperty(e, 'pointerId', { value: 1 })
+        fireEvent(handle, e)
+      }
+      const origin = Number.parseFloat(handle.style.left)
+      pointer('pointerdown', origin)
+      pointer('pointerup', origin + 30)
+      const afterDrag = { preferred: widths()[1], ...right(), handleLeft: handle.style.left }
+      expectedWidths = widths()
+      assertStable()
+      await act(async () => appearance.select('pair-default'))
+      const stockRestored = { preferred: widths()[1], ...right() }
+      await act(async () => appearance.select('test-drawer'))
+      const drawerRestored = { preferred: widths()[1], ...right() }
+      assertStable()
+      expect({ stock, forced, beforeDrag, afterDrag, stockRestored, drawerRestored }).toEqual({
+        stock: { width: 0, viewport: 1100, canShow: false },
+        forced: { width: 319, viewport: 1100, canShow: true },
+        beforeDrag: { width: 650, viewport: 1280, canShow: true, handleLeft: '630px', track: 650 },
+        afterDrag: { preferred: 620, width: 620, viewport: 1280, canShow: true, handleLeft: '660px' },
+        stockRestored: { preferred: 620, width: 460, viewport: 1280, canShow: true },
+        drawerRestored: { preferred: 620, width: 620, viewport: 1280, canShow: true },
+      })
+      await act(async () => layout.closeRightbar())
+      assertStable()
       // Actual native theme authority owns the color scheme.
       await act(async () => theme.setTheme('dark'))
       expect(theme.getTheme().active.colorScheme).toBe('dark')
@@ -168,9 +238,10 @@ describe('PAIR presentation-only native seam', () => {
       expect(() => appearance.register({ id: 'test-inset', label: 'duplicate', contractVersion: 1, tokens: {}, navigation: 'column', canvasInset: 0 })).toThrow(/already registered/)
       expect(failing).toHaveBeenCalledTimes(1)
       expect(() => appearance.register({ id: 'invalid', label: 'invalid', contractVersion: 1, tokens: {}, navigation: 'column', canvasInset: 999 })).toThrow()
-      paintWidth = 710
-      await act(async () => { observe?.(); await new Promise(resolve => requestAnimationFrame(resolve)) })
+      await resize(710)
       expect(container.querySelector('[data-sidebar-drawer]')).not.toBeNull()
+      // The historical native narrow pre-open rule is unchanged.
+      expect(right()).toEqual({ width: 310, viewport: 710, canShow: true })
       assertStable()
     } finally {
       if (unmount) await act(async () => { unmount!() })

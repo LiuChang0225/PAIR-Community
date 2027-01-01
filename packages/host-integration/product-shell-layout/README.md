@@ -78,3 +78,19 @@ separately; do not import packed loader-format client bundles into ordinary
 Node. The user-facing design picker and the three independently installable
 design packages are subsequent work, followed by actual matched native
 product/browser proof on each design.
+
+Independent geometry review found that a presentation-forced wide drawer
+could still reserve the ordinary left column in the native rightbar owner
+calculation. The expanded mounted proof reproduced false rightbar
+ineligibility at viewport 1100 (sidebar preference 420, auto right 319),
+and at viewport 1280 a 650px grid track paired with a 460px owner width/
+820px handle, causing a 30px native pointer drag to persist 430px.
+For a forced wide drawer only, the normal rightbar calculation now uses
+the same zero sidebar-track reservation as the actual grid. The native
+owner reports 319/650px; the drag starts at 650px and persists 620px with
+the correct corresponding handle. Switching to ordinary columns clamps
+the displayed width to 460px while preserving the 620px preference;
+switching back restores 620px. The original narrow (710px) rule remains
+unchanged. Root identity, native scoped draft and mounted content still
+satisfy the original proof. Exact first candidate was red, successor
+green; no new failed stock assertion or owner-local type diagnostic.

@@ -10,7 +10,7 @@
     "packages/client/ui-layout/src/client/AppFrame.tsx": {
       "source": "src/packages/client/ui-layout/src/client/AppFrame.tsx",
       "upstreamBefore": "8e1f7e9f61d3663d24ea037d46372e3fec044dbac50167a8aed15a1338df612e",
-      "sha256": "d29830a44687e003139e084131c08a9fa64572de4318b44f275e67ca4e190d3c"
+      "sha256": "ee60cef3ce03572067c4df2737fd2aaca05da496c078c6dd612baa404f3ff1fe"
     },
     "packages/client/ui-layout/src/client/columns.ts": {
       "source": "src/packages/client/ui-layout/src/client/columns.ts",

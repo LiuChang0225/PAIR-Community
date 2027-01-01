@@ -205,8 +205,14 @@ export function AppFrame({
   const collapsedWidth = !sidebarOccupied || drawer || darwin || windowsTitlebar ? 0 : SIDEBAR_COLLAPSED
   // Opening on a narrow frame collapses the left sidebar. Eligibility must
   // include that space before the occupant's first shown report arrives.
+  // A presentation-forced drawer on a wider frame already overlays the
+  // center rather than taking a track. Use the same zero reservation for
+  // rightbar eligibility, rendered owner width and its drag base; keep the
+  // historical native narrow-drawer rule unchanged.
+  const forcedWideDrawer = drawer && viewport >= SIDEBAR_DRAWER_BREAKPOINT
+  const normalSidebar = forcedWideDrawer || (!layoutInfo.rightbarShown && narrow) ? 0 : sidebarPreference
   const normal = computeColumns(
-    viewport, !layoutInfo.rightbarShown && narrow ? 0 : sidebarPreference, rightbarPreference, collapsedWidth, centeredSidebar,
+    viewport, normalSidebar, rightbarPreference, collapsedWidth, centeredSidebar,
   )
   const cols = computeColumns(
     viewport, drawer ? 0 : sidebarPreference, layoutInfo.rightbarTrack ? rightbarPreference : 0, collapsedWidth, centeredSidebar,
