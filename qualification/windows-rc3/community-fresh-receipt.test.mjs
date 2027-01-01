@@ -385,3 +385,32 @@ test('one deadline includes shell and a hung browser read; no read is retried af
  assert.deepEqual(await observeStandardKbStatus(()=>{},()=>{pending++;return false},{timeoutMs:100,pollMs:250}),{step:'standard-status',code:'poll-timeout'})
  assert.equal(pending,1)
 })
+
+test('actual canonical KB accessible labels match current en-US native locale, legacy labels retained',async()=>{
+ const {kbManagerLabels}=await import('./community-native-browser-observer.mjs')
+ assert.deepEqual(kbManagerLabels(true),{current:'Current knowledge base',first:'Create your first knowledge base'})
+ assert.deepEqual(kbManagerLabels(false),{current:'当前知识库',first:'创建第一个知识库'})
+ const {readFile}=await import('node:fs/promises')
+ const source=await readFile(new URL('../../plugins/kb-lite/client/index.js',import.meta.url),'utf8')
+ assert(source.includes('"current":"Current knowledge base"')&&source.includes('"first":"Create your first knowledge base"'))
+ assert(source.includes('"current":"当前知识库"')&&source.includes('"first":"创建第一个知识库"'))
+ assert(source.includes("'aria-label':t('current')")&&source.includes("items.length?t('create'):t('first')"))
+})
+
+test('G KB worker guard skips a browser-denied opaque getter, blocks normal registration and rejects actual worker creation observations',async()=>{
+ const {blockKbFixtureServiceWorkers}=await import('./community-native-browser-observer.mjs')
+ const {runInNewContext}=await import('node:vm')
+ let init,notify,active=[]
+ const context={on(name,callback){assert.equal(name,'serviceworker');notify=callback},
+  async addInitScript(script){assert.equal(typeof script,'function');init=script},
+  serviceWorkers(){return active}}
+ const check=await blockKbFixtureServiceWorkers(context)
+ const opaque={get serviceWorker(){throw new Error('Opaque getter must not be called')}}
+ runInNewContext('('+init.toString()+')()',{origin:'null',navigator:opaque})
+ const worker={register(){throw Error('Original registration must not be called')}}
+ runInNewContext('('+init.toString()+')()',{origin:'http://127.0.0.1:1',navigator:{serviceWorker:worker},DOMException})
+ await assert.rejects(worker.register('/sw.js'),e=>e.name==='NotAllowedError')
+ check()
+ active=[{}];assert.throws(check,/Unexpected active service worker/);active=[];check()
+ notify();assert.throws(check,/Unexpected service worker creation/)
+})

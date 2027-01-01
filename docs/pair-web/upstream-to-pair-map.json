@@ -1587,7 +1587,7 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",
-      "sha256": "36f850fca8ed333e124f8b575f4ff0158c135ef4d00d33d27f1d2bdbdbd5cd4b"
+      "sha256": "ee9b575236c078c22c4bbc755623129b4f27e09975e0ce1409bf4b6d4c18b05e"
     },
     {
       "path": "apps/pair-web/upstream.mjs",
@@ -1736,6 +1736,22 @@
     {
       "path": "plugins/llm-provider/models-ui-native/source-contract.mjs",
       "sha256": "5f2b22e1a2fbd538adf4de9ba4e7c9ed0412664d451eafd177219f9f3115f82a"
+    },
+    {
+      "path": ".github/workflows/pair-win-canonical-native-job.yml",
+      "sha256": "2aca6373f84f45557a04cbcac5db4345ff5202bd3eab5b385db571ad3f487b3b"
+    },
+    {
+      "path": ".github/workflows/community-windows-custody.yml",
+      "sha256": "46339be47da9ac4f427f0bd66ec83dcee1e2823058f5aa0ef0212386354fcc3e"
+    },
+    {
+      "path": "qualification/windows-rc3/community-canonical-custody.mjs",
+      "sha256": "9ae7955cad714b794939c66295513f22dc045667526561c1fd7b7f74c22dec98"
+    },
+    {
+      "path": "qualification/windows-rc3/community-encrypted-custody.mjs",
+      "sha256": "a05d18aacb119fc2176a1a35fbb39d7e0085c43016c5147ec45c74bb1937abcd"
     }
   ]
 }

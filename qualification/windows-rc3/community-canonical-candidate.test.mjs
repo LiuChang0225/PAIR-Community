@@ -67,11 +67,12 @@ test('schema2 exact outer receipt remains HOLD and rejects stale or distribution
  for(const bad of [{...proof,review:'approved'},{...proof,redistributionAuthorized:true},{...proof,ordinaryNoFixture:false}])assert.throws(()=>verifyFinalByteAudit(audit,bad,env))
 })
 test('G uses the same native source preparation and exact extracted candidate without upload or fixture activation',()=>{
- const workflow=readFileSync(new URL('../../.github/workflows/pair-win-canonical-ntfs-qualification.yml',import.meta.url),'utf8'),runner=readFileSync(new URL('./community-canonical-product-candidate.mjs',import.meta.url),'utf8')
- assert.match(workflow,/product_candidate:/);assert.match(workflow,/PAIR_G_PRODUCT_CANDIDATE/);assert.match(workflow,/community-canonical-product-candidate\.mjs/);assert.match(workflow,/canonical-windows-update-e2e\.mjs/);assert.match(workflow,/permissions:\n  contents: read/)
- assert.doesNotMatch(workflow,/contents: write|secrets\.|github\.token|pull_request_target|upload-artifact|continue-on-error/i)
+ const caller=readFileSync(new URL('../../.github/workflows/pair-win-canonical-ntfs-qualification.yml',import.meta.url),'utf8'),shared=readFileSync(new URL('../../.github/workflows/pair-win-canonical-native-job.yml',import.meta.url),'utf8'),runner=readFileSync(new URL('./community-canonical-product-candidate.mjs',import.meta.url),'utf8')
+ const workflow=shared.split('      - name: Verify pinned official age and prepare canonical ciphertext after actual successful G')[0]
+ assert.match(caller,/product_candidate:/);assert.match(workflow,/PAIR_G_PRODUCT_CANDIDATE/);assert.match(workflow,/community-canonical-product-candidate\.mjs/);assert.match(workflow,/canonical-windows-update-e2e\.mjs/);assert.match(caller,/permissions:\n  contents: read/);assert.match(caller,/custody_mode: none/)
+ assert.doesNotMatch(caller+workflow,/contents: write|secrets\.|github\.token|pull_request_target|upload-artifact|continue-on-error/i)
  assert.match(runner,/verifyCanonicalSourceBuild[\s\S]*seal-delivery\.mjs[\s\S]*pair-win-carrier-pack\.mjs[\s\S]*Expand-Archive[\s\S]*native-e2e\.mjs[\s\S]*community-final-byte-audit\.py[\s\S]*verifyFinalByteAudit/)
- assert.match(runner,/PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE,undefined/);assert.match(runner,/review:'HOLD'/)
+ assert.match(runner,/PAIR_CANONICAL_WINDOWS_UPDATE_FIXTURE,undefined/);assert.match(runner,/canonicalCandidateResult\(report,proof,identity,/);assert.match(readFileSync(new URL('./community-fresh-receipt.mjs',import.meta.url),'utf8'),/function canonicalCandidateResult[\s\S]*review:'HOLD'/)
  assert.match(runner,/'assemble'[\s\S]*const verifiedAssemblyManifestSha256=sha\(readFileSync[\s\S]*seal-delivery\.mjs[\s\S]*verifiedAssemblyManifestSha256,verifiedAssemblyManifestSha256\)/)
  assert.match(runner,/--verified-assembly-sha256[\s\S]*pair-runtime-win-archive\.py[\s\S]*native-e2e\.mjs/)
  const native=readFileSync(new URL('./native-e2e.mjs',import.meta.url),'utf8');assert.match(native,/installedBase=join\(localAppData,canonical\?'PAIR':'PAIR-C'\)/);assert.match(native,/existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false/);assert.match(native,/canonical\?'PAIR-Windows-one-click-carrier':'PAIR-Community-Windows-one-click-carrier'/)

@@ -8,7 +8,7 @@ import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {verifyCanonicalSourceBuild} from './source-build-receipt.mjs'
 import {canonicalProductCandidateIdentity} from './delivery-identity.mjs'
-import {canonicalNoticeMembers,verifyCanonicalCandidate,verifyFinalByteAudit} from './community-fresh-receipt.mjs'
+import {canonicalNoticeMembers,verifyCanonicalCandidate,verifyFinalByteAudit,canonicalCandidateResult} from './community-fresh-receipt.mjs'
 import {inventoryFromStage} from './community-distribution-inventory.mjs'
 import {windowsPhysicalPath} from '../../packages/host-integration/session-authority/windows-native.mjs'
 const root=realpathSync(fileURLToPath(new URL('../../',import.meta.url))),[work,nodeDir,nodeProof,extra]=process.argv.slice(2)
@@ -75,6 +75,6 @@ command(python,['-B',join(root,'qualification/windows-rc3/community-final-byte-a
 const report=verifyFinalByteAudit(json(auditPath),proof,process.env)
 // Report bounded metadata only, no raw paths, contents, private findings or
 // artifact transport. The complete review evidence stays in this native job.
-const result={...report,kind:'PAIR-canonical-native-product-candidate',sourceTree:identity.tree,acceptedUpdateQualification:identity.acceptedUpdateQualification,nativeChecks:proof.nativeChecks,seedPackages:proof.seedPackages,ordinaryNoFixture:true,browserTraffic:proof.browserTraffic,freshDisposableDefault:true,foreignFixturePreserved:true,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false,auditSha256:sha(readFileSync(auditPath)),review:'HOLD',installAuthorized:false,productionActivation:false}
+const result=canonicalCandidateResult(report,proof,identity,sha(readFileSync(auditPath)))
 write('canonical-product-candidate-result.json',result)
 console.log(JSON.stringify(result))

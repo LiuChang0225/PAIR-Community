@@ -5,6 +5,30 @@
 // instrumented; no global/cloud-call count is claimed.
 import assert from 'node:assert/strict'
 import {createNativeSendObserver} from './canonical-update-browser.mjs'
+
+// G uses a fresh en-US context and the current native KB dictionary. Retain
+// the historical v1 fixture strings; these are selectors, not product copy.
+export function kbManagerLabels(canonical){
+ return canonical?{current:'Current knowledge base',first:'Create your first knowledge base'}:
+  {current:'当前知识库',first:'创建第一个知识库'}
+}
+
+// Playwright 1.61.1's built-in serviceWorkers:'block' invokes the Navigator
+// serviceWorker getter even in the KB's intentionally opaque-origin srcdoc,
+// producing an instrumentation SecurityError. On a fresh KB context, block
+// normal registration before any page and leave browser-denied opaque
+// origins alone. This is acceptance instrumentation, not a product sandbox
+// or a security boundary. Refuse any actual observed worker creation.
+export async function blockKbFixtureServiceWorkers(context){
+ let started=0
+ context.on('serviceworker',()=>started++)
+ await context.addInitScript(()=>{
+  if(globalThis.origin==='null')return
+  const worker=navigator.serviceWorker
+  if(worker)worker.register=async()=>{throw new DOMException('Service Worker registration blocked by qualification','NotAllowedError')}
+ })
+ return ()=>{assert.equal(started,0,'Unexpected service worker creation');assert.equal(context.serviceWorkers().length,0,'Unexpected active service worker')}
+}
 export function createCanonicalGTrafficObservation(){
  const native=createNativeSendObserver(),n={contexts:0,observedPages:0,sameOriginHttpRequests:0,sameOriginWsConnections:0,sameOriginMuxFrames:0,nativeHttpSendAttempts:0,nativeMuxSendAttempts:0,nonlocalHttpAttempts:0,nonlocalWsAttempts:0}
  return Object.freeze({

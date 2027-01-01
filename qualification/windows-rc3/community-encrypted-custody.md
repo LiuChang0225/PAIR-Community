@@ -77,3 +77,39 @@ python3 -B qualification/windows-rc3/community-custody-archive.py inspect "$PRIV
 Local synthetic encrypted ZIP/receipt round-trip, wrong-recipient refusal,
 and ciphertext tamper refusal were checked with official v1.4.0 on Mac;
 neither actual install bytes nor Windows execution has been claimed.
+
+## Canonical six-component custody (new, requires actual native qualification)
+
+The historical five-component instructions and receipt are unchanged. The
+ordinary current PAIR Community qualification remains read-only and has no
+transfer. A separate explicit owner-only manual caller on the reviewed
+`feat/g-canonical-product-candidate-custody` branch uses the same native
+Windows 2025 job with the same exact G build, existing lifecycle and final
+byte/notice audit. It must not use a historical runtime or reconstruct an
+already discarded artifact. A failed stage cannot reach custody.
+
+The dedicated canonical adapter independently rechecks the actual source,
+same-run original G proof and nested final audit bindings. Its fixed roster
+contains the original exact outer ZIP, source-build and actual NTFS receipts
+and transcript, official Node and W0 evidence, exact final sealed manifest,
+and the eight named G receipts in `gr/`. The original raw notices, source
+evidence and SBOM are already in the exact sealed inner archive. The wrapper
+does not copy extracted runtime trees, user profiles or arbitrary logs.
+The canonical encrypted manifest also binds source/tree, prior accepted F
+reference, six seed rows, original assembly, sealed manifest, original
+outer and inner digests and current notice provenance. The bounded transport
+receipt includes the ciphertext hash and a digest of the fixed member set. The
+member-set digest is SHA-256 of the UTF-8 compact JSON array of
+`[path, bytes, sha256]` tuples sorted by (ASCII) path; it is independent of
+JSON object order and reproducible from the decrypted Python ZIP manifest.
+
+Same previously pinned official age tool and sole public PQ recipient; same
+unique draft ciphertext transfer only. The ordinary caller grants read-only
+permissions; the custody caller must explicitly be dispatched by the owner
+with both actors matching and source SHA matching the exact approved branch
+head. No secret inheritance, write token in source preparation or token passed
+to local native verification child commands. Only the final network call uses
+the job token. No actual canonical custody or distribution is claimed by
+source tests. Before public distribution, independently verify the encrypted
+receipt, exact original bytes, source/notice and all terms; keep every HOLD
+flag and do not publish the custody draft.

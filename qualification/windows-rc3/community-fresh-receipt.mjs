@@ -272,6 +272,14 @@ export function verifyFinalByteAudit(a,proof,env){
  }
  return {result:'exact-final-byte-evidence-only',...(canonical?{profileSchema:2,review:'HOLD',noticeProvenance:a.noticeProvenance}:{}),source:proof.source,run:proof.run,attempt:proof.attempt,outerSha256:a.outerSha256,outerBytes:a.outerBytes,innerSha256:a.innerSha256,manifestSha256:a.manifestSha256,recursiveScannedMembers:a.recursiveScannedMembers,recursiveExpandedBytes:a.recursiveExpandedBytes,magicCounts,findingCounts,unresolvedPackages:a.packageUnresolved.length,uninstallSelectionRefusal:true,officeFixtureOmitted:true,sourceAssetInventory,sourceAndTermsReviewOutstanding:true,nonFileArchiveMetadataReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}
 }
+// Single canonical result projection used by the original ordinary G runner
+// and same-run custody readback. Does not grant publication or installation.
+export function canonicalCandidateResult(report,proof,identity,auditSha256){
+ assert(hash(auditSha256));assert.equal(report.profileSchema,2);assert.equal(report.review,'HOLD')
+ assert.equal(report.source,identity.pairCommit);assert.equal(proof.sourceTree,identity.tree)
+ assert.deepEqual(proof.acceptedUpdateQualification,identity.acceptedUpdateQualification)
+ return {...report,kind:'PAIR-canonical-native-product-candidate',sourceTree:identity.tree,acceptedUpdateQualification:identity.acceptedUpdateQualification,nativeChecks:proof.nativeChecks,seedPackages:proof.seedPackages,ordinaryNoFixture:true,browserTraffic:proof.browserTraffic,freshDisposableDefault:true,foreignFixturePreserved:true,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false,auditSha256,review:'HOLD',installAuthorized:false,productionActivation:false}
+}
 async function physicalFile(path){const s=await lstat(path);assert(s.isFile()&&!s.isSymbolicLink()&&await realpath(path)===path);return s}
 async function digestFile(path){const s=await physicalFile(path),h=createHash('sha256');for await(const chunk of createReadStream(path))h.update(chunk);return {bytes:s.size,sha256:h.digest('hex')}}
 async function read(path){await physicalFile(path);return readFile(path)}

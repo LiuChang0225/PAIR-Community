@@ -15,7 +15,7 @@ import {verifyWindowsStandardHost} from '../../plugins/kb-lite/scripts/verify-wi
 import {inspectStandardProgram} from '../../plugins/kb-lite/host/windows-standard-source.mjs'
 import {canonicalStandardProfileInventory} from '../../apps/pair-web/canonical-product-cohort.mjs'
 import {observeWindowsAssemblySignatures} from '../../apps/pair-web/windows-product-assembly.mjs'
-import {createCanonicalGTrafficObservation,assertCanonicalGTraffic} from './community-native-browser-observer.mjs'
+import {createCanonicalGTrafficObservation,assertCanonicalGTraffic,kbManagerLabels,blockKbFixtureServiceWorkers} from './community-native-browser-observer.mjs'
 import {observeNativeModels,modelsFailureCode,elapsedMs} from './native-models-observer.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
 import {uninstallSteps,summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-observer.mjs'
@@ -63,6 +63,7 @@ assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');assert.equal(proces
 const delivery=await json(deliveryArg),descriptorBytes=await readFile(join(carrier,'carrier.json')),descriptor=JSON.parse(descriptorBytes)
 const manifestBytes=await readFile(manifestArg),manifest=JSON.parse(manifestBytes)
 const canonical=delivery.kind==='PAIR-native-windows-canonical-product-candidate'
+const kbLabels=kbManagerLabels(canonical)
 const localAppData=await realpath(process.env.LOCALAPPDATA),installedBase=join(localAppData,canonical?'PAIR':'PAIR-C'),privateBase=join(localAppData,canonical?'PAIR-C':'PAIR')
 assert(same(await realpath(process.execPath),join(carrier,'node.exe')),'Run with exact shipped Node')
 assert(!await exists(scratch)&&!await exists(receipt)&&!await exists(installedBase)&&!await exists(privateBase));assert(same(await realpath(dirname(scratch)),dirname(scratch)))
@@ -227,13 +228,15 @@ let kbProgress=null,uninstallProgress=null
 const kbStep=step=>{assert(kbSteps.includes(step));kbProgress={step}}
 const uninstallStep=(step,details={})=>{assert(uninstallSteps.includes(step));uninstallProgress={step,...details}}
 const mark=name=>{kbProgress=null;uninstallProgress=null;stage=name;stageStarted=performance.now();console.log('PAIR actual native product gate '+name)}
-async function contextFor(origin){
- const ctx=await browser.newContext({locale:'en-US',viewport:{width:1440,height:900},acceptDownloads:true,serviceWorkers:'block'})
+async function contextFor(origin,{canonicalKb=false}={}){
+ assert(!canonicalKb||canonical)
+ const ctx=await browser.newContext({locale:'en-US',viewport:{width:1440,height:900},acceptDownloads:true,serviceWorkers:canonicalKb?'allow':'block'})
+ const checkWorkers=canonicalKb?await blockKbFixtureServiceWorkers(ctx):()=>{}
  let remote=0,errors=0
  const watch=browserTraffic?await browserTraffic.bindContext(ctx,origin):null
  if(!browserTraffic)await ctx.route('**/*',req=>{const u=new URL(req.request().url());if(u.origin===origin||['data:','blob:','about:'].includes(u.protocol))return req.continue();remote++;return req.abort()})
  const p=await ctx.newPage();if(watch)watch(p);p.setDefaultTimeout(60000);p.on('pageerror',()=>errors++)
- return {ctx,p,check(){if(browserTraffic)browserTraffic.check();else assert.equal(remote,0);assert.equal(errors,0)}}
+ return {ctx,p,check(){checkWorkers();if(browserTraffic)browserTraffic.check();else assert.equal(remote,0);assert.equal(errors,0)}}
 }
 async function installer({mode,expected,cancel=false,sourceCarrier=carrier,sourceLaunchers=launchers}){
  const uninstall=mode==='uninstall',observe=(step,details)=>{if(uninstall)uninstallStep(step,details)}
@@ -386,7 +389,7 @@ async function verifyCanonicalKb(page){
 async function kbState(p){return p.evaluate(readGlobalManagerState)}
 async function openKb(url){
  kbStep('open-shell')
- const view=await contextFor(new URL(url).origin),p=view.p
+ const view=await contextFor(new URL(url).origin,{canonicalKb:canonical}),p=view.p
  try{
   await p.goto(url,{waitUntil:'domcontentloaded'})
   // Observe the existing authenticated shell, without clicking or creating a
@@ -403,7 +406,7 @@ async function openKb(url){
   const authority=await p.evaluate(async()=>{const r=await fetch('/api/pair-kc/v1/authority/status');if(!r.ok)throw Error('Native KB authority unavailable');return r.json()});assert.equal(authority.profileLibraries,true)
   kbStep('open-manager')
   await p.locator('button.pairKbLiteFooter').click()
-  await p.getByRole('combobox',{name:'当前知识库'}).waitFor()
+  await p.getByRole('combobox',{name:kbLabels.current,...(canonical?{exact:true}:{})}).waitFor()
   assert.equal(await p.getByRole('button',{name:'在当前会话启用知识库'}).count(),0)
   return view
  }catch(e){await view.ctx.close();throw e}
@@ -541,7 +544,7 @@ try{
  mark('global-kb-and-original');const view=await openKb(url),p=view.p
  try{
    kbStep('create-library')
-   await p.getByRole('button',{name:'创建第一个知识库'}).click();await p.getByLabel('知识库名称').fill(label);await p.getByRole('button',{name:'创建',exact:true}).click()
+   await p.getByRole('button',{name:kbLabels.first,...(canonical?{exact:true}:{})}).click();await p.getByLabel('知识库名称').fill(label);await p.getByRole('button',{name:'创建',exact:true}).click()
    await p.getByText('还没有已登记的文档').waitFor()
    kbStep('import-original')
    const file=p.waitForEvent('filechooser');await p.getByRole('button',{name:'导入文档',exact:true}).first().click();await (await file).setFiles({name:docName,mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:doc})
@@ -571,7 +574,7 @@ try{
  const reopened=await openKb(second)
  try{
   kbStep('cold-library')
-  const p=reopened.p;await p.getByLabel('当前知识库').selectOption({label});await p.getByRole('tab',{name:'文档'}).click();await p.getByRole('checkbox',{name:'选择 '+docName}).waitFor()
+  const p=reopened.p;await p.getByLabel(kbLabels.current,canonical?{exact:true}:{}).selectOption({label});await p.getByRole('tab',{name:'文档'}).click();await p.getByRole('checkbox',{name:'选择 '+docName}).waitFor()
   kbStep('cold-state')
   const state=await kbState(p);assert.deepEqual(known(state,confirmedVersion(state)),saved);reopened.check()
   checks.push('cold-profile-owner-and-global-original-preserved-no-reseed');await assertPrivateFixture()
