@@ -11,7 +11,7 @@ const uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 // Bounded qualification diagnostics only. The actual receipt and native
 // gates remain untouched; never serialize a caught error or native roster.
-const drainPhases=new Set(['fence-entry','acquire','web','gateway','connection','product-cohort','product-roster','product-fence','product-quiet','product-owner-not-quiet','product-owner-invalid','action-cards','plugin-recommendations','plugin-manager','configuration','hmr','loader','settings','session-ui','workspace-feed','device-presence','remote-events','wire-census','wire-idle','wire-workspace','wire-presence','wire-events','wire-session','wire-retained','wire-web','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-owner','ui-held','product-drain-before','product-drain','product-drain-after','product-post-drain','session-retire','session-mark','observer-retire','sources-retired','grouped-autonomous','grouped-model','grouped-preset','grouped-session-controller','grouped-command-web','grouped-human','grouped-goal','grouped-connector','grouped-provider','grouped-authorization','grouped-account','grouped-jobs','grouped-terminal','grouped-query','grouped-joint-core','grouped-owner','grouped-bind','grouped-prepared','prepare-result','root-witness','root-witness-ready','irreversible-entry','product-retire','grouped-commit','presence-retire','lifecycle-retire','transport-retire','final-auth','root-dispose','root-confirm','root-confirmed','reopen','reopened','stop-result','stop-proof','stopped'])
+const drainPhases=new Set(['fence-entry','acquire','web','gateway','connection','product-cohort','product-roster','product-fence','product-quiet','product-owner-not-quiet','product-owner-invalid','action-cards','plugin-recommendations','plugin-manager','configuration','hmr','loader','settings','session-ui','workspace-feed','device-presence','remote-events','wire-census','wire-idle','wire-workspace','wire-presence','wire-events','wire-session','wire-retained','wire-web','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-owner','ui-held','product-drain-before','product-drain','product-drain-after','product-post-drain','session-retire','session-mark','observer-retire','sources-retired','grouped-autonomous','grouped-model','grouped-preset','grouped-session-controller','grouped-command-web','grouped-human','grouped-goal','grouped-connector','grouped-provider','grouped-authorization','grouped-account','grouped-jobs','grouped-terminal','grouped-terminal-provisions','grouped-terminal-backend','grouped-terminal-entry','grouped-terminal-dialect','grouped-terminal-dependencies','grouped-query','grouped-joint-core','grouped-owner','grouped-bind','grouped-prepared','prepare-result','root-witness','root-witness-ready','irreversible-entry','product-retire','grouped-commit','presence-retire','lifecycle-retire','transport-retire','final-auth','root-dispose','root-confirm','root-confirmed','reopen','reopened','stop-result','stop-proof','stopped'])
 const drainOwners=new Set(['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime','session/control','session/follow','sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','terminal/watch','job/list','fileUploads','commands','web','sessionController','sessionSkillCatalog','auxiliaryModel','sessionTitle','settingsController','credentialsController','modelController','agentDefaultModel','permissionPresets','agentPresets','approval','userQuestions','goals','dynamicCordisRunner','cordisInspect','connectorAccounts','cliAccounts','mcpAccounts','mcpManager','mcpClientHost','piAiProviders','authorization','deepseekAuth','llm','deepseekAccount','credentials','terminalController','terminals','subprocess'])
 const drainKinds=new Set(['blocked','unknown','disposed','unknown-ui-producers','held-native-ui-business-qualification','retired-native-session-ui-followers-qualification','unknown-grouped-native-business','blocked-grouped-business-after-planned-terminal','prepared-native-grouped-business-commit-qualification','retired-joined-native-selection-qualification','closed-joint-schedule-core-projection-workspace-qualification','owned-native-update-stopped-qualification'])
 const drainReasons=new Set(['deadline','native-owner-epoch-unconfirmed','native-input-reopen-unconfirmed','native-product-owner-roster-unqualified','native-product-owner-admission-unknown','native-product-owner-busy','native-product-owner-drain-unconfirmed','native-final-action-cards-busy','native-final-recommendations-busy','native-plugin-manager-busy','native-configuration-write-busy','native-hmr-busy','native-loader-busy','native-settings-publisher-busy','native-session-ui-source-busy','native-workspace-unconfirmed','native-device-unconfirmed','native-device-presence-busy','native-remotes-busy','native-ui-producer-busy','native-ui-producer-changed','native-ui-producer-or-wire-busy','native-session-ui-source-changed','native-session-ui-terminal-unconfirmed','session-ui-source-terminal','native-publisher-closure-unqualified','workspace-source-publication-unconfirmed','workspace-domain-unqualified','pending-native-workspace','uncertain-native-workspace','native-autonomous-owner-busy','native-residual-business-owner-busy','native-preset-owner-busy','native-session-controller-profile-use-busy','native-file-upload-retained-receipt','native-command-web-profile-use-busy','native-human-interaction-busy','native-goal-busy','native-connector-source-roster-unqualified','native-connector-profile-use-busy','native-canonical-provider-busy','retained-or-unresolved-native-jobs','native-grouped-business-changed','native-selected-core-fiber-roster-unqualified','native-grouped-business-preparation-reopened','native-grouped-business-scope-consumed','native-business-reopen-unconfirmed','native-ui-owner-unconfirmed','native-jobs-owner-unconfirmed','native-selected-presence-retirement-unconfirmed','native-selected-retirement','unsupported-participant','admission-drain-failed','interrupted','native-dispose-unconfirmed','already-stopping','stop-proof-unconfirmed',...['initial','autonomous','model','preset','session-controller','command-web','human','goal','connector','provider','authorization','account','jobs','terminal','query','joint-core'].map(x=>'native-grouped-business-unqualified:'+x)])
@@ -2078,6 +2078,41 @@ export async function qualifyNativeSessionUiFollowers({ctx,expected,originalSymb
  try{return await ui.retireSessionUi()}catch{return ui.refuse('native-session-ui-source-changed')}
 }
 
+/** Read-only exact selected native terminal owner proof. The mounted
+ * platform's original preset chooses one backend; this grants no fence or
+ * PTY operation. The caller's existing native root gate owns the platform. */
+export function inspectNativeTerminalOwners({ctx,expected,originalSymbol,platform,observe}){
+ const orig=x=>x?.[originalSymbol]??x
+ // The preset is isolated: resolve its actual native provision, never
+ // infer its absence from the root context or a map cleared by disposal.
+ observeDrain(observe,'grouped-terminal-provisions')
+ const provision=name=>Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k]).filter(x=>x.name===name)
+ const terminalRows=provision('terminals'),controllerRows=provision('terminalController'),subprocessRows=provision('subprocess')
+ demand(terminalRows.length===1&&controllerRows.length===1&&subprocessRows.length===1)
+ const row=terminalRows[0],terminal=()=>row.ctx.get('terminals')
+ demand(row===expected.terminalProvision&&orig(terminal())===expected.terminals&&orig(row.ctx.fiber)===expected.terminalFiber)
+ observeDrain(observe,'grouped-terminal-backend')
+ const backend=expected.terminalBackends
+ demand(Array.isArray(backend)&&backend.length===1&&backend[0][0]==='shell'&&expected.terminals.backends.size===1&&expected.terminals.backends.get('shell')===backend[0][1])
+ const nativeBackend=backend[0][1],backendFiber=orig(nativeBackend?.ctx?.fiber)
+ // The isolated preset's actual Entry is owned by the native fiber,
+ // not necessarily enumerated in the global loader tree.
+ const backendEntry=backendFiber?.entry
+ observeDrain(observe,'grouped-terminal-entry')
+ const dialect=platform==='win32'?'pwsh':platform==='darwin'?'bash':undefined
+ demand(dialect&&backendEntry?.id==='include:agent-preset-registry:terminal-'+dialect&&backendEntry.options?.name==='@deepseek-ai/dsh-terminal-bash'
+    &&backendFiber===expected.terminalBackendFiber&&backendFiber.uid!==null&&backendFiber.state===2&&orig(backendEntry.fiber?.ctx.fiber)===backendFiber)
+ observeDrain(observe,'grouped-terminal-dialect')
+ const declared=backendEntry.options?.config?.shellDialect
+ demand(nativeBackend.type==='shell'&&nativeBackend.config?.backendType==='shell'&&nativeBackend.config?.shellDialect===dialect&&
+    (dialect==='pwsh'?declared==='pwsh':declared===undefined||declared==='bash'))
+ observeDrain(observe,'grouped-terminal-dependencies')
+ demand([...row.dependents].map(orig).includes(backendFiber)&&[...subprocessRows[0].dependents].map(orig).includes(backendFiber)
+    &&orig(nativeBackend.ctx.get('terminals'))===expected.terminals&&orig(nativeBackend.ctx.get('subprocess'))===expected.subprocess
+    &&orig(controllerRows[0].value)===expected.terminalController&&orig(subprocessRows[0].value)===expected.subprocess)
+ return Object.freeze({terminal,backend})
+}
+
 /** Capture the same mounted owner/loader identities at the actual owner arm,
  * not a new registry or lock. The existing native group rechecks every row. */
 export function capturePlannedNativeBusinessQualification(ctx,originalSymbol,productOwners,omittedObservers=[]){
@@ -2362,24 +2397,7 @@ async function runNativeGroupedBusinessQualification({ctx,expected,coreExpected,
   demand(jobs.kind==='fenced-jobs-qualification')
   checkpoint='terminal';observeDrain(observe,'grouped-terminal');if(observeTerminalOwners===true){
    demand(observeAccountOwners===true)
-   // The preset is isolated: resolve its actual native provision, never
-   // infer its absence from the root context or a map cleared by disposal.
-   const provision=name=>Reflect.ownKeys(orig(ctx.reflect).store).map(k=>orig(ctx.reflect).store[k]).filter(x=>x.name===name)
-   const terminalRows=provision('terminals'),controllerRows=provision('terminalController'),subprocessRows=provision('subprocess')
-   demand(terminalRows.length===1&&controllerRows.length===1&&subprocessRows.length===1)
-   const row=terminalRows[0],terminal=()=>row.ctx.get('terminals')
-   demand(row===expected.terminalProvision&&orig(terminal())===expected.terminals&&orig(row.ctx.fiber)===expected.terminalFiber)
-   const backend=expected.terminalBackends
-   demand(Array.isArray(backend)&&backend.length===1&&backend[0][0]==='shell')
-   const nativeBackend=backend[0][1],backendFiber=orig(nativeBackend?.ctx?.fiber)
-   // The isolated preset's actual Entry is owned by the native fiber,
-   // not necessarily enumerated in the global loader tree.
-   const backendEntry=backendFiber?.entry
-   demand(backendEntry?.id==='include:agent-preset-registry:terminal-bash'&&backendEntry.options?.name==='@deepseek-ai/dsh-terminal-bash'
-    &&backendFiber===expected.terminalBackendFiber&&orig(backendEntry.fiber?.ctx.fiber)===backendFiber
-    &&[...row.dependents].map(orig).includes(backendFiber)&&[...subprocessRows[0].dependents].map(orig).includes(backendFiber)
-    &&orig(nativeBackend.ctx.get('terminals'))===expected.terminals&&orig(nativeBackend.ctx.get('subprocess'))===expected.subprocess
-    &&orig(controllerRows[0].value)===expected.terminalController&&orig(subprocessRows[0].value)===expected.subprocess)
+   const {terminal,backend}=inspectNativeTerminalOwners({ctx,expected,originalSymbol,platform:process.platform,observe})
    for(const [name,args,resolve] of [['terminalController',[],()=>ctx.get('terminalController')],['terminals',[backend],terminal],['subprocess',[],()=>ctx.get('subprocess')]]){
     const permit=admit(name,'terminal',args,resolve)
     if(!permit.quiet())return release('native-terminal-owner-busy:'+name)

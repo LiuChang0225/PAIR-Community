@@ -387,3 +387,30 @@ test('original Carrier starting transition pauses only same active request after
  assert.equal(await authorizeCarrierAfterStartResponse({web,row:denied,stillStarting:()=>true,confirm:()=>false,notify:()=>assert.fail()}),false)
  assert.equal(denied.phase,'refused');assert(!carrierStatusReadPaused(denied))
 })
+
+test('terminal owner proof chooses only the original platform preset and preserves exact native identity',async()=>{
+ const {inspectNativeTerminalOwners,qualificationNativeDrainDiagnostic}=await import('../../distribution/enterprise-update/native-admission.mjs')
+ const originalSymbol=Symbol.for('cordis.original')
+ for(const platform of ['win32','darwin']){
+  const dialect=platform==='win32'?'pwsh':'bash',terminals={backends:new Map()},terminalController={},subprocess={}
+  const terminalFiber={uid:1,state:2},backendFiber={uid:2,state:2}
+  const row={name:'terminals',ctx:{fiber:terminalFiber,get:()=>terminals},dependents:new Set([backendFiber])}
+  const subprocessRow={name:'subprocess',value:subprocess,dependents:new Set([backendFiber])}
+  const entry={id:'include:agent-preset-registry:terminal-'+dialect,options:{name:'@deepseek-ai/dsh-terminal-bash',config:dialect==='pwsh'?{shellDialect:'pwsh'}:{}},fiber:{ctx:{fiber:backendFiber}}}
+  backendFiber.entry=entry
+  const backend={type:'shell',config:{backendType:'shell',shellDialect:dialect},ctx:{fiber:backendFiber,get:name=>name==='terminals'?terminals:subprocess}}
+  terminals.backends.set('shell',backend)
+  const ctx={reflect:{store:{terminal:row,controller:{name:'terminalController',value:terminalController},subprocess:subprocessRow}}}
+  const expected={terminalProvision:row,terminalFiber,terminals,terminalBackends:[['shell',backend]],terminalBackendFiber:backendFiber,terminalController,subprocess}
+  const inspect=()=>inspectNativeTerminalOwners({ctx,expected,originalSymbol,platform})
+  assert.equal(inspect().backend,expected.terminalBackends)
+  backend.config.shellDialect=dialect==='pwsh'?'bash':'pwsh';assert.throws(inspect);backend.config.shellDialect=dialect
+  backendFiber.state=1;assert.throws(inspect);backendFiber.state=2
+  row.dependents.clear();assert.throws(inspect);row.dependents.add(backendFiber)
+  terminals.backends.set('foreign',{});assert.throws(inspect);terminals.backends.delete('foreign')
+  assert.throws(()=>inspectNativeTerminalOwners({ctx,expected,originalSymbol,platform:platform==='win32'?'darwin':'win32'}))
+  assert.equal(inspect().terminal(),terminals)
+ }
+ for(const phase of ['grouped-terminal-provisions','grouped-terminal-backend','grouped-terminal-entry','grouped-terminal-dialect','grouped-terminal-dependencies'])
+  assert.deepEqual(qualificationNativeDrainDiagnostic({phase,elapsedMs:1,raw:'SECRET'}),{phase,elapsedMs:1})
+})
