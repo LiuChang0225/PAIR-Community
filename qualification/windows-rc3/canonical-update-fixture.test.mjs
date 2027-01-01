@@ -40,7 +40,7 @@ function observation(phase){
   {action:'notice',phase:'detected',releaseIdentity:f.releaseIdentity,metadataVerified:true},
   {action:'prepare-detected',phase:'staged',releaseIdentity:f.releaseIdentity,generation:u1,stageVerified:true,plannedHandoffQualification:true,
    installAuthorized:false,changed:[{id:f.target.id,version:f.target.version,oldVersion:f.prior.version,bytes:1234}],totalBytes:1234},
-  {action:'handoff-start',phase:'starting'}, {action:'handoff-status',phase:'terminal',ended:true,finalReadAccepted:true,successorQualification:true},
+  {action:'handoff-start',phase:'starting'}, {action:'handoff-status',phase:'finalizing',ended:true,finalReadEligible:true,installAuthorized:false}, {action:'handoff-status',phase:'terminal',ended:true,finalReadAccepted:true,successorQualification:true},
   {action:'handoff-successor-status',phase,stageGeneration:u1,releaseIdentity:f.releaseIdentity,attemptId:u2,carrierGeneration:u3,installAuthorized:false}
  ]
 }
@@ -50,6 +50,7 @@ test('observer requires the original actual panel sequence, pinned one-change ta
   assert.equal(assertObservedHandoff(input).phase,phase)
   assert.throws(()=>assertObservedHandoff({...input,events:events.slice(0,-1)}))
   assert.throws(()=>assertObservedHandoff({...input,events:[...events,events[2]]}))
+  assert.throws(()=>assertObservedHandoff({...input,events:events.filter(x=>x.phase!=='finalizing')}));assert.throws(()=>assertObservedHandoff({...input,events:[...events,events[3]]}))
   assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='prepare-detected'?{...x,plannedHandoffQualification:false}:x)}))
   assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-status'?{...x,finalReadAccepted:false}:x)}))
   assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-successor-status'?{...x,releaseIdentity:'b'.repeat(64)}:x)}))
@@ -370,7 +371,7 @@ test('enabled owner observation settles only already observed response, with exa
 
 test('native prior owner-status observation is fixed and cannot project raw transport identity',async()=>{
  const {qualificationNativeDrainDiagnostic}=await import('../../distribution/enterprise-update/native-admission.mjs')
- for(const phase of ['web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified']){
+ for(const phase of ['web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','wire-web-final-read-await','wire-web-final-read-held','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified']){
   assert.deepEqual(qualificationNativeDrainDiagnostic({phase,elapsedMs:22,socket:'SECRET',peer:'SECRET',raw:'SECRET'}),{phase,elapsedMs:22})
  }
  assert.equal(qualificationNativeDrainDiagnostic({phase:'web-prior-status-SECRET',elapsedMs:22}),undefined)
@@ -396,6 +397,48 @@ test('original Carrier starting transition pauses only same active request after
  const denied={phase:'starting',grant}
  assert.equal(await authorizeCarrierAfterStartResponse({web,row:denied,stillStarting:()=>true,confirm:()=>false,notify:()=>assert.fail()}),false)
  assert.equal(denied.phase,'refused');assert(!carrierStatusReadPaused(denied))
+})
+
+test('late final read continuation reserves one bound actual request and never mints completion',async()=>{
+ const {createLateFinalReadContinuation}=await import('../../distribution/enterprise-update/planned-client-handoff.mjs')
+ const peer={},mux={},socket={destroyed:false},req={socket,aborted:false},res={destroyed:false,headersSent:false}
+ const grant={attemptId:randomUUID()},row={phase:'starting',carrierClaimed:true,grant,deadline:performance.now()+1000}
+ let current=true,stage=true,carrier=true,seals=0
+ const continuation=createLateFinalReadContinuation(row,{current:()=>current,samePeer:p=>p===peer,ownsCarrier:s=>s===socket&&carrier,stageCurrent:()=>stage})
+ assert(!continuation.ready());assert.equal(continuation.admission(),undefined);const waiting=continuation.wait(mux,row.deadline)
+ assert.equal(row.phase,'finalizing');assert.equal(continuation.mux(),mux);assert(continuation.ready());assert.equal(continuation.admission(),true)
+ assert.equal(await continuation.hold({},grant.attemptId,req,res),undefined)
+ assert.equal(await continuation.hold(peer,'stale',req,res),undefined)
+ stage=false;assert.equal(await continuation.hold(peer,grant.attemptId,req,res),undefined);stage=true
+ carrier=false;assert.equal(await continuation.hold(peer,grant.attemptId,req,res),undefined);carrier=true
+ const response=continuation.hold(peer,grant.attemptId,req,res)
+ assert(!continuation.ready());assert.equal(continuation.admission(),false);assert.equal(await continuation.hold(peer,grant.attemptId,req,res),undefined)
+ const flight=await waiting;assert.equal(flight.req,req);assert.equal(flight.res,res);assert(flight.valid())
+ assert.equal(continuation.complete(()=>{seals++;return true},()=>({phase:'terminal'})),false);assert.equal(seals,0)
+ row.phase='terminal';current=false;assert(!continuation.complete(()=>{seals++;return true},()=>({phase:'terminal'})));current=true
+ assert(continuation.complete((r,q)=>{assert.equal(r,req);assert.equal(q,res);seals++;row.finalReadControlSealed=true;return true},()=>({phase:'terminal',installAuthorized:false})))
+ assert.equal(seals,1);assert.deepEqual(await response,{phase:'terminal',installAuthorized:false});assert(!continuation.complete(()=>{seals++;return true},()=>assert.fail()));assert.equal(seals,1);continuation.fail();assert.equal(row.phase,'terminal')
+ await assert.rejects(continuation.wait(mux,row.deadline))
+})
+
+test('late final read refuses deadline or loss without reopening or replaying consumed row',async()=>{
+ const {createLateFinalReadContinuation}=await import('../../distribution/enterprise-update/planned-client-handoff.mjs')
+ for(const cut of ['deadline','carrier-loss','stale-owner','seal-refused']){
+  const peer={},socket={destroyed:false},req={socket,aborted:false},res={destroyed:false,headersSent:false}
+  const grant={attemptId:randomUUID()},row={phase:'starting',carrierClaimed:true,grant,deadline:performance.now()+1000}
+  let current=true
+  const c=createLateFinalReadContinuation(row,{current:()=>current,samePeer:p=>p===peer,ownsCarrier:s=>s===socket&&!socket.destroyed,stageCurrent:()=>true})
+  const waiting=c.wait({},cut==='deadline'?performance.now()+20:row.deadline)
+  if(cut==='deadline')await assert.rejects(waiting,/PAIR_FINAL_AUTH_OWNER_UNCONFIRMED/)
+  else {
+   const result=c.hold(peer,grant.attemptId,req,res);await waiting
+   if(cut==='carrier-loss')socket.destroyed=true
+   if(cut==='stale-owner')current=false
+   row.phase='terminal'
+   assert(!c.complete(()=>false,()=>assert.fail()));c.fail();assert.equal(await result,undefined)
+  }
+  assert.equal(row.phase,'unknown');assert(!c.ready());assert.equal(c.admission(),false);await assert.rejects(c.wait({},row.deadline));assert.equal(await c.hold(peer,grant.attemptId,req,res),undefined)
+ }
 })
 
 test('terminal owner proof chooses only the original platform preset and preserves exact native identity',async()=>{

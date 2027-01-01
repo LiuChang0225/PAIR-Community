@@ -44,6 +44,48 @@ export async function authorizeCarrierAfterStartResponse({web,row,stillStarting,
 export function carrierStatusReadPaused(row){
  return row?.carrierRequested===true&&['carrier-authorized','starting'].includes(row.phase)
 }
+// One row-owned continuation, no authentication/transport or stop authority
+// of its own. Every positive callback is supplied by the original live owner.
+export function createLateFinalReadContinuation(row,{current,samePeer,ownsCarrier,stageCurrent}){
+ let late
+ const ready=()=>row.phase==='finalizing'&&row.carrierClaimed===true&&!!late&&!late.accepted&&performance.now()<late.deadline&&current()
+ const fail=()=>{
+  if(!late||row.finalReadControlSealed)return
+  clearTimeout(late.timer);late.request.reject(Error('PAIR_FINAL_AUTH_OWNER_UNCONFIRMED'));late.response.resolve(undefined)
+  row.phase='unknown'
+ }
+ const valid=()=>!!late?.accepted&&performance.now()<late.deadline&&current()&&!late.accepted.req.aborted&&
+   !late.accepted.req.socket.destroyed&&!late.accepted.res.destroyed&&!late.accepted.res.headersSent&&ownsCarrier(late.accepted.req.socket)
+ return Object.freeze({
+  ready,
+  admission:()=>late?ready():undefined,
+  mux:()=>ready()?late.mux:undefined,
+  async wait(mux,deadlineAt){
+   const deadline=Math.min(row.deadline,deadlineAt)
+   if(row.phase!=='starting'||!row.carrierClaimed||late||!current()||!Number.isFinite(deadline)||deadline<=performance.now())throw Error('PAIR_FINAL_AUTH_OWNER_UNCONFIRMED')
+   const request=Promise.withResolvers(),response=Promise.withResolvers()
+   late={mux,request,response,deadline}
+   row.lateRead=late;row.phase='finalizing';row.ended=true
+   late.timer=setTimeout(fail,Math.max(1,Math.ceil(deadline-performance.now())))
+   const {req,res}=await request.promise
+   if(!valid())throw Error('PAIR_FINAL_AUTH_OWNER_UNCONFIRMED')
+   return {req,res,valid}
+  },
+  async hold(peer,attemptId,req,res){
+   if(!ready()||!samePeer(peer)||row.grant.attemptId!==attemptId||!stageCurrent()||!ready()||!samePeer(peer)||req.aborted||req.socket.destroyed||res.destroyed||res.headersSent||!ownsCarrier(req.socket))return undefined
+   // Reservation is one-use and synchronous before the waiter wakes.
+   late.accepted={req,res};late.request.resolve(late.accepted)
+   return late.response.promise
+  },
+  complete(seal,project){
+   if(row.phase!=='terminal'||late?.completionEntered||row.finalReadControlSealed||!valid())return false
+   late.completionEntered=true
+   if(seal(late.accepted.req,late.accepted.res)!==true||row.finalReadControlSealed!==true)return false
+   clearTimeout(late.timer);late.response.resolve(project());return true
+  },
+  fail,
+ })
+}
 export function createPlannedClientHandoff(ctx,controller){
  const profile=orig(ctx.get('profileContext')),gateway=orig(ctx.get('typertGateway')),web=orig(ctx.get('webServer'))
  if(!profile||!gateway||!web||typeof gateway.observePlannedUpdateClient!=='function')throw Error('PAIR_PLANNED_UPDATE_NATIVE_OWNER_UNAVAILABLE')
@@ -61,17 +103,33 @@ export function createPlannedClientHandoff(ctx,controller){
  let active
  const ownerMatches=(row,peer)=>row&&row.peer===orig(peer)&&!row.peer.signal.aborted&&sameProfile()
  const stageMatches=grant=>{const stage=controller.status();return stage.phase==='staged'&&stage.stageVerified===true&&stage.generation===grant.stageGeneration&&stage.releaseIdentity===grant.releaseIdentity&&stage.installAuthorized===false&&stage.restartEligible===false}
- const publicState=row=>({phase:row.phase==='carrier-prepared'?'terminal':row.phase==='carrier-authorized'?'starting':row.phase,...(row.phase==='carrier-prepared'?{awaitingCarrierOwner:true}:{}),grant:row.grant,...(row.ended===undefined?{}:{ended:row.ended}),...(row.phase==='terminal'&&typeof row.sealFinalReadControl==='function'&&!row.finalReadControlSealed?{finalReadEligible:true}:{}),restartEligible:false,installAuthorized:false})
- function ownsRetainedStatusCarrier(row,socket){
+ const publicState=row=>({phase:row.phase==='carrier-prepared'?'terminal':row.phase==='carrier-authorized'?'starting':row.phase,...(row.phase==='carrier-prepared'?{awaitingCarrierOwner:true}:{}),grant:row.grant,...(row.ended===undefined?{}:{ended:row.ended}),...((row.phase==='terminal'&&typeof row.sealFinalReadControl==='function'&&!row.finalReadControlSealed||row.phase==='finalizing'&&row.lateRead&&!row.lateRead.accepted)?{finalReadEligible:true}:{}),restartEligible:false,installAuthorized:false})
+ function currentTokenOwner(row){
   try{
-   if(process.platform!=='win32'||!carrierFirst||active!==row||!carrierStatusReadPaused(row)||!ownerMatches(row,row.peer)||performance.now()>=row.deadline)return false
+   if(process.platform!=='win32'||!carrierFirst||active!==row||!ownerMatches(row,row.peer)||performance.now()>=row.deadline)return undefined
    const peerFiber=orig(row.peer.ctx.fiber),tokenRoot=orig(peerFiber.parent.fiber),entry=orig(tokenRoot.entry)
    const registry=[...nativeCtx.registry.values()].flatMap(runtime=>[...runtime.fibers]).map(orig)
    if(peerFiber.uid===null||peerFiber.state!==2||tokenRoot.uid===null||tokenRoot.state!==2||!registry.includes(peerFiber)||!registry.includes(tokenRoot)||
       entry?.id!=='include:authentication-token'||entry.options?.name!=='@deepseek-ai/dsh-host-authentication-token'||orig(entry.fiber?.ctx.fiber)!==tokenRoot)return false
-   const token=Reflect.get(tokenRoot,Symbol.for('@pair/native-token-final-owner/v1'))
-   return typeof token?.ownsLiveUpdateHttpCarrier==='function'&&token.ownsLiveUpdateHttpCarrier(row.peer,socket)===true
-  }catch{return false}
+   return Reflect.get(tokenRoot,Symbol.for('@pair/native-token-final-owner/v1'))
+  }catch{return undefined}
+ }
+ function ownsRetainedStatusCarrier(row,socket){
+  try{return carrierStatusReadPaused(row)&&currentTokenOwner(row)?.ownsLiveUpdateHttpCarrier(row.peer,socket)===true}catch{return false}
+ }
+ function lateReadReady(){return active?.lateContinuation?.ready()===true}
+ // Once the late phase is entered, never fall back to an ordinary terminal
+ // request, even if the held request vanished or the outcome is unknown.
+ function lateReadAdmission(){return active?.lateContinuation?.admission()}
+ function authorizeLateRead(request){
+  const row=active
+  if(!lateReadReady()||request.transport!=='http'||request.method!=='POST')return false
+  const headers=request.headers
+  if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(request.socket?.remoteAddress)||!/^127\.0\.0\.1:[1-9][0-9]{0,4}$/.test(headers.host??'')||headers.origin!=='http://'+headers.host||headers['x-pair-update']!=='1'||headers['content-type']!=='application/json')return false
+  return currentTokenOwner(row)?.prepareLateUpdateRead(row.peer,row.lateContinuation.mux(),{...request,url:request.url.href})===true
+ }
+ async function holdLateRead(peer,attemptId,req,res){
+  return active?.lateContinuation?.hold(peer,attemptId,req,res)
  }
  function observeProductReadiness(){
   if(process.platform!=='win32'||!carrierFirst||!sameProfile())return {ready:false,missingKb:false}
@@ -180,6 +238,14 @@ export function createPlannedClientHandoff(ctx,controller){
   if(canonicalScope?!canonicalValid():createHash('sha256').update(readFileSync(join(profile.dir,'package.json'))).digest('hex')!==carrierBinding.priorProfileStamp){claimObservation('canonical-scope-refused');return undefined}
   row.carrierClaimed=true;claimObservation('accepted')
   const epoch=randomUUID(),planned={grant:row.grant,finalPeer:row.peer,ownsRetainedStatusCarrier:socket=>ownsRetainedStatusCarrier(row,socket),retainedSources:row.binding.retainedSources,retainedEndpoints:row.binding.retainedEndpoints,observers:row.binding.observers??[],finalStreams:row.binding.finalStreams??[],carrierFinal:row.binding.carrierFinal===true,omittedObservers:row.binding.omittedObservers??[],valid:()=>ownerMatches(row,row.peer)&&row.binding.valid(),reopenedScope:()=>ownerMatches(row,row.peer)&&row.binding.reopenedScope()}
+  const lateWindows=canonicalScope?.kind==='pair-canonical-windows-root-qualification'&&process.platform==='win32'&&windowsNativeUpdateRootMatches(nativeCtx,canonicalScope)
+  if(lateWindows){
+   row.lateContinuation=createLateFinalReadContinuation(row,{
+    current:()=>!!currentTokenOwner(row),samePeer:peer=>ownerMatches(row,peer),
+    ownsCarrier:socket=>currentTokenOwner(row)?.ownsLiveUpdateHttpCarrier(row.peer,socket)===true,stageCurrent:()=>stageMatches(row.grant),
+   })
+   planned.awaitFinalRead=row.lateContinuation.wait
+  }
   let entered=false,settled=false,prepared,result,rootWitness,rootTerminal,disposalEvidence
   // Private qualification evidence only: preserve original native witness
   // result before translating an unknown native closure to the public refusal.
@@ -224,13 +290,15 @@ export function createPlannedClientHandoff(ctx,controller){
     observe('root-close-business-check');if(!prepared?.valid())throw Error('PAIR_NATIVE_ROOT_PREPARATION_CHANGED')
     observe('root-close-canonical-check');if(!canonicalValid())throw Error('PAIR_NATIVE_ROOT_PREPARATION_CHANGED')
     observe('irreversible-entry');rootCloseDiagnostic.closeEntered=true;rootCloseDiagnostic.beforeNativeRootClose=nativeRootFacts()
-    const terminal=await rootWitness.closeThroughOriginalOwner(async()=>{observe('root-witness-owner-enter')
+    let terminal;try{terminal=await rootWitness.closeThroughOriginalOwner(async()=>{observe('root-witness-owner-enter')
      // One parent witness observes all original selected/remaining effects.
      // No panel-owned physical commit or re-acquisition exists in this route.
      const completed=await prepared.commit(signal);requireBudget(signal)
      if(completed.receipt.jointBusiness?.kind!=='retired-joined-native-selection-qualification'||completed.productRetired?.length!==4||typeof completed.sealFinalReadControl!=='function')throw Error('PAIR_CARRIER_NAMED_RETIREMENT_UNCONFIRMED')
      row.receipt=completed.receipt;row.sealFinalReadControl=completed.sealFinalReadControl;row.finalAuthReady=Promise.withResolvers();row.ended=true;row.phase='terminal'
-     observe('final-auth-ready');const pending=await waitFinal(row.finalAuthReady.promise,signal);requireBudget(signal);row.finalAuth=undefined
+     observe('final-auth-ready')
+     if(row.lateRead&&!row.lateContinuation.complete((req,res)=>sealTerminalReadControlQualification(row.peer,row.grant.attemptId,req,res),()=>publicState(row)))throw Error('PAIR_FINAL_AUTH_OWNER_UNCONFIRMED')
+     const pending=await waitFinal(row.finalAuthReady.promise,signal);requireBudget(signal);row.finalAuth=undefined
      observe('final-auth');const final=await pending.finish();requireBudget(signal)
      if(!final.actualNaturalNamedPeerRetired||!final.actualNativeHttpListenerClosed||!final.actualCompatibilityPeerClosed||!Array.isArray(final.actualNativeTransportRootsClosed)||final.actualNativeTransportRootsClosed.length!==4)throw Error('PAIR_CARRIER_FINAL_TRANSPORT_UNCONFIRMED')
      disposalEvidence={selected:completed.receipt.jointBusiness,productRetired:completed.productRetired,final};rootCloseDiagnostic.disposalEvidence=disposalEvidence;requireBudget(signal)
@@ -240,7 +308,7 @@ export function createPlannedClientHandoff(ctx,controller){
       throw error
      }finally{rootCloseDiagnostic.afterOwnerClose=nativeRootFacts()}
      requireBudget(signal)
-    })
+    })}finally{row.lateContinuation?.fail()}
     observe('root-witness-result',undefined,terminal);rootCloseDiagnostic.originalNativeWitnessTerminal=terminal;rootCloseDiagnostic.afterNativeWitness=nativeRootFacts();rootCloseDiagnostic.deadlineRemainingMs=row.deadline-performance.now();requireBudget(signal)
     if(terminal.kind!=='closed-native-named-fiber-qualification'||!terminal.actualOwnedRootTerminal||root.uid!==null||root.provisions.size!==0||[...nativeCtx.registry.values()].some(runtime=>runtime.fibers.size>0))throw Error('PAIR_NATIVE_OWNED_ROOT_TERMINAL_UNCONFIRMED')
     rootTerminal=terminal
@@ -298,5 +366,5 @@ export function createPlannedClientHandoff(ctx,controller){
   const pending=row.finalAuth;row.finalAuth=undefined
   try{return await pending.finish()}catch(error){return {phase:'unknown',reason:String(error?.message??'final-auth-unconfirmed'),restartEligible:false,stopAuthorized:false,installAuthorized:false}}
  }
- return {arm,start,status,cancelArmed,observeProductReadiness,pauseOrdinaryStatus:()=>carrierFirst&&carrierStatusReadPaused(active),retainOrdinaryStatusCarrier:socket=>ownsRetainedStatusCarrier(active,socket),observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant,confirmCarrierLiveRefusal}
+ return {arm,start,status,cancelArmed,observeProductReadiness,pauseOrdinaryStatus:()=>carrierFirst&&carrierStatusReadPaused(active),retainOrdinaryStatusCarrier:socket=>ownsRetainedStatusCarrier(active,socket),lateReadAdmission,authorizeLateRead,holdLateRead,observeQualification,cancelTerminalQualification,sealTerminalReadControlQualification,finishTerminalFinalAuthQualification,claimNativeCarrierParticipant,confirmCarrierLiveRefusal}
 }

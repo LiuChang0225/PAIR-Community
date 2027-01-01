@@ -129,7 +129,7 @@
       "target": "packages/api/gateway/src/index.ts",
       "before": "26f64fded6ed353e0245509887a155c968c526efcc0f3991169a32201c6f8a09",
       "source": "packages/host-integration/gateway-native/src/index.ts",
-      "after": "b131a8d5d507aa8974bc2028c9b6c3fc22be40af50e117ea8210f38539fce2f6",
+      "after": "18e4953f8bf1128a5cd1638d50144519a5c5b6fd7304526146f85a3db1b8606c",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "gateway-native",
@@ -793,7 +793,7 @@
       "target": "packages/client/connection/src/authentication.ts",
       "before": "13ef4c53a29e82f9ddaec163f5b74a8c18afcb29957981a5c58be400575aa38a",
       "source": "packages/host-integration/canonical-native-sources/src/packages/client/connection/src/authentication.ts",
-      "after": "0cd96341b245624ac81b49eda25f69fbdc5cd5014e64dc61840f56ad413b25bd",
+      "after": "be2cb9282632286055f78d919c50fe02e9e2ce25c67a66f04acab5d5184fc0fd",
       "origin": {
         "acceptedLane": "M25",
         "owner": "@deepseek-ai/dsh-client-connection",
@@ -1705,7 +1705,7 @@
       "target": "packages/host/authentication-token/src/index.ts",
       "before": "871b94c02e55933f0b5b78b42ec77109f4cc1746316a8f809ffcc3e5c5e72cd3",
       "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/index.ts",
-      "after": "f4b048be72649a41ab5805b0b9a3782c5be5c18839d229d3b929dc2217491217",
+      "after": "aaf203ef55c1f846db12680ea137c4909f18cfaa171f014d12c03404c6046281",
       "origin": {
         "acceptedLane": "M23",
         "owner": "@deepseek-ai/dsh-host-authentication-token",
@@ -1727,7 +1727,7 @@
       "target": "packages/host/authentication-token/src/login-peers.ts",
       "before": "47ef158a2c2b335e9bc344b28a3b6f306611afdd079ebe0ce8791152205bcfb4",
       "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/login-peers.ts",
-      "after": "060c7d05752555bf4a5a55bf7bd84f76c6aa059e1ae82437c70e36cf56d6bad0",
+      "after": "8219c196060d2d00601f70d8255434e0e327e06009795dd61321eaabf758486f",
       "origin": {
         "acceptedLane": "M27-root-peer-member-candidate",
         "owner": "@deepseek-ai/dsh-host-authentication-token",
@@ -1820,7 +1820,7 @@
       "target": "packages/host/webserver/src/index.ts",
       "before": "29620c66bd4564b542234c4c2c6332111b170f87f96ef4caa451265d04c2983b",
       "source": "packages/host-integration/canonical-native-sources/src/packages/host/webserver/src/index.ts",
-      "after": "4f0999db43f1487349d61ca11f4372467c645807876f77ec9f5c062abd5d3d0a",
+      "after": "51f1817a6a32cdd834ec7e7885a5a65066b3c530d6f0bf70ccb32e53b6108a56",
       "origin": {
         "acceptedLane": "M25",
         "owner": "@deepseek-ai/dsh-host-webserver",
@@ -2810,6 +2810,17 @@
         "acceptedLane": "M22",
         "owner": "@deepseek-ai/cordis-plugin-loader",
         "profileSourceSelection": "m22/m16-build/loader"
+      }
+    },
+    {
+      "target": "packages/host/authentication-token/src/browser-auth.ts",
+      "before": "69085b3e5fd4766d798e02657f9e98786a4c32a707fac667464b2f593862cb25",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/browser-auth.ts",
+      "after": "6eea99bbf5dda91f0be61df0660798d61ab40ac0329ee41c3d92dd4870197bcc",
+      "origin": {
+        "acceptedLane": "F19",
+        "owner": "@deepseek-ai/dsh-host-authentication-token",
+        "profileSourceSelection": "maintained qualification: exact existing browser credential observation without login admission"
       }
     }
   ],

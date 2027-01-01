@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "06152f9a397a38a4b50bbaffea8c8682d64be9bd0f89e6489211b6df92f54826",
+    "sha256": "77c0299d4f81a07ad5bbf4b28f2a41e6f7394ce1cb069d3fa946fbae9871c941",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -80,7 +80,7 @@
         "target": "packages/api/gateway/src/index.ts",
         "source": "packages/host-integration/gateway-native/src/index.ts",
         "upstreamBeforeSha256": "26f64fded6ed353e0245509887a155c968c526efcc0f3991169a32201c6f8a09",
-        "currentSha256": "b131a8d5d507aa8974bc2028c9b6c3fc22be40af50e117ea8210f38539fce2f6"
+        "currentSha256": "18e4953f8bf1128a5cd1638d50144519a5c5b6fd7304526146f85a3db1b8606c"
       },
       {
         "target": "packages/api/gateway/src/stream-protocol.ts",
@@ -440,7 +440,7 @@
         "target": "packages/client/connection/src/authentication.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/client/connection/src/authentication.ts",
         "upstreamBeforeSha256": "13ef4c53a29e82f9ddaec163f5b74a8c18afcb29957981a5c58be400575aa38a",
-        "currentSha256": "0cd96341b245624ac81b49eda25f69fbdc5cd5014e64dc61840f56ad413b25bd"
+        "currentSha256": "be2cb9282632286055f78d919c50fe02e9e2ce25c67a66f04acab5d5184fc0fd"
       },
       {
         "target": "packages/client/connection/src/rpc-host.ts",
@@ -920,7 +920,7 @@
         "target": "packages/host/authentication-token/src/index.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/index.ts",
         "upstreamBeforeSha256": "871b94c02e55933f0b5b78b42ec77109f4cc1746316a8f809ffcc3e5c5e72cd3",
-        "currentSha256": "f4b048be72649a41ab5805b0b9a3782c5be5c18839d229d3b929dc2217491217"
+        "currentSha256": "aaf203ef55c1f846db12680ea137c4909f18cfaa171f014d12c03404c6046281"
       },
       {
         "target": "packages/host/authentication-token/src/login-management.ts",
@@ -932,7 +932,7 @@
         "target": "packages/host/authentication-token/src/login-peers.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/login-peers.ts",
         "upstreamBeforeSha256": "47ef158a2c2b335e9bc344b28a3b6f306611afdd079ebe0ce8791152205bcfb4",
-        "currentSha256": "060c7d05752555bf4a5a55bf7bd84f76c6aa059e1ae82437c70e36cf56d6bad0"
+        "currentSha256": "8219c196060d2d00601f70d8255434e0e327e06009795dd61321eaabf758486f"
       },
       {
         "target": "packages/host/authentication-token/src/login-store.ts",
@@ -980,7 +980,7 @@
         "target": "packages/host/webserver/src/index.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/webserver/src/index.ts",
         "upstreamBeforeSha256": "29620c66bd4564b542234c4c2c6332111b170f87f96ef4caa451265d04c2983b",
-        "currentSha256": "4f0999db43f1487349d61ca11f4372467c645807876f77ec9f5c062abd5d3d0a"
+        "currentSha256": "51f1817a6a32cdd834ec7e7885a5a65066b3c530d6f0bf70ccb32e53b6108a56"
       },
       {
         "target": "packages/host/webserver/src/observer-update.ts",
@@ -1467,6 +1467,12 @@
         "source": "packages/host-integration/canonical-native-sources/src/vendor/loader/src/index.ts",
         "upstreamBeforeSha256": "292272bdd09519d71e697fb161ce98f0547c690dc1c1bd83e4df0610ea6d4542",
         "currentSha256": "da7334e4b1c506cd817b90447c8929df1148ebde9dba1b58569ade9d9694536f"
+      },
+      {
+        "target": "packages/host/authentication-token/src/browser-auth.ts",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/browser-auth.ts",
+        "upstreamBeforeSha256": "69085b3e5fd4766d798e02657f9e98786a4c32a707fac667464b2f593862cb25",
+        "currentSha256": "6eea99bbf5dda91f0be61df0660798d61ab40ac0329ee41c3d92dd4870197bcc"
       }
     ]
   },
@@ -1501,7 +1507,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "d64def5c19c4725adeb168786167e30ab66b123d92b486d205f67a273ede7a22"
+      "sha256": "94a85e5e6d5a56493ddc1611c33f4f48024b447f0a3bd1842499f5d3f8caa42c"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1509,11 +1515,11 @@
     },
     {
       "path": "distribution/enterprise-update/planned-client-handoff.mjs",
-      "sha256": "8a121acab465127f19d23d7bdb59f48f1a3ed7e60bfd1ee9fb1adefdb7613523"
+      "sha256": "31ea86ad84f0f6183023d48810f0fc009151a6a63bf78be849762072504f7ac9"
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
-      "sha256": "8437db7ddcfb2aff0192ee5e1bfc707259a89f385797309b2580d732d2c39fa4"
+      "sha256": "3f621cd32c0c4434e04f1846911dc6a41f33cbaf3f1789df7c1f3d24c5dbdb1c"
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/index.ts",
@@ -1521,7 +1527,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-panel/src/client/update-source.ts",
-      "sha256": "b7db50360b93349811bde099c3c2eacee45732d249d8dfa0579e2cfc8c9916c2"
+      "sha256": "69e83da663d11eea63d07b4b02b9c0bac92ce932b957142b0c337fc62752285b"
     },
     {
       "path": "distribution/enterprise-update/release-contract.mjs",
@@ -1697,7 +1703,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "7a77c12c15dfc8cc3dee4f8f28e3df9d9b0544cfa982d315457658dfca31b4da"
+      "sha256": "f3635f8d9f444c53e159b5b6892bc0476e17c9b6f25fce72a9ee2a2aeab13c70"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

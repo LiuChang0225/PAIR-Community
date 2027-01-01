@@ -96,7 +96,7 @@ export function createUpdateClientSource(request:Request,intervalMs=60_000,nativ
        if(bridge.resume(current.grant,current.ended===true)){update({planned:current.phase});return}
        update({planned:'unknown'});return
       }
-      if(current.phase==='terminal'&&current.ended===true&&current.finalReadEligible===true){
+      if((current.phase==='terminal'||current.phase==='finalizing')&&current.ended===true&&current.finalReadEligible===true){
        // Actual full physical terminal only; partial cancellations continue
        // ordinary polling. The existing authenticated status request owns
        // the standard Connection: close response, then no further old-host

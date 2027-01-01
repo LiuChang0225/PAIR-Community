@@ -28,8 +28,11 @@ export function registerNativeHandoffStatus(scope,handoff,windows,successorMatch
    if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['x-pair-update']!=='1'||req.headers['content-type']!=='application/json')return reply(res,403,{error:'same-origin-required'})
    try{const args=JSON.parse(await input(req,512));if(!args||typeof args!=='object'||Array.isArray(args)||typeof args.attemptId!=='string')throw Error('invalid')
     if(Object.keys(args).length===2&&args.finalReadControl===true&&process.env.PAIR_M23_FINAL_AUTH_QUALIFICATION==='1'){
-     const state=handoff.status(peer,args)
-     if(state.phase!=='terminal'||handoff.sealTerminalReadControlQualification(peer,args.attemptId,req,res)!==true)return reply(res,409,{phase:'refused',restartEligible:false,installAuthorized:false})
+     let state=handoff.status(peer,args)
+     if(windows&&state.phase==='finalizing'){
+      state=await handoff.holdLateRead(peer,args.attemptId,req,res)
+      if(state?.phase!=='terminal')return reply(res,409,{phase:'unknown',restartEligible:false,installAuthorized:false})
+     }else if(state.phase!=='terminal'||handoff.sealTerminalReadControlQualification(peer,args.attemptId,req,res)!==true)return reply(res,409,{phase:'refused',restartEligible:false,installAuthorized:false})
      const successorQualification=successorMatches(state.grant)===true
      return reply(res,200,{...state,finalReadEligible:false,finalReadAccepted:true,...successorQualification?{successorQualification:true}:{}})
     }
@@ -37,7 +40,7 @@ export function registerNativeHandoffStatus(scope,handoff,windows,successorMatch
     return reply(res,200,handoff.status(peer,args))
    }catch{return reply(res,400,{error:'invalid-request'})}
   }}
-  scope.effect(()=>scope.webServer.registerUpdateReadControl(route,()=>{const state=handoff.observeQualification();return ['terminal','carrier-prepared'].includes(state?.phase)||(!windows&&state?.carrierOwned===true&&state.phase==='starting')},windows,()=>windows&&handoff.pauseOrdinaryStatus()===true,socket=>windows&&handoff.retainOrdinaryStatusCarrier(socket)===true),'pair-enterprise-update-qualification: exact read-only status')
+  scope.effect(()=>scope.webServer.registerUpdateReadControl(route,()=>{const state=handoff.observeQualification();return ['terminal','carrier-prepared'].includes(state?.phase)||(!windows&&state?.carrierOwned===true&&state.phase==='starting')},windows,()=>windows&&handoff.pauseOrdinaryStatus()===true,socket=>windows&&handoff.retainOrdinaryStatusCarrier(socket)===true,()=>windows?handoff.lateReadAdmission?.():undefined,request=>windows&&handoff.authorizeLateRead?.(request)===true),'pair-enterprise-update-qualification: exact read-only status')
  }
 }
 export function apply(ctx,config){

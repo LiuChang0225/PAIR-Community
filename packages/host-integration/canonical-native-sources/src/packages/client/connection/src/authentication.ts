@@ -47,6 +47,12 @@ export class ConnectionAuthentication extends Service {
     }, 'client-connection: authentication provider')
   }
 
+  /** Read-only proof of the sole original Token registration under the existing fence. */
+  observesOnlyFencedProvider(provider:AuthenticationProvider):boolean {
+    return this.updateFence!==undefined&&!this.disposed&&this.owner.fiber.uid!==null&&this.owner.fiber.state===FiberState.ACTIVE&&
+      this.providers.size===1&&[...this.providers].every(row=>row.provider===provider)
+  }
+
   /**
    * Verify credentials without applying an HTTP response or source policy.
    * @param request - current carrier headers and cancellation facts.

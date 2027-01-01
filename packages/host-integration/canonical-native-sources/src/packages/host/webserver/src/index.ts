@@ -447,36 +447,49 @@ export class WebServer extends Service {
 
   private inputFence: object | undefined
   private inputActive = 0
-  private updateReadControl: {route:WebRoute;ready:()=>boolean;stewardStartingStatus:boolean;pauseBeforeFence:()=>boolean;retainPausedCarrier:(socket:Duplex)=>boolean}|undefined
+  private updateReadControl: {route:WebRoute;ready:()=>boolean;stewardStartingStatus:boolean;pauseBeforeFence:()=>boolean;retainPausedCarrier:(socket:Duplex)=>boolean;lateReady:()=>boolean|undefined;authorizeLate:(request:WebAuthRequest)=>boolean}|undefined
   private sealedReadControlEpoch: object | undefined
-  private readControlFlight: {req:IncomingMessage;res:ServerResponse;final:boolean;epoch:object;check?:()=>void}|undefined
+  private readControlFlight: {req:IncomingMessage;res:ServerResponse;final:boolean;epoch:object;late:boolean;check?:()=>void;muxPermit?:{identity:object;socket:Duplex;valid:()=>boolean}}|undefined
 
   /** Isolated signed-update status only: the longstanding same Web admission
    * counter still owns the full handler/response lifetime. */
-  registerUpdateReadControl(route:WebRoute,ready:()=>boolean,stewardStartingStatus:boolean=false,pauseBeforeFence:()=>boolean=()=>false,retainPausedCarrier:(socket:Duplex)=>boolean=()=>false):()=>void{
+  registerUpdateReadControl(route:WebRoute,ready:()=>boolean,stewardStartingStatus:boolean=false,pauseBeforeFence:()=>boolean=()=>false,retainPausedCarrier:(socket:Duplex)=>boolean=()=>false,lateReady:()=>boolean|undefined=()=>undefined,authorizeLate:(request:WebAuthRequest)=>boolean=()=>false):()=>void{
     if(process.env.PAIR_M19_JOINT_QUALIFICATION!=='1'||this.inputFence!==undefined||this.updateReadControl||route.kind!=='exact'||route.path!=='/api/pair-enterprise-update-qualification/handoff-status'||route.auth!=='required')throw Error('PAIR_UPDATE_READ_CONTROL_UNAVAILABLE')
-    const dispose=this.register(route),control={route,ready,stewardStartingStatus,pauseBeforeFence,retainPausedCarrier};this.updateReadControl=control
+    const dispose=this.register(route),control={route,ready,stewardStartingStatus,pauseBeforeFence,retainPausedCarrier,lateReady,authorizeLate};this.updateReadControl=control
     return ()=>{if(this.updateReadControl!==control)throw Error('PAIR_UPDATE_READ_CONTROL_CHANGED');this.updateReadControl=undefined;dispose()}
   }
 
-  private allowUpdateReadControl(req:IncomingMessage):boolean{
+  private classifyUpdateReadControl(req:IncomingMessage):'ordinary'|'late'|undefined{
     const control=this.updateReadControl
-    if(this.sealedReadControlEpoch===this.inputFence||this.readControlFlight?.final||!control||req.method!=='POST'||req.url!==control.route.path||this.exact.get(control.route.path)!==control.route)return false
-    try{return control.ready()===true}catch{return false}
+    if(this.sealedReadControlEpoch===this.inputFence||this.readControlFlight?.final||!control||req.method!=='POST'||req.url!==control.route.path||this.exact.get(control.route.path)!==control.route)return undefined
+    if(control.stewardStartingStatus&&this.readControlFlight)return undefined
+    // Classify once, synchronously. A later lost/expired late witness must
+    // refuse at authorization, never downgrade into ordinary admission.
+    try{
+      if(control.stewardStartingStatus){const late=control.lateReady();if(late!==undefined)return late===true?'late':undefined}
+      return control.ready()===true?'ordinary':undefined
+    }catch{return undefined}
   }
 
 
   /** Actual same Web admission epoch; not an independently minted lease. */
   updateTransportEpoch(): object | undefined { return this.inputFence }
 
-  confirmUpdateTransportEpoch(epoch: object, sockets?: readonly Duplex[]): boolean {
+  confirmUpdateTransportEpoch(epoch: object, sockets?: readonly Duplex[], heldFinal?:object): boolean {
+    if(heldFinal!==undefined){
+      const f=this.readControlFlight,p=f?.muxPermit
+      if(this.inputFence!==epoch||this.inputActive!==1||this.tlsConnections.size!==0||!f?.late||f.final||f.epoch!==epoch||
+        p?.identity!==heldFinal||f.req.socket.destroyed||f.res.destroyed||f.res.headersSent||!this.updateRawSockets.has(f.req.socket)||
+        this.upgradedSockets.has(f.req.socket)||!p.valid()||this.upgradedSockets.size>1||[...this.upgradedSockets].some(s=>s!==p.socket))return false
+      return sockets===undefined||sockets.length===this.upgradedSockets.size&&new Set(sockets).size===sockets.length&&sockets.every(s=>this.upgradedSockets.has(s))
+    }
     return this.inputFence === epoch && (sockets === undefined || this.inputActive === 0 && this.tlsConnections.size === 0
       && sockets.length === this.upgradedSockets.size && new Set(sockets).size === sockets.length
       && sockets.every(socket => this.upgradedSockets.has(socket)))
   }
 
   /** Host qualification only. No disposal or positive stop authority. */
-  protected fenceForUpdateInput(): { busy: boolean; reopen(): void; valid(): boolean; observeTransport(sockets: readonly Duplex[]): boolean; transportFailure(sockets:readonly Duplex[]):string; priorStatusDisposition():string; hasRetainedOwnerHttpCarrier(owns:(socket:Duplex)=>boolean):boolean; observeFinalReadControl(req:IncomingMessage,res:ServerResponse):boolean; closeExactIdleCarriers(sockets:readonly Duplex[],check:()=>void):boolean; sealReadControl(req:IncomingMessage,res:ServerResponse,check:()=>void):{terminal():boolean}|undefined } {
+  protected fenceForUpdateInput(): { busy: boolean; reopen(): void; valid(): boolean; observeTransport(sockets: readonly Duplex[]): boolean; transportFailure(sockets:readonly Duplex[]):string; priorStatusDisposition():string; hasRetainedOwnerHttpCarrier(owns:(socket:Duplex)=>boolean):boolean; bindHeldFinalMuxRead(req:IncomingMessage,res:ServerResponse,mux:Duplex,valid:()=>boolean):object|undefined; observeFinalReadControl(req:IncomingMessage,res:ServerResponse):boolean; closeExactIdleCarriers(sockets:readonly Duplex[],check:()=>void):boolean; sealReadControl(req:IncomingMessage,res:ServerResponse,check:()=>void):{terminal():boolean}|undefined } {
     if (this.inputFence !== undefined) throw new Error('PAIR_UPDATE_INPUT_FENCED')
     const epoch = {}
     this.inputFence = epoch
@@ -502,6 +515,16 @@ export class WebServer extends Service {
       hasRetainedOwnerHttpCarrier:owns=>{
         if(this.inputFence!==epoch||this.inputActive!==0||this.tlsConnections.size!==0)return false
         try{return [...this.updateRawSockets].some(socket=>!this.upgradedSockets.has(socket)&&!socket.destroyed&&owns(socket)===true)}catch{return false}
+      },
+      // One actual late admitted request, bound to the same epoch and exact
+      // original upgraded transport. This cannot mint a Web fence or excuse
+      // any other admitted input.
+      bindHeldFinalMuxRead:(req,res,mux,valid)=>{
+        const f=this.readControlFlight
+        if(this.inputFence!==epoch||this.inputActive!==1||this.tlsConnections.size!==0||this.upgradedSockets.size!==1||
+          !this.upgradedSockets.has(mux)||!f?.late||f.final||f.epoch!==epoch||f.req!==req||f.res!==res||f.muxPermit)return undefined
+        const identity={};f.muxPermit={identity,socket:mux,valid}
+        return this.confirmUpdateTransportEpoch(epoch,[mux],identity)?identity:undefined
       },
       // Exact actual accepted authenticated read. A standard HTTP
       // Connection: close response releases its own carrier normally;
@@ -785,6 +808,12 @@ export class WebServer extends Service {
           headers: req.headers, method: req.method, url: target, transport: 'http',
           signal: abort.signal, socket: req.socket,
         }
+        // The sole late request is checked by the existing Token owner before
+        // the ordinary Connection authorization callback can admit a login.
+        const flight=this.readControlFlight
+        if(flight?.req===req&&flight.late&&this.updateReadControl?.authorizeLate(request)!==true){
+          res.writeHead(403,{'Cache-Control':'no-store','Connection':'close'});res.end('forbidden');return
+        }
         const admission = this.authorize(request, responder.auth)
         if (abort.signal.aborted || request.socket?.destroyed) return
         if (admission.kind === 'deny') {
@@ -807,7 +836,8 @@ export class WebServer extends Service {
       const exactOwnerStatus=control?.stewardStartingStatus===true&&req.method==='POST'&&req.url===control.route.path&&this.exact.get(control.route.path)===control.route
       let pausedStatus=false
       if(this.inputFence===undefined&&exactOwnerStatus){try{pausedStatus=control.pauseBeforeFence()===true}catch{pausedStatus=true}}
-      const readControl=this.inputFence!==undefined&&this.allowUpdateReadControl(req)
+      const readControlKind=this.inputFence!==undefined?this.classifyUpdateReadControl(req):undefined
+      const readControl=readControlKind!==undefined
       if (pausedStatus||this.inputFence !== undefined&&!readControl) {
         // A late rejected (not admitted) probe after the exact final read
         // must not retain another old-host HTTP keepalive.
@@ -823,7 +853,7 @@ export class WebServer extends Service {
         res.writeHead(503, { 'Cache-Control': 'no-store', ...(finalClosing||exactOwnerStatus&&!retain?{'Connection':'close'}:{}) }); res.end('update admission paused'); return
       }
       const release = this.admitInput(readControl)
-      const flight=readControl&&this.inputActive===1?{req,res,final:false,epoch:this.inputFence!} as NonNullable<typeof this.readControlFlight>:undefined
+      const flight=readControl&&this.inputActive===1?{req,res,final:false,epoch:this.inputFence!,late:readControlKind==='late'} as NonNullable<typeof this.readControlFlight>:undefined
       if(readControl&&!this.readControlFlight?.final)this.readControlFlight=flight
       let responseSettled = false, handlerSettled = false, handlerSucceeded=false, actualFinish=false, settled=false
       const settle=()=>{

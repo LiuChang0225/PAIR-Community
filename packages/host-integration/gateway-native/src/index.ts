@@ -277,7 +277,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
   protected fenceForUpdateInput(): { busy: boolean; reopen(): void; valid(): boolean;
     observeTransport(workspaceSources?: readonly AbortSignal[], presenceSources?: readonly AbortSignal[], sessionSources?: readonly AbortSignal[], retainedSources?: readonly AbortSignal[]): { idle: boolean; sockets: readonly import('node:stream').Duplex[]; events: number; workspace: readonly {signal: AbortSignal; ended(): boolean}[]; presence: readonly {signal: AbortSignal; ended(): boolean}[]; session: readonly {signal: AbortSignal; streamId:string;endpoint:'session/control'|'session/follow';ended(): boolean;markPlanned(grant:PlannedUpdateEnd):void}[]; retained:readonly {signal:AbortSignal;streamId:string;endpoint:string}[]; eventSources: readonly AbortSignal[] };
     fenceRemotes(): RemoteSourceUpdatePermit & {drained(): boolean;sources: readonly AbortSignal[];retireSelectedTransport(check:()=>void,mark:()=>void):Promise<void>;confirmSelectedTransportRetired():boolean};
-    retireEmptyTransport(timeoutMs?: number): Promise<void> } {
+    retireEmptyTransport(timeoutMs?: number,heldFinal?:object): Promise<void> } {
     if (this.inputFence !== undefined) throw new Error('PAIR_UPDATE_INPUT_FENCED')
     const epoch = {}
     this.inputFence = epoch
@@ -333,7 +333,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
           reopen: () => { if (!valid()) throw new Error('PAIR_REMOTES_UPDATE_SOURCE_INVALID'); permit.reopen() },
         }
       },
-      retireEmptyTransport: async (timeoutMs = 5000) => {
+      retireEmptyTransport: async (timeoutMs = 5000,heldFinal?:object) => {
         if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30000) throw new Error('PAIR_UPDATE_MUX_DEADLINE')
         const deadline = performance.now() + timeoutMs
         const budget = (): void => { if (performance.now() >= deadline) throw new Error('PAIR_UPDATE_MUX_DEADLINE') }
@@ -344,7 +344,7 @@ export class TypertGatewayService extends Service implements TypertGateway {
         const webEpoch: unknown = typeof getEpoch === 'function' ? Reflect.apply(getEpoch, web, []) : undefined
         const webCurrent = (sockets?: readonly import('node:stream').Duplex[]): boolean =>
           typeof confirm === 'function' && typeof webEpoch === 'object' && webEpoch !== null
-          && originalOf(this.ctx.get('webServer') ?? {}) === web && Reflect.apply(confirm, web, [webEpoch, sockets]) === true
+          && originalOf(this.ctx.get('webServer') ?? {}) === web && Reflect.apply(confirm, web, [webEpoch, sockets,heldFinal]) === true
         const current = () => {
           if (this.inputFence !== epoch || this.inputActive !== 0 || this.remoteEventClients.size !== 0
             || this.pendingRemoteEvents.size !== 0 || !webCurrent()) throw new Error('PAIR_UPDATE_MUX_BUSY')

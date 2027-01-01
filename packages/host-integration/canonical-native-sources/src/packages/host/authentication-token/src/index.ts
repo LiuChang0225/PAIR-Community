@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-device-hub'
 import type { LogoutFailure, LogoutMode } from '@deepseek-ai/dsh-device-hub/types'
 import { CONNECT_PATH } from '@deepseek-ai/dsh-client-connection'
-import type { ConnectionTrustRequest, PeerScope } from '@deepseek-ai/dsh-client-connection'
+import type { AuthenticationProvider, ConnectionTrustRequest, PeerScope } from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { BrowserAuth, browserDeviceIdentity } from './browser-auth.ts'
 import { TokenLogins } from './login-management.ts'
@@ -75,9 +75,25 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       onLogoutFailed,
     })
   })
-  ctx.connection.authentication.register({
+  // Scoped to a single real Web authorization signal, consumed synchronously
+  // by the ordinary Connection authentication callback. No general alternative
+  // credential path or login creation is available through this observation.
+  const lateReads=new WeakMap<AbortSignal,{peer:PeerScope;mux:Parameters<TokenLoginPeers['observeLateUpdateLogin']>[1];socket:ConnectionTrustRequest['socket']}>()
+  const eligible=(fingerprint:string,expiresAt:number)=>ledger.retainableUpdateLogin(fingerprint,expiresAt)
+  const tokenProvider:AuthenticationProvider={
     authenticate(request) {
       const secure = ctx.get('webServer')?.protocol === 'https:'
+      const late=request.signal&&lateReads.get(request.signal)
+      if(late){
+        lateReads.delete(request.signal!)
+        if(late.socket!==request.socket||apiPeers.size!==0||!apiSocketsQuiet()||ctx.connection.authentication.observesOnlyFencedProvider(tokenProvider)!==true)return undefined
+        let admitted:PeerScope|undefined
+        auth.observeExistingBrowser(request,secure,credential=>{
+          admitted=peers.admitLateUpdateHttp(late.peer,late.mux,request,credential,browserDeviceIdentity(credential,request,secure),eligible)
+          return admitted===late.peer
+        })
+        return admitted
+      }
       const browser = auth.authenticateBrowser(request, secure)
       if (browser !== undefined) {
         return peers.admit(request, browser, browserDeviceIdentity(browser, request, secure))
@@ -85,7 +101,8 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const id = auth.authenticateApi(request, secure)
       return id === undefined ? undefined : apiPeers.get(id)
     },
-  })
+  }
+  ctx.connection.authentication.register(tokenProvider)
   ctx.inject(['webServer'], (webCtx) => {
     let active = true
     const sockets = new Map<PeerScope, () => Promise<void>>()
@@ -207,6 +224,16 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     const witness=Object.freeze({
       ownsLiveUpdateHttpCarrier:(peer:PeerScope,socket:Parameters<TokenLoginPeers['ownsLiveUpdateHttpCarrier']>[1])=>
         apiPeers.size===0&&apiSocketsQuiet()&&peers.ownsLiveUpdateHttpCarrier(peer,socket,(fingerprint,expiresAt)=>ledger.retainableUpdateLogin(fingerprint,expiresAt)),
+      prepareLateUpdateRead:(peer:PeerScope,mux:Parameters<TokenLoginPeers['observeLateUpdateLogin']>[1],request:ConnectionTrustRequest):boolean=>{
+        const signal=request.signal,socket=request.socket,secure=ctx.get('webServer')?.protocol==='https:'
+        if(!signal||signal.aborted||!socket||socket.destroyed||lateReads.has(signal)||apiPeers.size!==0||!apiSocketsQuiet()||ctx.connection.authentication.observesOnlyFencedProvider(tokenProvider)!==true)return false
+        if(!auth.observeExistingBrowser(request,secure,credential=>peers.observeLateUpdateLogin(peer,mux,credential,browserDeviceIdentity(credential,request,secure),eligible)))return false
+        lateReads.set(signal,{peer,mux,socket})
+        // A Connection refusal before the Token callback cannot leave a
+        // reusable credential admission on the request's private signal.
+        queueMicrotask(()=>lateReads.delete(signal))
+        return true
+      },
       prepareNaturalRetirement:(peer:PeerScope,finalSocket:Parameters<TokenLoginPeers['prepareNaturalUpdateRetirement']>[1],permit:Parameters<TokenLoginPeers['prepareNaturalUpdateRetirement']>[2])=>{
         if(apiPeers.size!==0||!apiSocketsQuiet()||!ledger.updateQuiet())return undefined
         return peers.prepareNaturalUpdateRetirement(peer,finalSocket,permit)

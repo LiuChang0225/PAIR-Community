@@ -81,6 +81,28 @@ export class TokenLoginPeers {
       socket.readable&&socket.writable&&login.carriers.has(socket)&&!login.upgrades.has(socket)&&eligible(login.fingerprint,login.expiresAt)
   }
 
+  /** Exact original login and mux, without admission, renewal, or directory mutation. */
+  observeLateUpdateLogin(peer:PeerScope,mux:Duplex,credential:BrowserSessionCredential,device:DeviceLogin,eligible:(fingerprint:string,expiresAt:number)=>boolean):boolean {
+    const login=this.owned.get(peer)
+    return this.ctx.fiber.uid!==null&&this.ctx.fiber.state===FiberState.ACTIVE&&!!login&&login.peer===peer&&
+      this.logins.size===1&&this.logins.get(login.fingerprint)===login&&!login.closing&&!login.naturalUpdate&&
+      !peer.signal.aborted&&login.fingerprint===credential.fingerprint&&credential.expiresAt<=login.expiresAt&&credential.expiresAt>Date.now()&&
+      login.expiresAt>Date.now()&&login.upgrades.size===1&&login.upgrades.has(mux)&&mux instanceof Socket&&
+      !mux.destroyed&&!mux.closed&&mux.readable&&mux.writable&&login.carriers.has(mux)&&
+      mergeDisplay(login.device,device)===login.device&&eligible(login.fingerprint,login.expiresAt)
+  }
+
+  /** Attach precisely the already-verified existing login's actual HTTP carrier. */
+  admitLateUpdateHttp(peer:PeerScope,mux:Duplex,request:ConnectionTrustRequest,credential:BrowserSessionCredential,device:DeviceLogin,eligible:(fingerprint:string,expiresAt:number)=>boolean):PeerScope|undefined {
+    const socket=request.socket
+    if(request.signal?.aborted||!(socket instanceof Socket)||socket===mux||socket.destroyed||socket.closed||!socket.readable||!socket.writable||
+      !this.observeLateUpdateLogin(peer,mux,credential,device,eligible))return undefined
+    const login=this.owned.get(peer)!
+    if(login.upgrades.has(socket))return undefined
+    this.hold(login,socket)
+    return peer
+  }
+
   // The actual previous authenticated browser login, never a replacement.
   // Arm the existing native Fiber witness but enter ONLY when the original
   // last carrier releases normally. No forced disconnect or timeout fallback.

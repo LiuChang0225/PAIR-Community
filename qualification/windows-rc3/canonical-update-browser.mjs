@@ -100,7 +100,7 @@ export function observedPanelValue(path,value){
   attemptId:value.attemptId,stageGeneration:value.stageGeneration,carrierGeneration:value.carrierGeneration,
   metadataVerified:value.metadataVerified,stageVerified:value.stageVerified,plannedHandoffQualification:value.plannedHandoffQualification,
   ...typeof value.nativeOwnerRosterReady==='boolean'?{nativeOwnerRosterReady:value.nativeOwnerRosterReady}:{},...typeof value.nativeKbOwnerMissing==='boolean'?{nativeKbOwnerMissing:value.nativeKbOwnerMissing}:{},
-  ended:value.ended,finalReadAccepted:value.finalReadAccepted,successorQualification:value.successorQualification,
+  ended:value.ended,finalReadEligible:value.finalReadEligible,finalReadAccepted:value.finalReadAccepted,successorQualification:value.successorQualification,
   installAuthorized:value.installAuthorized,changed:value.changed?.map(({id,version,oldVersion,bytes})=>({id,version,oldVersion,bytes})),
   totalBytes:value.totalBytes,...diagnostic?{qualificationMetadataDiagnostic:diagnostic}:{},...Object.keys(metrics).length?{readMetrics:metrics}:{}}
 }
@@ -112,8 +112,10 @@ export function assertObservedHandoff({events,fixture,scenario}) {
  assert.deepEqual(staged.changed,[{id:fixture.target.id,version:fixture.target.version,oldVersion:fixture.prior.version,bytes:fixture.target.artifact.bytes}])
  assert.equal(staged.totalBytes,fixture.target.artifact.bytes);assert.equal(staged.installAuthorized,false)
  assert.equal(events.filter(x=>x.action==='handoff-start'&&x.phase==='starting').length,1,'One actual panel restart only')
- const terminal=events.find(x=>x.action==='handoff-status'&&x.phase==='terminal'&&x.ended===true&&x.finalReadAccepted===true&&x.successorQualification===true)
- assert(terminal,'Actual native final-read/closed owner receipt missing')
+ const finalizing=events.filter(x=>x.action==='handoff-status'&&x.phase==='finalizing'&&x.ended===true&&x.finalReadEligible===true&&x.installAuthorized===false)
+ assert.equal(finalizing.length,1,'One actual late final-read readiness required')
+ const terminal=events.filter(x=>x.action==='handoff-status'&&x.phase==='terminal'&&x.ended===true&&x.finalReadAccepted===true&&x.successorQualification===true)
+ assert.equal(terminal.length,1,'One actual native final-read/closed owner receipt required')
  const expected=scenario==='rollback'?'rolled-back':'ready'
  const successor=events.find(x=>x.action==='handoff-successor-status'&&x.phase===expected&&x.stageGeneration===staged.generation&&x.releaseIdentity===fixture.releaseIdentity)
  assert(successor&&uuid(successor.attemptId)&&uuid(successor.carrierGeneration)&&successor.installAuthorized===false)
@@ -179,10 +181,10 @@ export function createNativeHandoffWireObservation(){
   terminal(){return {confirmed:!!seal&&!seal.invalid&&!!seal.arm&&seal.arm===seal.grant&&seal.closed&&seal.remaining.size===0&&seal.ends.at(-1)==='$events'&&finalEndpoints.every(x=>seal.ends.includes(x)),plannedEnds:seal?.ends.length??0,finalEnds:seal?.ends.filter(x=>finalEndpoints.includes(x)).length??0,originalMuxClosed:seal?.closed===true}}
  })
 }
-const handoffActions=new Set(['handoff-arm','handoff-start'])
+const handoffActions=new Set(['handoff-arm','handoff-start','handoff-final-read'])
 const armDiagnosticPhases=new Set(['active-attempt','owner-input','native-client','native-client-binding','stage-binding','product-owners','business-owners'])
 const armDiagnosticCodes=new Set(['refused','PAIR_PLANNED_UPDATE_CLIENT_UNCONFIRMED','PAIR_PLANNED_UPDATE_UNBOUND_SOURCE','PAIR_PLANNED_UPDATE_UNKNOWN_OBSERVER','PAIR_PLANNED_UPDATE_OBSERVER_UNCONFIRMED','PAIR_PLANNED_UPDATE_OBSERVER_ROSTER','PAIR_PLANNED_UPDATE_BLANK_OWNER_UNCONFIRMED','PAIR_PLANNED_UPDATE_TRANSPORT_ROSTER','PAIR_UPDATE_WIN_PUBLICATION_UNKNOWN','PAIR_UPDATE_WIN_REVISION_INVALID','PAIR_UPDATE_WIN_REVISION_ORIGIN'])
-const handoffPhase=new Set(['armed','starting','refused','unknown'])
+const handoffPhase=new Set(['armed','starting','refused','unknown','terminal'])
 export function createNativeHandoffHttpObservation(){
  const rows=Object.fromEntries([...handoffActions].map(action=>[action,{requests:0,responses:[],networkFailures:0}]))
  return Object.freeze({
@@ -249,7 +251,14 @@ async function openContext({chromium,browserExe,userData,url}){
   viewport:{width:1440,height:900},locale:'en-US',serviceWorkers:'block'})
  const p=ctx.pages()[0]??await ctx.newPage();p.setDefaultTimeout(60000)
  const events=[],stagedOwner=createStagedOwnerObservation(),snapshots=new Map(),sendObserver=createNativeSendObserver(),handoffWire=createNativeHandoffWireObservation(),handoffHttp=createNativeHandoffHttpObservation();let remote=0,physical=0,navigations=0,pageErrors=0
- const handoffAction=request=>{const u=new URL(request.url()),action=u.pathname.slice(u.pathname.lastIndexOf('/')+1);return request.method()==='POST'&&u.origin===origin&&u.pathname==='/api/pair-enterprise-update-qualification/'+action&&handoffActions.has(action)?action:undefined}
+ const handoffAction=request=>{
+  const u=new URL(request.url()),action=u.pathname.slice(u.pathname.lastIndexOf('/')+1)
+  if(request.method()!=='POST'||u.origin!==origin||u.pathname!=='/api/pair-enterprise-update-qualification/'+action)return undefined
+  if(action==='handoff-status'){
+   try{const value=request.postDataJSON();return value?.finalReadControl===true?'handoff-final-read':undefined}catch{return undefined}
+  }
+  return handoffActions.has(action)&&action!=='handoff-final-read'?action:undefined
+ }
  p.on('request',r=>handoffHttp.request(handoffAction(r)))
  p.on('requestfailed',r=>handoffHttp.failed(handoffAction(r)))
  p.on('pageerror',()=>{pageErrors=Math.min(99,pageErrors+1)})
@@ -424,6 +433,7 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   await until(()=>view.stats().navigations>before.navigations&&view.stats().physical>before.physical,145000,'native autonomous browser reload')
   assert.equal(new URL(p.url()).origin,view.origin,'Native successor must preserve origin')
   const observed=assertObservedHandoff({events:view.events,fixture,scenario})
+  const finalReadHttp=view.handoffHttp.snapshot()['handoff-final-read'];assert.equal(finalReadHttp.requests,1,'One original final read request only');assert.equal(finalReadHttp.networkFailures,0);assert.deepEqual(finalReadHttp.responses,[{status:200,phase:'terminal'}])
   assert.equal(completion.phase,observed.phase)
   const wireTerminal=view.handoffWire.terminal();assert(wireTerminal.confirmed&&wireTerminal.plannedEnds===wireAtClick.activeStreams&&wireTerminal.finalEnds===3,'Actual planned native physical end proof incomplete');console.log('PAIR native planned source terminal '+JSON.stringify(wireTerminal))
   await assertSession(view,seeded.session,before.physical+1,true)
