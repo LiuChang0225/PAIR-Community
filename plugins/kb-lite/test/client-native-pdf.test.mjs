@@ -42,6 +42,7 @@ test('module consumer uses only native byte renderer and explicit owner lifecycl
  assert.match(src,/h\(BytePdfPreview,\{data,signal,exactPage,t:pdfT\}\)/)
  assert.match(src,/owner\.current\?\.abort\(\)/)
  assert.doesNotMatch(src,/#page=\s*['"]?\+/)
+ assert.match(src,/KS\(\{rawPath:r.path,sha256:r.sha256,snapshotId:vault.snapshotId,ifScope:scopeStamp\(data.scope\)\}\)/)
 })
 
 test('exact original route preserves scoped immutable ref and refuses PDF MIME or byte mismatch',async()=>{
