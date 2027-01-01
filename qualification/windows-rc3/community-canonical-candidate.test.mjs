@@ -75,11 +75,21 @@ test('G actual browser binding aborts native HTTP sends, observes actual mux sen
  const request=url=>route({request:()=>({url:()=>url}),abort:()=>++aborted,continue:()=>++continued})
  request(origin+'/api/session/list');request(origin+'/api/session/prompt');request(origin+'/api/session/submitText');request('https://example.invalid/x')
  assert.equal(continued,1);assert.equal(aborted,3)
- assert(matchWs(new URL('wss://example.invalid/x')));assert.equal(matchWs(new URL('ws://127.0.0.1:12345/mux')),false);routeWs({close:()=>++closed});assert.equal(closed,1)
- const ws=new EventEmitter();ws.url=()=>origin.replace('http:','ws:')+'/mux';page.emit('websocket',ws)
+ assert(matchWs(new URL('wss://example.invalid/x')));assert.equal(matchWs(new URL('ws://127.0.0.1:12345/api/remote.mux')),false);routeWs({close:()=>++closed});assert.equal(closed,1)
+ const ws=new EventEmitter();ws.url=()=>origin.replace('http:','ws:')+'/api/remote.mux';page.emit('websocket',ws)
  ws.emit('framesent',{payload:JSON.stringify({endpoint:'session/list'})});ws.emit('framesent',{payload:JSON.stringify({endpoint:'session/prompt'})});ws.emit('framesent',{payload:JSON.stringify({method:'session/submitText'})})
- const proof=traffic.snapshot();assert.equal(proof.contexts,1);assert.equal(proof.observedPages,1);assert.equal(proof.sameOriginMuxFrames,3);assert.equal(proof.nativeHttpSendAttempts,2);assert.equal(proof.nativeMuxSendAttempts,2);assert.equal(proof.nativeSendAttempts,4);assert.equal(proof.nonlocalHttpAttempts,1);assert.equal(proof.nonlocalWsAttempts,1)
+ // Same-origin unrelated JSON sockets cannot supply the native RPC coverage,
+ // but known attempted native send names remain counted on those sockets.
+ const unrelated=new EventEmitter();unrelated.url=()=>origin.replace('http:','ws:')+'/mux';page.emit('websocket',unrelated)
+ unrelated.emit('framesent',{payload:JSON.stringify({endpoint:'session/list'})});unrelated.emit('framesent',{payload:JSON.stringify({endpoint:'session/prompt'})})
+ const proof=traffic.snapshot();assert.equal(proof.contexts,1);assert.equal(proof.observedPages,1);assert.equal(proof.sameOriginWsConnections,1);assert.equal(proof.sameOriginMuxFrames,3);assert.equal(proof.nativeHttpSendAttempts,2);assert.equal(proof.nativeMuxSendAttempts,3);assert.equal(proof.nativeSendAttempts,5);assert.equal(proof.nonlocalHttpAttempts,1);assert.equal(proof.nonlocalWsAttempts,1)
  assert.throws(()=>traffic.check());assert.throws(()=>assertCanonicalGTraffic(proof))
  const measured={contexts:8,observedPages:8,sameOriginHttpRequests:12,sameOriginWsConnections:4,sameOriginMuxFrames:7,nativeHttpSendAttempts:0,nativeMuxSendAttempts:0,nativeSendAttempts:0,nonlocalHttpAttempts:0,nonlocalWsAttempts:0,serverProviderNetworkQualified:false}
  assert.doesNotThrow(()=>assertCanonicalGTraffic(measured));for(const bad of [{...measured,contexts:0},{...measured,sameOriginMuxFrames:0},{...measured,nativeMuxSendAttempts:1},{...measured,nonlocalWsAttempts:1},{...measured,serverProviderNetworkQualified:true}])assert.throws(()=>assertCanonicalGTraffic(bad))
+})
+
+test('unrelated same-origin WebSockets alone cannot satisfy measured native mux coverage',async()=>{
+ const {createCanonicalGTrafficObservation,assertCanonicalGTraffic}=await import('./community-native-browser-observer.mjs'),{EventEmitter}=await import('node:events'),traffic=createCanonicalGTrafficObservation(),origin='http://127.0.0.1:23456'
+ for(let i=0;i<8;i++){let route;const ctx={route:async(_,fn)=>{route=fn},routeWebSocket:async()=>{}};const watch=await traffic.bindContext(ctx,origin),page=new EventEmitter();watch(page);route({request:()=>({url:()=>origin+'/api/session/list'}),continue:()=>{},abort:()=>assert.fail('unexpected abort')});const ws=new EventEmitter();ws.url=()=>origin.replace('http:','ws:')+'/api/remote.mux-unrelated';page.emit('websocket',ws);ws.emit('framesent',{payload:JSON.stringify({method:'session/list'})})}
+ const proof=traffic.snapshot();assert.equal(proof.contexts,8);assert.equal(proof.sameOriginWsConnections,0);assert.equal(proof.sameOriginMuxFrames,0);assert.equal(proof.nativeSendAttempts,0);assert.throws(()=>assertCanonicalGTraffic(proof),/Incomplete actual G browser transport observation/)
 })

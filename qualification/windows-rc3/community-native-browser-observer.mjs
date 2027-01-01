@@ -14,7 +14,7 @@ export function createCanonicalGTrafficObservation(){
    await ctx.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===origin){n.sameOriginHttpRequests++;if(native.http(u.pathname)){n.nativeHttpSendAttempts++;return r.abort()}return r.continue()}if(['data:','blob:','about:'].includes(u.protocol))return r.continue();n.nonlocalHttpAttempts++;return r.abort()})
    await ctx.routeWebSocket(u=>u.origin!==muxOrigin,ws=>{n.nonlocalWsAttempts++;ws.close()})
    let watching=false
-   return page=>{assert(!watching);watching=true;n.observedPages++;page.on('websocket',ws=>{if(new URL(ws.url()).origin!==muxOrigin)return;n.sameOriginWsConnections++;ws.on('framesent',event=>{try{const frame=JSON.parse(event.payload);n.sameOriginMuxFrames++;if(native.frame(frame))n.nativeMuxSendAttempts++}catch{}})})}
+   return page=>{assert(!watching);watching=true;n.observedPages++;page.on('websocket',ws=>{const u=new URL(ws.url());if(u.origin!==muxOrigin)return;const nativeMux=u.pathname==='/api/remote.mux';if(nativeMux)n.sameOriginWsConnections++;ws.on('framesent',event=>{try{const frame=JSON.parse(event.payload);if(nativeMux)n.sameOriginMuxFrames++;if(native.frame(frame))n.nativeMuxSendAttempts++}catch{}})})}
   },
   check(){assert.equal(native.count(),0,'Unexpected native browser model send/replay');assert.equal(n.nonlocalHttpAttempts+n.nonlocalWsAttempts,0,'Unexpected nonlocal browser traffic')},
   snapshot(){return {...n,nativeSendAttempts:native.count(),serverProviderNetworkQualified:false}}
@@ -25,7 +25,8 @@ export function assertCanonicalGTraffic(v){
  assert.deepEqual(Object.keys(v).sort(),[...keys,'serverProviderNetworkQualified'].sort())
  for(const key of keys)assert(Number.isSafeInteger(v[key])&&v[key]>=0)
  // Four installer contexts and four actual application contexts. At least one
- // genuine same-origin native socket and JSON mux frame must be observed.
+ // genuine same-origin `/api/remote.mux` socket and JSON mux frame must be observed.
+ // Known native send names are still checked on other same-origin sockets.
  assert(v.contexts>=8&&v.observedPages===v.contexts&&v.sameOriginHttpRequests>0&&v.sameOriginWsConnections>0&&v.sameOriginMuxFrames>0,'Incomplete actual G browser transport observation')
  assert.equal(v.nativeSendAttempts,v.nativeHttpSendAttempts+v.nativeMuxSendAttempts)
  for(const key of ['nativeHttpSendAttempts','nativeMuxSendAttempts','nativeSendAttempts','nonlocalHttpAttempts','nonlocalWsAttempts'])assert.equal(v[key],0)
