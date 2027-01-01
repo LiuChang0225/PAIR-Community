@@ -11,10 +11,25 @@ const uuid=x=>typeof x==='string'&&/^[a-f0-9-]{36}$/.test(x)
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex')
 // Bounded qualification diagnostics only. The actual receipt and native
 // gates remain untouched; never serialize a caught error or native roster.
-const drainPhases=new Set(['fence-entry','acquire','web','gateway','connection','product-cohort','product-roster','product-fence','product-quiet','product-owner-not-quiet','product-owner-invalid','action-cards','plugin-recommendations','plugin-manager','configuration','hmr','loader','settings','session-ui','workspace-feed','device-presence','remote-events','wire-census','wire-idle','wire-workspace','wire-presence','wire-events','wire-session','wire-retained','wire-web','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-owner','ui-held','product-drain-before','product-drain','product-drain-after','product-post-drain','session-retire','session-mark','observer-retire','sources-retired','grouped-autonomous','grouped-model','grouped-preset','grouped-session-controller','grouped-command-web','grouped-human','grouped-goal','grouped-connector','grouped-provider','grouped-authorization','grouped-account','grouped-jobs','grouped-terminal','grouped-terminal-provisions','grouped-terminal-backend','grouped-terminal-entry','grouped-terminal-dialect','grouped-terminal-dependencies','grouped-query','grouped-joint-core','joint-schedule-fence','joint-workspace-fence','joint-projection-fence','joint-core-fence','joint-core-roster','joint-schedule-physical','joint-workspace-physical','joint-projection-physical','joint-core-physical','joint-core-confirm','joint-prepared','grouped-owner','grouped-bind','grouped-prepared','prepare-result','root-witness','root-witness-ready','irreversible-entry','product-retire','grouped-commit','presence-retire','lifecycle-retire','transport-retire','final-auth','root-dispose','root-confirm','root-confirmed','reopen','reopened','stop-result','stop-proof','stopped'])
+const drainPhases=new Set(['fence-entry','acquire','web','gateway','connection','product-cohort','product-roster','product-fence','product-quiet','product-owner-not-quiet','product-owner-invalid','action-cards','plugin-recommendations','plugin-manager','configuration','hmr','loader','settings','session-ui','workspace-feed','device-presence','remote-events','wire-census','wire-idle','wire-workspace','wire-presence','wire-events','wire-session','wire-retained','wire-web','wire-web-epoch','wire-web-input-active','wire-web-tls','wire-web-socket-count','wire-web-socket-membership','wire-web-unclassified','wire-web-retained-owner-carrier','wire-web-retained-owner-carrier-before-mux','web-prior-status-idle','web-prior-status-unqualified-input','web-prior-status-multiple-inputs','wire-owner','ui-held','product-drain-before','product-drain','product-drain-after','product-post-drain','session-retire','session-mark','observer-retire','sources-retired','grouped-autonomous','grouped-model','grouped-preset','grouped-session-controller','grouped-command-web','grouped-human','grouped-goal','grouped-connector','grouped-provider','grouped-authorization','grouped-account','grouped-jobs','grouped-terminal','grouped-terminal-provisions','grouped-terminal-backend','grouped-terminal-entry','grouped-terminal-dialect','grouped-terminal-dependencies','grouped-query','grouped-joint-core','joint-schedule-fence','joint-workspace-fence','joint-projection-fence','joint-core-fence','joint-core-roster','joint-schedule-physical','joint-workspace-physical','joint-projection-physical','joint-core-physical','joint-core-confirm','joint-prepared','grouped-owner','grouped-bind','grouped-bind-owner-refused','grouped-prepared','prepare-result','root-witness','root-witness-ready','irreversible-entry','product-retire','grouped-commit','presence-retire','lifecycle-retire','transport-retire','final-auth','root-dispose','root-confirm','root-confirmed','reopen','reopened','stop-result','stop-proof','stopped'])
 const drainOwners=new Set(['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime','session/control','session/follow','sessionStatus/follow','remoteAccess/follow','pluginEvents/follow','account/watch','connectorAccounts/watch','terminal/watch','job/list','fileUploads','commands','web','sessionController','sessionSkillCatalog','auxiliaryModel','sessionTitle','settingsController','credentialsController','modelController','agentDefaultModel','permissionPresets','agentPresets','approval','userQuestions','goals','dynamicCordisRunner','cordisInspect','connectorAccounts','cliAccounts','mcpAccounts','mcpManager','mcpClientHost','piAiProviders','authorization','deepseekAuth','llm','deepseekAccount','credentials','terminalController','terminals','subprocess'])
 const drainKinds=new Set(['blocked','unknown','disposed','unknown-ui-producers','held-native-ui-business-qualification','retired-native-session-ui-followers-qualification','unknown-grouped-native-business','blocked-grouped-business-after-planned-terminal','prepared-native-grouped-business-commit-qualification','retired-joined-native-selection-qualification','closed-joint-schedule-core-projection-workspace-qualification','owned-native-update-stopped-qualification'])
 const drainReasons=new Set(['deadline','native-owner-epoch-unconfirmed','native-input-reopen-unconfirmed','native-product-owner-roster-unqualified','native-product-owner-admission-unknown','native-product-owner-busy','native-product-owner-drain-unconfirmed','native-final-action-cards-busy','native-final-recommendations-busy','native-plugin-manager-busy','native-configuration-write-busy','native-hmr-busy','native-loader-busy','native-settings-publisher-busy','native-session-ui-source-busy','native-workspace-unconfirmed','native-device-unconfirmed','native-device-presence-busy','native-remotes-busy','native-ui-producer-busy','native-ui-producer-changed','native-ui-producer-or-wire-busy','native-session-ui-source-changed','native-session-ui-terminal-unconfirmed','session-ui-source-terminal','native-publisher-closure-unqualified','workspace-source-publication-unconfirmed','workspace-domain-unqualified','pending-native-workspace','uncertain-native-workspace','native-autonomous-owner-busy','native-residual-business-owner-busy','native-preset-owner-busy','native-session-controller-profile-use-busy','native-file-upload-retained-receipt','native-command-web-profile-use-busy','native-human-interaction-busy','native-goal-busy','native-connector-source-roster-unqualified','native-connector-profile-use-busy','native-canonical-provider-busy','retained-or-unresolved-native-jobs','native-grouped-business-changed','native-selected-core-fiber-roster-unqualified','native-grouped-business-preparation-reopened','native-grouped-business-scope-consumed','joint-physical-unconfirmed','native-joint-unconfirmed','joint-native-unqualified','pending-native-schedule','native-business-reopen-unconfirmed','native-ui-owner-unconfirmed','native-jobs-owner-unconfirmed','native-selected-presence-retirement-unconfirmed','native-selected-retirement','unsupported-participant','admission-drain-failed','interrupted','native-dispose-unconfirmed','already-stopping','stop-proof-unconfirmed',...['initial','autonomous','model','preset','session-controller','command-web','human','goal','connector','provider','authorization','account','jobs','terminal','query','joint-core'].map(x=>'native-grouped-business-unqualified:'+x)])
+// Only fixed, source-defined bind check labels are qualification diagnostics.
+const selectedBindPhases=[
+ 'initial','product-roster','product-root','product-dependencies','product-dependency-order',
+ 'agents','agents-owner','agents-fiber','schedule','schedule-child','schedule-fiber',
+ 'settings','settings-identity','settings-root','settings-roster','settings-sources','settings-fiber','settings-effects',
+ 'web-command','web-command-permits','web-command-provisions','web-command-instances','web-command-sources','web-command-tools','web-command-tool-capture','web-command-provider-names','web-command-provider-capture','web-command-leaf-roster','web-command-remainder-roster','web-command-leaf-capture','web-command-web-owner',
+ 'session','session-provisions','session-agent-witness-count','session-agent-witness','session-permits','session-dependents','session-modules','session-skill-owner','session-feedback-provision','session-upload-resolver','session-connection','session-routes',
+ ...['session-controller','session-upload','session-feedback','session-export','session-commands'].flatMap(name=>[name,...['roster','effects','children','services'].map(check=>name+'-'+check)]),
+ 'preset','preset-sources','preset-owner','preset-declaration','preset-generation','preset-tree','preset-overlap','model',
+ 'autonomous','autonomous-provisions','autonomous-loader','autonomous-hmr-child','autonomous-hmr-child-provision','autonomous-hmr-child-effects','autonomous-module-child','autonomous-dependents','autonomous-otel','autonomous-ui-deliverables','autonomous-workspace-changes','autonomous-spill-local','autonomous-client-hmr','autonomous-modules',
+ 'final-transport-bind','final-transport-panel-provision','final-transport-gateway-provision','final-transport-device-provision','final-transport-panel-child','final-transport-gateway-children','final-transport-gateway-deps','autonomous-pair-enterprise-update-qualification','autonomous-api-remotes','autonomous-typert-gateway','autonomous-device-hub','connection-compatibility-peer','final'
+]
+const modelBindStages=['permits','provision','root-identity','title-source','auxiliary-sources','auxiliary-leaves','auxiliary-slot-roster','provider-source-roster','provider-flow-roster','earlier-model-consumers','llm-dependency-roster','default-permission-dependents','service-roster','canonical-provider-preview-absent','canonical-provider-exact-provisions','account-permits','account-prior-consumers','account-dependency-roster','connector-dependency-roster','account-flow-roster','connector-source-roster','final-publisher-permits','final-action-kind-roster','final-manager-origin','final-functional-owner-roster','final-manager-dependency-roster','final-human-dependency-roster','final-physical-owner-contract']
+const drainBindReasons=new Set([...selectedBindPhases.map(x=>'native-selected-bind:'+x),...modelBindStages.map(x=>'native-model-bind:'+x)])
+const drainNamedBindReasons=new Set(['invalid-scope','invalid-root','native-owner-roster','owner-roster','native-lifecycle-busy'])
 const drainReasonPrefixes=new Set(['native-model-owner-busy','native-session-controller-owner-busy','native-command-web-owner-busy','native-command-web-registration-source-unqualified','native-connector-owner-busy','native-authorization-owner-busy','native-account-owner-busy','native-terminal-owner-busy'])
 const missingProductOwners=new Set(['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime',...['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime'].map(x=>x+':configured-owner'),'unexpected-separate-kc-owner','document-runtime-owner-conflict','skill-mcp-host-owner','overlapping-product-owner'])
 export function qualificationNativeDrainDiagnostic(value){
@@ -24,7 +39,7 @@ export function qualificationNativeDrainDiagnostic(value){
  if(typeof value.kind==='string')result.kind=drainKinds.has(value.kind)?value.kind:'unclassified'
  if(typeof value.reason==='string'){
   const [prefix,owner,...rest]=value.reason.length<=128?value.reason.split(':'):[]
-  result.reason=drainReasons.has(value.reason)||rest.length===0&&drainReasonPrefixes.has(prefix)&&drainOwners.has(owner)?value.reason:'unclassified'
+  result.reason=drainReasons.has(value.reason)||['grouped-prepared','grouped-commit'].includes(value.phase)&&drainBindReasons.has(value.reason)||value.phase==='grouped-bind-owner-refused'&&drainNamedBindReasons.has(value.reason)||rest.length===0&&drainReasonPrefixes.has(prefix)&&drainOwners.has(owner)?value.reason:'unclassified'
  }
  if(typeof value.reopened==='boolean')result.reopened=value.reopened
  if(typeof value.irreversible==='boolean')result.irreversible=value.irreversible
@@ -1172,19 +1187,19 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
     const descendant=(fiber,root)=>{const seen=new Set();for(let x=fiber;x&&!seen.has(x);x=orig(x.parent?.fiber)){if(x===root)return true;if(x.uid===0)return false;seen.add(x)}return false}
     const productFibers=new Set(productGate?.scopes.flatMap(row=>row.fibers)??[])
     if(productGate){
-     demand(productGate.allDrained()&&productGate.scopes.length===4&&productFibers.size===productGate.scopes.reduce((n,row)=>n+row.fibers.length,0));check()
+     phase='product-roster';demand(productGate.allDrained()&&productGate.scopes.length===4&&productFibers.size===productGate.scopes.reduce((n,row)=>n+row.fibers.length,0));check()
      const pending=productGate.scopes.map(scope=>{
-      const rosterRow=priorRoster.find(row=>orig(row.fiber?.ctx.fiber)===scope.root&&row.entry===scope.entry&&row.uid===scope.rootUid)
+      phase='product-root';const rosterRow=priorRoster.find(row=>orig(row.fiber?.ctx.fiber)===scope.root&&row.entry===scope.entry&&row.uid===scope.rootUid)
       const actual=nativeRegistry.filter(f=>descendant(f,scope.root));demand(rosterRow&&exact(actual,scope.fibers))
       const services=priorProvisions.filter(row=>scope.fibers.includes(row.owner))
       const deps=new Set(services.flatMap(row=>row.dependents).filter(fiber=>!scope.fibers.includes(fiber)))
       // An unqualified external consumer cannot be force-unloaded by the
       // product owner. Only the exact other prebound product roots may retire
       // earlier in this dependency order.
-      demand([...deps].every(fiber=>productFibers.has(fiber)))
+      phase='product-dependencies';demand([...deps].every(fiber=>productFibers.has(fiber)))
       return {scope,rosterRow,services,deps}
      })
-     while(pending.length){const next=pending.find(row=>[...row.deps].every(fiber=>productRetirement.some(done=>done.scope.fibers.includes(fiber))));demand(next);productRetirement.push(next);pending.splice(pending.indexOf(next),1)}
+     phase='product-dependency-order';while(pending.length){const next=pending.find(row=>[...row.deps].every(fiber=>productRetirement.some(done=>done.scope.fibers.includes(fiber))));demand(next);productRetirement.push(next);pending.splice(pending.indexOf(next),1)}
     }
     // Every anticipated product-owner withdrawal is bound to the actual
     // original native provision/fiber above. The authoritative live roster
@@ -1195,41 +1210,42 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
      demand(root&&nativeRegistry.includes(root)&&typeof root.constructor.prepareNamedUpdateClosure==='function')
      const fibers=nativeRegistry.filter(row=>descendant(row,root));demand(fibers.length>0)
      const permit=root.constructor.prepareNamedUpdateClosure(root,fibers,Math.max(1,Math.floor(deadline-performance.now())),true)
+     if(permit.kind==='blocked')observeDrain(observe,'grouped-bind-owner-refused',undefined,permit)
      demand(permit.kind==='observed-native-named-closure'&&permit.valid()===true&&typeof permit.closeThroughOriginalOwner==='function')
      return {root,fibers,permit}
     }
-    phase='agents';namedScopes=new Map(ids.map(id=>{const actual=ctx.get('agents').get(id);demand(actual);return [id,bind(orig(actual.ctx?.fiber))]}))
+    phase='agents';namedScopes=new Map(ids.map(id=>{phase='agents-owner';const actual=ctx.get('agents').get(id);demand(actual);phase='agents-fiber';return [id,bind(orig(actual.ctx?.fiber))]}))
     // The original ScheduleService named close physically retires its
     // optional SessionController child, not an arbitrary Loader withdrawal.
     phase='schedule';const actualSchedule=orig(ctx.get('schedule')),controllerChild=orig(actualSchedule.controllerChild?.ctx?.fiber)
-    demand(actualSchedule===expected.schedule&&controllerChild&&orig(controllerChild.parent.fiber)===orig(actualSchedule.ctx.fiber)
+    phase='schedule-child';demand(actualSchedule===expected.schedule&&controllerChild&&orig(controllerChild.parent.fiber)===orig(actualSchedule.ctx.fiber)
       &&[...controllerChild.committed?Object.values(controllerChild.committed):[]].some(impl=>orig(impl?.value)===orig(ctx.get('sessionController'))))
-    scheduleScope=bind(controllerChild)
+    phase='schedule-fiber';scheduleScope=bind(controllerChild)
     phase='settings';if(joinedPublishers===true){
      const actual=plannedProvisions.filter(row=>row.name==='settings')
-     demand(actual.length===1&&actual[0].instance===orig(owners.settings)&&settings.quiet())
+     phase='settings-identity';demand(actual.length===1&&actual[0].instance===orig(owners.settings)&&settings.quiet())
      settingsOwner=actual[0].owner
-     demand(nativeRegistry.includes(settingsOwner)&&settingsOwner.entry?.id==="include:settings"&&settingsOwner.entry?.options?.name==="@deepseek-ai/dsh-settings")
+     phase='settings-root';demand(nativeRegistry.includes(settingsOwner)&&settingsOwner.entry?.id==="include:settings"&&settingsOwner.entry?.options?.name==="@deepseek-ai/dsh-settings")
      settingsRosterRow=priorRoster.find(row=>row.uid===settingsOwner.uid&&row.fiber&&orig(row.fiber.ctx.fiber)===settingsOwner&&row.entry===orig(settingsOwner.entry))
-     demand(settingsRosterRow)
+     phase='settings-roster';demand(settingsRosterRow)
      const sources=settings.sources().map(orig)
-     demand(exact(sources,actual[0].dependents))
+     phase='settings-sources';demand(exact(sources,actual[0].dependents))
      settingsScopes=sources.map(root=>{
       // Each live source is the actual native configure() registration
       // injection; reject unknown descendants/other effects.
-      const scope=bind(root);demand(scope.fibers.length===1&&root.provisions.size===0&&root.getEffects().length===1)
+      phase='settings-fiber';const scope=bind(root);phase='settings-effects';demand(scope.fibers.length===1&&root.provisions.size===0&&root.getEffects().length===1)
       return scope
      })
     }
     phase='web-command';if(joinedRegistrationRetirement===true){
-     demand(joinedPublishers===true&&registrationPermits&&registrationPermits.web.quiet()&&registrationPermits.commands.quiet())
+     phase='web-command-permits';demand(joinedPublishers===true&&registrationPermits&&registrationPermits.web.quiet()&&registrationPermits.commands.quiet())
      const webRow=plannedProvisions.filter(row=>row.name==='web'),commandRow=plannedProvisions.filter(row=>row.name==='commands')
-     demand(webRow.length===1&&commandRow.length===1&&webRow[0].instance===expected.web&&commandRow[0].instance===expected.commands)
+     phase='web-command-provisions';demand(webRow.length===1&&commandRow.length===1&&webRow[0].instance===expected.web&&commandRow[0].instance===expected.commands)
      const actualWeb=orig(ctx.get('web')),actualCommands=orig(ctx.get('commands'))
-     demand(actualWeb===expected.web&&actualCommands===expected.commands)
+     phase='web-command-instances';demand(actualWeb===expected.web&&actualCommands===expected.commands)
      const sources=actualWeb.updateSources().map(orig).filter(f=>!productFibers.has(f)),webDeps=webRow[0].dependents
      const registeredCommands=actualCommands.updateSources().map(orig).filter(f=>!productFibers.has(f)),commandDeps=commandRow[0].dependents
-     demand(exact(registeredCommands,commandDeps)&&sources.length===3&&sources.every(source=>webDeps.includes(source))&&webDeps.length===7)
+     phase='web-command-sources';demand(exact(registeredCommands,commandDeps)&&sources.length===3&&sources.every(source=>webDeps.includes(source))&&webDeps.length===7)
      const capture=(root,allowedEffects,entryRoot)=>{
       demand(nativeRegistry.includes(root)&&root.provisions.size===0&&(orig(root.entry?.fiber?.ctx.fiber)===root)===entryRoot)
       const effects=root.getEffects().map(effect=>effect.label),required=allowedEffects(root)
@@ -1243,69 +1259,69 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
       return row
      }
      const withVolatile=(root,effects)=>root.getEffects().some(e=>e.label==='ctx.on("loader/volatile-update")')?[...effects,'ctx.on("loader/volatile-update")']:effects
-     const tools=webDeps.filter(root=>!sources.includes(root));demand(tools.length===4&&tools.every(root=>root.entry?.options?.name==='@deepseek-ai/dsh-tool-web'))
-     const toolRows=tools.map(root=>capture(root,r=>withVolatile(r,['tool-web.web_search','tools.include()','tool-web.web_search.checks','ctx.on("agent/created")','ctx.on("session/event")','ctx.on("credentials/reference-updated")','ctx.on("credentials/record-updated")','ctx.on("web/providers-changed")','systemPrompt.section()','tool-web.web_fetch','tools.include()','tool-web.web_fetch.checks','ctx.on("agent/created")','ctx.on("session/event")','ctx.on("credentials/reference-updated")','ctx.on("credentials/record-updated")','ctx.on("web/providers-changed")','systemPrompt.section()']),true))
+     phase='web-command-tools';const tools=webDeps.filter(root=>!sources.includes(root));demand(tools.length===4&&tools.every(root=>root.entry?.options?.name==='@deepseek-ai/dsh-tool-web'))
+     phase='web-command-tool-capture';const toolRows=tools.map(root=>capture(root,r=>withVolatile(r,['tool-web.web_search','tools.include()','tool-web.web_search.checks','ctx.on("agent/created")','ctx.on("session/event")','ctx.on("credentials/reference-updated")','ctx.on("credentials/record-updated")','ctx.on("web/providers-changed")','systemPrompt.section()','tool-web.web_fetch','tools.include()','tool-web.web_fetch.checks','ctx.on("agent/created")','ctx.on("session/event")','ctx.on("credentials/reference-updated")','ctx.on("credentials/record-updated")','ctx.on("web/providers-changed")','systemPrompt.section()']),true))
      const providerNames=['@deepseek-ai/dsh-web-search-deepseek','@deepseek-ai/dsh-web-fetch-http','@deepseek-ai/dsh-web-deepseek-api']
-     demand(exact(sources.map(root=>root.entry?.options?.name),providerNames))
-     const providerRows=sources.map(root=>capture(root,r=>withVolatile(r,r.entry.options.name==='@deepseek-ai/dsh-web-deepseek-api'?['web.registerProvider()','web.registerProvider()']:['web.registerProvider()']),true))
+     phase='web-command-provider-names';demand(exact(sources.map(root=>root.entry?.options?.name),providerNames))
+     phase='web-command-provider-capture';const providerRows=sources.map(root=>capture(root,r=>withVolatile(r,r.entry.options.name==='@deepseek-ai/dsh-web-deepseek-api'?['web.registerProvider()','web.registerProvider()']:['web.registerProvider()']),true))
      const leafNames=['@deepseek-ai/dsh-permission-presets','@deepseek-ai/dsh-command-goal','@deepseek-ai/dsh-command-compact','@deepseek-ai/dsh-plan-mode']
-     const leaf=registeredCommands.filter(root=>leafNames.includes(root.entry?.options?.name));demand(leaf.length===12)
+     phase='web-command-leaf-roster';const leaf=registeredCommands.filter(root=>leafNames.includes(root.entry?.options?.name));demand(leaf.length===12)
      const remainingCommands=registeredCommands.filter(root=>!leaf.includes(root))
-     demand(exact(remainingCommands.map(root=>root.entry?.options?.name),['@deepseek-ai/dsh-command-feedback','@deepseek-ai/dsh-session-log-export','@deepseek-ai/dsh-client-file-upload']))
-     const commandRows=leaf.map(root=>{
+     phase='web-command-remainder-roster';demand(exact(remainingCommands.map(root=>root.entry?.options?.name),['@deepseek-ai/dsh-command-feedback','@deepseek-ai/dsh-session-log-export','@deepseek-ai/dsh-client-file-upload']))
+     phase='web-command-leaf-capture';const commandRows=leaf.map(root=>{
       const name=root.entry.options.name,entryRoot=name==='@deepseek-ai/dsh-command-goal'||name==='@deepseek-ai/dsh-command-compact'
       return capture(root,r=>withVolatile(r,[name==='@deepseek-ai/dsh-command-compact'?'command-compact lifecycle':'commands.register()']),entryRoot)
      })
      const webOwner=webRow[0].owner,webEntry=orig(webOwner.entry),webRoster=priorRoster.find(x=>x.entry===webEntry&&x.uid===webOwner.uid&&orig(x.fiber?.ctx.fiber)===webOwner)
-     demand(webRoster&&webOwner.entry?.options?.name==='@deepseek-ai/dsh-web'&&webOwner.provisions.size===1&&exact(webOwner.getEffects().map(x=>x.label),['ctx.provide("web")','ctx.on("loader/volatile-update")']))
+     phase='web-command-web-owner';demand(webRoster&&webOwner.entry?.options?.name==='@deepseek-ai/dsh-web'&&webOwner.provisions.size===1&&exact(webOwner.getEffects().map(x=>x.label),['ctx.provide("web")','ctx.on("loader/volatile-update")']))
      registrationGroup={actualWeb,actualCommands,webOwner,webRoster,toolRows,providerRows,commandRows,registrationPermits,remainingCommands}
      phase='session';if(joinedSessionRetirement===true){
       const one=name=>{const rows=plannedProvisions.filter(row=>row.name===name);demand(rows.length===1&&rows[0].instance===expected[name]);return rows[0]}
-      const session=one('sessionController'),skill=one('sessionSkillCatalog'),upload=one('fileUploads')
+      phase='session-provisions';const session=one('sessionController'),skill=one('sessionSkillCatalog'),upload=one('fileUploads')
       // A real Agent's caller-owned native effect is not a generic controller
       // registration. The SAME held Factory record supplies its original
       // returned Cordis callback, and named Agent retirement must settle that
       // exact callback before its caller root is eligible to close.
       if(productGate){
-       const root=orig(ctx.fiber);demand(Array.isArray(lifecycleWitnesses)&&lifecycleWitnesses.length===ids.length&&exact(lifecycleWitnesses.map(row=>row.id),ids))
-       for(const witness of lifecycleWitnesses){
+       phase='session-agent-witness-count';const root=orig(ctx.fiber);demand(Array.isArray(lifecycleWitnesses)&&lifecycleWitnesses.length===ids.length&&exact(lifecycleWitnesses.map(row=>row.id),ids))
+       phase='session-agent-witness';for(const witness of lifecycleWitnesses){
         const {id,agent,effect}=witness,owner=orig(witness.owner),label=effect?.[Symbol.for('cordis.effect')]?.label
         demand(orig(ctx.get('agents').get(id))===orig(agent)&&[root,session.owner].includes(owner)&&owner.uid!==null&&typeof effect==='function'&&[...owner._disposables].includes(effect)&&label===`agentLoop.lifecycle(${id})`&&!nativeAgentEffects.has(id))
         nativeAgentEffects.set(id,{id,owner,ownerUid:owner.uid,effect,label,retired:false})
        }
       }
-      demand(registrationPermits.sessionController.quiet()&&registrationPermits.sessionSkillCatalog.quiet()&&registrationPermits.fileUploads.quiet())
-      demand(exact(session.dependents,[scheduleScope.root])&&exact(skill.dependents,[])&&exact(upload.dependents,[session.owner]))
-      demand(session.owner.entry?.options?.name==='@deepseek-ai/dsh-api-session-controller'&&upload.owner.entry?.options?.name==='@deepseek-ai/dsh-client-file-upload')
+      phase='session-permits';demand(registrationPermits.sessionController.quiet()&&registrationPermits.sessionSkillCatalog.quiet()&&registrationPermits.fileUploads.quiet())
+      phase='session-dependents';demand(exact(session.dependents,[scheduleScope.root])&&exact(skill.dependents,[])&&exact(upload.dependents,[session.owner]))
+      phase='session-modules';demand(session.owner.entry?.options?.name==='@deepseek-ai/dsh-api-session-controller'&&upload.owner.entry?.options?.name==='@deepseek-ai/dsh-client-file-upload')
       const captureRoot=(root,expectedEffects,serviceNames,children,heldAgentEffects=[])=>{
-       const entry=orig(root.entry),roster=priorRoster.find(x=>x.entry===entry&&x.uid===root.uid&&orig(x.fiber?.ctx.fiber)===root)
+       const scopePhase=phase;phase=scopePhase+'-roster';const entry=orig(root.entry),roster=priorRoster.find(x=>x.entry===entry&&x.uid===root.uid&&orig(x.fiber?.ctx.fiber)===root)
        demand(roster&&nativeRegistry.includes(root)&&orig(entry.fiber.ctx.fiber)===root)
        const fibers=nativeRegistry.filter(row=>descendant(row,root))
-       demand(fibers.length===children.length+1&&JSON.stringify(root.getEffects().map(e=>e.label).sort())===JSON.stringify([...expectedEffects,...heldAgentEffects.map(row=>row.label)].sort())&&heldAgentEffects.every(row=>row.owner===root&&[...root._disposables].includes(row.effect)&&!row.retired))
+       phase=scopePhase+'-effects';demand(fibers.length===children.length+1&&JSON.stringify(root.getEffects().map(e=>e.label).sort())===JSON.stringify([...expectedEffects,...heldAgentEffects.map(row=>row.label)].sort())&&heldAgentEffects.every(row=>row.owner===root&&[...root._disposables].includes(row.effect)&&!row.retired))
        const direct=fibers.filter(fiber=>fiber!==root)
-       demand(children.every(labels=>direct.filter(fiber=>orig(fiber.parent.fiber)===root&&exact(fiber.getEffects().map(e=>e.label),labels)).length===1))
+       phase=scopePhase+'-children';demand(children.every(labels=>direct.filter(fiber=>orig(fiber.parent.fiber)===root&&exact(fiber.getEffects().map(e=>e.label),labels)).length===1))
        const selectedServices=plannedProvisions.filter(row=>fibers.includes(row.owner))
-       demand(exact(selectedServices.map(row=>row.name).sort(),serviceNames.slice().sort()))
+       phase=scopePhase+'-services';demand(exact(selectedServices.map(row=>row.name).sort(),serviceNames.slice().sort()))
        const pinned=fibers.map(fiber=>({fiber,epoch:fiber._runner.epoch,configuration:fiber._configRevision,committed:fiber.committed,dispose:fiber.dispose,effects:[...fiber._disposables]}))
        const unchanged=()=>pinned.every(({fiber,epoch,configuration,committed,dispose,effects})=>fiber._runner.epoch===epoch&&fiber._configRevision===configuration&&fiber.committed===committed&&fiber.dispose===dispose&&exact([...fiber._disposables],effects.filter(effect=>!heldAgentEffects.some(row=>row.owner===fiber&&row.effect===effect&&row.retired))))
        return {root,entry,roster,fibers,serviceNames,unchanged}
       }
       const sessionEffects=['ctx.provide("sessionController")','typert.resources.register("session")','typert.lookups.configure("agent")','typert.lookups.configure("session")','typert.contexts.configureHost("agent")','sessionController.fork','typert.register()','typert.register()','typert.register()','session-controller: file-upload Agent resolver','sessionProjections.onEventChanged()','session-controller.control','session-controller.promotions','ctx.on("agent/assistant-stream")','ctx.on("agent/disposed")','session-controller.assistant-streams','sessionProjections.register()','sessionProjections.register()','ctx.plugin()','ctx.plugin()','ctx.plugin()','ctx.on("session/created")','ctx.on("session/disposed")','ctx.on("agent/created")','ctx.on("agent/disposed")','ctx.on("agent/status")','ctx.on("agent/error")','ctx.on("session/event")','ctx.on("loader/volatile-update")']
-      const sessionRoot=captureRoot(session.owner,sessionEffects,['sessionController','sessionSkillCatalog'],[['session-controller: /api/file'],['ctx.provide("sessionSkillCatalog")'],['ctx.on("agent/pre-step")']],[...nativeAgentEffects.values()].filter(row=>row.owner===session.owner))
-      demand(sessionRoot.fibers.includes(skill.owner))
-      const uploadRoot=captureRoot(upload.owner,['ctx.provide("fileUploads")','file-upload: command file receipt resolver','file-upload: streaming route','ctx.on("session/event")','ctx.on("session/disposed")','ctx.on("loader/volatile-update")'],['fileUploads'],[])
+      phase='session-controller';const sessionRoot=captureRoot(session.owner,sessionEffects,['sessionController','sessionSkillCatalog'],[['session-controller: /api/file'],['ctx.provide("sessionSkillCatalog")'],['ctx.on("agent/pre-step")']],[...nativeAgentEffects.values()].filter(row=>row.owner===session.owner))
+      phase='session-skill-owner';demand(sessionRoot.fibers.includes(skill.owner))
+      phase='session-upload';const uploadRoot=captureRoot(upload.owner,['ctx.provide("fileUploads")','file-upload: command file receipt resolver','file-upload: streaming route','ctx.on("session/event")','ctx.on("session/disposed")','ctx.on("loader/volatile-update")'],['fileUploads'],[])
       const feedback=remainingCommands.find(root=>root.entry.options.name==='@deepseek-ai/dsh-command-feedback')
       const exportRoot=remainingCommands.find(root=>root.entry.options.name==='@deepseek-ai/dsh-session-log-export')
       const feedbackRow=plannedProvisions.filter(row=>row.name==='sessionFeedback')
-      demand(feedbackRow.length===1&&feedbackRow[0].dependents.length===0)
-      const feedbackRoot=captureRoot(feedback,['ctx.plugin()','commands.register()','ctx.on("loader/volatile-update")'],['sessionFeedback'],[['ctx.provide("sessionFeedback")']])
-      const exportOwner=captureRoot(exportRoot,['session-log-download: command','client-connection: /api/session.export Fetch route','client-connection: /api/session.markdown Fetch route','ctx.on("loader/volatile-update")'],[],[])
-      const commandsRoot=captureRoot(commandRow[0].owner,['ctx.provide("commands")','ctx.on("loader/volatile-update")'],['commands'],[])
-      demand(remainingCommands.includes(upload.owner)&&orig(ctx.get('fileUploads')).agentResolution.resolver!==undefined&&orig(ctx.get('fileUploads')).retainedUpdateReceiptCount()===0)
+      phase='session-feedback-provision';demand(feedbackRow.length===1&&feedbackRow[0].dependents.length===0)
+      phase='session-feedback';const feedbackRoot=captureRoot(feedback,['ctx.plugin()','commands.register()','ctx.on("loader/volatile-update")'],['sessionFeedback'],[['ctx.provide("sessionFeedback")']])
+      phase='session-export';const exportOwner=captureRoot(exportRoot,['session-log-download: command','client-connection: /api/session.export Fetch route','client-connection: /api/session.markdown Fetch route','ctx.on("loader/volatile-update")'],[],[])
+      phase='session-commands';const commandsRoot=captureRoot(commandRow[0].owner,['ctx.provide("commands")','ctx.on("loader/volatile-update")'],['commands'],[])
+      phase='session-upload-resolver';demand(remainingCommands.includes(upload.owner)&&orig(ctx.get('fileUploads')).agentResolution.resolver!==undefined&&orig(ctx.get('fileUploads')).retainedUpdateReceiptCount()===0)
       // Confirm actual original Connection route entries, not just effect labels.
       const connection=orig(ctx.get('connection')),routes=connection.fetchRoutes
-      demand(routes instanceof Map&&priorServices.some(row=>row.key==='connection'&&row.instance===connection))
-      for(const [scope,paths] of [[sessionRoot,['/api/file']],[uploadRoot,['/api/session/uploadFileBinary']],[exportOwner,['/api/session.export','/api/session.markdown']]]){
+      phase='session-connection';demand(routes instanceof Map&&priorServices.some(row=>row.key==='connection'&&row.instance===connection))
+      phase='session-routes';for(const [scope,paths] of [[sessionRoot,['/api/file']],[uploadRoot,['/api/session/uploadFileBinary']],[exportOwner,['/api/session.export','/api/session.markdown']]]){
        const entries=paths.map(path=>[path,routes.get(path)])
        demand(entries.every(([,entry])=>entry&&typeof entry.fetch==='function'))
        const originalUnchanged=scope.unchanged
@@ -1316,19 +1332,19 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
       phase='preset';if(registrationPermits.agentPresets){
        const preset=one('agentPresets'),permit=registrationPermits.agentPresets
        const sources=permit.sources(),root=preset.owner,entry=orig(root.entry)
-       demand(sources.length===5&&exact(sources.map(x=>x.id),['standard','chat','ptc','minimal','cordis'])&&exact(preset.dependents,sources.map(row=>row.definition)))
+       phase='preset-sources';demand(sources.length===5&&exact(sources.map(x=>x.id),['standard','chat','ptc','minimal','cordis'])&&exact(preset.dependents,sources.map(row=>row.definition)))
        const ownerRoster=priorRoster.find(row=>row.entry===entry&&row.uid===root.uid&&orig(row.fiber?.ctx.fiber)===root)
-       demand(ownerRoster&&root.entry?.options?.name==='@deepseek-ai/dsh-agent-preset-registry')
+       phase='preset-owner';demand(ownerRoster&&root.entry?.options?.name==='@deepseek-ai/dsh-agent-preset-registry')
        const rows=sources.map(source=>{
         const declaration=source.definition,generation=source.generation,tree=source.tree,declEntry=orig(declaration.entry)
         const declarationRoster=priorRoster.find(row=>row.entry===declEntry&&row.uid===declaration.uid&&orig(row.fiber?.ctx.fiber)===declaration)
-        demand(declarationRoster&&declaration.entry?.options?.name==='@deepseek-ai/dsh-agent-preset'&&declaration.getEffects().every(effect=>effect.label==='ctx.on("loader/volatile-update")')&&declaration.provisions.size===0)
-        demand(nativeRegistry.includes(generation)&&orig(generation.parent.fiber)===root&&orig(tree.ctx.fiber)===generation)
+        phase='preset-declaration';demand(declarationRoster&&declaration.entry?.options?.name==='@deepseek-ai/dsh-agent-preset'&&declaration.getEffects().every(effect=>effect.label==='ctx.on("loader/volatile-update")')&&declaration.provisions.size===0)
+        phase='preset-generation';demand(nativeRegistry.includes(generation)&&orig(generation.parent.fiber)===root&&orig(tree.ctx.fiber)===generation)
         const fibers=nativeRegistry.filter(row=>descendant(row,generation)),entries=Object.values(tree.store)
-        demand(fibers.length>0&&entries.length>0&&entries.every(item=>item.parent.tree===tree)&&fibers.every(row=>(row===generation||row.entry?.parent.tree===tree||row.entry===generation.entry)&&(row.state!==0||row.constructor.isInertPendingForUpdate?.(row)===true)))
+        phase='preset-tree';demand(fibers.length>0&&entries.length>0&&entries.every(item=>item.parent.tree===tree)&&fibers.every(row=>(row===generation||row.entry?.parent.tree===tree||row.entry===generation.entry)&&(row.state!==0||row.constructor.isInertPendingForUpdate?.(row)===true)))
         return {source,declaration,generation,tree,entries,fibers,declarationRoster}
        })
-       demand(new Set(rows.flatMap(row=>row.fibers)).size===rows.reduce((count,row)=>count+row.fibers.length,0))
+       phase='preset-overlap';demand(new Set(rows.flatMap(row=>row.fibers)).size===rows.reduce((count,row)=>count+row.fibers.length,0))
        registrationGroup.presetGroup={permit,root,ownerRoster,rows,descendant}
       }
       phase='model';if(registrationPermits.auxiliaryModel){

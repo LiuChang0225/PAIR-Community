@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "ee56b8e8013fa844c9e94fbea5f323d6e1534d34543481c267ca17b10d3ce18f"
+      "sha256": "9de5b7d289c36074bbc2de92ed27b2dda28a0e58ed7a375c599666521a07027c"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",

@@ -424,3 +424,30 @@ test('terminal owner proof chooses only the original platform preset and preserv
  for(const phase of ['grouped-terminal-provisions','grouped-terminal-backend','grouped-terminal-entry','grouped-terminal-dialect','grouped-terminal-dependencies'])
   assert.deepEqual(qualificationNativeDrainDiagnostic({phase,elapsedMs:1,raw:'SECRET'}),{phase,elapsedMs:1})
 })
+
+test('actual joined native bind diagnostics retain closed original check categories and reject arbitrary reasons',async()=>{
+ const {qualificationNativeDrainDiagnostic:d}=await import('../../distribution/enterprise-update/native-admission.mjs')
+ const selected=['initial','product-roster','product-root','product-dependencies','product-dependency-order','agents-owner','agents-fiber','schedule-child','schedule-fiber','settings-identity','settings-root','settings-roster','settings-sources','settings-fiber','settings-effects','web-command-permits','web-command-provisions','web-command-instances','web-command-sources','web-command-tools','web-command-tool-capture','web-command-provider-names','web-command-provider-capture','web-command-leaf-roster','web-command-remainder-roster','web-command-leaf-capture','web-command-web-owner','session-provisions','session-agent-witness-count','session-agent-witness','session-permits','session-dependents','session-modules','session-skill-owner','session-feedback-provision','session-upload-resolver','session-connection','session-routes','preset-sources','preset-owner','preset-declaration','preset-generation','preset-tree','preset-overlap','autonomous-hmr-child-effects','autonomous-modules','final-transport-panel-child','autonomous-pair-enterprise-update-qualification','connection-compatibility-peer','final',...['session-controller','session-upload','session-feedback','session-export','session-commands'].flatMap(name=>['roster','effects','children','services'].map(check=>name+'-'+check))]
+ const model=['permits','provision','root-identity','title-source','auxiliary-sources','auxiliary-leaves','auxiliary-slot-roster','provider-source-roster','provider-flow-roster','earlier-model-consumers','llm-dependency-roster','default-permission-dependents','service-roster','canonical-provider-preview-absent','canonical-provider-exact-provisions','account-permits','account-prior-consumers','account-dependency-roster','connector-dependency-roster','account-flow-roster','connector-source-roster','final-publisher-permits','final-action-kind-roster','final-manager-origin','final-functional-owner-roster','final-manager-dependency-roster','final-human-dependency-roster','final-physical-owner-contract']
+ const observer=createCarrierUpdateHandoffObservation()
+ for(const phase of ['grouped-prepared','grouped-commit'])for(const reason of [...selected.map(x=>'native-selected-bind:'+x),...model.map(x=>'native-model-bind:'+x)]){
+  const projected=d({phase,elapsedMs:940,kind:'blocked-grouped-business-after-planned-terminal',reason,reopened:false,owner:'unknown-sensitive',raw:'private-path',stopAuthorized:true})
+  assert.deepEqual(projected,{phase,elapsedMs:940,kind:'blocked-grouped-business-after-planned-terminal',reason,reopened:false})
+  // One native attempt emits only the actual failing stage, not the entire vocabulary.
+ }
+ for(const reason of ['native-selected-bind:private-data','native-model-bind:secret','native-selected-bind:autonomous-unknown-owner','native-selected-bind:session-controller-effects:private','native-model-bind:root-identity/secret','native-selected-bind:agents-fiber\nextra']){
+  assert.equal(d({phase:'grouped-prepared',elapsedMs:940,reason}).reason,'unclassified')
+ }
+ assert.equal(d({phase:'product-drain',elapsedMs:940,reason:'native-selected-bind:agents-fiber'}).reason,'unclassified')
+ for(const reason of ['invalid-scope','invalid-root','native-owner-roster','owner-roster','native-lifecycle-busy']){
+  const projected=d({phase:'grouped-bind-owner-refused',elapsedMs:939,kind:'blocked',reason,irreversible:false,raw:'private'})
+  assert.deepEqual(projected,{phase:'grouped-bind-owner-refused',elapsedMs:939,kind:'blocked',reason,irreversible:false})
+  assert.equal(d({phase:'grouped-prepared',elapsedMs:940,reason}).reason,'unclassified')
+  assert(observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:projected}))
+ }
+ assert.equal(d({phase:'grouped-bind-owner-refused',elapsedMs:939,reason:'native-owner-roster:secret'}).reason,'unclassified')
+ const actual=d({phase:'grouped-prepared',elapsedMs:940,kind:'blocked-grouped-business-after-planned-terminal',reason:'native-selected-bind:agents-fiber',reopened:false})
+ assert(observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:actual}));observer.result()
+ assert.equal(observer.lastDrain().reason,'native-selected-bind:agents-fiber')
+ assert.equal(observer.snapshot().refusal,null)
+})
