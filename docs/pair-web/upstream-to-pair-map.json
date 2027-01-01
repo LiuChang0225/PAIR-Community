@@ -1739,15 +1739,15 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-native-job.yml",
-      "sha256": "2aca6373f84f45557a04cbcac5db4345ff5202bd3eab5b385db571ad3f487b3b"
+      "sha256": "012e650d22ea1f7e854b2ff81dcdf7c735d0485284bb6dd768bd344e0bafa619"
     },
     {
       "path": "qualification/windows-rc3/community-canonical-custody.mjs",
-      "sha256": "9ae7955cad714b794939c66295513f22dc045667526561c1fd7b7f74c22dec98"
+      "sha256": "81d564736515766deff04785826100e4a0dd81b190a2bd7e0c78f757a8f1da91"
     },
     {
       "path": "qualification/windows-rc3/community-encrypted-custody.mjs",
-      "sha256": "a05d18aacb119fc2176a1a35fbb39d7e0085c43016c5147ec45c74bb1937abcd"
+      "sha256": "f9b65831c8242a3d2589ebff0d9a637ad54ba5d1f7e65d06138f0ab9b20b894e"
     }
   ]
 }

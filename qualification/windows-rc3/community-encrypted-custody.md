@@ -90,7 +90,10 @@ owner-only custody job requires a manual dispatch of the exact reviewed
 actors, with `expected_commit` set to its exact source SHA,
 `product_candidate=true` and `custody_mode=encrypted-custody-only`.
 It uses the same native Windows 2025 job, exact G build, existing lifecycle
-and final byte/notice audit. It must not use a historical runtime or reconstruct an
+and final byte/notice audit. Before compiling, custody also exercises the
+same Node proof validator as G readback against the actual signed official
+Node input and physical binary/license bytes. This preflight does not
+substitute for the final G or custody receipt. It must not use a historical runtime or reconstruct an
 already discarded artifact. A failed stage cannot reach custody.
 
 The dedicated canonical adapter independently rechecks the actual source,
@@ -114,7 +117,9 @@ read-only permissions; only the explicitly gated custody job requests
 `contents: write`. No secret inheritance or job token passed to local
 source preparation or native verification child commands. The custody job
 has write permission at job level; only the final upload step explicitly
-maps `GH_TOKEN` for the network call. No actual canonical custody or distribution is claimed by
+maps `GH_TOKEN` for the network call. Canonical preparation failures report
+only a fixed stage code (including before/after-wrapper receipt readback),
+never raw error messages, paths, tokens or receipt values. No actual canonical custody or distribution is claimed by
 source tests. Before public distribution, independently verify the encrypted
 receipt, exact original bytes, source/notice and all terms; keep every HOLD
 flag and do not publish the custody draft.

@@ -7,7 +7,7 @@ import {join,resolve,dirname} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import {verifiedCustodyFacts,noticeMembers,target} from './community-fresh-receipt.mjs'
-import {canonicalCustodyTarget,canonicalReceiptFiles,requireCanonicalCustodyResult,verifiedCanonicalCustodyFacts} from './community-canonical-custody.mjs'
+import {canonicalCustodyTarget,canonicalReceiptFiles,requireCanonicalCustodyResult,verifiedCanonicalCustodyFacts,readCanonicalCustodyRoster,canonicalCustodyReadbackStages} from './community-canonical-custody.mjs'
 const here=dirname(fileURLToPath(import.meta.url))
 const hex=(n,l=64)=>typeof n==='string'&&n.length===l&&/^[0-9a-f]+$/.test(n)
 const max=2**31-1
@@ -76,32 +76,55 @@ export const custodyTransport=(identity,plan,cipher)=>({schema:plan.profileSchem
  ...(plan.profileSchema===2?{profileSchema:2,custodyMemberSetSha256:custodyMemberSetSha256(plan.members),sourceTree:plan.sourceTree,innerSha256:plan.innerSha256,manifestSha256:plan.manifestSha256,verifiedAssemblyManifestSha256:plan.verifiedAssemblyManifestSha256,sourceBuildSha256:plan.sourceBuildSha256,nativeReceiptSha256:plan.nativeReceiptSha256,noticeProvenanceSha256:plan.noticeProvenanceSha256}:{}),
  asset,bytes:cipher.bytes,sha256:cipher.sha256,outerSha256:plan.outerSha256,auditSha256:plan.auditSha256,
  custodyOnly:true,ciphertextTransportAuthorized:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false})
+// Diagnostic vocabulary is closed and contains no paths, error messages,
+// tokens, hashes or arbitrary operator values. Only preparation reports it.
+const preparationStages=new Set(['authorize','native-root','token-free','recipient','roster','plan','output','age','zip-wrapper','after-compare','roster-after','encrypt','cleanup','ciphertext',...['before','after'].flatMap(phase=>canonicalCustodyReadbackStages.map(stage=>phase+'-'+stage))])
+export function custodyPreparationFailure(stage){
+ assert(preparationStages.has(stage))
+ return 'Encrypted custody gate failed. Stage='+stage+'. No release approval.'
+}
+let preparationStage='authorize'
+const canonicalPreparation=()=>process.env.PAIR_CUSTODY_PROFILE==='canonical-six-component-v2'&&process.argv.length===3&&process.argv[2]==='--prepare'
+const markPreparation=stage=>{assert(preparationStages.has(stage));preparationStage=stage}
 async function prepare(root,identity,canonical){
+ const mark=canonical?markPreparation:()=>{}
  const verify=canonical?verifiedCanonicalCustodyFacts:verifiedCustodyFacts,names=canonical?canonicalReceiptFiles:receiptFiles
+ mark('token-free')
  assert(!process.env.GH_TOKEN&&!process.env.GITHUB_TOKEN,'no GitHub token during preparation')
- const facts=await verify(root)
+ const readback=phase=>canonical?verify(root,process.env,stage=>mark(phase+'-'+stage)):verify(root)
+ const facts=await readback('before')
+ mark('recipient')
  const recipient=join(here,'community-custody-recipient.txt'),recipientBytes=await readFile(recipient)
  assert(/^age1pq1[a-z0-9]+\n$/.test(recipientBytes.toString('ascii')),'expected one native post-quantum age recipient')
- const members={}
- for(const name of names)members[name]=await fileFacts(join(root,name))
+ mark('roster')
+ const members=canonical?await readCanonicalCustodyRoster(root):{}
+ if(!canonical)for(const name of names)members[name]=await fileFacts(join(root,name))
+ mark('plan')
  const plan=custodyPlan(identity,facts,members,sha(recipientBytes),canonical)
+ mark('output')
  const out=join(root,'encrypted-custody');await mkdir(out,{recursive:false})
  const planPath=join(out,'plan.json'),plain=join(out,'custody-local.zip'),cipher=join(out,asset)
+ mark('age')
  const age=join(root,'custody-age','age','age.exe')
  const agePin=JSON.parse(await readFile(join(here,'community-custody-age-lock.json'),'utf8'))
  assert.equal(plan.recipientSha256,agePin.recipientSha256)
  assert.deepEqual(await fileFacts(age),agePin.windows.executable)
  assert.equal(run(age,['--version']).toString().trim(),agePin.version)
  try{
+  mark('zip-wrapper')
   await writeFile(planPath,JSON.stringify(plan)+'\n',{flag:'wx'})
   run(process.env.PAIR_RC3_PACK_PYTHON,[join(here,'community-custody-archive.py'),'pack',root,planPath,plain])
   // Recheck actual same-run evidence and each exact file after wrapper packing.
-  assert.deepEqual(await verify(root),facts)
-  for(const name of names)assert.deepEqual(await fileFacts(join(root,name)),members[name])
+  const rechecked=await readback('after');mark('after-compare');assert.deepEqual(rechecked,facts)
+  mark('roster-after')
+  if(canonical)assert.deepEqual(await readCanonicalCustodyRoster(root),members)
+  else for(const name of names)assert.deepEqual(await fileFacts(join(root,name)),members[name])
+  mark('encrypt')
   run(age,['--encrypt','-R',recipient,'-o',cipher,plain])
  }finally{
-  for(const path of [plain,planPath])try{await unlink(path)}catch(error){if(error.code!=='ENOENT')throw error}
+  for(const path of [plain,planPath])try{await unlink(path)}catch(error){if(error.code!=='ENOENT'){mark('cleanup');throw error}}
  }
+ mark('ciphertext')
  const meta=custodyTransport(identity,plan,await ciphertextFacts(cipher))
  await writeFile(join(out,'transport.json'),JSON.stringify(meta)+'\n',{flag:'wx'})
  console.log(JSON.stringify(meta))
@@ -155,10 +178,11 @@ async function upload(root,identity,canonical){
 }
 async function main(){
  const canonical=process.env.PAIR_CUSTODY_PROFILE==='canonical-six-component-v2',identity=authorized(process.env,canonical)
+ if(canonicalPreparation())markPreparation('native-root')
  assert(process.platform==='win32'&&process.arch==='x64'&&process.versions.node==='24.22.3')
  const root=resolve(process.env.PAIR_CI_ROOT);assert(await realpath(root)===root)
  assert(process.argv.length===3&&['--prepare','--upload'].includes(process.argv[2]))
  if(process.argv[2]==='--prepare')await prepare(root,identity,canonical)
  else await upload(root,identity,canonical)
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error('Encrypted custody gate failed. No release approval.');process.exitCode=1})
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error(canonicalPreparation()?custodyPreparationFailure(preparationStage):'Encrypted custody gate failed. No release approval.');process.exitCode=1})

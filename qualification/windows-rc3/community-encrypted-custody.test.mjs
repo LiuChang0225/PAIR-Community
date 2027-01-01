@@ -109,6 +109,7 @@ test('same native job only, normal caller read-only, both encrypted custody stag
  const preflight=shared.split('      - name: Custody-only focused source and wrapper preflight (before full source build)')[1].split('      - name: Native publication diagnostics')[0]
  assert.match(preflight,/if: \$\{\{ inputs\.custody_mode == 'encrypted-custody-only' && inputs\.product_candidate == true \}\}/)
  assert.match(preflight,/--test qualification\/windows-rc3\/community-encrypted-custody\.test\.mjs[\s\S]*LASTEXITCODE[\s\S]*community-custody-archive\.test\.py[\s\S]*LASTEXITCODE/)
+ assert.match(preflight,/Get-AuthenticodeSignature -LiteralPath \$env:PAIR_OFFICIAL_NODE_EXE[\s\S]*licenseSha256=\(Get-FileHash -LiteralPath \(Join-Path \$env:PAIR_OFFICIAL_NODE 'LICENSE'\)[\s\S]*verifyCanonicalCustodyNodeInput\(process\.argv\[1\],process\.argv\[2\]\)[\s\S]*PAIR_CUSTODY_NODE_PREFLIGHT=failed[\s\S]*LASTEXITCODE/)
  assert.doesNotMatch(preflight,/GH_TOKEN|GITHUB_TOKEN|github\.token|secrets:|^\s*env:/m)
  assert(shared.indexOf('Custody-only focused source and wrapper preflight')<shared.indexOf('scripts/pair-web-rc3.mjs prepare --canonical-source-only'))
  assert.match(shared,/git -c credential\.helper= -c http\.extraHeader= fetch --no-tags origin \$env:EXPECTED_COMMIT/)
@@ -142,6 +143,67 @@ test('active workflow dispatch selects exactly one job; every wrong owner/ref/so
  assert.deepEqual(classify({...github,event_name:'pull_request'},{...inputs,custody_mode:'encrypted-custody-only'}),[true,false])
  assert.deepEqual(classify({...github,event_name:'pull_request',event:{...github.event,pull_request:{head:{repo:{full_name:'foreign/fork'}},base:{ref:'main'}}}},{}),[false,false])
  assert.deepEqual(classify({...github,event_name:'pull_request',event:{...github.event,pull_request:{...github.event.pull_request,base:{ref:'other'}}}},{}),[false,false])
+})
+
+
+import {bundledNode,validateNodeProof} from '../../distribution/windows/pair-carrier.mjs'
+import {verifyCanonicalCustodyNodeProof,verifyCanonicalCustodyNodeInput,readCanonicalCustodyRoster} from './community-canonical-custody.mjs'
+import {custodyPreparationFailure} from './community-encrypted-custody.mjs'
+test('custody Node readback accepts the one authoritative carrier proof and rejects truncated digest and wrong physical facts',async()=>{
+ const proof={schema:1,...Object.fromEntries(['version','platform','arch','source','archiveSha256','nodeSha256','licenseSha256'].map(key=>[key,bundledNode[key]])),authenticode:{status:'Valid',subject:'CN=OpenJS Foundation',issuer:'Synthetic issuer fixture',thumbprint:'387DC5A15A4B785E506DF9870ED4590FD794F267'}}
+ const files={'node.exe':{bytes:bundledNode.nodeBytes,sha256:bundledNode.nodeSha256},'NODE-LICENSE.txt':{bytes:bundledNode.licenseBytes,sha256:bundledNode.licenseSha256}}
+ // This is a descriptor fixture using the actual one authority; no Windows
+ // signature observation or real binary is claimed by this test.
+ validateNodeProof(proof)
+ assert.equal(proof.licenseSha256.length,64)
+ assert.doesNotThrow(()=>verifyCanonicalCustodyNodeProof(proof,files))
+ const truncated='ed34dd8e3f0a78dbaf00d0444ce2e17880455f70370f8e9'
+ assert.throws(()=>verifyCanonicalCustodyNodeProof({...proof,licenseSha256:truncated},files))
+ for(const key of ['node.exe','NODE-LICENSE.txt']){
+  assert.throws(()=>verifyCanonicalCustodyNodeProof(proof,{...files,[key]:{...files[key],bytes:files[key].bytes-1}}))
+  assert.throws(()=>verifyCanonicalCustodyNodeProof(proof,{...files,[key]:{...files[key],sha256:'a'.repeat(64)}}))
+  const missing={...files};delete missing[key]
+  assert.throws(()=>verifyCanonicalCustodyNodeProof(proof,missing))
+ }
+ assert.throws(()=>verifyCanonicalCustodyNodeProof({...proof,authenticode:{...proof.authenticode,status:'NotSigned'}},files))
+ const {mkdtemp,realpath,writeFile,rm}=await import('node:fs/promises')
+ const {tmpdir}=await import('node:os'),{join}=await import('node:path')
+ const parent=process.platform==='win32'&&process.env.GITHUB_ACTIONS==='true'?process.env.PAIR_CI_ROOT:tmpdir()
+ if(process.platform==='win32'&&process.env.GITHUB_ACTIONS==='true')assert.equal(parent,'C:\\PAIR-QA')
+ const scratch=await realpath(await mkdtemp(join(await realpath(parent),'pair-custody-node-')))
+ try{
+  const proofPath=join(scratch,'proof.json')
+  await writeFile(proofPath,JSON.stringify(proof))
+  await writeFile(join(scratch,'node.exe'),'fake node bytes')
+  await writeFile(join(scratch,'LICENSE'),'fake license bytes')
+  await assert.rejects(verifyCanonicalCustodyNodeInput(scratch,proofPath))
+ }finally{await rm(scratch,{recursive:true,force:true})}
+})
+test('actual fixed custody roster reader hashes only its fifteen physical files and refuses a missing or linked member',async()=>{
+ const {mkdtemp,realpath,mkdir,writeFile,unlink,link,rm}=await import('node:fs/promises')
+ const {tmpdir}=await import('node:os'),{join,dirname}=await import('node:path')
+ const parent=process.platform==='win32'&&process.env.GITHUB_ACTIONS==='true'?process.env.PAIR_CI_ROOT:tmpdir()
+ if(process.platform==='win32'&&process.env.GITHUB_ACTIONS==='true')assert.equal(parent,'C:\\PAIR-QA')
+ const root=await realpath(await mkdtemp(join(await realpath(parent),'pair-custody-roster-')))
+ try{
+  const expected={}
+  for(const n of canonicalReceiptFiles){
+   const path=join(root,n),bytes=Buffer.from('synthetic:'+n)
+   await mkdir(dirname(path),{recursive:true});await writeFile(path,bytes)
+   expected[n]={bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}
+  }
+  await writeFile(join(root,'unrelated-scratch.txt'),'not a custody member')
+  assert.deepEqual(await readCanonicalCustodyRoster(root),expected)
+  const member=join(root,'gr/native-lifecycle.json'),extra=join(root,'unrelated-scratch.txt')
+  await unlink(member);await assert.rejects(readCanonicalCustodyRoster(root))
+  await link(extra,member);await assert.rejects(readCanonicalCustodyRoster(root))
+ }finally{await rm(root,{recursive:true,force:true})}
+})
+test('preparation diagnostic emits only fixed safe stage codes, never raw errors or paths',()=>{
+ for(const stage of ['authorize','native-root','before-node-proof','before-source-receipt','after-node-proof','after-compare','roster','age','zip-wrapper','encrypt','ciphertext']){
+  assert.equal(custodyPreparationFailure(stage),'Encrypted custody gate failed. Stage='+stage+'. No release approval.')
+ }
+ for(const raw of [new Error('private data'),'C:\\private\\profile','raw token=SECRET','before-node-proof\nextra'])assert.throws(()=>custodyPreparationFailure(raw))
 })
 
 import {afterVerifiedCustodyTransfer} from './community-encrypted-custody.mjs'

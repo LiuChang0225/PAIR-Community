@@ -227,6 +227,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $env:PAIR_RC3_PACK_PYTHON -B qualification/windows-rc3/community-custody-archive.test.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Actual early signed official input, checked through the same
+          # custody Node validator as final G readback. This is only a preflight;
+          # the ordinary G stage still observes its own exact final proof.
+          $proofPath = Join-Path $env:PAIR_CI_ROOT 'custody-node-preflight.json'
+          if (Test-Path -LiteralPath $proofPath) { throw 'Fresh custody Node preflight required' }
+          $sig = Get-AuthenticodeSignature -LiteralPath $env:PAIR_OFFICIAL_NODE_EXE
+          $proof = @{schema=1;version='24.22.3';platform='win32';arch='x64';source='https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip';archiveSha256=(Get-FileHash -LiteralPath (Join-Path $env:PAIR_CI_ROOT 'official-node.zip') -Algorithm SHA256).Hash.ToLowerInvariant();nodeSha256=(Get-FileHash -LiteralPath $env:PAIR_OFFICIAL_NODE_EXE -Algorithm SHA256).Hash.ToLowerInvariant();licenseSha256=(Get-FileHash -LiteralPath (Join-Path $env:PAIR_OFFICIAL_NODE 'LICENSE') -Algorithm SHA256).Hash.ToLowerInvariant();authenticode=@{status=[string]$sig.Status;subject=$sig.SignerCertificate.Subject;issuer=$sig.SignerCertificate.Issuer;thumbprint=$sig.SignerCertificate.Thumbprint}}
+          [IO.File]::WriteAllText($proofPath,($proof | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
+          & $env:PAIR_OFFICIAL_NODE_EXE --input-type=module -e "import {verifyCanonicalCustodyNodeInput} from './qualification/windows-rc3/community-canonical-custody.mjs'; try { await verifyCanonicalCustodyNodeInput(process.argv[1],process.argv[2]); console.log('PAIR_CUSTODY_NODE_PREFLIGHT=passed'); } catch { console.error('PAIR_CUSTODY_NODE_PREFLIGHT=failed'); process.exitCode=1; }" $env:PAIR_OFFICIAL_NODE $proofPath
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Native publication diagnostics (before full source build)
         shell: pwsh
         run: |

@@ -107,7 +107,7 @@ test('current Windows hosted qualification is exact same-repository PR head or m
  assert.match(workflow,/npmPackage\.version -cne '11\.19\.1'/)
  assert.match(workflow,/\$nativeNpmVersion = & \$expectedExe \$expectedNpmCli --version/)
  assert.doesNotMatch(workflow,/npm-prefix\.js|\$cmdNpmVersion/)
- assert.equal((workflow.match(/^ +& \$env:PAIR_OFFICIAL_NODE_EXE /gm)||[]).length,11)
+ assert.equal((workflow.match(/^ +& \$env:PAIR_OFFICIAL_NODE_EXE /gm)||[]).length,12)
  assert.match(workflow,/Custody-only focused source and wrapper preflight[\s\S]*if: \$\{\{ inputs\.custody_mode == 'encrypted-custody-only' && inputs\.product_candidate == true \}\}[\s\S]*community-encrypted-custody\.test\.mjs[\s\S]*community-custody-archive\.test\.py/)
  assert.match(workflow,/if \(\$env:PAIR_G_PRODUCT_CANDIDATE -ceq '1'\) \{\n +& \$env:PAIR_OFFICIAL_NODE_EXE qualification\/windows-rc3\/community-canonical-product-candidate\.mjs \$root \$env:PAIR_OFFICIAL_NODE \$proofPath\n +\} else \{\n +& \$env:PAIR_OFFICIAL_NODE_EXE qualification\/windows-rc3\/canonical-sealed-start\.mjs \$root \$env:PAIR_OFFICIAL_NODE \$proofPath\n +\}/)
  assert.equal((workflow.match(/^          \$env:PATH = \$env:PAIR_OFFICIAL_NODE \+ \[IO\.Path\]::PathSeparator \+ \$env:PATH/gm)||[]).length,5)
