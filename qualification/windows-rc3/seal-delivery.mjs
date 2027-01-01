@@ -90,6 +90,10 @@ if(canonical){
  add(hostNoticeEvidenceMember,historical)
  const scope=communityNoticeCensus(noticeAudit,providerEvidence,Object.fromEntries([...supplementalNotices.map(e=>[supplementalMember(e),supplementalBytes.get(e)]),['release-info/provider-notices/standardwebhooks-MIT.txt',webhooksNotice]]))
  add('release-info/canonical-notice-review.json',encode({schema:'pair-community-canonical-notice-review/v2',sourceRevision:m.pair,assemblyManifestSha256:sha(original),historicalHostApplicability:'not-established-for-current-archive',providerWholeArchiveMatched:scope.summary.providerWholeArchiveMatched,providerPriorManifestAssociationsOnly:scope.summary.providerPriorManifestAssociationsOnly,providerSupplementLinkedRows:scope.summary.providerSupplementLinkedRows,unresolvedPackageCount:noticeAudit.unresolvedPackageCount,review:'HOLD',sourceAndTermsReviewOutstanding:true,publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}))
+ // The exact same already-verified census, before browser acceptance. Only
+ // fixed per-layer and reason counts, never package names, paths or notices.
+ const {components,auxiliaryDescriptors,unresolvedRows,reasonCounts,perLayer}=scope.summary
+ console.log('PAIR canonical preliminary notice census '+JSON.stringify({components,auxiliaryDescriptors,unresolvedRows,reasonCounts,perLayer,review:'HOLD',publicTransportAuthorized:false,redistributionAuthorized:false,releaseQualified:false}))
 }else for(const [member,bytes] of prepareHostNoticeMembers(noticeAudit,m,name=>readFileSync(join(r,name))))add(member,bytes)
 
 console.log('Community physical archive and notice audit only: '+noticeAudit.declaredComponentCount+' npm package declarations and '+noticeAudit.auxiliaryModuleDescriptorCount+' auxiliary module descriptors; '+noticeAudit.unresolvedPackageCount+' unresolved by this preliminary inventory. No distribution approval.')

@@ -93,3 +93,28 @@ test('unrelated same-origin WebSockets alone cannot satisfy measured native mux 
  for(let i=0;i<8;i++){let route;const ctx={route:async(_,fn)=>{route=fn},routeWebSocket:async()=>{}};const watch=await traffic.bindContext(ctx,origin),page=new EventEmitter();watch(page);route({request:()=>({url:()=>origin+'/api/session/list'}),continue:()=>{},abort:()=>assert.fail('unexpected abort')});const ws=new EventEmitter();ws.url=()=>origin.replace('http:','ws:')+'/api/remote.mux-unrelated';page.emit('websocket',ws);ws.emit('framesent',{payload:JSON.stringify({method:'session/list'})})}
  const proof=traffic.snapshot();assert.equal(proof.contexts,8);assert.equal(proof.sameOriginWsConnections,0);assert.equal(proof.sameOriginMuxFrames,0);assert.equal(proof.nativeSendAttempts,0);assert.throws(()=>assertCanonicalGTraffic(proof),/Incomplete actual G browser transport observation/)
 })
+
+test('native Models failure identifies the exact existing gate without leaking Playwright error data',async()=>{
+ const {observeNativeModels}=await import('./native-models-observer.mjs')
+ const closedStage=[],visibilities=new Set(['settings-trigger','settings-modal','models-nav','copilot-row'])
+ const privateError=Object.assign(Error('synthetic credential or path must never be reported'),{name:'TimeoutError'})
+ const locator=key=>({
+  first(){return this},last(){return this},filter({hasText}){return locator(hasText.source.startsWith('Preview')?'preview':'welcome')},
+  getByRole(role,{name}){return locator(String(name).includes('Azure OpenAI')?'azure-row':String(name).includes('GitHub Copilot')?'copilot-row':'dismiss')},
+  locator(selector){return locator(selector.includes('shared-flow')?'azure-shared-flow':'azure-route')},
+  async isVisible(){return visibilities.has(key)},
+  async waitFor(){if(key==='azure-row')throw privateError},
+  async click(){}
+ })
+ const page={
+  async goto(){},
+  getByRole(role,{name}={}){return locator(role==='dialog'?'dialog':role==='menuitem'?'settings-menu':String(name).includes('Account menu')?'settings-trigger':'models-nav')},
+  locator(selector){return locator(selector.includes('settings')?'settings-modal':'composer')}
+ }
+ let failure
+ await assert.rejects(observeNativeModels(page,'http://127.0.0.1:1/',()=>{assert.fail('failed gate cannot check')},{onStep:x=>closedStage.push(x),onFailure:x=>{failure=x}}),e=>e===privateError)
+ assert.deepEqual(closedStage,['navigation','preview','welcome','settings-trigger','settings-menu','models-nav','azure-row'])
+ assert.equal(failure.step,'azure-row');assert.equal(failure.code,'timeout');assert(Number.isSafeInteger(failure.elapsedMs));assert(Number.isSafeInteger(failure.stepElapsedMs))
+ assert.equal(failure.visible.azureRow,false);assert.equal(failure.visible.copilotRow,true);assert.equal(failure.visible.settingsModal,true)
+ assert(!JSON.stringify(failure).includes(privateError.message));assert(Object.values(failure.visible).every(v=>v===true||v===false||v===null))
+})

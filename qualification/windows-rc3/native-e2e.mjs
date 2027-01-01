@@ -16,6 +16,7 @@ import {inspectStandardProgram} from '../../plugins/kb-lite/host/windows-standar
 import {canonicalStandardProfileInventory} from '../../apps/pair-web/canonical-product-cohort.mjs'
 import {observeWindowsAssemblySignatures} from '../../apps/pair-web/windows-product-assembly.mjs'
 import {createCanonicalGTrafficObservation,assertCanonicalGTraffic} from './community-native-browser-observer.mjs'
+import {observeNativeModels,modelsFailureCode,elapsedMs} from './native-models-observer.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
 import {uninstallSteps,summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-observer.mjs'
 
@@ -221,11 +222,11 @@ async function observeCommunityNamespace(){
 const doc=await readFile(fixtureArg);assert.equal(doc.subarray(0,2).toString(),'PK');const docSha=sha(doc)
 const browserTraffic=canonical?createCanonicalGTrafficObservation():null
 const checks=[],timings={},observations={explorerSetupDoubleClick:false,explorerShortcutDoubleClick:false,differentVersionUpdate:false,sharePointEnterprise:false,...(canonical?{}:{cloudModelCalls:0}),uninstallSelectionRefusal:false,...(canonical?{freshDisposableDefault:isolation,existingPrivateProfileMigrationQualified:false,communitySideBySideQualified:false}:{communityIsolation:isolation})}
-let browser,stage='open',activeHost=null
+let browser,stage='open',activeHost=null,stageStarted=performance.now()
 let kbProgress=null,uninstallProgress=null
 const kbStep=step=>{assert(kbSteps.includes(step));kbProgress={step}}
 const uninstallStep=(step,details={})=>{assert(uninstallSteps.includes(step));uninstallProgress={step,...details}}
-const mark=name=>{kbProgress=null;uninstallProgress=null;stage=name;console.log('PAIR actual native product gate '+name)}
+const mark=name=>{kbProgress=null;uninstallProgress=null;stage=name;stageStarted=performance.now();console.log('PAIR actual native product gate '+name)}
 async function contextFor(origin){
  const ctx=await browser.newContext({locale:'en-US',viewport:{width:1440,height:900},acceptDownloads:true,serviceWorkers:'block'})
  let remote=0,errors=0
@@ -331,7 +332,7 @@ async function startHost(expectedPair=descriptor.release.pair){
   throw e
  }
 }
-async function stopHost(){
+async function stopHost(timingKey=stage){
  const host=activeHost;if(!host)return;const begin=performance.now()
  if(host.child.exitCode!==null)throw Error('Actual host exited without requested ordinary stop')
  await run(join(installedBase,'node.exe'),[join(installedBase,'pair-carrier.mjs'),'stop'],45_000)
@@ -339,7 +340,7 @@ async function stopHost(){
  const exit=await json(join(installedBase,'last-exit.json'));assert.equal(exit.requested,true);assert.equal(exit.normal,true);assert.equal(exit.code,0);assert.equal(exit.signal,null)
  if(host.nonce)assert.equal(exit.nonce,host.nonce)
  if(host.port)assert(await portReleased(host.port));assert(!await exists(join(installedBase,'status.json')))
- timings[stage]=Math.round(performance.now()-begin);activeHost=null
+ timings[timingKey]=Math.round(performance.now()-begin);activeHost=null
 }
 
 async function observeSeedOwner(phase) {
@@ -408,24 +409,27 @@ async function openKb(url){
  }catch(e){await view.ctx.close();throw e}
 }
 async function observeModels(url) {
- const view=await contextFor(new URL(url).origin),p=view.p
+ let view,contextStarted=performance.now()
+ const note=step=>console.log('PAIR actual native Models step '+step)
+ const failure=x=>{observations.modelsFailure=x;console.error('PAIR actual native Models failure evidence '+JSON.stringify(x))}
+ const diagnostics=canonical?{onStep:note,onFailure:failure}:undefined
  try{
-  await p.goto(url);const b=name=>p.getByRole('button',{name}).first()
-  const preview=p.getByRole('dialog').filter({hasText:/Preview notice|Preview release|预览版说明/}).last()
-  if(await preview.isVisible()){await preview.getByRole('button',{name:/^(Continue|继续)$/}).click();await preview.waitFor({state:'hidden'})}
-  const welcome=p.getByRole('dialog').filter({hasText:/Get started|Welcome|开始使用|Configure DeepSeek|配置官方/}).last()
-  if(await welcome.isVisible()){const dismiss=welcome.getByRole('button',{name:/^(Close|Configure later|关闭|稍后配置)$/}).first();if(await dismiss.isVisible())await dismiss.click()}
-  await b(/^Settings$|^设置$|^Account menu$|^账号菜单$|^账户菜单$/).click()
-  const menu=p.getByRole('menuitem',{name:/Settings|设置/}).first(),nav=b(/^Models$|^模型$/)
-  await Promise.race([menu.waitFor({timeout:3000}),nav.waitFor({timeout:3000})]).catch(()=>{})
-  if(await menu.isVisible())await menu.click()
-  await nav.click()
-  const dlg=p.getByRole('dialog').last(),edit=name=>dlg.getByRole('button',{name:new RegExp('^(Edit |编辑 )'+name)}).first()
-  await edit('Azure OpenAI').waitFor();await edit('GitHub Copilot').waitFor()
-  await edit('Azure OpenAI').click()
-  await dlg.locator('[data-pair-primary-route="azure"] [data-pair-azure-shared-flow]').waitFor()
-  view.check()
- }finally{await view.ctx.close()}
+  if(canonical)note('open-context')
+  view=await contextFor(new URL(url).origin)
+  await observeNativeModels(view.p,url,view.check,diagnostics)
+ }catch(error){
+  if(canonical&&!observations.modelsFailure)failure({step:'open-context',code:modelsFailureCode(error),elapsedMs:elapsedMs(contextStarted),visible:null})
+  throw error
+ }finally{
+  if(view){
+   contextStarted=performance.now()
+   if(canonical)note('context-close')
+   try{await view.ctx.close()}catch(error){
+    if(canonical&&!observations.modelsFailure)failure({step:'context-close',code:modelsFailureCode(error),elapsedMs:elapsedMs(contextStarted),visible:null})
+    throw error
+   }
+  }
+ }
 }
 
 async function meetingMetadataAndSkillCatalog(url) {
@@ -585,9 +589,9 @@ try{
  uninstallStep('runtime-marker');if(!canonical){assert.deepEqual(await json(join(runtimeRoot,'pair-community-runtime-owner.json')),{kind:'PAIR-Community-runtime-root',schema:1,ownerBaseSha256:sha(installedBase.toLowerCase()),runtimeRootSha256:sha(runtimeRoot.toLowerCase())});sealed.assertCommunityMarker(join(runtimeRoot,sealed.communityIdentity.runtimeMarker),sealed.communityIdentity.runtimeKind,installedBase,runtimeRoot)}else assert.deepEqual(await json(join(installedBase,'carrier-owner.json')),{kind:'PAIR-local-carrier',schema:1})
  uninstallStep('private-fixture');await assertPrivateFixture();checks.push('actual-web-uninstall-retained-profile-and-removed-shortcut')
  mark('source-unchanged');await verifySource();assert.equal(sha(await readFile(fixtureArg)),docSha);await assertPrivateFixture();isolation[canonical?'foreignFixtureUnchanged':'privateFixtureUnchanged']=true;checks.push('exact-distribution-source-and-fixture-unchanged')
-}catch(e){failure=stage;if(kbProgress)observations.kbFailure=summarizeKbFailure(kbProgress);if(uninstallProgress)observations.uninstallFailure=summarizeUninstallFailure(uninstallProgress);process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
+}catch(e){failure=stage;if(canonical)observations.failedPhaseElapsedMs=elapsedMs(stageStarted);if(kbProgress)observations.kbFailure=summarizeKbFailure(kbProgress);if(uninstallProgress)observations.uninstallFailure=summarizeUninstallFailure(uninstallProgress);process.exitCode=1;console.error('PAIR actual RC3 native candidate gate failed: '+stage)}
 finally{
- if(activeHost)try{await stopHost()}catch{observations.normalCleanupUnconfirmed=true;process.exitCode=1;failure??='normal-cleanup'}
+ if(activeHost)try{await stopHost(canonical?'failure-cleanup':stage)}catch{observations.normalCleanupUnconfirmed=true;process.exitCode=1;failure??='normal-cleanup'}
  if(browser)await browser.close().catch(()=>{})
  if(browserTraffic){observations.browserTraffic=browserTraffic.snapshot();if(!failure)try{assertCanonicalGTraffic(observations.browserTraffic)}catch{failure='browser-traffic-observation';process.exitCode=1}}
  const result={kind:canonical?'PAIR-actual-canonical-windows-product-candidate-lifecycle':'PAIR-actual-rc3-windows-standard-profile-lifecycle',sourceRevision:descriptor.release.pair,manifestSha256:descriptor.release.manifestSha256,archiveSha256:descriptor.release.archiveSha256,checks,timings,observations,failedPhase:failure,releaseQualified:false,enterpriseQualified:false}
