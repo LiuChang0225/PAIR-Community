@@ -1388,10 +1388,16 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
        const presetFibers=registrationGroup.presetGroup.rows.flatMap(row=>row.fibers)
        const llmDeps=provision('llm').dependents
        const earlySettings=settingsScopes.flatMap(row=>row.fibers).filter(fiber=>fixed.provider.fibers.includes(fiber))
-       const earlier=[...earlySettings,sessionRoot.root]
-       verify(earlySettings.length===1&&llmDeps.includes(earlySettings[0])&&llmDeps.includes(sessionRoot.root),'earlier-model-consumers')
-       const modelDeps=[fixed.settings,fixed.titleProvider,fixed.auxiliary,fixed.agentLoop,fixed.checkpoint,fixed.provider].flatMap(row=>row.fibers).filter(fiber=>!earlier.includes(fiber))
-       verify(llmDeps.every(fiber=>presetFibers.includes(fiber)||modelDeps.includes(fiber)||earlier.includes(fiber))&&llmDeps.filter(fiber=>presetFibers.includes(fiber)).length===5&&llmDeps.filter(fiber=>modelDeps.includes(fiber)).length===9&&llmDeps.filter(fiber=>earlier.includes(fiber)).length===2,'llm-dependency-roster')
+       if(productGate){
+        const consumers=inspectNativeCanonicalModelConsumers({ctx,originalSymbol,fixed,earlySettings,sessionRoot:sessionRoot.root,llmProvision:provision('llm'),settingsProvision:provision('settings'),modelControllerProvision:provision('modelController'),presetFibers,productFibers})
+        verify(consumers.earlier,'earlier-model-consumers')
+        verify(consumers.roster,'llm-dependency-roster')
+       }else{
+        const earlier=[...earlySettings,sessionRoot.root]
+        verify(earlySettings.length===1&&llmDeps.includes(earlySettings[0])&&llmDeps.includes(sessionRoot.root),'earlier-model-consumers')
+        const modelDeps=[fixed.settings,fixed.titleProvider,fixed.auxiliary,fixed.agentLoop,fixed.checkpoint,fixed.provider].flatMap(row=>row.fibers).filter(fiber=>!earlier.includes(fiber))
+        verify(llmDeps.every(fiber=>presetFibers.includes(fiber)||modelDeps.includes(fiber)||earlier.includes(fiber))&&llmDeps.filter(fiber=>presetFibers.includes(fiber)).length===5&&llmDeps.filter(fiber=>modelDeps.includes(fiber)).length===9&&llmDeps.filter(fiber=>earlier.includes(fiber)).length===2,'llm-dependency-roster')
+       }
        verify(exact(provision('agentDefaultModel').dependents,[provision('modelController').owner,sessionRoot.root])&&provision('permissionPresets').dependents.length===0,'default-permission-dependents')
        // No opaque new provision root inside this selected known graph.
        const serviceNames=(row,names)=>verify(exact(row.services.map(x=>x.name),names),'service-roster')
@@ -2127,6 +2133,36 @@ export function inspectNativeCanonicalProviderSources({ctx,llm,providerRoot,sour
    registry.published?.before instanceof Map&&registry.published.before.size===0&&
    registry.published?.after instanceof Map&&registry.published.after.size===0
  }catch{return false}
+}
+
+/** Canonical native Provider is not the historical qualification fixture
+ * which inherited explicit Loader llm/credentials injection into children.
+ * Its settings presentation is a real, earlier Settings-only consumer;
+ * preserve the exact native dependency edges and original retirement order. */
+export function inspectNativeCanonicalModelConsumers({ctx,originalSymbol,fixed,earlySettings,sessionRoot,llmProvision,settingsProvision,modelControllerProvision,presetFibers,productFibers}){
+ let earlier=false
+ const fail=()=>({earlier,roster:false})
+ try{
+  const orig=x=>x?.[originalSymbol]??x,exact=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&a.every(x=>b.includes(x))
+  const active=f=>f?.uid!=null&&f.state===2
+  const liveImpl=(row,name)=>row?.name===name&&active(row.owner)&&orig(row.impl.ctx.fiber)===row.owner&&row.impl===orig(ctx.reflect).store[row.key]&&orig(row.impl.value)===row.instance&&orig(ctx.get(name))===row.instance
+  const edge=(fiber,row)=>active(fiber)&&fiber.committed?.[row.name]===row.impl&&row.dependents.includes(fiber)&&row.impl.dependents.has(fiber)
+  const liveDeps=row=>productFibers instanceof Set&&exact(row.dependents,[...row.impl.dependents].map(orig).filter(f=>!productFibers.has(f)))
+  const {provider}=fixed,root=provider.root,child=earlySettings[0]
+  if(!liveImpl(llmProvision,'llm')||!liveImpl(settingsProvision,'settings')||!liveImpl(modelControllerProvision,'modelController')||!liveDeps(settingsProvision)||
+   earlySettings.length!==1||!active(root)||!provider.fibers.includes(child)||orig(child.parent.fiber)!==root||orig(child.entry)!==orig(root.entry)||
+   !exact(Object.keys(child.committed??{}),['settings'])||!edge(child,settingsProvision)||llmProvision.dependents.includes(child)||llmProvision.impl.dependents.has(child)||
+   !edge(sessionRoot,llmProvision)||!edge(root,llmProvision)||!exact(provider.fibers.filter(f=>llmProvision.impl.dependents.has(f)),[root]))return fail()
+  // The original native configure() child is retired by Settings, not
+  // counted or closed as another LLM consumer. No other injected child may
+  // masquerade as one of the six explicitly named model consumers.
+  earlier=true
+  const modelController=modelControllerProvision.owner
+  if(!fixed.settings.fibers.includes(modelController))return fail()
+  const model=[modelController,fixed.titleProvider.root,fixed.auxiliary.root,fixed.agentLoop.root,fixed.checkpoint.root,root]
+  const deps=llmProvision.dependents,preset=deps.filter(fiber=>presetFibers.includes(fiber))
+  return {earlier,roster:liveDeps(llmProvision)&&exact(deps,[sessionRoot,...model,...preset])&&preset.length===5&&deps.every(fiber=>edge(fiber,llmProvision))}
+ }catch{return fail()}
 }
 
 /** Read-only exact selected native terminal owner proof. The mounted

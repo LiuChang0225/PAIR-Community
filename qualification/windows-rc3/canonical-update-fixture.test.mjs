@@ -481,3 +481,46 @@ test('canonical provider qualification distinguishes cold dormant from active an
  root.state=1;assert(!check());root.state=2;assert(check())
  root.uid=null;assert(!check())
 })
+
+test('canonical model consumers bind the Settings-only presentation and each exact native LLM dependency',async()=>{
+ const {inspectNativeCanonicalModelConsumers:inspect}=await import('../../distribution/enterprise-update/native-admission.mjs')
+ // Closed controlled topology; original native Profile/Loader, Provider and
+ // five actual reduced preset generations are independently exercised.
+ const originalSymbol=Symbol.for('cordis.original'),fiber=(entry={})=>({entry,state:2,uid:1,committed:{}}),store={},instances={}
+ const row=(name,owner=fiber())=>{
+  const key=Symbol(name),instance=instances[name]={},impl=store[key]={ctx:{fiber:owner},value:instance,dependents:new Set()}
+  return {key,name,owner,impl,instance,dependents:[]}
+ }
+ const llmProvision=row('llm'),settingsProvision=row('settings'),modelControllerProvision=row('modelController')
+ const attach=(consumer,provision)=>{consumer.committed[provision.name]=provision.impl;provision.impl.dependents.add(consumer);provision.dependents.push(consumer)}
+ const scope=()=>{const root=fiber();return {root,fibers:[root]}}
+ const fixed={provider:scope(),settings:scope(),titleProvider:scope(),auxiliary:scope(),agentLoop:scope(),checkpoint:scope()}
+ const root=fixed.provider.root,child=fiber(root.entry);child.parent={fiber:root}
+ fixed.provider.fibers.push(child);fixed.settings.fibers.push(modelControllerProvision.owner)
+ const sessionRoot=fiber(),presetFibers=Array.from({length:5},()=>fiber())
+ const model=[modelControllerProvision.owner,fixed.titleProvider.root,fixed.auxiliary.root,fixed.agentLoop.root,fixed.checkpoint.root,root]
+ attach(child,settingsProvision);for(const consumer of [sessionRoot,...model,...presetFibers])attach(consumer,llmProvision)
+ const opts={ctx:{get:name=>instances[name],reflect:{store}},originalSymbol,fixed,earlySettings:[child],sessionRoot,llmProvision,settingsProvision,modelControllerProvision,presetFibers,productFibers:new Set()}
+ const check=(override={})=>inspect({...opts,...override})
+ assert.deepEqual(check(),{earlier:true,roster:true})
+ for(const earlySettings of [[],[child,child],[root],[fiber(root.entry)]])assert(!check({earlySettings}).earlier)
+ const parent=child.parent;child.parent={fiber:fiber()};assert(!check().earlier);child.parent=parent
+ const entry=child.entry;child.entry={};assert(!check().earlier);child.entry=entry
+ for(const state of [0,1,3,4]){child.state=state;assert(!check().earlier)}child.state=2
+ child.committed.llm=llmProvision.impl;assert(!check().earlier);delete child.committed.llm
+ child.committed.settings={};assert(!check().earlier);child.committed.settings=settingsProvision.impl
+ assert(!check({sessionRoot:fiber()}).earlier)
+ assert(!check({presetFibers:presetFibers.slice(1)}).roster)
+ for(const consumer of [...model,...presetFibers]){
+  assert(!check({llmProvision:{...llmProvision,dependents:llmProvision.dependents.filter(x=>x!==consumer)}}).roster)
+  const previous=consumer.committed.llm;consumer.committed.llm={};assert(!check().roster);consumer.committed.llm=previous
+ }
+ for(const deps of [[...llmProvision.dependents,child],[...llmProvision.dependents,root]])assert(!check({llmProvision:{...llmProvision,dependents:deps}}).roster)
+ const foreign=fiber();foreign.committed.llm=llmProvision.impl;llmProvision.impl.dependents.add(foreign)
+ assert(!check().roster) // actual live inverse edge is newer than captured roster
+ assert(!check({llmProvision:{...llmProvision,dependents:[...llmProvision.dependents,foreign]}}).roster)
+ llmProvision.impl.dependents.delete(foreign)
+ const original=instances.llm;instances.llm={};assert(!check().earlier);instances.llm=original
+ const settingImpl=store[settingsProvision.key];store[settingsProvision.key]={};assert(!check().earlier);store[settingsProvision.key]=settingImpl
+ assert.deepEqual(check(),{earlier:true,roster:true})
+})
