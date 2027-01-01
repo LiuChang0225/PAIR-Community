@@ -97,8 +97,9 @@ export function observedPanelValue(path,value){
   const n=value.readMetrics?.[key]
   return typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER&&(key==='elapsedMs'||Number.isSafeInteger(n))?[[key,n]]:[]
  }))
- return {action:path.slice(path.lastIndexOf('/')+1),phase:value.phase,releaseIdentity:value.releaseIdentity,generation:value.generation,
-  attemptId:value.attemptId,stageGeneration:value.stageGeneration,carrierGeneration:value.carrierGeneration,
+ const action=path.slice(path.lastIndexOf('/')+1),arm=action==='handoff-arm'&&value.phase==='armed'&&uuid(value.grant?.attemptId)&&uuid(value.grant?.stageGeneration)&&releaseDigest(value.grant?.releaseIdentity)?value.grant:undefined
+ return {action,phase:value.phase,releaseIdentity:action==='handoff-arm'?arm?.releaseIdentity:value.releaseIdentity,generation:value.generation,
+  attemptId:action==='handoff-arm'?arm?.attemptId:value.attemptId,stageGeneration:action==='handoff-arm'?arm?.stageGeneration:value.stageGeneration,carrierGeneration:value.carrierGeneration,
   metadataVerified:value.metadataVerified,stageVerified:value.stageVerified,plannedHandoffQualification:value.plannedHandoffQualification,
   ...typeof value.nativeOwnerRosterReady==='boolean'?{nativeOwnerRosterReady:value.nativeOwnerRosterReady}:{},...typeof value.nativeKbOwnerMissing==='boolean'?{nativeKbOwnerMissing:value.nativeKbOwnerMissing}:{},
   ended:value.ended,finalReadEligible:value.finalReadEligible,finalReadAccepted:value.finalReadAccepted,successorQualification:value.successorQualification,
@@ -118,11 +119,13 @@ export function assertObservedHandoff({events,fixture,scenario}) {
  const terminal=events.filter(x=>x.action==='handoff-status'&&x.phase==='terminal'&&x.ended===true&&x.finalReadAccepted===true&&x.successorQualification===true)
  assert.equal(terminal.length,1,'One actual native final-read/closed owner receipt required')
  const expected=scenario==='rollback'?'rolled-back':'ready'
- const successor=events.find(x=>x.action==='handoff-successor-status'&&x.phase===expected&&x.stageGeneration===staged.generation&&x.releaseIdentity===fixture.releaseIdentity)
- assert(successor&&uuid(successor.attemptId)&&uuid(successor.carrierGeneration)&&successor.installAuthorized===false)
- // Native old handoff status may expose attempt only inside a grant; don't
- // extract or persist opaque authority material. Successor matches native
- // UI's own exact attempt/stage/release checks before it autonomously reloads.
+ const arms=events.filter(x=>x.action==='handoff-arm'&&x.phase==='armed'),successors=events.filter(x=>x.action==='handoff-successor-status')
+ assert.equal(arms.length,1);const arm=arms[0]
+ assert(uuid(arm.attemptId)&&arm.stageGeneration===staged.generation&&arm.releaseIdentity===fixture.releaseIdentity)
+ assert.equal(successors.length,1);const successor=successors[0]
+ assert(successor.phase===expected&&successor.attemptId===arm.attemptId&&successor.stageGeneration===staged.generation&&successor.releaseIdentity===fixture.releaseIdentity&&uuid(successor.carrierGeneration)&&successor.installAuthorized===false)
+ // Only the three read-only arm correlation fields are retained, never the
+ // grant or its stream/peer authority. The successor must match all three.
  return {phase:expected,generation:staged.generation,attemptId:successor.attemptId,carrierGeneration:successor.carrierGeneration,
   changedBytes:staged.totalBytes,finalReadAccepted:true}
 }
@@ -249,6 +252,11 @@ export function createStagedOwnerObservation(){
   }
  })
 }
+const postClickReasons=new Set(['successor-observer-unavailable','carrier-completion','completion-identity','completion-digest','autonomous-reload','successor-response','handoff-receipts','final-read-http','completion-phase','wire-terminal','selected-draft','retained-meeting','retained-primary','no-send','successor-owner','cold-owner','cold-browser'])
+export function classifyNativePostClickFailure(message){
+ for(const reason of postClickReasons)if(message==='Native post-click evidence: '+reason)return message
+}
+export function nativePostClickFailure(reason){return postClickReasons.has(reason)?'Native post-click evidence: '+reason:undefined}
 const preClickReasons=new Set(['owner-response-unconfirmed','owner-roster-not-ready','kb-not-ready','kb-status-unconfirmed','authority-unconfirmed'])
 export function nativePreClickFailure(reason){return preClickReasons.has(reason)?'Native pre-click evidence: '+reason:undefined}
 const demandPreClick=(reason)=>{const code=nativePreClickFailure(reason);if(code)throw Error(code)}
@@ -257,13 +265,98 @@ export function classifyNativePreClickFailure(message){
 }
 
 
-async function openContext({chromium,browserExe,userData,url}){
+
+// Observe only the existing successor request. Chromium's durable Network
+// payload buffer survives the native client's immediate location.reload();
+// ordinary Playwright response.json may lose that body at navigation.
+// This neither intercepts traffic nor changes page JS, response or timing.
+const successorPath='/api/pair-enterprise-update-qualification/handoff-successor-status'
+const exactKeys=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===keys.slice().sort().join('|')
+const releaseDigest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
+const successorBinding=v=>exactKeys(v,['attemptId','stageGeneration','releaseIdentity'])&&uuid(v.attemptId)&&uuid(v.stageGeneration)&&releaseDigest(v.releaseIdentity)
+const successorBody=(v,b)=>exactKeys(v,['phase','attemptId','stageGeneration','releaseIdentity','carrierGeneration','installAuthorized'])&&['ready','rolled-back'].includes(v.phase)&&
+ v.attemptId===b.attemptId&&v.stageGeneration===b.stageGeneration&&v.releaseIdentity===b.releaseIdentity&&uuid(v.carrierGeneration)&&v.installAuthorized===false
+export function createSuccessorNetworkObservation(origin,readBody){
+ const target=origin+successorPath,rows=new Map(),successful=[];let invalid=false,requests=0,failures=0,reloadObserved=false,reloadBody,armed=false
+ const bounded=n=>Math.min(256,n+1)
+ function request(event){
+  const r=event?.request;if(r?.url!==target||r.method!=='POST'){if(rows.has(event?.requestId))invalid=true;return}
+  if(!armed||reloadObserved){invalid=true;return}
+  requests=bounded(requests)
+  const id=event.requestId
+  if(typeof id!=='string'||id.length>128||rows.size>=256||rows.has(id)||requests>=256||event.redirectResponse){invalid=true;return}
+  let binding
+  try{if(typeof r.postData==='string'&&r.postData.length<=512){const v=JSON.parse(r.postData);if(successorBinding(v))binding=v}}catch{}
+  if(!binding){invalid=true;return}
+  rows.set(id,{binding,status:null,finished:false})
+ }
+ function response(event){
+  const row=rows.get(event?.requestId)
+  if(!row)return
+  if(row.failed||row.status!==null||event.response?.url!==target||!Number.isInteger(event.response?.status)){invalid=true;return}
+  row.status=event.response.status
+  if(row.status===200){
+   if(successful.length){invalid=true;return}
+   const promise=Promise.withResolvers();row.result=promise;successful.push(promise.promise)
+  }
+ }
+ async function finished(event){
+  const id=event?.requestId,row=rows.get(id)
+  if(!row)return
+  if(row.failed||row.finished||row.status===null){invalid=true;return}
+  row.finished=true
+  if(row.status!==200)return
+  try{
+   const data=await readBody(id)
+   if(typeof data?.body!=='string'||data.body.length>4096||typeof data.base64Encoded!=='boolean')throw Error('unconfirmed')
+   const raw=data.base64Encoded?Buffer.from(data.body,'base64'):Buffer.from(data.body)
+   if(raw.length>4096)throw Error('unconfirmed')
+   const value=JSON.parse(raw.toString('utf8'))
+   if(!successorBody(value,row.binding))throw Error('unconfirmed')
+   row.result.resolve(observedPanelValue(successorPath,value))
+  }catch{invalid=true;row.result?.resolve(undefined)}
+ }
+ function failed(event){
+  const row=rows.get(event?.requestId);if(!row)return
+  row.failed=true;failures=bounded(failures);if(row.status===200){invalid=true;row.result?.resolve(undefined)}
+ }
+ return Object.freeze({request,response,finished,failed,
+  arm(){if(armed)invalid=true;else armed=true},
+  markReload(){if(!armed)return;if(reloadObserved){invalid=true;return}reloadObserved=true;if(successful.length===1)reloadBody=successful[0]},
+  async atReload(timeoutMs=2000){
+   // Snapshot only the already-observed successful header, not future
+   // responses. No body may be supplied by a request after navigation.
+   if(invalid||!reloadObserved||!reloadBody||successful.length!==1)return undefined
+   const body=reloadBody;let timer
+   try{const value=await Promise.race([body,new Promise(resolve=>{timer=setTimeout(resolve,timeoutMs)})]);return !invalid&&value?value:undefined}
+   finally{clearTimeout(timer)}
+  },snapshot:()=>({requests,successfulHeaders:successful.length,failures,invalid})
+ })
+}
+export async function observeSuccessorNetwork(ctx,p,origin){
+ const session=await ctx.newCDPSession(p)
+ // The pinned Chromium protocol supports durable messages. If unavailable
+ // fail qualification, never silently fall back to an incomplete observer.
+ await session.send('Network.enable',{maxPostDataSize:512,maxTotalBufferSize:1024*1024,maxResourceBufferSize:4096,enableDurableMessages:true})
+ const observed=createSuccessorNetworkObservation(origin,id=>session.send('Network.getResponseBody',{requestId:id}))
+ // Navigation and response headers share this CDP session's ordering.
+ // The independent Playwright navigation/mux check remains unchanged.
+ await session.send('Page.enable')
+ session.on('Page.frameNavigated',event=>{if(!event.frame?.parentId)observed.markReload()})
+ session.on('Network.requestWillBeSent',observed.request);session.on('Network.responseReceived',observed.response)
+ session.on('Network.loadingFinished',event=>{void observed.finished(event)});session.on('Network.loadingFailed',observed.failed)
+ return observed
+}
+
+async function openContext({chromium,browserExe,userData,url,observeSuccessor=false}){
  const origin=new URL(url).origin
  assert(/^http:\/\/127\.0\.0\.1:[1-9]\d*$/.test(origin))
  const ctx=await chromium.launchPersistentContext(userData,{headless:true,executablePath:browserExe,chromiumSandbox:true,
   args:['--disable-background-networking','--disable-sync','--disk-cache-size=1048576','--media-cache-size=1048576'],
   viewport:{width:1440,height:900},locale:'en-US',serviceWorkers:'block'})
  const p=ctx.pages()[0]??await ctx.newPage();p.setDefaultTimeout(60000)
+ let successorNetwork
+ try{if(observeSuccessor)successorNetwork=await observeSuccessorNetwork(ctx,p,origin)}catch{await ctx.close();throw Error('Native post-click evidence: successor-observer-unavailable')}
  const events=[],stagedOwner=createStagedOwnerObservation(),snapshots=new Map(),sendObserver=createNativeSendObserver(),handoffWire=createNativeHandoffWireObservation(),handoffHttp=createNativeHandoffHttpObservation(),statusHttp=createNativeStatusHttpObservation();let remote=0,physical=0,navigations=0,pageErrors=0
  const handoffAction=request=>{
   const u=new URL(request.url()),action=u.pathname.slice(u.pathname.lastIndexOf('/')+1)
@@ -297,7 +390,7 @@ async function openContext({chromium,browserExe,userData,url}){
  })
  p.on('response',r=>{
   const u=new URL(r.url())
-  if(u.origin!==origin||!u.pathname.startsWith('/api/pair-enterprise-update-qualification/'))return
+  if(u.origin!==origin||!u.pathname.startsWith('/api/pair-enterprise-update-qualification/')||u.pathname===successorPath)return
   const action=handoffAction(r.request())
   if(ordinaryStatus(r.request()))statusHttp.response(r.status())
   if(!r.ok()&&!action)return
@@ -308,7 +401,7 @@ async function openContext({chromium,browserExe,userData,url}){
   if(r.ok())stagedOwner.observe(u.pathname.slice(u.pathname.lastIndexOf('/')+1),body)
  })
  const stats=()=>({remote,sends:sendObserver.count(),physical,navigations})
- return {ctx,p,origin,events,stagedOwner,snapshots,stats,handoffWire,handoffHttp,statusHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
+ return {ctx,p,origin,events,successorNetwork,stagedOwner,snapshots,stats,handoffWire,handoffHttp,statusHttp,pageErrors:()=>pageErrors,check(){assert.equal(remote,0,'Unexpected nonlocal request');assert.equal(sendObserver.count(),0,'Unexpected model send/replay')}}
 }
 async function openNative(view,url){
  const p=view.p
@@ -397,8 +490,8 @@ async function seedNative(view,profile,cwd){
 }
 
 export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,profile,cwd,fixture,scenario,waitUpdateComplete}){
- const view=await openContext({chromium,browserExe,userData,url})
- let readiness,dialog,pageErrorsBeforeClick
+ const view=await openContext({chromium,browserExe,userData,url,observeSuccessor:true})
+ let readiness,dialog,pageErrorsBeforeClick,proofStage='pre-click'
  try{
   await openNative(view,url)
   const seeded=await seedNative(view,profile,cwd)
@@ -433,7 +526,7 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   if(authority!==true)demandPreClick('authority-unconfirmed')
   const before=view.stats();pageErrorsBeforeClick=view.pageErrors()
   const wireAtClick=view.handoffWire.snapshot(seeded.session.id)
-  view.handoffWire.seal()
+  view.handoffWire.seal();view.successorNetwork.arm()
   readiness={...wireAtClick,buttonEnabled:true,enabledBeforeReady:!wireAtClick.ready}
   console.log('PAIR native browser restart readiness '+JSON.stringify(readiness))
   // Do not wait for extra source readiness or force/retry the button.
@@ -445,23 +538,27 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   const started=await until(()=>view.handoffHttp.result('handoff-start'),22000,'native handoff-start request/response')
   assert(started.status===200&&started.phase==='starting','Original native handoff-start refused or failed')
   console.log('PAIR native browser handoff first stages '+JSON.stringify(view.handoffHttp.snapshot()))
-  const completion=await waitUpdateComplete()
-  await until(()=>view.stats().navigations>before.navigations&&view.stats().physical>before.physical,145000,'native autonomous browser reload')
+  proofStage='carrier-completion';const completion=await waitUpdateComplete()
+  proofStage='autonomous-reload';await until(()=>view.stats().navigations>before.navigations&&view.stats().physical>before.physical,145000,'native autonomous browser reload')
   assert.equal(new URL(p.url()).origin,view.origin,'Native successor must preserve origin')
-  const observed=assertObservedHandoff({events:view.events,fixture,scenario})
-  const finalReadHttp=view.handoffHttp.snapshot()['handoff-final-read'];assert.equal(finalReadHttp.requests,1,'One original final read request only');assert.equal(finalReadHttp.networkFailures,0);assert.deepEqual(finalReadHttp.responses,[{status:200,phase:'terminal'}])
-  assert.equal(completion.phase,observed.phase)
-  const wireTerminal=view.handoffWire.terminal();assert(wireTerminal.confirmed&&wireTerminal.plannedEnds===wireAtClick.activeStreams&&wireTerminal.finalEnds===3,'Actual planned native physical end proof incomplete');console.log('PAIR native planned source terminal '+JSON.stringify(wireTerminal))
-  await assertSession(view,seeded.session,before.physical+1,true)
-  await verifyMeeting(view,profile,seeded.record)
+  proofStage='successor-response';const successor=await view.successorNetwork.atReload();assert(successor);view.events.push(successor)
+  proofStage='handoff-receipts';const observed=assertObservedHandoff({events:view.events,fixture,scenario})
+  proofStage='final-read-http';const finalReadHttp=view.handoffHttp.snapshot()['handoff-final-read'];assert.equal(finalReadHttp.requests,1,'One original final read request only');assert.equal(finalReadHttp.networkFailures,0);assert.deepEqual(finalReadHttp.responses,[{status:200,phase:'terminal'}])
+  proofStage='completion-phase';assert.equal(completion.phase,observed.phase)
+  proofStage='wire-terminal';const wireTerminal=view.handoffWire.terminal();assert(wireTerminal.confirmed&&wireTerminal.plannedEnds===wireAtClick.activeStreams&&wireTerminal.finalEnds===3,'Actual planned native physical end proof incomplete');console.log('PAIR native planned source terminal '+JSON.stringify(wireTerminal))
+  proofStage='selected-draft';await assertSession(view,seeded.session,before.physical+1,true)
+  proofStage='retained-meeting';await verifyMeeting(view,profile,seeded.record)
   console.log('PAIR native browser: actual selected draft and retained native bytes')
-  assert.deepEqual(sessionWitness(profile,seeded.session.id),seeded.session.primary)
+  proofStage='retained-primary';assert.deepEqual(sessionWitness(profile,seeded.session.id),seeded.session.primary)
   assert.deepEqual(sessionWitness(profile,seeded.session.companionId),seeded.session.companion)
-  view.check()
+  proofStage='no-send';view.check()
   return {seeded,origin:view.origin,observed,automaticReload:true,sameOriginDraft:true,noSend:true,physicalConnections:view.stats().physical}
  }catch(e){
   const planned=dialog?classifyVisiblePlannedStatus(await dialog.getByRole('status').allTextContents().catch(()=>[])):'not-visible'
-  console.error('PAIR native browser update proof incomplete '+JSON.stringify({stats:view.stats(),events:view.events.slice(-20),readiness:readiness??null,handoff:view.handoffHttp.snapshot(),statusHttp:view.statusHttp.snapshot(),planned,pageErrors:view.pageErrors(),pageErrorsAfterClick:pageErrorsBeforeClick===undefined?null:view.pageErrors()-pageErrorsBeforeClick}))
+  console.error('PAIR native browser update proof incomplete '+JSON.stringify({proofStage,successorNetwork:view.successorNetwork.snapshot(),stats:view.stats(),events:view.events.slice(-20),readiness:readiness??null,handoff:view.handoffHttp.snapshot(),statusHttp:view.statusHttp.snapshot(),planned,pageErrors:view.pageErrors(),pageErrorsAfterClick:pageErrorsBeforeClick===undefined?null:view.pageErrors()-pageErrorsBeforeClick}))
+  // Preserve original explicit terminal/deadline reasons; only otherwise
+  // unclassified assertions get a fixed non-sensitive stage category.
+  if(nativePostClickFailure(proofStage)&&!classifyNativePostClickFailure(e?.message)&&!['Native Carrier reversible refusal: unsupported-participant','Native Carrier reversible refusal: admission-drain-failed','Native Carrier stop unknown: native-dispose-unconfirmed','Native Carrier post-stop blocked','Native Carrier post-stop unknown'].includes(e?.message)&&!e?.message?.startsWith('Native browser deadline: '))throw Error(nativePostClickFailure(proofStage))
   throw e
  }finally{await view.ctx.close()}
 }

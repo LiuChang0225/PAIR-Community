@@ -1703,7 +1703,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "4ab2b4ff9613f7226d30e6221e0476245d1485eee60355454bbd8a150294b5c2"
+      "sha256": "552a1b8bb2bb2c2bde60c3c42ad1d06fd007bdc4079658ed4fb1b4e48039a7e7"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",
@@ -1711,7 +1711,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
-      "sha256": "38f47c52c9bdc95ea12472a970c4b5ea61c19979ce46a9140aeec1dfe0165d12"
+      "sha256": "e41d604636f3164480e3a5148be76328e9e6ca6ed460cd11edd0e1e7c9b3e075"
     }
   ]
 }

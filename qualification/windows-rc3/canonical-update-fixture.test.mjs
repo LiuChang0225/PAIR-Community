@@ -31,7 +31,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,createNativeStatusHttpObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,createNativeStatusHttpObservation,createSuccessorNetworkObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -40,7 +40,7 @@ function observation(phase){
   {action:'notice',phase:'detected',releaseIdentity:f.releaseIdentity,metadataVerified:true},
   {action:'prepare-detected',phase:'staged',releaseIdentity:f.releaseIdentity,generation:u1,stageVerified:true,plannedHandoffQualification:true,
    installAuthorized:false,changed:[{id:f.target.id,version:f.target.version,oldVersion:f.prior.version,bytes:1234}],totalBytes:1234},
-  {action:'handoff-start',phase:'starting'}, {action:'handoff-status',phase:'finalizing',ended:true,finalReadEligible:true,installAuthorized:false}, {action:'handoff-status',phase:'terminal',ended:true,finalReadAccepted:true,successorQualification:true},
+  {action:'handoff-arm',phase:'armed',attemptId:u2,stageGeneration:u1,releaseIdentity:f.releaseIdentity}, {action:'handoff-start',phase:'starting'}, {action:'handoff-status',phase:'finalizing',ended:true,finalReadEligible:true,installAuthorized:false}, {action:'handoff-status',phase:'terminal',ended:true,finalReadAccepted:true,successorQualification:true},
   {action:'handoff-successor-status',phase,stageGeneration:u1,releaseIdentity:f.releaseIdentity,attemptId:u2,carrierGeneration:u3,installAuthorized:false}
  ]
 }
@@ -56,18 +56,46 @@ test('observer requires the original actual panel sequence, pinned one-change ta
   const events=observation(phase),input={events,fixture:observedFixture,scenario}
   assert.equal(assertObservedHandoff(input).phase,phase)
   assert.throws(()=>assertObservedHandoff({...input,events:events.slice(0,-1)}))
-  assert.throws(()=>assertObservedHandoff({...input,events:[...events,events[2]]}))
-  assert.throws(()=>assertObservedHandoff({...input,events:events.filter(x=>x.phase!=='finalizing')}));assert.throws(()=>assertObservedHandoff({...input,events:[...events,events[3]]}))
+  assert.throws(()=>assertObservedHandoff({...input,events:[...events,events.find(x=>x.action==='handoff-start')]}))
+  assert.throws(()=>assertObservedHandoff({...input,events:events.filter(x=>x.phase!=='finalizing')}));assert.throws(()=>assertObservedHandoff({...input,events:[...events,events.find(x=>x.phase==='finalizing')]}))
   assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='prepare-detected'?{...x,plannedHandoffQualification:false}:x)}))
   assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-status'?{...x,finalReadAccepted:false}:x)}))
   assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-successor-status'?{...x,releaseIdentity:'b'.repeat(64)}:x)}))
   assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-successor-status'?{...x,phase:phase==='ready'?'rolled-back':'ready'}:x)}))
+  assert.throws(()=>assertObservedHandoff({...input,events:events.map(x=>x.action==='handoff-successor-status'?{...x,attemptId:u3}:x)}))
+  assert.throws(()=>assertObservedHandoff({...input,events:[...events,events.at(-1)]}))
  }
+})
+test('successor durable network observer requires original exact request/header/body and never accepts future or malformed evidence',async()=>{
+ const origin='http://127.0.0.1:1111',url=origin+'/api/pair-enterprise-update-qualification/handoff-successor-status'
+ const binding={attemptId:u2,stageGeneration:u1,releaseIdentity:observedFixture.releaseIdentity},body={phase:'ready',...binding,carrierGeneration:u3,installAuthorized:false}
+ const request=(id='1',body=binding)=>({requestId:id,request:{method:'POST',url,postData:JSON.stringify(body)}})
+ const response=(id='1',status=200)=>({requestId:id,response:{url,status}})
+ for(const phase of ['ready','rolled-back']){
+  const o=createSuccessorNetworkObservation(origin,async()=>({body:JSON.stringify({...body,phase}),base64Encoded:false}))
+  o.arm();o.request(request());o.response(response());o.markReload();await o.finished({requestId:'1'})
+  assert.equal((await o.atReload()).phase,phase);assert.deepEqual(o.snapshot(),{requests:1,successfulHeaders:1,failures:0,invalid:false})
+ }
+ const neg=async(mutator,output=body)=>{
+  const o=createSuccessorNetworkObservation(origin,async()=>({body:JSON.stringify(output),base64Encoded:false}))
+  o.arm();await mutator(o);assert.equal(await o.atReload(5),undefined)
+ }
+ for(const bad of [{...body,attemptId:u1},{...body,stageGeneration:u2},{...body,releaseIdentity:'b'.repeat(64)},{...body,installAuthorized:true},{...body,raw:'SECRET'},{...body,phase:'waiting'}])await neg(async o=>{o.request(request());o.response(response());o.markReload();await o.finished({requestId:'1'})},bad)
+ await neg(async o=>{o.markReload();o.request(request());o.response(response());await o.finished({requestId:'1'})}) // no future response
+ await neg(async o=>{o.request(request('1',{...binding,raw:'SECRET'}));o.response(response());o.markReload()})
+ await neg(async o=>{o.request(request());o.response(response());o.request(request('2'));o.response(response('2'));o.markReload();await o.finished({requestId:'1'})})
+ await neg(async o=>{o.request(request());o.response(response());o.markReload();o.failed({requestId:'1'})})
+ await neg(async o=>{o.request(request());o.response(response());o.markReload()}) // no completed body
+ await neg(async o=>{o.request(request());o.response(response('1',409));o.markReload();await o.finished({requestId:'1'})})
+ await neg(async o=>{o.request(request());o.failed({requestId:'1'});o.response(response());o.markReload();await o.finished({requestId:'1'})})
+ await neg(async o=>{o.request(request());o.response(response());o.markReload();o.request(request('2'));await o.finished({requestId:'1'})})
 })
 test('browser observation never retains raw grant or bootstrap URL, cold draft scopes origin',()=>{
  const observed=observedPanelValue('/api/pair-enterprise-update-qualification/handoff-status',{phase:'terminal',finalReadAccepted:true,grant:{secret:'never retain'},url:'http://loopback/?token=never',rawBody:'never'})
  assert.equal(observed.action,'handoff-status');assert.equal(observed.finalReadAccepted,true)
  assert(!/grant|secret|token=|rawBody/.test(JSON.stringify(observed)))
+ const arm=observedPanelValue('/api/pair-enterprise-update-qualification/handoff-arm',{phase:'armed',grant:{attemptId:{secret:'never'},stageGeneration:'secret',releaseIdentity:'secret'},attemptId:'secret',releaseIdentity:'secret',stageGeneration:'secret'})
+ assert(!JSON.stringify(arm).includes('secret'))
  assert.equal(sameOriginDraftScope('http://127.0.0.1:1111','http://127.0.0.1:1111'),'same-origin-required')
  assert.equal(sameOriginDraftScope('http://127.0.0.1:1111','http://127.0.0.1:2222'),'unverified-different-origin')
 })

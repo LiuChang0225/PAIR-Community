@@ -8,7 +8,7 @@ import {existsSync,lstatSync,readFileSync,realpathSync,writeFileSync} from 'node
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {qualificationSlot,prepareHostedUpdateFixture} from './canonical-update-fixture.mjs'
-import {runNativeUpdateBrowser,verifyNativeColdBrowser,until,createCarrierUpdateHandoffObservation,classifyNativePreClickFailure} from './canonical-update-browser.mjs'
+import {runNativeUpdateBrowser,verifyNativeColdBrowser,until,createCarrierUpdateHandoffObservation,classifyNativePreClickFailure,classifyNativePostClickFailure,nativePostClickFailure} from './canonical-update-browser.mjs'
 import {createStartupObserver,currentExitReceipt,observeStartupExitReceipt} from './startup-observer.mjs'
 
 const [work]=process.argv.slice(2)
@@ -74,7 +74,7 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
  const observer=createStartupObserver(marker=>console.log('PAIR native update startup marker '+JSON.stringify(marker))),handoff=createCarrierUpdateHandoffObservation()
  const child=fork(entry,['start','--base',slot.base,'--no-open','--diagnostics'],{execPath:node,env,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
  child.stdout.on('data',b=>observer.push('stdout',b));child.stderr.on('data',b=>observer.push('stderr',b))
- let outcome=null,primaryError=false,phase='readiness',ready,completions=[]
+ let outcome=null,primaryError=false,phase='readiness',ready,completions=[],completionProofStage=null
  const begin=performance.now()
  const closed=new Promise(ok=>child.once('close',ok))
  const ended=new Promise(ok=>{child.once('exit',(code,signal)=>{outcome={code,signal};ok(outcome)});child.once('error',()=>{outcome={code:null,signal:null,processError:true};ok(outcome)})})
@@ -90,8 +90,11 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
   phase='native-browser'
   const waitUpdateComplete=async()=>{
    const x=await Promise.race([died,until(()=>{if(outcome)throw Error('Native Carrier exited');handoff.result();return completions[0]},8*60_000,'Carrier native successor terminal')])
-   assert.equal(completions.length,1);assert.equal(x.source,fixture.source);assert.equal(x.phase,fixture.scenario==='rollback'?'rolled-back':'ready');assert.equal(x.installAuthorized,false);assert(digest(x.intentDigest))
-   assert.equal(x.intentDigest,sha(fixture.metadata().intent))
+   completionProofStage='completion-identity'
+   try{assert.equal(completions.length,1);assert.equal(x.source,fixture.source);assert.equal(x.phase,fixture.scenario==='rollback'?'rolled-back':'ready');assert.equal(x.installAuthorized,false);assert(digest(x.intentDigest))}catch{throw Error(nativePostClickFailure(completionProofStage))}
+   completionProofStage='completion-digest'
+   try{assert.equal(x.intentDigest,sha(fixture.metadata().intent))}catch{throw Error(nativePostClickFailure(completionProofStage))}
+   completionProofStage=null
    return x
   }
   const result=await fn({url:ready,initial,waitUpdateComplete,completions})
@@ -101,8 +104,9 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
   primaryError=true
   const observed=currentExitReceipt(prior,observeStartupExitReceipt(p.exit))
   console.error('PAIR native update failure '+JSON.stringify(observer.snapshot({phase:ready?'ready':'readiness-frame',elapsedMs:Math.round(performance.now()-begin),childExit:outcome,...observed,carrierHandoff:handoff.snapshot()})))
+  if(completionProofStage)console.error('PAIR native completion proof incomplete '+JSON.stringify({stage:completionProofStage}))
   // No sensitive browser URL, response bodies or exception objects in CI log.
-  throw Error('Native update fixture failed at '+phase,{cause:typeof e?.message==='string'&&(e.message.startsWith('Native browser deadline: ')||['Native Carrier reversible refusal: unsupported-participant','Native Carrier reversible refusal: admission-drain-failed','Native Carrier post-stop blocked','Native Carrier post-stop unknown'].includes(e.message))?e.message:classifyNativePreClickFailure(e?.message)})
+  throw Error('Native update fixture failed at '+phase,{cause:typeof e?.message==='string'&&(e.message.startsWith('Native browser deadline: ')||['Native Carrier reversible refusal: unsupported-participant','Native Carrier reversible refusal: admission-drain-failed','Native Carrier post-stop blocked','Native Carrier post-stop unknown'].includes(e.message))?e.message:classifyNativePreClickFailure(e?.message)??classifyNativePostClickFailure(e?.message)})
  }finally{
   try{
    if(ready)assert(child.exitCode===null&&child.signalCode===null,'Original Carrier ownership lost')
@@ -149,19 +153,18 @@ async function qualify(scenario){
  const result=await withStart(fixture,p,async({url,initial,waitUpdateComplete})=>{
   const beforeOwner=verifyOwner(fixture,p,initial,{seedSha})
   const browser=await runNativeUpdateBrowser({...otherArgs,url,waitUpdateComplete})
-  const status=json(p.status);assert.equal(status.pid,initial.pid);assert.equal(status.nonce,initial.nonce);assert.notEqual(status.hostPid,initial.hostPid);assert.equal(status.port,initial.port)
-  const successor=verifyOwner(fixture,p,status,{seedSha,selected:true})
-  assert.notEqual(successor.pid,beforeOwner.pid)
+  let successor
+  try{const status=json(p.status);assert.equal(status.pid,initial.pid);assert.equal(status.nonce,initial.nonce);assert.notEqual(status.hostPid,initial.hostPid);assert.equal(status.port,initial.port)
+   successor=verifyOwner(fixture,p,status,{seedSha,selected:true});assert.notEqual(successor.pid,beforeOwner.pid)}catch{throw Error(nativePostClickFailure('successor-owner'))}
   return {browser,selectedVersion:successor.packages.find(x=>x.name===fixture.target.id).version,selectedCatalogSha256:successor.selectedCatalogSha256,
    terminalIntentSha256:sha(fixture.metadata().intent)}
  },{firstAdmission:true})
  assert.equal(sha(readFileSync(join(slot.base,'current.json'))),pointerSha)
  const cold=await withStart(fixture,p,async({url,initial,completions})=>{
-  const owner=verifyOwner(fixture,p,initial,{seedSha,selected:true,terminal:true})
-  assert.equal(owner.selectedCatalogSha256,result.selectedCatalogSha256)
-  assert.equal(sha(fixture.metadata().intent),result.terminalIntentSha256)
-  const confirmation=await verifyNativeColdBrowser({...otherArgs,url,prior:result.browser})
-  assert.equal(completions.length,0,'Cold Start must not replay mutation')
+  try{const owner=verifyOwner(fixture,p,initial,{seedSha,selected:true,terminal:true})
+   assert.equal(owner.selectedCatalogSha256,result.selectedCatalogSha256);assert.equal(sha(fixture.metadata().intent),result.terminalIntentSha256)}catch{throw Error(nativePostClickFailure('cold-owner'))}
+  let confirmation
+  try{confirmation=await verifyNativeColdBrowser({...otherArgs,url,prior:result.browser});assert.equal(completions.length,0,'Cold Start must not replay mutation')}catch{throw Error(nativePostClickFailure('cold-browser'))}
   return confirmation
  })
  assert.equal(sha(readFileSync(join(slot.base,'current.json'))),pointerSha)
