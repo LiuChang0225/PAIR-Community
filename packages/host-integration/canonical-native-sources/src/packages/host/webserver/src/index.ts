@@ -576,25 +576,70 @@ export class WebServer extends Service {
   }
 
   /** Final native listener only, after the exact original owner response is sealed. */
-  protected async closeFinalUpdateListener(epoch: object, check: () => void): Promise<boolean> {
+  protected async closeFinalUpdateListener(epoch: object, check: () => void, deadlineAt?:number,
+    observe:(phase:'preflight'|'accept-stop'|'callback'|'raw-terminal'|'native-count'|'confirmed')=>void=()=>{}): Promise<boolean> {
     const server = this.server
-    const quiet = (): boolean => this.server === server && this.inputFence === epoch &&
+    const ownerQuiet = (): boolean => this.server === server && this.inputFence === epoch &&
       this.sealedReadControlEpoch === epoch && this.inputActive === 0 && this.upgradedSockets.size === 0 &&
-      this.tlsConnections.size === 0 && this.updateRawSockets.size === 0
-    if (!quiet() || !server.listening || this.updateListenerClosingEpoch !== undefined) return false
+      this.tlsConnections.size === 0
+    const quiet=()=>ownerQuiet()&&this.updateRawSockets.size===0
+    const before=()=>ownerQuiet()&&server.listening&&this.updateListenerClosingEpoch===undefined
     const count = (): Promise<number> => new Promise((resolve, reject) => server.getConnections((error, n) => {
       if (error) reject(error)
       else resolve(n)
     }))
-    if (await count() !== 0 || !quiet() || !server.listening) return false
-    check()
-    if (!quiet() || !server.listening || this.updateListenerClosingEpoch !== undefined) return false
-    check()
-    this.updateListenerClosingEpoch = epoch
-    await new Promise<void>((resolve, reject) => server.close(error => { if (error) reject(error); else resolve() }))
-    if (await count() !== 0 || !quiet() || server.listening || server.address() !== null) return false
-    check()
-    this.updateListenerTerminalEpoch = epoch
+    const close=():Promise<void>=>new Promise((resolve,reject)=>server.close(error=>{if(error)reject(error);else resolve()}))
+    observe('preflight')
+    // Historical source qualification retains its original empty-before-close
+    // ordering. The ordinary Windows original owner has a shared deadline and
+    // an actual sealed final read. Stop accept once, before another legitimate
+    // unauthenticated successor probe can reopen the empty-socket race.
+    if(deadlineAt===undefined){
+      if(!quiet()||!before())return false
+      if(await count()!==0||!quiet()||!server.listening)return false
+      check()
+      if(!quiet()||!before())return false
+      check()
+      this.updateListenerClosingEpoch=epoch
+      await close()
+      if(await count()!==0||!quiet()||server.listening||server.address()!==null)return false
+      check();this.updateListenerTerminalEpoch=epoch;return true
+    }
+    if(!Number.isFinite(deadlineAt)||performance.now()>=deadlineAt||!before())return false
+    const budget=()=>{check();if(performance.now()>=deadlineAt)throw Error('PAIR_FINAL_HTTP_LISTENER_DEADLINE')}
+    const within=async <T>(work:()=>Promise<T>):Promise<T>=>{
+      budget()
+      let timer:NodeJS.Timeout|undefined
+      try{
+        const elapsed=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('PAIR_FINAL_HTTP_LISTENER_DEADLINE')),Math.max(1,Math.ceil(deadlineAt-performance.now())))})
+        const result=await Promise.race([work(),elapsed]);budget();return result
+      }finally{if(timer!==undefined)clearTimeout(timer)}
+    }
+    budget();if(!before())return false
+    observe('accept-stop')
+    // No further await/check window between this exact fence validation and
+    // native accept-stop. HTTP Server.close owns ordinary idle classification
+    // and waits for its native connections; no caller socket destruction.
+    await within(()=>{
+      if(!before())throw Error('PAIR_FINAL_HTTP_LISTENER_CHANGED')
+      this.updateListenerClosingEpoch=epoch
+      observe('callback')
+      return close()
+    })
+    const closedOwner=()=>ownerQuiet()&&this.updateListenerClosingEpoch===epoch&&!server.listening&&server.address()===null
+    if(!closedOwner())return false
+    observe('raw-terminal')
+    // Actual socket-close observation may settle after the native server
+    // callback on a platform; never infer raw absence from callback alone.
+    while(this.updateRawSockets.size!==0){
+      if(!closedOwner())return false
+      await within(()=>new Promise<void>(resolve=>setTimeout(resolve,5)))
+    }
+    observe('native-count')
+    if(await within(count)!==0||!quiet()||!closedOwner())return false
+    budget();if(!quiet()||!closedOwner())return false
+    this.updateListenerTerminalEpoch=epoch
+    observe('confirmed')
     return true
   }
 
