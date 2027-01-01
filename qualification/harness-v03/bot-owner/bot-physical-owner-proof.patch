@@ -1,0 +1,99 @@
+--- a/index.mjs
++++ b/index.mjs
+@@ -21 +21 @@
+-const v5Optional = ['cwd', 'agentPreset', 'hostReceiptSchema']
++const v5Optional = ['cwd', 'agentPreset', 'hostReceiptSchema', 'botBinding']
+@@ -94 +94,11 @@
+-function physical(logical, binding, receiptSchema) {
++// Qualification only: strict physical ownership, not a Bot grant or execution capability.
++function botBindingOf(value, id, engine, schema) {
++  if (value === undefined) return undefined
++  let b
++  try{b=record(value,['kind','botId','intentId','sessionId','initialWorkspaceId'])}
++  catch{fail('PAIR_BOT_BINDING_INVALID')}
++  if(b.kind!=='pair-bot-session-v1'||b.sessionId!==id||![b.botId,b.intentId,b.initialWorkspaceId].every(x=>typeof x==='string'&&uuid.test(x))||
++    engine.engineId!=='pi'||engine.engineContractVersion!==1||schema!==undefined)fail('PAIR_BOT_BINDING_INVALID')
++  return Object.freeze({kind:b.kind,botId:b.botId,intentId:b.intentId,sessionId:b.sessionId,initialWorkspaceId:b.initialWorkspaceId})
++}
++function physical(logical, binding, receiptSchema, botBinding) {
+@@ -100 +110,2 @@
+-    ...receiptSchema === undefined ? {} : { hostReceiptSchema: receiptSchema } }
++    ...receiptSchema === undefined ? {} : { hostReceiptSchema: receiptSchema },
++    ...botBinding === undefined ? {} : { botBinding } }
+@@ -109,2 +120,4 @@
+-function bytesOf(logical, binding, schema) {
+-  const bytes = Buffer.from(JSON.stringify(physical(logical, binding, receiptSchema(schema, binding))) + '\n', 'utf8')
++function bytesOf(logical, binding, schema, botBinding) {
++  const checkedSchema=receiptSchema(schema,binding)
++  const checkedBot=botBindingOf(botBinding,logical.id,binding,checkedSchema)
++  const bytes = Buffer.from(JSON.stringify(physical(logical, binding, checkedSchema, checkedBot)) + '\n', 'utf8')
+@@ -116,2 +129,2 @@
+-export function encodeV5Header(logicalHeader, engineBinding, hostReceiptSchema) {
+-  return bytesOf(common(logicalHeader), parseEngineBinding(engineBinding), hostReceiptSchema)
++export function encodeV5Header(logicalHeader, engineBinding, hostReceiptSchema, botBinding) {
++  return bytesOf(common(logicalHeader), parseEngineBinding(engineBinding), hostReceiptSchema, botBinding)
+@@ -145 +158,2 @@
+-  if (!bytesOf(logicalHeader, engineBinding, schema).equals(raw)) fail('PAIR_SESSION_HEADER_NONCANONICAL')
++  const botBinding=botBindingOf(h.botBinding,logicalHeader.id,engineBinding,schema)
++  if (!bytesOf(logicalHeader, engineBinding, schema, botBinding).equals(raw)) fail('PAIR_SESSION_HEADER_NONCANONICAL')
+@@ -147 +161 @@
+-    engineBinding, ...schema === undefined ? {} : { hostReceiptSchema: schema }, headerSha256: createHash('sha256').update(raw).digest('hex') })
++    engineBinding, ...schema === undefined ? {} : { hostReceiptSchema: schema }, ...botBinding===undefined?{}:{botBinding}, headerSha256: createHash('sha256').update(raw).digest('hex') })
+--- a/body.mjs
++++ b/body.mjs
+@@ -103,0 +104,2 @@
++  // The proof admits only empty Bot-bound physical headers, not events or repair.
++  if(envelope.botBinding!==undefined&&raw.length!==headerEnd+1)fail('PAIR_BOT_EMPTY_PROOF_ONLY')
+@@ -556 +558 @@
+-    async function create(header,binding,{signal,receiptOnly=false}={}){
++    async function create(header,binding,{signal,receiptOnly=false,botBinding}={}){
+@@ -562 +564 @@
+-        const bytes=encodeV5Header(header,binding,receiptOnly?(isControlQualification(receiptQualification)?2:1):undefined),id=header.id
++        const bytes=encodeV5Header(header,binding,receiptOnly?(isControlQualification(receiptQualification)?2:1):undefined,botBinding),id=header.id
+@@ -583 +585 @@
+-    async function openWrite(inspected,expectedBinding,{signal,recoverIncompleteTail=false,receiptOnly=false}={}){
++    async function openWrite(inspected,expectedBinding,{signal,recoverIncompleteTail=false,receiptOnly=false,botBinding}={}){
+@@ -592,2 +594,2 @@
+-        const expected=decodeV5Header(encodeV5Header(before.observation.envelope.logicalHeader,expectedBinding,expectedBinding.engineContractVersion>=2?2:undefined),before.observation.envelope.logicalHeader.id)
+-        if(!isDeepStrictEqual(expected.engineBinding,before.observation.envelope.engineBinding))fail('PAIR_SESSION_OWNER_MISMATCH')
++        const expected=decodeV5Header(encodeV5Header(before.observation.envelope.logicalHeader,expectedBinding,expectedBinding.engineContractVersion>=2?2:undefined,botBinding),before.observation.envelope.logicalHeader.id)
++        if(!isDeepStrictEqual(expected.engineBinding,before.observation.envelope.engineBinding)||!isDeepStrictEqual(expected.botBinding,before.observation.envelope.botBinding))fail('PAIR_SESSION_OWNER_MISMATCH')
+--- a/owner.mjs
++++ b/owner.mjs
+@@ -56 +56 @@
+-  return {owner:Object.freeze({kind:'v5',id:envelope.logicalHeader.id,binding:envelope.engineBinding}),v5:value,
++  return {owner:Object.freeze({kind:'v5',id:envelope.logicalHeader.id,binding:envelope.engineBinding,...envelope.botBinding!==undefined?{botBinding:envelope.botBinding}:{}}),v5:value,
+@@ -148 +148 @@
+-        : {kind:'v5',id:row.owner.id,binding:row.owner.binding}
++        : {kind:'v5',id:row.owner.id,binding:row.owner.binding,...row.owner.botBinding!==undefined?{botBinding:row.owner.botBinding}:{}}
+@@ -231 +231 @@
+-    async function createV5(service,header,binding,signal,receiptOnly,publicationOnly=false){
++    async function createV5(service,header,binding,signal,receiptOnly,publicationOnly=false,botBinding){
+@@ -234 +234 @@
+-        const immutable=decodeV5Header(encodeV5Header(header,binding,receiptOnly?(isControlQualification(receiptQualification)?2:1):undefined),header.id),h=immutable.logicalHeader
++        const immutable=decodeV5Header(encodeV5Header(header,binding,receiptOnly?(isControlQualification(receiptQualification)?2:1):undefined,botBinding),header.id),h=immutable.logicalHeader
+@@ -239,0 +240 @@
++          if(immutable.botBinding!==undefined&&(await all(signal)).some(row=>row.owner.botBinding?.intentId===immutable.botBinding.intentId))fail('PAIR_BOT_INTENT_CONFLICT')
+@@ -241 +242 @@
+-          const native=await body.create(h,immutable.engineBinding,{signal,receiptOnly})
++          const native=await body.create(h,immutable.engineBinding,{signal,receiptOnly,botBinding:immutable.botBinding})
+@@ -249,2 +250,4 @@
+-    async function openV5(service,obs,expected,signal,recoverIncompleteTail,receiptOnly,publicationOnly=false){
+-        requireWritable();const before=validateObservation(obs,expected)
++    async function openV5(service,obs,expected,signal,recoverIncompleteTail,receiptOnly,publicationOnly=false,botOnly=false){
++        requireWritable();const beforeRow=observations.get(obs)
++        if(beforeRow&&(beforeRow.owner.botBinding!==undefined)!==botOnly)fail('PAIR_BOT_TYPED_ADMISSION_REQUIRED')
++        const before=validateObservation(obs,expected)
+@@ -257 +260 @@
+-          const native=await body.openWrite(before.v5,row.owner.binding,{signal,recoverIncompleteTail,receiptOnly})
++          const native=await body.openWrite(before.v5,row.owner.binding,{signal,recoverIncompleteTail,receiptOnly,botBinding:row.owner.botBinding})
+@@ -651 +654,6 @@
+-      async createOwnedV5(header,binding,{signal}={}){return rootOperation(async()=>{return createV5(this,header,binding,signal,false)})}
++      async createOwnedV5(header,binding,{signal,botBinding}={}){return rootOperation(async()=>{if(botBinding!==undefined)fail('PAIR_BOT_TYPED_ADMISSION_REQUIRED');return createV5(this,header,binding,signal,false)})}
++      async createOwnedBotV5(header,binding,botBinding,{signal}={}){return rootOperation(async()=>{
++        if(botBinding===undefined)fail('PAIR_BOT_BINDING_INVALID')
++        return createV5(this,header,binding,signal,false,false,botBinding)
++      })}
++      async openOwnedBotWriter(obs,expected,{signal}={}){return rootOperation(async()=>openV5(this,obs,expected,signal,false,false,false,true))}
+@@ -663,0 +672 @@
++        if(row.owner.botBinding!==undefined)fail('PAIR_BOT_TYPED_ADMISSION_REQUIRED')

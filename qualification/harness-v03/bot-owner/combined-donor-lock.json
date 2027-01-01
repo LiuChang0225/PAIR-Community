@@ -1,0 +1,206 @@
+{
+  "scope": "retained native canonical Mac compiled package entries/TS source rosters, not exact current full source product or transitive binary closure",
+  "currentSource": "73200100c181fbee9e09da2a4bc84983938af895",
+  "packages": {
+    "packages/core/session": {
+      "sourceFiles": 13,
+      "sourceRosterSha256": "76b7c73a8abbfb2aeb3cd6cf21456264794be4ceb45fbe60d70a0768af3bde99",
+      "entrySha256": "4fd9e351238c1493a1adbdb7f714f8094a333c8e8e57464f271e3a75b7acd0f8"
+    },
+    "packages/core/session-store": {
+      "sourceFiles": 8,
+      "sourceRosterSha256": "2d5c0308ad12644e0db84cb421750efbc2ebfdbc1052acb34f69abebd8212b77",
+      "entrySha256": "4d0eb1932aefc444ac5ddd11650fa1a5ae3ec8da0322d3442493340854183f69"
+    },
+    "packages/session/session-data-persisted": {
+      "sourceFiles": 3,
+      "sourceRosterSha256": "eb1991cb58b01430e797e0221540a01c3cf38b0a0abb9e7c57a3ace1d0286464",
+      "entrySha256": "3e699d95344ad1fc87e2f093343482e56b4d07515dccca1484e2cda4ce085506"
+    },
+    "packages/session/session-persistence-jsonl": {
+      "sourceFiles": 15,
+      "sourceRosterSha256": "be2a05fdebbb6586e95fc4e7fdf96cbf45156fe5416b8feedaec68deb2663839",
+      "entrySha256": "d75b11fef75b208b8b5c9c93c384f43ea23b175c1e5b3d6bde8196e0f4c4aead"
+    },
+    "packages/session/session-persistence": {
+      "sourceFiles": 11,
+      "sourceRosterSha256": "ccfff15650f91622b376ee4be20e25429a8aeecf7334496f1ada48e1cbc7bec9",
+      "entrySha256": "1eb448d8768c9930b71f48e58e4d5b31097d14e9eb6d67e3576f3384dcf6b987"
+    },
+    "packages/workspace/workspace": {
+      "sourceFiles": 10,
+      "sourceRosterSha256": "9291b3d16eddaced80671828b65a934438a3c09ac3e3ec3080a9d9d5c3e55982",
+      "entrySha256": "49ac1ead69d004e00fefd67e06e84ede2a4aa1299be0de3d43ee51eb42fbcff1"
+    },
+    "packages/storage/storage": {
+      "sourceFiles": 5,
+      "sourceRosterSha256": "cb860a81c53e63c61b3b3f4429675d62d4e8b7a3ec2b8cbaae23f6c6ecd6a72a",
+      "entrySha256": "1289574c24ecfa5b134e2750d578c00ae59654de7d00133e117c4cc34095f3a3"
+    },
+    "packages/storage/storage-json": {
+      "sourceFiles": 6,
+      "sourceRosterSha256": "f05f55f8419e79bda51bd9ee0c9e4c240fc740b3183ae5791cf4a2c9bd0817c4",
+      "entrySha256": "67060d3be187c52bb8cd8c312a2d1999a426bdf91b964285d27a56eee2cbb50a"
+    },
+    "packages/storage/storage-domain": {
+      "sourceFiles": 6,
+      "sourceRosterSha256": "74f4e2c082a43003a08efe36a4a4758376248f4c9256c9a165e9e594cf5b43ff",
+      "entrySha256": "0aecb3eb07cf203da1f8a65c9fa414b984cf2ed868d6d3e4c920e6534b9607d2"
+    },
+    "packages/session/session-projection-cache": {
+      "sourceFiles": 3,
+      "sourceRosterSha256": "653c63076eb0ced1d48a21d1ea4088eecc33bfcf29f9facac131dae91d2366a7",
+      "entrySha256": "7febec1ebf98ea855f15d3a258a6f97f64cf00cd08718236d4d5554af3a7b919"
+    },
+    "vendor/cordis": {
+      "sourceFiles": 10,
+      "sourceRosterSha256": "d866248f95cf7e046f2e5db9139ac3fa710c244c148b09c63bd960b8eddf660d",
+      "entrySha256": "8eab5f3a75c54503db541db1f2293f4f1746938846f977e3c8c2f63b1b79bc3e"
+    },
+    "native/system/packages/entry": {
+      "sourceFiles": 3,
+      "sourceRosterSha256": "167b9e7bf595d634cf97bbe9e809b3b2567e3b26bff371a7cc32bb483e4b3de4",
+      "entrySha256": "557f429d9ffa46d3db13e44d0d4764f9b8adb2380dfef97b45394cfd02faf56a"
+    }
+  },
+  "canonicalSourceComparison": [
+    {
+      "target": "packages/core/session-store/package.json",
+      "currentSourceSha256": "e94ae7b86e8d609a8d908b1bf219cde3c874d4fad1d9c16f5e7654851aafcb53",
+      "retainedSourceSha256": "21945c08c73bfb3091ec6129d6d84fbedb4a35358a0cca802a582b8138defa72",
+      "matches": false
+    },
+    {
+      "target": "packages/core/session-store/src/bound-data.ts",
+      "currentSourceSha256": "3c5981fa9ddd686baecf792c85161ba747acf0264f5458bde864b5168b435ff1",
+      "retainedSourceSha256": "f479c428fcdc8855a54214be4256cc1806f7c9d046428eab1a3842a7a086a3c6",
+      "matches": false
+    },
+    {
+      "target": "packages/core/session-store/src/index.ts",
+      "currentSourceSha256": "15f5b9cbafb0f784cc20817d3f11f0085e95c5f3b3a00405cd936e3e5ee14a07",
+      "retainedSourceSha256": "36041401c100842bb9a5c3c60748b78d4ecbefb7f0c8d5c1cefa897aa19ad6fb",
+      "matches": false
+    },
+    {
+      "target": "packages/core/session/src/append-contract.ts",
+      "currentSourceSha256": "6b6671cc7bc18d717272e75663bfb42a17da9182b01ab527172c27a24ca6fb8a",
+      "retainedSourceSha256": null,
+      "matches": false
+    },
+    {
+      "target": "packages/core/session/src/index.ts",
+      "currentSourceSha256": "8462cf7fb71e3fd3072a5441673c5ed6c7a5b3f96eb155c85e116b70a55afbc2",
+      "retainedSourceSha256": "761bd45db5acfd1d7d42c1196b3bd68ff004299b67487fb3aa2d6e9108927cff",
+      "matches": false
+    },
+    {
+      "target": "packages/session/session-data-persisted/src/data.ts",
+      "currentSourceSha256": "5096d31aed8b1b9748e4d6e4d80d387cd6077c7bfff35cc6ead6dad58ff2ec57",
+      "retainedSourceSha256": "5096d31aed8b1b9748e4d6e4d80d387cd6077c7bfff35cc6ead6dad58ff2ec57",
+      "matches": true
+    },
+    {
+      "target": "packages/session/session-data-persisted/src/index.ts",
+      "currentSourceSha256": "aa31d2b0afbd45db95e668910ab3ea0530a9e2c4d7a9ffaa86d1e5786c1d0c93",
+      "retainedSourceSha256": "aa31d2b0afbd45db95e668910ab3ea0530a9e2c4d7a9ffaa86d1e5786c1d0c93",
+      "matches": true
+    },
+    {
+      "target": "packages/session/session-persistence-jsonl/src/index.ts",
+      "currentSourceSha256": "e4ced0e98e96c9c882833f10f1c07e4369592726a0ffaf8cac6dd300e963b5d9",
+      "retainedSourceSha256": "e4ced0e98e96c9c882833f10f1c07e4369592726a0ffaf8cac6dd300e963b5d9",
+      "matches": true
+    },
+    {
+      "target": "packages/session/session-persistence-jsonl/src/storage.ts",
+      "currentSourceSha256": "6cf44e49c6aed9ac4d0e18177fb5e3e52367b448937bbe0e628ef03f72e8873b",
+      "retainedSourceSha256": "6cf44e49c6aed9ac4d0e18177fb5e3e52367b448937bbe0e628ef03f72e8873b",
+      "matches": true
+    },
+    {
+      "target": "packages/session/session-persistence/src/storage-contract.ts",
+      "currentSourceSha256": "a06c5483aa38a38864c28f352fe826cdb7ee02277afd448e68d8bbd1712238cd",
+      "retainedSourceSha256": "43e9c44a54003e8d85b5769540658baa953d3a56fff622a6691b4661d1b15c02",
+      "matches": false
+    },
+    {
+      "target": "packages/session/session-projection-cache/src/index.ts",
+      "currentSourceSha256": "32725dbc0119226b3cae28cb9a5cc58d5fdc75bef477fe9ee3565a02428af834",
+      "retainedSourceSha256": "d5728a1484c11c320e901250c88cce980b72782b30b491e761966940d34b0ce4",
+      "matches": false
+    },
+    {
+      "target": "packages/storage/storage-domain/src/domain.ts",
+      "currentSourceSha256": "f73c5eed935d4ae189fc107c0d399e0956b7ac10c365b34731fbc5797b722777",
+      "retainedSourceSha256": "f73c5eed935d4ae189fc107c0d399e0956b7ac10c365b34731fbc5797b722777",
+      "matches": true
+    },
+    {
+      "target": "packages/storage/storage-json/src/atomic.ts",
+      "currentSourceSha256": "7c163751df0936cfcdde01de097a73b1eb6edfda143fe9e5032f5418449f223c",
+      "retainedSourceSha256": "7c163751df0936cfcdde01de097a73b1eb6edfda143fe9e5032f5418449f223c",
+      "matches": true
+    },
+    {
+      "target": "packages/storage/storage-json/src/index.ts",
+      "currentSourceSha256": "7391dda4505491c4fb13309c434017603ef149be6ff94d32b0f815ce5d9174d6",
+      "retainedSourceSha256": "7391dda4505491c4fb13309c434017603ef149be6ff94d32b0f815ce5d9174d6",
+      "matches": true
+    },
+    {
+      "target": "packages/storage/storage-json/src/per-record-unit.ts",
+      "currentSourceSha256": "c32b3586f626b65fcc94b8e6112e527a93d6981afcb698fa09ab6b0d8652691a",
+      "retainedSourceSha256": "c32b3586f626b65fcc94b8e6112e527a93d6981afcb698fa09ab6b0d8652691a",
+      "matches": true
+    },
+    {
+      "target": "packages/storage/storage-json/src/single-unit.ts",
+      "currentSourceSha256": "dc93519d8bce0b7ac757d2cb7d918dfe1dc5f9defe10012dcecbcbffabbf10fa",
+      "retainedSourceSha256": "8e52fb1d23bd5752cf44d4684e9c8203917d85c382f1d94e75210821f89affab",
+      "matches": false
+    },
+    {
+      "target": "packages/workspace/workspace/package.json",
+      "currentSourceSha256": "abef0ae1f0fbb6680297336456375b3bc090ad76490b5f0a1764a2040caf8685",
+      "retainedSourceSha256": "abef0ae1f0fbb6680297336456375b3bc090ad76490b5f0a1764a2040caf8685",
+      "matches": true
+    },
+    {
+      "target": "packages/workspace/workspace/src/entity.ts",
+      "currentSourceSha256": "6bcc505d1d91c72d0634c5044080257f98e59c8de758fac2a855b4f69b3503fc",
+      "retainedSourceSha256": "6bcc505d1d91c72d0634c5044080257f98e59c8de758fac2a855b4f69b3503fc",
+      "matches": true
+    },
+    {
+      "target": "packages/workspace/workspace/src/index.ts",
+      "currentSourceSha256": "697ecae41b8bf1a425f4dda16d1e828bb99e1c261d95ca4777477045e0e7456a",
+      "retainedSourceSha256": "697ecae41b8bf1a425f4dda16d1e828bb99e1c261d95ca4777477045e0e7456a",
+      "matches": true
+    },
+    {
+      "target": "packages/workspace/workspace/src/text-admission-contract.ts",
+      "currentSourceSha256": "85df0ede6b3d7e8e7ef38368ca513d0e6315fc44570eb0570f032845b7103595",
+      "retainedSourceSha256": "85df0ede6b3d7e8e7ef38368ca513d0e6315fc44570eb0570f032845b7103595",
+      "matches": true
+    },
+    {
+      "target": "vendor/cordis/src/events.ts",
+      "currentSourceSha256": "5c836e0c442087f919d76c4853d24d3314d045952e427386c59c4a6e510ebcc2",
+      "retainedSourceSha256": "5c836e0c442087f919d76c4853d24d3314d045952e427386c59c4a6e510ebcc2",
+      "matches": true
+    },
+    {
+      "target": "vendor/cordis/src/fiber.ts",
+      "currentSourceSha256": "149f22b71cefacf053a4706a70e527771563abf4e942bb82c8be597becc25aa8",
+      "retainedSourceSha256": "149f22b71cefacf053a4706a70e527771563abf4e942bb82c8be597becc25aa8",
+      "matches": true
+    }
+  ],
+  "flock": {
+    "native/system/packages/entry/package.json": "3659c047a4e557e6c8927196bdd23a2d10188c97e80994bce28fdf7c8bf765f5",
+    "native/system/packages/entry/src/flock.ts": "1e13f45a3d627f434098e7b21bf211c051f26d4e019102bf3bfd9f4d1c7614b7",
+    "native/system/packages/entry/lib/flock.js": "e42af00c298d56322c073bf7cc66485096028318ab645a2e69dc2aa7481ba646",
+    "native/system/packages/darwin-arm64/bin/system.node": "d14698a8dda5a8eb6cbc97b309d6c389f28c695f79192cb825c2197dce310220"
+  }
+}
