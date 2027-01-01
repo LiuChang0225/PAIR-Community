@@ -34,3 +34,19 @@ No runtime/plugin version, dependency, protocol, user profile, or product
 prompt wording changes. These source and native tests are not an installed
 Windows or real user acceptance, production build, license clearance, or
 release.
+
+## Creator help and draft copy (next source-only cohort)
+
+The existing six direct source rows and all historical patch/residual pins are
+unchanged. Two additional complete upstream MIT locale files are maintained
+under the same owner: `ui-agent-preset/src/client/guide-locales.ts` and
+`ui-entry-customization/src/client/locales.ts`. In all eight existing languages,
+Creator mode describes customizing PAIR, and the working examples/draft prompts
+explicitly target PAIR using the existing Cordis/DSH interfaces. All actual
+example tasks, installed documentation lookup (`dsh-doc`), presets, API,
+commands, package identities, source attribution and notices remain intact.
+Standard-mode upstream guidance is unchanged. The current direct identity
+cohort is eight rows; the source-only KB QA census is 38 adapted targets (the
+previous 36 plus these exact two locale files). No existing package or archive
+mutation, vendor edits, runtime/interface changes or installed-product claims.
+A future compiled product must qualify its own source and delivered artifact.
