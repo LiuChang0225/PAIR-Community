@@ -2609,18 +2609,39 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
       const known=new Set(old.versions.map(v=>v.versionId));for(const v of d.versions)if(!known.has(v.versionId)){old.versions.push(v);known.add(v.versionId)}
     }return [...byId.values()]
   }
-  // Same native HTML dialog behavior as the plugin's existing Dialog. Only this
-  // conversation selector uses the spacious PAIR modal and scoped motion tokens.
-  function KnowledgePickerDialog({dialogRef,onDismiss,locked,children}){
-    useLayoutEffect(()=>{const el=dialogRef.current;if(!el)return;const prior=document.activeElement
-      el.showModal();el.querySelector('input[type=search]')?.focus({preventScroll:true})
-      return()=>{el.close();if(prior?.isConnected&&typeof prior.focus==='function')prior.focus({preventScroll:true})}},[dialogRef])
+  // Position the original top-layer consent dialog at its real composer trigger.
+  // Keep showModal / inert background / explicit confirmation, even when the
+  // available viewport is too small to place the dialog entirely above/below.
+  function pickerPlacement(a,v,contentHeight){
+    const gutterX=Math.min(16,Math.max(0,(v.width-1)/2)),gutterY=Math.min(16,Math.max(0,(v.height-1)/2)),gap=8
+    const l=v.left+gutterX,r=v.left+v.width-gutterX,t=v.top+gutterY,b=v.top+v.height-gutterY
+    const width=Math.min(480,r-l),ideal=Math.min(520,b-t)
+    const valid=!!a&&a.width>0&&a.height>0&&a.right>v.left&&a.left<v.left+v.width&&a.bottom>v.top&&a.top<v.top+v.height
+    const above=valid?Math.max(0,Math.min(b,a.top-gap)-t):0,below=valid?Math.max(0,b-Math.max(t,a.bottom+gap)):0
+    const side=valid&&Math.max(above,below)>=Math.min(320,ideal)?(above>=below?'above':'below'):'overlap'
+    const maxHeight=side==='above'?Math.min(ideal,above):side==='below'?Math.min(ideal,below):ideal
+    const height=Math.min(maxHeight,contentHeight>0?contentHeight:maxHeight)
+    const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
+    const left=clamp(valid?a.left:l+(r-l-width)/2,l,r-width)
+    const top=clamp(side==='above'?a.top-gap-height:side==='below'?a.bottom+gap:t+(b-t-height)/2,t,b-height)
+    return {left,top,width,height,maxHeight,side,originX:valid?clamp((a.left+a.right)/2-left,0,width):width/2,originY:side==='above'?height:side==='below'?0:height/2}
+  }
+  function KnowledgePickerDialog({dialogRef,anchorRef,onDismiss,locked,children}){
+    useLayoutEffect(()=>{const el=dialogRef.current;if(!el)return;const prior=document.activeElement,anchor=anchorRef.current
+      const visual=window.visualViewport
+      const place=()=>{const a=anchor?.isConnected?anchor.getBoundingClientRect():null,v=visual?{left:visual.offsetLeft,top:visual.offsetTop,width:visual.width,height:visual.height}:{left:0,top:0,width:document.documentElement.clientWidth,height:document.documentElement.clientHeight}
+        const p=pickerPlacement(a,v,el.offsetHeight);el.dataset.pickerSide=p.side
+        for(const [name,value] of Object.entries({left:p.left,top:p.top,width:p.width,height:p.maxHeight,'origin-x':p.originX,'origin-y':p.originY}))el.style.setProperty('--kb-picker-'+name,value+'px')}
+      place();el.showModal();place();el.querySelector('input[type=search]')?.focus({preventScroll:true})
+      const observer=typeof ResizeObserver==='function'&&anchor?new ResizeObserver(place):null;observer?.observe(anchor);observer?.observe(el);if(anchor?.parentElement)observer?.observe(anchor.parentElement)
+      window.addEventListener('resize',place);window.addEventListener('scroll',place,true);document.addEventListener('transitionend',place,true);visual?.addEventListener('resize',place);visual?.addEventListener('scroll',place)
+      return()=>{observer?.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);document.removeEventListener('transitionend',place,true);visual?.removeEventListener('resize',place);visual?.removeEventListener('scroll',place);el.close();const restore=anchor?.isConnected?anchor:prior;if(restore?.isConnected&&typeof restore.focus==='function')restore.focus({preventScroll:true})}},[dialogRef,anchorRef])
     const backdrop=useRef(false)
     return h('dialog',{ref:dialogRef,className:'kb-dialog kb-picker-dialog','aria-label':'本次对话使用的知识库','aria-describedby':'pair-kb-picker-help',onCancel:e=>{e.preventDefault();onDismiss()},
       onKeyDownCapture:e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onDismiss()}},onPointerDown:e=>{backdrop.current=e.target===dialogRef.current},onPointerUp:e=>{if(backdrop.current&&e.target===dialogRef.current)onDismiss();backdrop.current=false}},
       h('section',{className:'kb-picker-layout'},h('header',{className:'kb-picker-head'},h('div',null,h('h2',null,'从知识库中选择'),h('p',{id:'pair-kb-picker-help',className:'kb-muted'},'仅用于当前对话，确定前不会启用')),h(B,{icon:'close','aria-label':'关闭',disabled:locked,onClick:onDismiss})),children))
   }
-  function KnowledgePicker({sessionId,workspaceId,projectFor,getCurrent,onClose,onApplied,onPrivateDrafts,removeInitially=false}){
+  function KnowledgePicker({sessionId,workspaceId,projectFor,getCurrent,onClose,onApplied,onPrivateDrafts,anchorRef,removeInitially=false}){
     const project=!!workspaceId,active=()=>getCurrent()===true&&!document.hidden&&navigator.onLine!==false
     const [catalog,CAT]=useState([]),[vault,VAULT]=useState(''),[rows,ROWS]=useState([]),[suggestion,SUGGEST]=useState(false)
     const [mode,MODE]=useState('library'),[versions,VERS]=useState(new Map()),[phase,PH]=useState('loading'),[error,ERR]=useState('')
@@ -2752,7 +2773,7 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
       working&&h('p',{role:'status'},wait?'正在移除…':'正在核对…'),retry,enabled&&!originalVault.current&&h('p',{role:'status'},'当前对话没有知识库引用。'),h('footer',{className:'kb-actions'},h(B,{onClick:()=>closePicker(),disabled:wait},'取消'),h(B,{tone:'primary',disabled:!enabled||!originalVault.current,onClick:()=>save('')},'移除本次引用')))
     const typeIcon=d=>{const kind=familyKind({displayName:d.title}),k=({PDF:'pdf',Word:'word',Excel:'excel',PowerPoint:'ppt',文本:'text'})[kind]||'other';return h('span',{className:'kb-picker-file kb-picker-'+k},h(Icon,{name:'file',size:17}))}
     const tabKey=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const next=e.key==='Home'?'library':e.key==='End'?'documents':lib?'documents':'library';switchMode(next);e.currentTarget.querySelector('[data-mode="'+next+'"]')?.focus({preventScroll:true})}
-    return h('span',{className:'pairKBLite kb-selection-root'},h(KnowledgePickerDialog,{dialogRef:dialog,onDismiss:()=>closePicker(),locked:wait},
+    return h('span',{className:'pairKBLite kb-selection-root'},h(KnowledgePickerDialog,{dialogRef:dialog,anchorRef,onDismiss:()=>closePicker(),locked:wait},
       h('div',{className:'kb-picker-controls'},
         h('div',{className:'kb-picker-segments','data-mode':mode,role:'tablist','aria-label':'引用方式',onKeyDown:tabKey},h('span',{className:'kb-picker-indicator','aria-hidden':'true'}),...tabs.map(([m,label])=>h('button',{key:m,type:'button',id:'pair-kb-picker-tab-'+m,'data-mode':m,role:'tab','aria-selected':m===mode,'aria-controls':'pair-kb-picker-inventory',tabIndex:m===mode?0:-1,disabled:wait||!manager.current,onClick:()=>switchMode(m)},label))),
         h('div',{className:'kb-picker-search'},h(Icon,{name:'search',size:15}),h('input',{type:'search','aria-label':lib?'搜索知识库':'搜索文档或版本',placeholder:lib?'搜索知识库':'搜索文档名或版本名',maxLength:180,value:query,disabled:wait,onChange:e=>lib?LIBSEARCH(e.target.value):searchVersions(e.target.value),onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();if(!lib)getPage(false)}}}),
@@ -2780,6 +2801,7 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
   }
   function ChatKnowledgeButton({sessionId,sessionStore,projectFor,onChange,watchScope}){
     const [open,OPEN]=useState(false),[label,LABEL]=useState(''),[mode,MODE]=useState(null),[count,COUNT]=useState(0),[rev,REV]=useState(0)
+    const anchorRef=useRef(null)
     const current=()=>sessionStore.getSnapshot()?.key===sessionId,g=useGate(),visible=useVisibility()
     useEffect(()=>{if(!visible){LABEL('');MODE(null);OPEN(false);g.invalidate();return}
       g.run(async s=>{try{const stamp=await request('scope',null,s,{sessionId});return sessionLeaseMatches(stamp?.scope,sessionId)&&stamp.scope.projectId===projectFor?.()&&stamp.selectedVaultId?stamp:null}catch{return null}},x=>{if(!current())return;LABEL(x?(txt(x.vaultLabel,120)||'已选知识库'):'');MODE(x?.selectionMode??null);COUNT(Number.isSafeInteger(x?.selectedDocumentCount)?x.selectedDocumentCount:0)},()=>{LABEL('');MODE(null);COUNT(0)})
@@ -2787,9 +2809,9 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
     },[sessionId,visible,rev])
     useEffect(()=>watchScope?.(()=>{LABEL('');MODE(null);REV(v=>v+1)}),[watchScope])
     const suffix=mode==='documents'&&count>0?' · '+count+' 份文档':'';const accessible=label?'知识库：'+label+suffix:'选择知识库'
-    return h(Fragment,null,h('span',{className:'pairKbChatReference','data-kb-active':label?'true':'false'},h('button',{className:'pairKbChatSeat',type:'button','aria-label':accessible,title:accessible,'aria-haspopup':'dialog','aria-expanded':!!open,'data-kb-active':label?'true':'false',onClick:()=>{if(current())OPEN(true)}},h(Icon,{name:'book',size:17}),label&&h('span',null,label+suffix)),
+    return h(Fragment,null,h('span',{className:'pairKbChatReference','data-kb-active':label?'true':'false'},h('button',{ref:anchorRef,className:'pairKbChatSeat',type:'button','aria-label':accessible,title:accessible,'aria-haspopup':'dialog','aria-expanded':!!open,'data-kb-active':label?'true':'false',onClick:()=>{if(current())OPEN(true)}},h(Icon,{name:'book',size:17}),label&&h('span',null,label+suffix)),
       label&&h('button',{type:'button',className:'pairKbChatRemove','aria-label':'移除本次知识库引用',title:'移除本次知识库引用','aria-haspopup':'dialog',disabled:!!open,onClick:()=>{if(current())OPEN('remove')}},h(Icon,{name:'close',size:13}))),
-      open==='private'?h(PrivateTaskDrafts,{sessionId,getCurrent:current,onClose:()=>OPEN(false)}):open&&h(KnowledgePicker,{key:open==='remove'?'remove':'choose',sessionId,projectFor,getCurrent:current,removeInitially:open==='remove',onPrivateDrafts:()=>OPEN('private'),onClose:()=>OPEN(false),onApplied:r=>{if(!current())return;onChange?.();LABEL(r.selectedVaultId?r.vaultLabel:'');MODE(r.selectionMode);COUNT(arr(r.effectiveDocVersions).length)}}))
+      open==='private'?h(PrivateTaskDrafts,{sessionId,getCurrent:current,onClose:()=>OPEN(false)}):open&&h(KnowledgePicker,{key:open==='remove'?'remove':'choose',sessionId,projectFor,anchorRef,getCurrent:current,removeInitially:open==='remove',onPrivateDrafts:()=>OPEN('private'),onClose:()=>OPEN(false),onApplied:r=>{if(!current())return;onChange?.();LABEL(r.selectedVaultId?r.vaultLabel:'');MODE(r.selectionMode);COUNT(arr(r.effectiveDocVersions).length)}}))
   }
   function ProjectKnowledgeDialog({projectStore,projects}){
     const id=useSyncExternalStore(projectStore.subscribe,projectStore.getSnapshot,projectStore.getSnapshot)
@@ -2823,17 +2845,18 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
     .pairKbChatRemove{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:4px;margin-right:2px;line-height:1;border:0;border-radius:var(--dsw-radius-xs,4px);color:inherit;background:transparent;cursor:pointer}
     .pairKbChatRemove:hover,.pairKbChatReference .pairKbChatSeat:hover{background:var(--dsw-alias-interactive-bg-hover)}
     .pairKbChatRemove:focus-visible,.pairKbChatSeat:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--kb-green));outline-offset:2px}
-    dialog.kb-dialog.kb-picker-dialog{box-sizing:border-box;width:min(760px,calc(100vw - 48px));height:min(562px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);max-width:calc(100vw - 48px);padding:0;border:0;border-radius:var(--dsw-radius-panel,28px);background:var(--dsw-alias-bg-layer-2,var(--kb-panel));box-shadow:var(--dsw-elevation-prominent,0 14px 50px #14251b26);overflow:hidden;animation:pairKbPickerOpen var(--ds-transition-duration,.2s) var(--ds-ease-in-out,ease)}
-    dialog.kb-dialog.kb-picker-dialog::backdrop{background:var(--dsw-alias-bg-mask-1,#17241c2c);backdrop-filter:var(--dsw-mask-blur,none);animation:pairKbPickerOpen var(--ds-transition-duration,.2s) var(--ds-ease-in-out,ease)}
-    dialog.kb-dialog.kb-picker-dialog.kb-picker-closing,dialog.kb-dialog.kb-picker-dialog.kb-picker-closing::backdrop{animation:pairKbPickerExit 150ms var(--ds-ease-in-out,ease) both;pointer-events:none}
-    @keyframes pairKbPickerOpen{from{opacity:0}to{opacity:1}}@keyframes pairKbPickerExit{from{opacity:1}to{opacity:0}}
-    .kb-picker-dialog .kb-picker-layout{height:100%;min-height:0;display:grid;grid-template-rows:auto auto auto auto minmax(76px,1fr) auto auto;gap:12px;padding:20px 24px 21px;font-family:inherit}
+    dialog.kb-dialog.kb-picker-dialog{box-sizing:border-box;position:fixed;inset:auto;margin:0;left:var(--kb-picker-left,16px);top:var(--kb-picker-top,16px);width:var(--kb-picker-width,calc(100vw - 32px));height:auto;max-width:none;max-height:var(--kb-picker-height,calc(100dvh - 32px));padding:0;border:1px solid var(--kb-line);border-radius:var(--dsw-radius-lg,14px);background:var(--dsw-alias-bg-layer-2,var(--kb-panel));box-shadow:var(--dsw-elevation-prominent,0 14px 50px #14251b26);overflow:hidden;transform-origin:var(--kb-picker-origin-x,50%) var(--kb-picker-origin-y,50%);animation:pairKbPickerOpen 180ms var(--ds-ease-in-out,ease)}
+    dialog.kb-dialog.kb-picker-dialog::backdrop{background:color-mix(in srgb,var(--dsw-alias-bg-mask-1,#17241c2c) 42%,transparent);animation:pairKbPickerBackdrop 180ms var(--ds-ease-in-out,ease)}
+    dialog.kb-dialog.kb-picker-dialog.kb-picker-closing{animation:pairKbPickerExit 150ms var(--ds-ease-in-out,ease) both;pointer-events:none}
+    dialog.kb-dialog.kb-picker-dialog.kb-picker-closing::backdrop{animation:pairKbPickerBackdrop 150ms var(--ds-ease-in-out,ease) reverse both;pointer-events:none}
+    @keyframes pairKbPickerOpen{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}@keyframes pairKbPickerExit{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(.98)}}@keyframes pairKbPickerBackdrop{from{opacity:0}to{opacity:1}}
+    .kb-picker-dialog .kb-picker-layout{max-height:calc(var(--kb-picker-height,520px) - 2px);min-height:0;display:grid;grid-template-rows:auto auto auto auto minmax(76px,auto) auto auto;gap:8px;padding:14px 16px 15px;font-family:inherit;overflow:auto}
     .kb-picker-dialog .kb-picker-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.kb-picker-dialog .kb-picker-head h2{font-size:16px;line-height:24px;font-weight:550;letter-spacing:normal;margin:0}.kb-picker-dialog .kb-picker-head p{font-size:12px;margin:2px 0 0}.kb-picker-dialog .kb-picker-head .kb-btn{padding:6px;border:0;background:transparent}
     .kb-picker-controls,.kb-picker-inventory-head,.kb-picker-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
     .kb-picker-controls{min-width:0}.kb-picker-segments{position:relative;isolation:isolate;display:flex;align-items:stretch;padding:3px;border:1px solid var(--kb-line);background:var(--kb-soft);border-radius:var(--dsw-radius-sm,8px);flex:none}
     .kb-picker-segments .kb-picker-indicator{position:absolute;z-index:-1;inset:3px auto 3px 3px;width:calc((100% - 6px)/2);background:var(--kb-panel);border-radius:6px;box-shadow:0 1px 4px #00000014;transition:transform .16s var(--ds-ease-in-out,ease);pointer-events:none}
     .kb-picker-segments[data-mode=documents] .kb-picker-indicator{transform:translateX(100%)}
-    .kb-picker-segments button{font-family:inherit;font-size:13px;line-height:1.5;min-width:101px;padding:6px 11px;border:0;border-radius:6px;background:transparent;color:var(--kb-dim);cursor:pointer}
+    .kb-picker-segments button{font-family:inherit;font-size:13px;line-height:1.5;min-width:88px;padding:6px 9px;border:0;border-radius:6px;background:transparent;color:var(--kb-dim);cursor:pointer}
     .kb-picker-segments button[aria-selected=true]{color:var(--kb-fg);font-weight:600}.kb-picker-segments button:disabled{opacity:.5;cursor:default}
     .kb-picker-search{min-width:0;width:min(284px,48%);display:flex;align-items:center;gap:7px;padding:4px 8px;border:1px solid var(--kb-line);border-radius:var(--dsw-radius-sm,8px);color:var(--kb-dim);background:var(--kb-panel)}
     .kb-picker-search:focus-within{border-color:var(--kb-green);box-shadow:0 0 0 2px color-mix(in srgb,var(--kb-green) 12%,transparent)}
@@ -2845,7 +2868,7 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
     .kb-picker-mode-library{animation:pairKbPickerListLibrary 120ms var(--ds-ease-in-out,ease)}.kb-picker-mode-documents{animation:pairKbPickerListDocs 120ms var(--ds-ease-in-out,ease)}
     @keyframes pairKbPickerListLibrary{from{opacity:.6}to{opacity:1}}@keyframes pairKbPickerListDocs{from{opacity:.6}to{opacity:1}}
     .kb-picker-list>div:has(>.kb-picker-row):not(:last-child){border-bottom:0}
-    .kb-picker-dialog .kb-picker-row{display:flex;align-items:center;gap:11px;min-height:55px;padding:9px 12px;border-bottom:1px solid var(--kb-line);color:var(--kb-fg);font:inherit;font-size:13px;cursor:pointer;transition:background-color var(--ds-transition-duration-fast,.1s) var(--ds-ease-in-out,ease)}
+    .kb-picker-dialog .kb-picker-row{display:flex;align-items:center;gap:9px;min-height:53px;padding:7px 12px;border-bottom:1px solid var(--kb-line);color:var(--kb-fg);font:inherit;font-size:13px;cursor:pointer;transition:background-color var(--ds-transition-duration-fast,.1s) var(--ds-ease-in-out,ease)}
     .kb-picker-dialog .kb-picker-row:not(.selected):hover{background:var(--kb-soft)}.kb-picker-dialog .kb-picker-row.selected{background:var(--kb-tint)}
     .kb-picker-row:has(>input:focus-visible){box-shadow:inset 0 0 0 2px var(--kb-green)}
     .kb-picker-row input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--fm-accent)}
@@ -2858,7 +2881,7 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
     .kb-picker-selected{min-width:0;min-height:29px;max-height:65px;overflow:auto;display:flex;align-items:flex-start;gap:8px;font-size:11px}.kb-picker-selected>span{white-space:nowrap;padding-block:4px}.kb-picker-selected>small{padding-block:4px}
     .kb-picker-set{display:flex;flex-wrap:wrap;gap:6px;min-width:0}.kb-picker-dialog .kb-picker-set .kb-btn{gap:4px;padding:3px 7px;min-height:0;max-width:220px;font-size:11px;border-radius:7px;background:var(--kb-tint);border-color:color-mix(in srgb,var(--kb-green) 18%,var(--kb-line));color:var(--kb-green)}.kb-picker-set .kb-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kb-picker-set .kb-btn svg{width:12px;height:12px;flex:none}
     .kb-picker-footer{padding-top:12px;border-top:1px solid var(--kb-line);gap:9px}.kb-picker-confirm-summary{min-width:110px;display:flex;flex-direction:column;gap:2px}.kb-picker-confirm-summary strong{font-size:13px;font-weight:550}.kb-picker-confirm-summary small{font-size:11px}.kb-picker-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}.kb-picker-dialog .kb-picker-actions .kb-btn{font-size:12px;white-space:nowrap}.kb-picker-dialog .kb-picker-actions .kb-primary{min-width:80px}
-    @media(max-width:700px){dialog.kb-dialog.kb-picker-dialog{width:calc(100vw - 24px);max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);height:min(650px,calc(100dvh - 24px));border-radius:var(--dsw-radius-xl,20px)}.kb-picker-dialog .kb-picker-layout{padding:14px 16px;gap:9px}.kb-picker-controls{flex-wrap:wrap;gap:8px}.kb-picker-search{width:100%}.kb-picker-row-end{display:none}.kb-picker-confirm-summary{min-width:90px}.kb-picker-footer{align-items:flex-start}.kb-picker-actions{gap:6px}.kb-picker-dialog .kb-picker-actions .kb-btn{padding:5px 8px}}
+    @media(max-width:700px){.kb-picker-dialog .kb-picker-layout{padding:12px;gap:7px}.kb-picker-controls{flex-wrap:wrap;gap:8px}.kb-picker-search{width:100%}.kb-picker-row-end{display:none}.kb-picker-confirm-summary{min-width:90px}.kb-picker-footer{align-items:flex-start}.kb-picker-actions{gap:6px}.kb-picker-dialog .kb-picker-actions .kb-btn{padding:5px 8px}}
     @media(prefers-reduced-motion:reduce){dialog.kb-dialog.kb-picker-dialog,dialog.kb-dialog.kb-picker-dialog::backdrop,dialog.kb-dialog.kb-picker-dialog.kb-picker-closing,dialog.kb-dialog.kb-picker-dialog.kb-picker-closing::backdrop{animation:none}.kb-picker-segments .kb-picker-indicator,.kb-picker-dialog .kb-picker-row{transition:none}.kb-picker-mode-library,.kb-picker-mode-documents{animation:none}}
 
 
