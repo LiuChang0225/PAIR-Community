@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "37ec8322c476d8bef3690b1f04504de6fdd84fbdab06f3233c9fba2699e758eb"
+      "sha256": "d64def5c19c4725adeb168786167e30ab66b123d92b486d205f67a273ede7a22"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1509,7 +1509,7 @@
     },
     {
       "path": "distribution/enterprise-update/planned-client-handoff.mjs",
-      "sha256": "4c2ac77686e1e039763349c7af9a4c6a1a2ba7a1942f6d724e44984eca55d840"
+      "sha256": "8a121acab465127f19d23d7bdb59f48f1a3ed7e60bfd1ee9fb1adefdb7613523"
     },
     {
       "path": "distribution/enterprise-update/native-panel/index.mjs",
@@ -1545,7 +1545,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "7e6c4157a37b880134388eaea6c068626ccaf19aaf5dcfaa63a4fa7ffeb9f838"
+      "sha256": "80e4a4a7968b421fb5efc2f9e48499724af30e1475fed8b028c41f399afb8d94"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
@@ -1657,7 +1657,7 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-owner.mjs",
-      "sha256": "ac21b9a85d0152e969d5790aed275cd5c2b4b15a5f33b045da66fa54817b6ee0"
+      "sha256": "ccba79c0626e0502f99f7fa217c751d7d70f099301d016aae46959be77c18a44"
     },
     {
       "path": "plugins/meeting-notes/package.json",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "d2441ac2c10f5b183971399646f214a4f8bfe166d98be6bace8a38aa67d21d53"
+      "sha256": "7a77c12c15dfc8cc3dee4f8f28e3df9d9b0544cfa982d315457658dfca31b4da"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

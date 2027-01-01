@@ -989,7 +989,7 @@ async function start(base,options){
  const unlock=await lock(base)
  const firstLaunch=firstLaunchProgress()
  let browserTask,browserAbort
- let updateOwner,updateAuthority,updateRequestResolve,updateRequest,actualReadyOrigin,updateUnconfirmed=false,normalizeUpdateDrain,drainMessages=0
+ let updateOwner,updateAuthority,updateRequestResolve,updateRequest,actualReadyOrigin,updateUnconfirmed=false,normalizeUpdateDrain,acceptUpdateDrain
  let child,interval,nonce,ended,outcome,stopSent=false,stopRequested=false,cancelledBeforeLaunch=false,ready=false,openingFailed=false,startTimedOut=false,protocolFailed=false,userInterrupt=false,hostStopAt=null,stopForwarded=false,verification,verificationCancelled=false,startupFailure=null,unconfirmedTimer
  const p=join(base,status)
  const askStop=()=>{
@@ -1030,8 +1030,8 @@ async function start(base,options){
      const program=join(runtime,'distribution','enterprise-update','windows-update-owner.mjs'),m=verifyManifest(runtime,c.manifestSha256)
      const pin=m.files['distribution/enterprise-update/windows-update-owner.mjs']
      assert(pin&&realpathSync(program)===program&&lstatSync(program).nlink===1&&statSync(program).size===pin.size&&sha(readFileSync(program))===pin.sha256)
-     const {prepareWindowsCarrierUpdate,qualificationNativeDrainDiagnostic}=await import(pathToFileURL(program).href)
-     normalizeUpdateDrain=qualificationNativeDrainDiagnostic
+     const {prepareWindowsCarrierUpdate,qualificationNativeDrainDiagnostic,createQualificationNativeDrainTrace}=await import(pathToFileURL(program).href)
+     normalizeUpdateDrain=qualificationNativeDrainDiagnostic;acceptUpdateDrain=createQualificationNativeDrainTrace()
      const assertUpdateOwner=()=>{unlock.assertHeld();assert(!stopSent&&!stopRequested&&!exists(req),'PAIR_CANONICAL_UPDATE_OWNER_INTERRUPTED')}
      updateOwner=prepareWindowsCarrierUpdate({base,runtime,manifestSha256:c.manifestSha256,assertOwnerHeld:assertUpdateOwner})
      updateAuthority={kind:'windows-canonical',base:updateOwner.profileRoot,carrierBase:base,runtime,manifestSha256:c.manifestSha256,nonce,assertHeld:assertUpdateOwner}
@@ -1116,8 +1116,8 @@ async function start(base,options){
        return
      }
      if(ready){
-       if(updateAuthority?.updateRequest&&message?.type==='pair-runtime-update-handoff-drain'&&!stopSent&&process.connected&&drainMessages<128&&Object.keys(message).sort().join('|')==='diagnostic|type'){
-         try{const diagnostic=normalizeUpdateDrain(message.diagnostic);if(diagnostic&&JSON.stringify(diagnostic)===JSON.stringify(message.diagnostic)){drainMessages++;process.send({type:'pair-carrier-update-handoff-drain',diagnostic},()=>{})}}catch{/* observation only */}
+       if(updateAuthority?.updateRequest&&message?.type==='pair-runtime-update-handoff-drain'&&!stopSent&&process.connected&&Object.keys(message).sort().join('|')==='diagnostic|type'){
+         try{const diagnostic=acceptUpdateDrain(message.diagnostic);if(diagnostic){process.send({type:'pair-carrier-update-handoff-drain',diagnostic},()=>{})}}catch{/* observation only */}
        }
        if(updateAuthority?.updateRequest&&message?.type==='pair-runtime-update-handoff-claim'&&!stopSent&&process.connected&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&
          ['owner-refused','expired','canonical-scope-refused','accepted'].includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000){

@@ -524,3 +524,48 @@ test('canonical model consumers bind the Settings-only presentation and each exa
  const settingImpl=store[settingsProvision.key];store[settingsProvision.key]={};assert(!check().earlier);store[settingsProvision.key]=settingImpl
  assert.deepEqual(check(),{earlier:true,roster:true})
 })
+
+test('native handoff trace reserves bounded terminal and parent outcome capacity through all three observation hops',async()=>{
+ const {createQualificationNativeDrainTrace,qualificationNativeDrainDiagnostic}=await import('../../distribution/enterprise-update/native-admission.mjs')
+ const producer=createQualificationNativeDrainTrace(),carrier=createQualificationNativeDrainTrace(),browser=createCarrierUpdateHandoffObservation()
+ assert(browser.accept({type:'pair-carrier-update-handoff-claim',phase:'accepted',elapsedMs:1}))
+ const relay=value=>{const a=producer(value);if(!a)return false;const b=carrier(a);assert(b);return browser.accept({type:'pair-carrier-update-handoff-drain',diagnostic:b})}
+ // Flood the full early budget with distinct closed owner/phase/kind/reason
+ // combinations, not arbitrary raw text. Terminal phases retain capacity.
+ let accepted=0
+ for(const owner of ['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime','sessionController','approval','goals','credentials','mcpManager','llm','authorization','piAiProviders','terminalController','terminals','subprocess','web','commands']){
+  for(const phase of ['grouped-owner','product-fence','product-quiet','product-drain','product-drain-before','product-drain-after','product-owner-not-quiet','product-owner-invalid']){
+   if(relay({phase,elapsedMs:2,owner}))accepted++
+  }
+ }
+ assert.equal(accepted,128)
+ for(const value of [
+  {phase:'root-witness',elapsedMs:3,raw:'secret'},
+  {phase:'root-witness',elapsedMs:3,kind:'private'},
+  {phase:'root-witness',elapsedMs:3,missing:Array(1000).fill('pairKbLiteOwner')},
+  {phase:'root-witness',elapsedMs:3,reason:'x'.repeat(2000)},
+  {phase:'foreign',elapsedMs:3},
+  {phase:'root-witness',elapsedMs:20*60_000+1},
+  {phase:'stop-result',elapsedMs:3,kind:'unknown',reason:'native-dispose-unconfirmed',irreversible:true}
+ ])assert(!relay(value))
+ const phases=['root-witness','root-witness-ready','root-close-witness-check','root-close-business-check','root-close-canonical-check','irreversible-entry','root-witness-owner-enter','product-retire','product-retire-owner','product-retire-witness','product-retire-close','product-retire-confirm','product-retire-confirmed','grouped-commit','joint-commit-query','joint-commit-schedule','joint-commit-schedule-closed','joint-commit-core-projection','joint-commit-workspace','joint-commit-workspace-closed','joint-commit-result','presence-retire','lifecycle-retire','lifecycle-hmr','lifecycle-settings','lifecycle-web-command','lifecycle-session','lifecycle-preset','lifecycle-model-canonical-provider','lifecycle-credential-watcher','transport-retire','final-auth-ready','final-auth','root-dispose','root-confirm','root-confirmed']
+ for(const phase of phases)assert(relay({phase,elapsedMs:4}))
+ for(const value of [
+  {phase:'product-retire-close-result',elapsedMs:5,owner:'pairKbLiteOwner',kind:'closed-native-named-fiber-qualification',irreversible:true},
+  {phase:'grouped-commit',elapsedMs:6,kind:'unknown-grouped-native-business',reason:'native-model-retirement:canonical-provider-actual-close',reopened:false},
+  {phase:'root-witness-result',elapsedMs:7,kind:'blocked',reason:'native-owner-changed',irreversible:false},
+  {phase:'root-witness-result',elapsedMs:8,kind:'unknown',reason:'named-cleanup-unconfirmed',irreversible:true}
+ ])assert(relay(value))
+ const sanitized=qualificationNativeDrainDiagnostic({phase:'root-witness-result',elapsedMs:9,kind:'unknown',reason:'secret: C:\\private',evidence:{uid:17,sha:'private'}})
+ assert.deepEqual(sanitized,{phase:'root-witness-result',elapsedMs:9,kind:'unknown',reason:'unclassified'})
+ for(const reason of ['native-final-auth:transport-device-hub-named','native-preset-retirement:native-witness','native-model-retirement:canonical-provider-actual-close'])assert.equal(qualificationNativeDrainDiagnostic({phase:'final-auth-failed',elapsedMs:9,reason}).reason,reason)
+ for(const reason of ['native-final-auth:private-file','native-final-auth:transport-device-hub-named-private','native-preset-retirement:native-witness:private','native-model-retirement:canonical-provider-actual-close-private'])assert.equal(qualificationNativeDrainDiagnostic({phase:'final-auth-failed',elapsedMs:9,reason}).reason,'unclassified')
+ assert(!relay({phase:'root-witness',elapsedMs:20})) // duplicate phase/shape, not another record
+ // Even a full terminal bucket cannot consume the parent-only outcome slot.
+ for(const owner of ['pairSkillCenter','pairKbLiteOwner','meetingNotes','pairDocumentProcessing','pairDocumentRuntime','sessionController','approval','goals','credentials','mcpManager','llm','authorization','piAiProviders','terminalController','terminals','subprocess','web','commands'])for(const phase of phases)relay({phase,elapsedMs:10,owner})
+ assert.equal(browser.snapshot().drain.length,256)
+ assert(browser.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'stop-result',elapsedMs:11,kind:'unknown',reason:'native-dispose-unconfirmed',irreversible:true}}))
+ assert.throws(()=>browser.result(),/Native Carrier stop unknown/)
+ assert.equal(browser.snapshot().drain.length,257)
+ assert(!JSON.stringify(browser.snapshot()).includes('secret'))
+})
