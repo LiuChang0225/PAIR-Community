@@ -132,8 +132,15 @@ function installFavicon(): () => void {
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'pair-brand: dictionaries')
+  // An optional PAIR capability, not an original DSH requirement.
+  const appearance = (ctx.layout as typeof ctx.layout & { appearance?: { register(input: {
+    id: string; label: string; contractVersion: 1; tokens: ThemeTokenOverrides;
+    navigation: 'column' | 'drawer'; canvasInset: number
+  }): () => void } }).appearance
   ctx.effect(
-    () => ctx.theme.overrideTokens(PAIR_THEME_SOURCE, PAIR_THEME_TOKENS),
+    () => appearance?.register({ id: 'pair-default', label: 'PAIR', contractVersion: 1,
+      tokens: PAIR_THEME_TOKENS, navigation: 'column', canvasInset: 0 })
+      ?? ctx.theme.overrideTokens(PAIR_THEME_SOURCE, PAIR_THEME_TOKENS),
     'pair-brand: theme token layer',
   )
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.inject('sidebar.brand.lockup', function* () {

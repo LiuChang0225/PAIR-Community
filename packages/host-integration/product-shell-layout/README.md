@@ -20,3 +20,61 @@ four-file cohort rejects unknown or mixed inputs before writes.
 
 Native test/source qualification is not an installed browser, company
 Windows, signed product build, production data or release acceptance.
+
+## Native presentation seam — isolated candidate
+
+User-approved goal: compare substantially different PAIR visual designs on
+one original client, without changing its Agent, session, plugin, permission
+or update authority. This is a visual prototype under P-01/P-02, not a change
+to the Windows qualification goals, installation or release evidence.
+
+A design's Cordis client may inject the existing layout/themes/slots services
+and register a `PairAppearanceRecipe` through its own `ctx.effect`:
+`id`, label, contract version 1, both-mode token pairs, `column` or native
+`drawer` navigation, and a bounded canvas inset. The original layout service
+owns registration, one active presentation, the separately persisted local
+appearance id, and exactly one native theme override layer. The PAIR brand
+contributes the default visual token baseline; the alternative's overrides
+win independent of registration order, and its CSS uses the active body
+attribute. Stock DSH without the optional appearance capability retains
+the original brand-layer path. Default Workbench/Panels/Icons selectors
+keep their specificity and run only when no alternative is active. Identity,
+native routes, typing, theme modes, fonts and width preferences are retained.
+Plugins must not replace the root or whole native sidebar/conversation
+seats. An optional visual contribution can use the existing additive
+`shell.overlay` seat under the selected contributor's Cordis effect.
+This client API is not a security sandbox for arbitrary plugins.
+
+The first mounted proof lives in `tests/presentation-seam.client.spec.tsx`.
+It uses actual native source-mode Cordis, renderer/SlotRegistry, theme,
+shortcuts and the maintained AppFrame. Two independent fixture plugin
+fibers exercise real inset and native drawer geometry, active-only overlay,
+palette precedence including late base registration, listener-failure
+isolation, default reset on selected contributor disposal, local appearance
+preference, stable native root/store/scoped content and unsent draft, focus
+for the non-drawer switch and original responsive calculation. Model and
+Session service backing data are an isolated synthetic client scope; this
+does not prove persistence of a real host Session, actual full product
+plugin views, installation, a browser screenshot or Windows operation.
+
+Exact base 1aaaaaf3cbf364ddff7c54125b11b087a14e2b21: same mounted proof is
+red (no appearance capability). Candidate passes. Native layout/app-frame,
+columns and store stock tests staged from that same upstream: baseline
+105/129 pass and 24 old failed assertions; candidate 106/130 pass with the
+new proof and the identical 24 failing names (no old assertions changed).
+A focused strict TypeScript source closure comparison produced identical
+17 owner-local diagnostics (247 aggregate), so no new diagnostic is claimed
+but this is not a full product compile. The old expected input and real
+current four source-lock hashes were checked. No default profile or G
+release source is changed; this is not a distributable package.
+
+For an independent repeat, use the source-mode native client Vitest
+configuration on the exact reviewed upstream input, with the maintained four
+layout source files applied in a small isolated stage and an alias for
+`@deepseek-ai/dsh-client-ui-layout/client` to the candidate. The test requires
+the actual native Cordis, themes, slots, renderer, Session scope renderer,
+React and jsdom, not a mocked layout. The QA stage and receipts are kept
+separately; do not import packed loader-format client bundles into ordinary
+Node. The user-facing design picker and the three independently installable
+design packages are subsequent work, followed by actual matched native
+product/browser proof on each design.
