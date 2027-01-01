@@ -102,7 +102,7 @@ async function withStart(fixture,p,fn,{firstAdmission=false}={}){
   const observed=currentExitReceipt(prior,observeStartupExitReceipt(p.exit))
   console.error('PAIR native update failure '+JSON.stringify(observer.snapshot({phase:ready?'ready':'readiness-frame',elapsedMs:Math.round(performance.now()-begin),childExit:outcome,...observed,carrierHandoff:handoff.snapshot()})))
   // No sensitive browser URL, response bodies or exception objects in CI log.
-  throw Error('Native update fixture failed at '+phase,{cause:typeof e?.message==='string'&&(e.message.startsWith('Native browser deadline: ')||['Native Carrier reversible refusal: unsupported-participant','Native Carrier reversible refusal: admission-drain-failed'].includes(e.message))?e.message:classifyNativePreClickFailure(e?.message)})
+  throw Error('Native update fixture failed at '+phase,{cause:typeof e?.message==='string'&&(e.message.startsWith('Native browser deadline: ')||['Native Carrier reversible refusal: unsupported-participant','Native Carrier reversible refusal: admission-drain-failed','Native Carrier post-stop blocked','Native Carrier post-stop unknown'].includes(e.message))?e.message:classifyNativePreClickFailure(e?.message)})
  }finally{
   try{
    if(ready)assert(child.exitCode===null&&child.signalCode===null,'Original Carrier ownership lost')

@@ -38,24 +38,25 @@ export async function until(f,ms,label){
 // Closed read-only observation of the existing original Carrier IPC.
 // A real reversible refusal is terminal for this one attempt, not an eight
 // minute missing-completion timeout and never an install/change receipt.
-const carrierHandoffStages=['request-observed','live-stage-verified','adapters-prepared','binding-ready','handoff-stop-requested','live-refused']
+const postStopHandoffStages=['post-stop-enter','stopped-authority-consumed','native-profile-lock','prior-installed-verified','applying','native-mutated','native-verified','rollback-verified','cold-start','cold-ready','terminal-verified','successor-ready-sent','post-stop-blocked','post-stop-unknown']
+const carrierHandoffStages=['request-observed','live-stage-verified','adapters-prepared','binding-ready','handoff-stop-requested','live-refused',...postStopHandoffStages]
 const carrierRefusalReasons=['unsupported-participant','admission-drain-failed']
 export function createCarrierUpdateHandoffObservation(){
- const stages=[],drain=[],acceptDrain=createQualificationNativeDrainTrace({parentOutcomes:true});let refusal,claim,unknown
+ const stages=[],drain=[],acceptDrain=createQualificationNativeDrainTrace({parentOutcomes:true});let refusal,claim,unknown,stopped=false,postStopOutcome
  return Object.freeze({
   accept(message){
-   if(message?.type==='pair-carrier-update-handoff-stage'&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&carrierHandoffStages.includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000&&stages.length<carrierHandoffStages.length&&!stages.some(x=>x.phase===message.phase)&&(!stages.length||message.elapsedMs>=stages.at(-1).elapsedMs)){
-    stages.push({phase:message.phase,elapsedMs:message.elapsedMs});return true
+   if(message?.type==='pair-carrier-update-handoff-stage'&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&carrierHandoffStages.includes(message.phase)&&(!postStopHandoffStages.includes(message.phase)||stopped)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000&&stages.length<carrierHandoffStages.length&&!stages.some(x=>x.phase===message.phase)&&(!stages.length||message.elapsedMs>=stages.at(-1).elapsedMs)){
+    stages.push({phase:message.phase,elapsedMs:message.elapsedMs});if(stopped&&['post-stop-blocked','post-stop-unknown'].includes(message.phase)&&!postStopOutcome)postStopOutcome=message.phase;return true
    }
    if(message?.type==='pair-carrier-update-handoff-claim'&&Object.keys(message).sort().join('|')==='elapsedMs|phase|type'&&['owner-refused','expired','canonical-scope-refused','accepted'].includes(message.phase)&&Number.isSafeInteger(message.elapsedMs)&&message.elapsedMs>=0&&message.elapsedMs<=20*60_000&&claim===undefined){claim={phase:message.phase,elapsedMs:message.elapsedMs};return true}
    if(message?.type==='pair-carrier-update-handoff-drain'&&Object.keys(message).sort().join('|')==='diagnostic|type'){
     const diagnostic=acceptDrain(message.diagnostic)
-    if(diagnostic){drain.push(diagnostic);if(claim?.phase==='accepted'&&diagnostic.phase==='stop-result'&&diagnostic.kind==='unknown'&&diagnostic.reason==='native-dispose-unconfirmed')unknown=diagnostic.reason;return true}
+    if(diagnostic){drain.push(diagnostic);if(diagnostic.phase==='stopped'&&diagnostic.kind==='owned-native-update-stopped-qualification')stopped=true;if(claim?.phase==='accepted'&&diagnostic.phase==='stop-result'&&diagnostic.kind==='unknown'&&diagnostic.reason==='native-dispose-unconfirmed')unknown=diagnostic.reason;return true}
    }
    if(message?.type==='pair-carrier-update-refused'&&Object.keys(message).sort().join('|')==='reason|type'&&carrierRefusalReasons.includes(message.reason)&&refusal===undefined){refusal=message.reason;return true}
    return false
   },
-  result(){if(refusal)throw Error('Native Carrier reversible refusal: '+refusal);if(unknown)throw Error('Native Carrier stop unknown: '+unknown)},
+  result(){if(refusal)throw Error('Native Carrier reversible refusal: '+refusal);if(unknown)throw Error('Native Carrier stop unknown: '+unknown);if(postStopOutcome)throw Error(postStopOutcome==='post-stop-blocked'?'Native Carrier post-stop blocked':'Native Carrier post-stop unknown')},
   lastDrain(){return drain.at(-1)},snapshot(){return {stages:stages.slice(),claim:claim??null,refusal:refusal??null,drain:drain.slice()}}
  })
 }

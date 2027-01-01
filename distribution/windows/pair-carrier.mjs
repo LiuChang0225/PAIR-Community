@@ -953,6 +953,8 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
  // or start a replacement. Parent must preserve the unconfirmed child.
  const stop=await observer.finish();owner();try{observeStop?.(stop.kind==='owned-native-update-stopped-qualification'?'stopped':'stop-result',stop)}catch{}
  if(stop.kind!=='owned-native-update-stopped-qualification'||!stop.childCloseConfirmed)return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,installAuthorized:false})
+ const observePostStop=phase=>{if(windows)try{checkpoint(phase)}catch{/* observation only */}}
+ observePostStop('post-stop-enter')
  let next,selected
  const ownedProgram=name=>windows?pathToFileURL(join(authority.runtime,'distribution','enterprise-update',name)).href:'../enterprise-update/'+name
  const {runOwnedCanonicalStoppedPluginUpdate}=await import(ownedProgram('startup-update.mjs'))
@@ -963,20 +965,25 @@ export async function runOwnedCanonicalRestart({child,ended,lease,profileRoot,or
   // cannot be forged by a browser or by a completed/stopped child.
   next=await startCold({selection,successor,origin})
   assert(next?.child instanceof ChildProcess&&next.child!==child&&observedChildClosures.get(next.ended)===next.child&&next.child.connected)
+  observePostStop('cold-start')
   const ready=await waitMessage(next.child,next.ended,'pair-runtime-update-native-ready',m=>exact(m,['type','carrierGeneration','generation','releaseSha256','intentDigest','profileStamp','origin'])&&
    m.carrierGeneration===carrierGeneration&&m.generation===selection.generation&&m.releaseSha256===selection.releaseSha256&&m.intentDigest===selection.intentDigest&&m.profileStamp===selection.selectedProfileStamp&&m.origin===origin,requestDeadlineMs)
   if(windows)assert(await next.readyOrigin===origin,'Actual replacement native readiness URL mismatch')
-  owner();return next.child.connected&&next.child.exitCode===null&&next.child.signalCode===null&&ready.origin===origin
+  owner();const healthy=next.child.connected&&next.child.exitCode===null&&next.child.signalCode===null&&ready.origin===origin
+  if(healthy)observePostStop('cold-ready');return healthy
  }})
  owner()
- if(!['ready','rolled-back'].includes(journal.phase)||!next?.child.connected||next.child.exitCode!==null||next.child.signalCode!==null)return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,journal,child:next?.child,ended:next?.ended,installAuthorized:false})
+ if(!['ready','rolled-back'].includes(journal.phase)||!next?.child.connected||next.child.exitCode!==null||next.child.signalCode!==null){
+  observePostStop(journal.phase==='blocked'?'post-stop-blocked':'post-stop-unknown')
+  return Object.freeze({kind:'canonical-source-update-blocked',receipt:stop,journal,child:next?.child,ended:next?.ended,installAuthorized:false})
+ }
  assert(selected&&journal.generation===selected.generation&&journal.target.releaseSha256===selected.releaseSha256)
  const terminalRaw=windows?input.windowsPublication.inspect().intent:readFileSync(join(input.stateRoot,'intent.json'))
  assert(terminalRaw!==null)
  if(windows)assert(terminalRaw.equals(Buffer.from(JSON.stringify(journal))),'PAIR_CANONICAL_UPDATE_TERMINAL_CHANGED')
- const intentDigest=digestIntent(terminalRaw)
+ const intentDigest=digestIntent(terminalRaw);observePostStop('terminal-verified')
  await new Promise((resolve,reject)=>next.child.send({type:'pair-runtime-update-successor-ready',...successor,intentDigest,phase:journal.phase},error=>error?reject(error):resolve()))
- owner();assert(next.child.connected&&next.child.exitCode===null)
+ owner();assert(next.child.connected&&next.child.exitCode===null);observePostStop('successor-ready-sent')
  // Do not release the original lease: the caller continues supervising
  // this same live replacement child, including its normal eventual Stop.
  return Object.freeze({kind:'canonical-source-restarted-qualification',receipt:stop,journal,child:next.child,ended:next.ended,carrierGeneration,intentDigest,installAuthorized:false})
@@ -1202,13 +1209,15 @@ async function start(base,options){
        // Unknown after irreversible entry retains the same actual owner; no
        // automatic replay, ordinary-stop shortcut or duplicate child.
        updateUnconfirmed=true
-       const result=await runOwnedCanonicalRestart({child,ended,lease:unlock,profileRoot:updateOwner.profileRoot,origin:actualReadyOrigin,
+       let result,stoppedConfirmed=false
+       try{result=await runOwnedCanonicalRestart({child,ended,lease:unlock,profileRoot:updateOwner.profileRoot,origin:actualReadyOrigin,
          input:{qualificationOnly:true,profileRoot:updateOwner.profileRoot,profile:updateOwner.profileDir,stateRoot:updateOwner.stateRoot,highWaterPath:updateOwner.highWaterPath,
           stageInput:updateOwner.stageInput(),priorCatalogManifestSha256:live.priorCatalogManifestSha256,targetCatalogManifestSha256:live.targetCatalogManifestSha256,
           windowsPublication:updateOwner.writer,carrierBase:base,catalogRoot:runtime,catalogManifestSha256:c.manifestSha256},
          prepareBinding:()=>binding,prepareCurrentChild,startCold,...adapters,observedRequest:observed,
-         observeStop:(phase,receipt)=>{if(process.connected)try{const diagnostic=normalizeUpdateDrain({phase,elapsedMs:Math.round(performance.now()-handoffAt),kind:receipt?.kind,reason:receipt?.reason,reopened:receipt?.reopened,irreversible:receipt?.irreversible});if(diagnostic)process.send({type:'pair-carrier-update-handoff-drain',diagnostic},()=>{})}catch{}},
-         checkpoint:phase=>{machineLog('PAIR_UPDATE_STAGE='+phase);if(phase==='handoff-stop-requested')handoffPhase(phase)},requestDeadlineMs:300000,deadlineMs:120000})
+         observeStop:(phase,receipt)=>{if(phase==='stopped'&&receipt?.kind==='owned-native-update-stopped-qualification'&&receipt.childCloseConfirmed===true)stoppedConfirmed=true;if(process.connected)try{const diagnostic=normalizeUpdateDrain({phase,elapsedMs:Math.round(performance.now()-handoffAt),kind:receipt?.kind,reason:receipt?.reason,reopened:receipt?.reopened,irreversible:receipt?.irreversible});if(diagnostic)process.send({type:'pair-carrier-update-handoff-drain',diagnostic},()=>{})}catch{}},
+         checkpoint:phase=>{machineLog('PAIR_UPDATE_STAGE='+phase);if(['handoff-stop-requested','post-stop-enter','stopped-authority-consumed','native-profile-lock','prior-installed-verified','applying','native-mutated','native-verified','rollback-verified','cold-start','cold-ready','terminal-verified','successor-ready-sent','post-stop-blocked','post-stop-unknown'].includes(phase))handoffPhase(phase)},requestDeadlineMs:300000,deadlineMs:120000})
+       }catch(error){if(stoppedConfirmed)handoffPhase('post-stop-unknown');throw error}
        if(result.kind==='canonical-source-update-refused-live'){
          updateUnconfirmed=false
          // This exact live refusal was consumed by the original stop observer.
@@ -1311,7 +1320,19 @@ async function showLocalInstaller(base,options){
  await runLocalInstaller({carrier:join(here,'pair-carrier.mjs'),base:resolve(base),initialRoot:options['runtime-root']??null,
    shortcutDir:options['shortcut-dir']??null,mode:options.uninstall?'uninstall':'setup',launchers})
 }
+function reportCliFailure(error){
+   if(error?.uninstallPartial){console.error('卸载未完全完成，已保留恢复记录。请联系 IT 评估或使用批准的安装包修复。');machineLog('PAIR_DIAGNOSTIC=uninstall-partial',true);recordDiagnostic({failure:'uninstall-partial'});process.exitCode=1}
+   else{
+   // Do not dump command buffers (could contain local bearer URLs).
+   machineLog('PAIR_FAILURE_STAGE='+lastStage,true)
+   const [message,category]=friendlyFailure(error,lastStage)
+   console.error(message)
+   machineLog('PAIR_DIAGNOSTIC='+category,true);recordDiagnostic({failure:category,stage:lastStage})
+   process.exitCode=1
+   }
+}
 if(import.meta.main){
+ let startOwnsCompletion=false
  try{
    assert(sealedCarrier,'This source template is not an approved delivery. Use the complete verified PAIR package.')
    assert(process.platform===release.platform&&process.arch===release.arch&&process.versions.node===release.node,
@@ -1345,7 +1366,15 @@ if(import.meta.main){
    }else{
      if(command==='stop')milestone('stop-preflight-start')
      const base=ownerBase(requestedBase,false);diagnosticBase=base
-     if(command==='start')await start(base,values)
+     if(command==='start'){
+       // The actual Start async operation enters its original ref'ed native
+       // owner pipe before its first await. Finish main-module evaluation
+       // so the stopped transaction can import this SAME module's private
+       // one-use authority without waiting on its own Start lifetime.
+       // Start alone owns terminal/error diagnostics (including lock failure).
+       startOwnsCompletion=true
+       void start(base,values).catch(reportCliFailure).finally(flushDiagnostic)
+     }
      else if(command==='uninstall'){
        assert(values.confirm,'Uninstall requires an explicit confirmation. Open Uninstall.bat or use --confirm.')
        const launchers=snapshotLaunchers()
@@ -1375,15 +1404,5 @@ if(import.meta.main){
        machineLog('PAIR_UNINSTALL_RESULT='+JSON.stringify(result))
      }else{milestone('stop-preflight-done');await stop(base)}
    }
- }catch(error){
-   if(error?.uninstallPartial){console.error('卸载未完全完成，已保留恢复记录。请联系 IT 评估或使用批准的安装包修复。');machineLog('PAIR_DIAGNOSTIC=uninstall-partial',true);recordDiagnostic({failure:'uninstall-partial'});process.exitCode=1}
-   else{
-   // Do not dump command buffers (could contain local bearer URLs).
-   machineLog('PAIR_FAILURE_STAGE='+lastStage,true)
-   const [message,category]=friendlyFailure(error,lastStage)
-   console.error(message)
-   machineLog('PAIR_DIAGNOSTIC='+category,true);recordDiagnostic({failure:category,stage:lastStage})
-   process.exitCode=1
-   }
- }finally{flushDiagnostic()}
+ }catch(error){reportCliFailure(error)}finally{if(!startOwnsCompletion)flushDiagnostic()}
 }

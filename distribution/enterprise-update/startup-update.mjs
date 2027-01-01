@@ -391,6 +391,8 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
  }
  const stop=consumeOwnedCanonicalStoppedQualification({receipt:input.stopReceipt,lease:input.ownerLease,profileRoot,binding:input.binding,qualificationOnly:input.qualificationOnly})
  const owner=()=>stop.assertOwnerHeld()
+ const observeCheckpoint=phase=>{try{checkpoint(phase)}catch{/* qualification observation only */}}
+ owner();observeCheckpoint('stopped-authority-consumed')
  const locked=()=>{owner();check(readUpdatePhysical(profile,'package.json.lock',1024).toString('utf8')===process.pid+'\n','PAIR_CANONICAL_NATIVE_PROFILE_LOCK')}
  let transactionRows
  const observed=async(rows)=>{
@@ -402,7 +404,7 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
  }
  const block=(r,reason)=>replace(stateRoot,r,'blocked',{reason},undefined,windowsPublication)
  let r=await withNativeProfileLock(join(profile,'package.json'),async()=>{
-  locked();const prior=read(stateRoot,undefined,windowsPublication)
+  locked();observeCheckpoint('native-profile-lock');const prior=read(stateRoot,undefined,windowsPublication)
   check(prior?.v.phase==='live-staged'&&prior.v.reason===null&&equal(prior.v.attempt,{generation:prior.v.generation,kind:'live-source-only',stopAuthorized:false})&&
         stop.binding.generation===prior.v.generation&&stop.binding.releaseSha256===prior.v.target.releaseSha256,'PAIR_CANONICAL_STOPPED_LIVE_INTENT')
   const {verified,rows}=canonicalVerifiedStage(input,prior)
@@ -410,7 +412,7 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
   if(windows)check(rows.priorCatalog===priorCatalogManifestSha256&&rows.targetCatalog===targetCatalogManifestSha256,'PAIR_CANONICAL_STOPPED_CATALOG')
   const initial=await observed(rows.prior)
   check(initial.profileStamp===stop.binding.priorProfileStamp,'PAIR_CANONICAL_STOPPED_PRIOR_STAMP')
-  locked();check(read(stateRoot,undefined,windowsPublication)?.digest===prior.digest,'PAIR_UPDATE_STARTUP_CONFLICT')
+  locked();check(read(stateRoot,undefined,windowsPublication)?.digest===prior.digest,'PAIR_UPDATE_STARTUP_CONFLICT');observeCheckpoint('prior-installed-verified')
   const attempt={generation:prior.v.generation,kind:'owned-canonical-source-stop',binding:stop.binding,closure:stop.closure,
     priorCatalogManifestSha256,targetCatalogManifestSha256,preservedStamp:initial.preservedStamp,priorMetadataStamp:initial.metadataStamp,
     selectedMetadataStamp:null,selectedProfileStamp:null,stopAuthorized:true,installAuthorized:false}
@@ -435,7 +437,7 @@ export async function runOwnedCanonicalStoppedPluginUpdate(input,{withNativeProf
   return replace(stateRoot,journal,'native-verified',{attempt:{...attempt,selectedMetadataStamp:target.metadataStamp,selectedProfileStamp:target.profileStamp}},undefined,windowsPublication)
  },{waitMs:1000})
  if(r.v.phase==='blocked')return r.v
- owner();check(['native-verified','rollback-verified'].includes(r.v.phase),'PAIR_CANONICAL_STOPPED_PHASE')
+ owner();check(['native-verified','rollback-verified'].includes(r.v.phase),'PAIR_CANONICAL_STOPPED_PHASE');observeCheckpoint(r.v.phase)
  const selection=windows?inspectCanonicalWindowsColdCandidate({...input,profileDir:profile,expectedIntentDigest:r.digest,phase:r.v.phase}):selectColdCanonicalMeetingQualification(input,{expectedIntentDigest:r.digest,phase:r.v.phase})
  let healthy=false
  try{owner();healthy=await probeCold(selection)===true;owner()}catch{}

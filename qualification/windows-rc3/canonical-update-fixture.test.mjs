@@ -257,6 +257,24 @@ test('original Carrier reversible refusal ends the pending fixture promptly and 
 })
 
 
+test('post-stop Carrier transaction stages require positive original closed-child observation and remain bounded',()=>{
+ const observer=createCarrierUpdateHandoffObservation()
+ const stage=(phase,elapsedMs=1,extra={})=>observer.accept({type:'pair-carrier-update-handoff-stage',phase,elapsedMs,...extra})
+ assert(!stage('post-stop-enter'));assert(!stage('post-stop-unknown'));observer.result()
+ for(const phase of ['request-observed','live-stage-verified','adapters-prepared','binding-ready','handoff-stop-requested'])assert(stage(phase))
+ assert(observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'stopped',elapsedMs:2,kind:'owned-native-update-stopped-qualification'}}))
+ const post=['post-stop-enter','stopped-authority-consumed','native-profile-lock','prior-installed-verified','applying','native-mutated','native-verified','cold-start','cold-ready','terminal-verified','successor-ready-sent']
+ for(const [i,phase] of post.entries())assert(stage(phase,i+3))
+ assert(!stage('applying',100));assert(!stage('post-stop-secret',100));assert(!stage('post-stop-unknown',100,{raw:'SECRET'}))
+ observer.result();assert(stage('post-stop-unknown',100));assert.throws(()=>observer.result(),/Native Carrier post-stop unknown/)
+ assert.equal(observer.snapshot().stages.length,5+post.length+1)
+ assert(!JSON.stringify(observer.snapshot()).includes('SECRET'))
+ const blocked=createCarrierUpdateHandoffObservation()
+ assert(blocked.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'stopped',elapsedMs:5,kind:'owned-native-update-stopped-qualification'}}))
+ assert(blocked.accept({type:'pair-carrier-update-handoff-stage',phase:'post-stop-blocked',elapsedMs:6}))
+ assert.throws(()=>blocked.result(),/Native Carrier post-stop blocked/)
+})
+
 test('only exact original reversible Carrier refusal may project unclaimed or genuinely reopened state; consumed Windows attempt cannot retry',async()=>{
  const {projectCarrierLiveRefusal,canArmPlannedCarrierAttempt}=await import('../../distribution/enterprise-update/planned-client-handoff.mjs')
  const grant={attemptId:randomUUID(),stageGeneration:randomUUID(),releaseIdentity:'a'.repeat(64)},binding={generation:grant.stageGeneration,releaseSha256:grant.releaseIdentity}

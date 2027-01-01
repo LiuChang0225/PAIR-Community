@@ -1539,7 +1539,7 @@
     },
     {
       "path": "distribution/enterprise-update/startup-update.mjs",
-      "sha256": "0f56e72cc1f5d7102d02a54e4358b4a1f32bbfb3f5d6a457e3aa677d238b733c"
+      "sha256": "4a47d1ef3efa853328ea7eeafca388f458716fad46e260c4b46f3634200fff92"
     },
     {
       "path": "distribution/enterprise-update/update-panel-controller.mjs",
@@ -1551,7 +1551,7 @@
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
-      "sha256": "80e4a4a7968b421fb5efc2f9e48499724af30e1475fed8b028c41f399afb8d94"
+      "sha256": "aae55eb200bc336b630190afec514b2d5cb8a2f083b769103ef3bdc640ca26b8"
     },
     {
       "path": "scripts/pair-web-rc3.mjs",
@@ -1703,7 +1703,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "ce5e80fb667af533e5bf0fe3427316cd076966b3df57aa3eda32f04f493eca44"
+      "sha256": "4ab2b4ff9613f7226d30e6221e0476245d1485eee60355454bbd8a150294b5c2"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",
@@ -1711,7 +1711,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
-      "sha256": "1d5ab2f0850e66126d29cdb8f90e47fcda7aa3b900d8d3f6aae21de6db425c1a"
+      "sha256": "38f47c52c9bdc95ea12472a970c4b5ea61c19979ce46a9140aeec1dfe0165d12"
     }
   ]
 }
