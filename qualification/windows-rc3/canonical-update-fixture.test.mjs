@@ -283,6 +283,16 @@ test('native drain qualification relays only exact closed phase/reason/owner and
  assert(!observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'wire-census',elapsedMs:-1}}))
  assert(observer.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'stop-result',elapsedMs:300,kind:'unknown',reason:'native-dispose-unconfirmed',irreversible:true}}));observer.result()
  assert.equal(observer.snapshot().refusal,null);assert(!JSON.stringify(observer.snapshot()).includes('SECRET'))
+ const exact=createCarrierUpdateHandoffObservation()
+ assert(exact.accept({type:'pair-carrier-update-handoff-claim',phase:'accepted',elapsedMs:100}))
+ for(const phase of ['joint-schedule-fence','joint-workspace-fence','joint-projection-fence','joint-core-fence','joint-core-roster','joint-schedule-physical','joint-workspace-physical','joint-projection-physical','joint-core-physical','joint-core-confirm','joint-prepared']){
+  assert(exact.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase,elapsedMs:120}}))
+ }
+ assert(exact.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'prepare-result',elapsedMs:121,kind:'unknown-grouped-native-business',reason:'joint-physical-unconfirmed',reopened:false}}));exact.result()
+ assert(exact.accept({type:'pair-carrier-update-handoff-drain',diagnostic:{phase:'stop-result',elapsedMs:122,kind:'unknown',reason:'native-dispose-unconfirmed',irreversible:false}}))
+ assert.throws(()=>exact.result(),/Native Carrier stop unknown: native-dispose-unconfirmed/)
+ assert.equal(exact.snapshot().refusal,null)
+
 })
 
 

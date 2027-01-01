@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "9158cec2c7baaf1b38a452ab10abe7255166b40fbcdc3017861263c665ae5633",
+    "sha256": "06152f9a397a38a4b50bbaffea8c8682d64be9bd0f89e6489211b6df92f54826",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -1298,7 +1298,7 @@
         "target": "packages/storage/storage-json/src/single-unit.ts",
         "source": "packages/host-integration/canonical-native-sources/src/packages/storage/storage-json/src/single-unit.ts",
         "upstreamBeforeSha256": "02eccefa61cf6dae331976103356bf2020ae8f577bd47d26c0fa185a807ced42",
-        "currentSha256": "8e52fb1d23bd5752cf44d4684e9c8203917d85c382f1d94e75210821f89affab"
+        "currentSha256": "dc93519d8bce0b7ac757d2cb7d918dfe1dc5f9defe10012dcecbcbffabbf10fa"
       },
       {
         "target": "packages/subagent/subagent/src/activation.ts",
@@ -1501,7 +1501,7 @@
     },
     {
       "path": "distribution/enterprise-update/native-admission.mjs",
-      "sha256": "074288178ec3737c0cb107b5e677eaed8bdd7a3e40fd1fc4feb38f346152d72f"
+      "sha256": "ee56b8e8013fa844c9e94fbea5f323d6e1534d34543481c267ca17b10d3ce18f"
     },
     {
       "path": "distribution/enterprise-update/owned-profile-hook.mjs",
@@ -1697,7 +1697,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "362150c5a912024cab29e0de9f7f04231f4e657c544b0e82ba19433520b5e047"
+      "sha256": "d2441ac2c10f5b183971399646f214a4f8bfe166d98be6bace8a38aa67d21d53"
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",

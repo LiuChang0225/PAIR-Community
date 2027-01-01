@@ -9,12 +9,33 @@ import { readFile, open, lstat, realpath } from 'node:fs/promises'
 import { constants, lstatSync, realpathSync, type BigIntStats } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { StorageError } from '@deepseek-ai/dsh-storage'
 import type { KvUnit, KvUnitDescriptor } from '@deepseek-ai/dsh-storage'
 import { writeAtomic } from './atomic.ts'
 import { parse, serialize } from './format.ts'
 import type { UnitState } from './format.ts'
+
+// The original backend deliberately does not materialize a new empty unit.
+// This read-only proof is local to the lifetime of that original unit.
+function absentScheduleParent(path: string): string | undefined {
+  const parent = dirname(path)
+  const parentId = (): string | undefined => {
+    const stat = lstatSync(parent, { bigint: true })
+    if (!stat.isDirectory() || stat.isSymbolicLink() || realpathSync.native(parent) !== parent) return undefined
+    return [stat.dev, stat.ino].join(':')
+  }
+  const absent = (): boolean => {
+    try { lstatSync(path); return false }
+    catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' }
+  }
+  try {
+    const id = parentId()
+    return id && absent() && parentId() === id && absent() && parentId() === id ? id : undefined
+  } catch { return undefined }
+}
+
+type SchedulePhysical = { sha256: string, bytes: number, identity: string, kind?: 'unmaterialized' }
 
 /**
  * Open (load or lazily create) one `single`-layout unit under `root`: the
@@ -31,6 +52,7 @@ export async function openSingleUnit(
   slotFree?:()=>boolean,
 ): Promise<KvUnit> {
   const path = join(root, `${descriptor.name}.json`)
+  const absentParent = descriptor.name === 'schedule' && descriptor.version === 3 ? absentScheduleParent(path) : undefined
   let text: string | undefined
   try {
     text = await readFile(path, 'utf8')
@@ -48,12 +70,14 @@ export async function openSingleUnit(
       : parse(text, descriptor)
   // Opening leaves the file untouched; the next atomic publish uses the current stamp.
   state.version = descriptor.version
-  return new SingleJsonUnit(descriptor, path, state, onClose,slotFree)
+  return new SingleJsonUnit(descriptor, path, state, onClose,slotFree,
+    text === undefined && absentParent !== undefined && absentScheduleParent(path) === absentParent ? absentParent : undefined)
 }
 
 class SingleJsonUnit implements KvUnit {
   private closed = false
   private backendReleased = false
+  private unmaterializedInvalidated = false
   /** In-flight publishes; close() drains them before releasing the unit. */
   private readonly inFlight = new Set<Promise<void>>()
 
@@ -63,6 +87,7 @@ class SingleJsonUnit implements KvUnit {
     private readonly state: UnitState,
     private readonly onClose: () => unknown,
     private readonly slotFree?:()=>boolean,
+    private unmaterializedParent?: string,
   ) {}
 
   // oxlint-disable-next-line typescript/require-await -- async keeps the closed guard a rejection, not a synchronous throw
@@ -129,10 +154,20 @@ class SingleJsonUnit implements KvUnit {
   /** Qualification of this exact existing single-file schedule unit only.
    * Writes are already synced through the stock atomic publisher. Do not
    * rewrite an absent, legacy, divergent or physically substituted file. */
-  async snapshotScheduleForUpdate(rows: Record<string, unknown>, joint=false): Promise<{ sha256: string, bytes: number, identity: string }> {
+  async snapshotScheduleForUpdate(rows: Record<string, unknown>, joint=false): Promise<SchedulePhysical> {
     if (this.descriptor.name !== 'schedule' || this.inFlight.size !== 0
       || !isDeepStrictEqual(Object.fromEntries(this.records('tasks')), rows)) throw new Error('PAIR_SCHEDULE_UPDATE_STORAGE_UNCONFIRMED')
     if(joint&&(this.descriptor.version!==3||this.state.version!==3||this.descriptor.hasGlobal||this.descriptor.tables.length!==1||this.descriptor.tables[0]!=='tasks'))throw new Error('PAIR_SCHEDULE_UPDATE_STORAGE_UNCONFIRMED')
+    if (joint && this.unmaterializedInvalidated) throw new Error('PAIR_SCHEDULE_UPDATE_STORAGE_UNCONFIRMED')
+    if (joint && this.unmaterializedParent !== undefined) {
+      const absence = this.scheduleAbsenceForUpdate()
+      if (absence) return absence
+      // Once the initially absent state cannot be proved, never downgrade a
+      // file that subsequently disappears to the original absent witness.
+      this.unmaterializedParent = undefined
+      this.unmaterializedInvalidated = true
+      throw new Error('PAIR_SCHEDULE_UPDATE_STORAGE_UNCONFIRMED')
+    }
     return this.snapshotUpdateFile('PAIR_SCHEDULE_UPDATE_STORAGE_UNCONFIRMED')
   }
 
@@ -148,8 +183,26 @@ class SingleJsonUnit implements KvUnit {
     return this.snapshotUpdateFile('PAIR_WORKSPACE_UPDATE_STORAGE_UNCONFIRMED')
   }
 
-  confirmSchedulePhysicalCurrent(receipt:{identity:string}):boolean {
-    return this.descriptor.name==='schedule'&&this.descriptor.version===3&&this.state.version===3&&this.confirmCurrentFileForUpdate(receipt)
+  private scheduleAbsenceForUpdate(): SchedulePhysical | undefined {
+    const parent = this.unmaterializedParent
+    if (parent === undefined || this.inFlight.size !== 0 || this.descriptor.name !== 'schedule'
+      || this.descriptor.version !== 3 || this.state.version !== 3 || this.descriptor.hasGlobal
+      || this.descriptor.tables.length !== 1 || this.descriptor.tables[0] !== 'tasks'
+      || this.state.global !== null || this.records('tasks').size !== 0
+      || absentScheduleParent(this.path) !== parent) {
+      this.unmaterializedParent = undefined
+      this.unmaterializedInvalidated = true
+      return undefined
+    }
+    const identity = 'unmaterialized:' + parent
+    // This is evidence of the exact empty native unit, not a file hash.
+    return {kind:'unmaterialized',sha256:createHash('sha256').update('PAIR_SCHEDULE_UNMATERIALIZED_V3\0'+identity).digest('hex'),bytes:0,identity}
+  }
+
+  confirmSchedulePhysicalCurrent(receipt:SchedulePhysical):boolean {
+    return this.descriptor.name==='schedule'&&this.descriptor.version===3&&this.state.version===3
+      && !this.unmaterializedInvalidated
+      && (receipt.kind==='unmaterialized' ? isDeepStrictEqual(this.scheduleAbsenceForUpdate(),receipt) : this.confirmCurrentFileForUpdate(receipt))
   }
   scheduleNamedClosed():boolean {return this.descriptor.name==='schedule'&&this.descriptor.version===3&&this.closed&&this.inFlight.size===0&&this.backendReleased&&this.slotFree?.()===true}
 
@@ -215,6 +268,8 @@ class SingleJsonUnit implements KvUnit {
   }
 
   private async publish(): Promise<void> {
+    // Even a failed or uncertain attempted publish ends the original absence proof.
+    this.unmaterializedParent = undefined
     const write = writeAtomic(this.path, serialize(this.descriptor.name, this.state))
     this.inFlight.add(write)
     // Swallow only on the tracking branch: the caller still awaits `write`
