@@ -1382,7 +1382,7 @@ function acquireNativeUiProducerScope({ctx,expected,originalSymbol,qualification
        const checkpoint=provision('llm').dependents.find(fiber=>fiber.entry?.id==='include:session-checkpoint-policy')
        fixed.checkpoint=scope(checkpoint,'include:session-checkpoint-policy','@deepseek-ai/dsh-session-checkpoint-policy')
        const sourceRegs=llm.updateRegistrationSources(),flowRegs=auth.updateFlowSources()
-       verify(sourceRegs.length===3&&exact(sourceRegs.map(row=>row.kind),['adapter','directory','discovery'])&&sourceRegs.every(row=>fixed.provider.fibers.includes(row.owner)),'provider-source-roster')
+       verify(productGate?inspectNativeCanonicalProviderSources({ctx,llm,providerRoot:fixed.provider.root,sourceRegs,originalSymbol}):sourceRegs.length===3&&exact(sourceRegs.map(row=>row.kind),['adapter','directory','discovery'])&&sourceRegs.every(row=>fixed.provider.fibers.includes(row.owner)),'provider-source-roster')
        const providerFlows=flowRegs.filter(row=>fixed.provider.fibers.includes(row.owner))
        verify(providerFlows.length===2,'provider-flow-roster')
        const presetFibers=registrationGroup.presetGroup.rows.flatMap(row=>row.fibers)
@@ -2092,6 +2092,41 @@ export async function qualifyNativeSessionUiFollowers({ctx,expected,originalSymb
    observeLifecycleOwners:true,observeConfigurationOwner:true,joinedSelected:true,observeSessionUiFollowers:true},true)
  if(ui.kind!=='held-native-ui-business-qualification')return ui
  try{return await ui.retireSessionUi()}catch{return ui.refuse('native-session-ui-source-changed')}
+}
+
+/** Read-only registration census for the selected canonical provider. The
+ * original native LlmRuntime token registry and maps are the authority:
+ * a cold, dormant provider has no adapter token or routes, while an adapter
+ * that was configured and later cleared retains its actual token. A raw
+ * settings key is not an effective route (the native provider may reject
+ * legacy configuration). No synthetic route or retirement permit is made. */
+export function inspectNativeCanonicalProviderSources({ctx,llm,providerRoot,sourceRegs,originalSymbol}){
+ try{
+  const orig=x=>x?.[originalSymbol]??x,same=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&a.every(x=>b.includes(x))
+  const registry=orig(ctx.get('piAiProviders'))
+  if(!registry||orig(ctx.get('llm'))!==llm||providerRoot.state!==2||providerRoot.uid===null||
+    providerRoot.entry?.options?.id!=='llm-pi-ai'||providerRoot.entry.options.name!=='@pair/llm-provider-canonical/native-dsh'||
+    orig(registry.owner?.fiber)!==providerRoot||orig(registry.updateOwnerFiber)!==providerRoot)return false
+  const current=llm.updateRegistrationSources(),tokens=sourceRegs.map(row=>row.token),kinds=sourceRegs.map(row=>row.kind)
+  const hasAdapter=kinds.includes('adapter')
+  if(!same(kinds,hasAdapter?['adapter','directory','discovery']:['directory','discovery'])||
+    new Set(tokens).size!==tokens.length||tokens.some(token=>!token||typeof token!=='object')||
+    sourceRegs.some(row=>row.owner!==providerRoot)||
+    current.length!==sourceRegs.length||!sourceRegs.every(row=>current.filter(x=>x.token===row.token&&x.kind===row.kind&&x.owner===row.owner).length===1))return false
+  const {adapters,directory,discoveries}=llm,providers=['azure','github-copilot','qwen-bailian','opencode-go']
+  if(!(adapters instanceof Map&&directory instanceof Map&&discoveries instanceof Map)||
+    !same([...directory.keys()],providers)||[...directory].some(([id,row])=>row?.provider!==id)||
+    !same([...discoveries.keys()],['llm-pi-ai'])||typeof discoveries.get('llm-pi-ai')!=='function')return false
+  const adapterRows=[...adapters]
+  if(adapterRows.some(([id,row])=>!providers.includes(id)||row?.provider?.id!==id||!row.adapter)||
+    new Set(adapterRows.map(([,row])=>row.adapter)).size>1)return false
+  // No first adapter registration may be omitted unless the authoritative
+  // live registry contains no effective adapter routes or native row source.
+  // Configured-then-cleared retains its original adapter token (three case).
+  return hasAdapter||adapters.size===0&&registry.registrations instanceof Set&&registry.registrations.size===0&&
+   registry.published?.before instanceof Map&&registry.published.before.size===0&&
+   registry.published?.after instanceof Map&&registry.published.after.size===0
+ }catch{return false}
 }
 
 /** Read-only exact selected native terminal owner proof. The mounted

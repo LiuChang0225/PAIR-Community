@@ -451,3 +451,33 @@ test('actual joined native bind diagnostics retain closed original check categor
  assert.equal(observer.lastDrain().reason,'native-selected-bind:agents-fiber')
  assert.equal(observer.snapshot().refusal,null)
 })
+
+test('canonical provider qualification distinguishes cold dormant from active and cleared original token rosters',async()=>{
+ const {inspectNativeCanonicalProviderSources:inspect}=await import('../../distribution/enterprise-update/native-admission.mjs')
+ // Controlled topology negatives for the read-only check. Actual native
+ // Provider/Cordis lifecycle and original retirement are qualified separately.
+ const originalSymbol=Symbol.for('cordis.original'),root={state:2,uid:1,entry:{options:{id:'llm-pi-ai',name:'@pair/llm-provider-canonical/native-dsh'}}}
+ const providers=['azure','github-copilot','qwen-bailian','opencode-go'],registry={owner:{fiber:root},updateOwnerFiber:root,registrations:new Set(),published:{before:new Map(),after:new Map()}}
+ const llm={adapters:new Map(),directory:new Map(providers.map(provider=>[provider,{provider}])),discoveries:new Map([['llm-pi-ai',()=>{}]])}
+ const token=kind=>({kind,owner:root,token:{}}),directory=token('directory'),discovery=token('discovery'),adapter=token('adapter')
+ let current=[directory,discovery];llm.updateRegistrationSources=()=>current.slice()
+ const ctx={get:name=>name==='llm'?llm:name==='piAiProviders'?registry:undefined},check=(sourceRegs=current)=>inspect({ctx,llm,providerRoot:root,sourceRegs,originalSymbol})
+ assert(check())
+ for(const rows of [[directory],[directory,directory],[directory,{...discovery,token:directory.token}],[directory,{...discovery,kind:'unknown'}],[directory,{...discovery,owner:{}}],[directory,{...discovery,token:{}}]])assert(!check(rows))
+ registry.registrations.add({});assert(!check());registry.registrations.clear()
+ registry.published.before.set('azure',{});assert(!check());registry.published.before.clear()
+ registry.published.after.set('azure',{});assert(!check());registry.published.after.clear()
+ const nativeAdapter={}
+ llm.adapters.set('azure',{provider:{id:'azure'},adapter:nativeAdapter});assert(!check())
+ current=[adapter,directory,discovery];assert(check());assert(!check([directory,discovery]))
+ llm.adapters.set('github-copilot',{provider:{id:'github-copilot'},adapter:{}});assert(!check())
+ llm.adapters.set('github-copilot',{provider:{id:'github-copilot'},adapter:nativeAdapter});assert(check())
+ llm.adapters.set('unknown',{provider:{id:'unknown'},adapter:nativeAdapter});assert(!check());llm.adapters.delete('unknown')
+ llm.adapters.clear();assert(check()) // actual prior adapter registration remains live after replace([])
+ current=[directory,discovery,token('foreign')];assert(!check())
+ current=[directory,discovery];llm.directory.delete('azure');assert(!check());llm.directory.set('azure',{provider:'azure'})
+ llm.discoveries.set('foreign',()=>{});assert(!check());llm.discoveries.delete('foreign')
+ registry.updateOwnerFiber={};assert(!check());registry.updateOwnerFiber=root
+ root.state=1;assert(!check());root.state=2;assert(check())
+ root.uid=null;assert(!check())
+})
