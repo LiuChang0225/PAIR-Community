@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {webcrypto} from 'node:crypto'
 const src=readFileSync(new URL('../client/index.js',import.meta.url),'utf8')
 const window={__ModuleLoader__:{load(m){window.factory=m.factory}}}
-const expose=src.replace('  function Original(', '  window.probe={readBoundedBytes,pdfPage,openBytes};\n  function Original(')
+const expose=src.replace('  function Original(', '  window.probe={readBoundedBytes,pdfPage,openBytes,captureSidebarPdfReveal};\n  function Original(')
 let response,requests=[]
 vm.runInNewContext(expose,{window,console,URL,Map,Set,Date,Intl,DOMException,Blob,Uint8Array,crypto:webcrypto,fetch:async(path,opts)=>{requests.push({path,opts});return response}})
 const get=()=>{window.factory(()=>({}));return window.probe}
@@ -66,4 +66,42 @@ test('exact original route preserves scoped immutable ref and refuses PDF MIME o
  await assert.rejects(openBytes(ref,signal,invalidSha,guard),e=>e.code==='INVALID_RESPONSE')
  response=new Response('',{status:403})
  await assert.rejects(openBytes(ref,signal,sha,guard),e=>e.code==='NOT_AUTHORIZED')
+})
+
+test('exact sidebar preview reveals only its captured current owner once and clamps range',()=>{
+ const {captureSidebarPdfReveal}=get()
+ const listeners=new Set(),writes=[]
+ const owner={isConnected:true,scrollTop:0,scrollHeight:1274,clientHeight:862,clientTop:0,
+  getBoundingClientRect:()=>({top:38,bottom:900}),
+  contains:el=>el?.parent===owner,addEventListener:(name,fn)=>{assert.equal(name,'scroll');listeners.add(fn)},
+  removeEventListener:(name,fn)=>listeners.delete(fn),scrollTo:opts=>{writes.push(opts);owner.scrollTop=opts.top}}
+ const button={parent:owner},ref={current:owner},preview={isConnected:true,parent:owner,getBoundingClientRect:()=>({top:707,bottom:1193})}
+ const reveal=captureSidebarPdfReveal(ref,button)
+ assert.equal(listeners.size,1)
+ reveal.show(preview,new AbortController().signal)
+ assert.equal(writes.length,1);assert.equal(writes[0].top,293);assert.equal(writes[0].behavior,'instant')
+ assert.equal(listeners.size,0)
+ reveal.show(preview,new AbortController().signal);assert.equal(writes.length,1)
+ owner.scrollTop=0;owner.scrollHeight=1000
+ captureSidebarPdfReveal(ref,button).show(preview,new AbortController().signal)
+ assert.equal(writes.at(-1).top,138)
+})
+test('sidebar reveal refuses intervening user movement, cancellation, stale/foreign owner and already visible preview',()=>{
+ const {captureSidebarPdfReveal}=get(),listeners=new Set(),writes=[]
+ const owner={isConnected:true,scrollTop:0,scrollHeight:1274,clientHeight:862,clientTop:0,getBoundingClientRect:()=>({top:38,bottom:900}),
+ contains:el=>el?.parent===owner,addEventListener:(_n,fn)=>listeners.add(fn),removeEventListener:(_n,fn)=>listeners.delete(fn),scrollTo:opts=>writes.push(opts)}
+ const ref={current:owner},button={parent:owner},preview={isConnected:true,parent:owner,getBoundingClientRect:()=>({top:707,bottom:1193})}
+ const live=new AbortController().signal
+ let r=captureSidebarPdfReveal(ref,button);owner.scrollTop=10;for(const fn of [...listeners])fn();owner.scrollTop=0;r.show(preview,live)
+ r=captureSidebarPdfReveal(ref,button);owner.scrollTop=1;r.show(preview,live);owner.scrollTop=0
+ r=captureSidebarPdfReveal(ref,button);r.cancel();r.show(preview,live)
+ r=captureSidebarPdfReveal(ref,button);r.show(preview,undefined)
+ r=captureSidebarPdfReveal(ref,button);const abort=new AbortController();abort.abort();r.show(preview,abort.signal)
+ r=captureSidebarPdfReveal(ref,button);ref.current={};r.show(preview,live);ref.current=owner
+ r=captureSidebarPdfReveal(ref,button);r.show({...preview,isConnected:false},live)
+ r=captureSidebarPdfReveal(ref,button);r.show({...preview,parent:{}},live)
+ r=captureSidebarPdfReveal(ref,button);r.show({...preview,getBoundingClientRect:()=>({top:50,bottom:800})},live)
+ assert.equal(captureSidebarPdfReveal(undefined,button),undefined)
+ assert.equal(captureSidebarPdfReveal(ref,{}),undefined)
+ assert.equal(writes.length,0);assert.equal(listeners.size,0)
 })

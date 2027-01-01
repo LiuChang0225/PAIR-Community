@@ -114,9 +114,9 @@ window.__ModuleLoader__.load({ id: '@pair/kb-lite', meta: () => ({}), factory(re
   }
   const date=x=>{const n=Date.parse(x);return Number.isFinite(n)?new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'}).format(n):''}
   const versionName=(v,i=0)=>v?.label||v?.versionLabel||('版本 '+(i+1))
-  function Locate({ev,onScopeLost,pdfT}){if(!ev)return null;const loc=ev.locator||{},quality=ev.locatorQuality||loc.exact,exact=quality===true||quality==='exact'
+  function Locate({ev,onScopeLost,pdfT,sidebarScrollOwner}){if(!ev)return null;const loc=ev.locator||{},quality=ev.locatorQuality||loc.exact,exact=quality===true||quality==='exact'
     return h('section',{className:'kb-evidence','aria-label':'原文证据'},h('div',{className:'kb-eyebrow'},h(Icon,{name:'file',size:16}),' 原文证据'),h('h3',null,txt(ev.displayName||ev.sourceLabel,200)||'来源文档'),
-      h('p',null,typeof loc==='string'?loc:txt(loc.display)||locatorText(ev)),h(Chip,{tone:exact?'green':'amber'},exact?'已定位到原文':'文件级或部分定位'),h('p',{className:'kb-muted'},'版本 ',txt(ev.versionId,64),' · SHA-256 ',txt(ev.sourceSha256||ev.sha256,12)),(ev.snippet||ev.excerpt)&&h('blockquote',null,txt(ev.snippet||ev.excerpt,12000)),h(Original,{key:anchorKey(ev),ev,onScopeLost,pdfT}))
+      h('p',null,typeof loc==='string'?loc:txt(loc.display)||locatorText(ev)),h(Chip,{tone:exact?'green':'amber'},exact?'已定位到原文':'文件级或部分定位'),h('p',{className:'kb-muted'},'版本 ',txt(ev.versionId,64),' · SHA-256 ',txt(ev.sourceSha256||ev.sha256,12)),(ev.snippet||ev.excerpt)&&h('blockquote',null,txt(ev.snippet||ev.excerpt,12000)),h(Original,{key:anchorKey(ev),ev,onScopeLost,pdfT,sidebarScrollOwner}))
   }
   // The original native owner authorizes and resolves the immutable version.
   // Content-Length is transport completeness, never a second version authority.
@@ -144,10 +144,31 @@ window.__ModuleLoader__.load({ id: '@pair/kb-lite', meta: () => ({}), factory(re
     if(!Number.isSafeInteger(page)||page<1)throw issue('EVIDENCE_NOT_AVAILABLE')
     return page
   }
-  function NativePdf({data,signal,exactPage,pdfT}){
+  // A citation opens inside an already bounded native PDF viewport. Reveal that
+  // viewport in the existing outer KB sidebar once, without moving the inner
+  // PDF position or unrelated shell. User movement during verification wins.
+  function captureSidebarPdfReveal(ref,button){
+    const outer=ref?.current
+    if(!outer?.isConnected||!outer.contains(button))return undefined
+    const baseline=outer.scrollTop;let active=true
+    const cancel=()=>{if(active){active=false;outer.removeEventListener('scroll',cancel)}}
+    outer.addEventListener('scroll',cancel,{passive:true})
+    return {cancel,show(preview,signal){
+      const admitted=active&&signal?.aborted===false&&ref.current===outer&&outer.isConnected&&preview?.isConnected&&outer.contains(preview)&&outer.scrollTop===baseline
+      cancel()
+      if(!admitted)return
+      const panel=outer.getBoundingClientRect(),box=preview.getBoundingClientRect(),top=panel.top+outer.clientTop,bottom=top+outer.clientHeight
+      const delta=box.bottom>bottom?box.bottom-bottom:box.top<top?box.top-top:0
+      const target=Math.max(0,Math.min(outer.scrollHeight-outer.clientHeight,baseline+delta))
+      if(Number.isFinite(target)&&target!==baseline)outer.scrollTo({top:target,behavior:'instant'})
+    }}
+  }
+  function NativePdf({data,signal,exactPage,pdfT,reveal}){
+    const preview=useRef(null)
     const {BytePdfPreview}=require('@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client')
+    useLayoutEffect(()=>{reveal?.show(preview.current,signal);return()=>reveal?.cancel()},[reveal,signal])
     if(typeof BytePdfPreview!=='function'||typeof pdfT!=='function')return h('p',{role:'alert'},'当前原生 PDF 预览不可用。')
-    return h('div',{className:'kb-native-pdf',style:{height:'min(54vh,520px)',minHeight:220,position:'relative',overflow:'hidden'}},h(BytePdfPreview,{data,signal,exactPage,t:pdfT}))
+    return h('div',{ref:preview,className:'kb-native-pdf',style:{height:'min(54vh,520px)',minHeight:220,position:'relative',overflow:'hidden'}},h(BytePdfPreview,{data,signal,exactPage,t:pdfT}))
   }
   async function openBytes(ref,signal,expectedSha,guard,expectedSize){
     if(!scopeStamp(guard?.ifScope)||!guard.expectedVaultId)throw issue('SCOPE_REVOKED')
@@ -158,12 +179,12 @@ window.__ModuleLoader__.load({ id: '@pair/kb-lite', meta: () => ({}), factory(re
     if(isPdf&&!pdfSignature(bytes))throw issue('INVALID_RESPONSE')
     return {blob:new Blob([bytes],{type:isPdf?'application/pdf':'application/octet-stream'}),isPdf,...(isPdf?{bytes}:{})}
   }
-  function Original({ev,onScopeLost,pdfT}){const [src,SRC]=useState(null),[msg,MSG]=useState(''),g=useGate(),url=useRef(null),owner=useRef(null)
-    const release=()=>{owner.current?.abort();owner.current=null;if(url.current)URL.revokeObjectURL(url.current);url.current=null}
+  function Original({ev,onScopeLost,pdfT,sidebarScrollOwner}){const [src,SRC]=useState(null),[msg,MSG]=useState(''),g=useGate(),url=useRef(null),owner=useRef(null),pendingReveal=useRef(null)
+    const release=()=>{pendingReveal.current?.cancel();pendingReveal.current=null;owner.current?.abort();owner.current=null;if(url.current)URL.revokeObjectURL(url.current);url.current=null}
     useLayoutEffect(()=>{g.invalidate();release();SRC(null);MSG('');return()=>{g.invalidate();release()}},[ev,g])
     const close=()=>{g.invalidate();release();SRC(null);MSG('')}
-    return h('div',{className:'kb-original'},!src||src.ev!==ev?h(B,{icon:'file',onClick:()=>{MSG('正在核对原件版本…');g.run(async s=>{const exactPage=pdfPage(ev),v=await openBytes(normalRef(ev),s,ev.sourceSha256||ev.sha256,ev.readGuard,ev.sourceSize);if(exactPage!==undefined&&!v.isPdf)throw issue('INVALID_RESPONSE');return {...v,exactPage}},v=>{release();url.current=URL.createObjectURL(v.blob);owner.current=new AbortController();SRC({ev,url:url.current,isPdf:v.isPdf,bytes:v.bytes,exactPage:v.exactPage,signal:owner.current.signal});MSG('')},e=>{MSG(e.message);if(scopeError(e))onScopeLost?.(e)})}},'打开此版本原件'):h(Fragment,null,
-      src.isPdf&&h(Fragment,null,h('p',{className:'kb-muted'},src.exactPage!==undefined?'请求核对原件第 '+src.exactPage+' 页。':'当前只能定位到此 PDF 文件（文件级，不代表精确页码）。'),h(NativePdf,{data:src.bytes,signal:src.signal,exactPage:src.exactPage,pdfT}),h(B,{onClick:close},'关闭预览')),
+    return h('div',{className:'kb-original'},!src||src.ev!==ev?h(B,{icon:'file',onClick:event=>{pendingReveal.current?.cancel();const reveal=ev.locatorType==='pdf-page'&&ev.locatorQuality==='exact'?captureSidebarPdfReveal(sidebarScrollOwner,event.currentTarget):undefined;pendingReveal.current=reveal;MSG('正在核对原件版本…');g.run(async s=>{const exactPage=pdfPage(ev),v=await openBytes(normalRef(ev),s,ev.sourceSha256||ev.sha256,ev.readGuard,ev.sourceSize);if(exactPage!==undefined&&!v.isPdf)throw issue('INVALID_RESPONSE');return {...v,exactPage}},v=>{pendingReveal.current=null;release();url.current=URL.createObjectURL(v.blob);owner.current=new AbortController();const signal=owner.current.signal;if(reveal)signal.addEventListener('abort',reveal.cancel,{once:true});SRC({ev,url:url.current,isPdf:v.isPdf,bytes:v.bytes,exactPage:v.exactPage,signal,reveal});MSG('')},e=>{reveal?.cancel();pendingReveal.current=null;MSG(e.message);if(scopeError(e))onScopeLost?.(e)})}},'打开此版本原件'):h(Fragment,null,
+      src.isPdf&&h(Fragment,null,h('p',{className:'kb-muted'},src.exactPage!==undefined?'请求核对原件第 '+src.exactPage+' 页。':'当前只能定位到此 PDF 文件（文件级，不代表精确页码）。'),h(NativePdf,{data:src.bytes,signal:src.signal,exactPage:src.exactPage,pdfT,reveal:src.reveal}),h(B,{onClick:close},'关闭预览')),
       h('a',{className:'kb-btn',href:src.url,download:(txt(ev.displayName||ev.sourceLabel)||'资料').replace(/[\\/:*?"<>|]/g,'_')},src.isPdf?'保存此版本 PDF':'保存此版本原件'),
       !src.isPdf&&h('p',{className:'kb-muted'},'Office 或其他原件可在本机应用中打开。请按上方已核对的位置查阅。')),msg&&h('p',{role:'status'},msg))}
 
@@ -2408,7 +2429,7 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
       :h('p',{className:'kb-context-note'},'当前尚无已附用的最终答复依据。检索和阅读记录不等于最终引用。')
     const sourceDetail=(ev||loading||chosen?.ref)&&h('section',{className:'kb-family-reader'},h('div',{className:'kb-family-section'},h(B,{icon:'arrow',onClick:()=>navigate('evidence')},'返回本轮证据'),h('small',null,'人工查看不计入 Agent 已读')),!ev&&chosen?.label&&h('h3',null,chosen.label),
       chosen?.ref&&h('div',{className:'kb-family-versions'},...nodes.filter(n=>isRef(n.ref)&&n.ref.docId===chosen.ref.docId).filter((n,i,all)=>all.findIndex(x=>x.ref.versionId===n.ref.versionId)===i).map(n=>h('button',{key:n.ref.versionId,type:'button','aria-pressed':n.ref.versionId===chosen.ref.versionId,title:n.ref.versionId,onClick:()=>pick(n)},nodeVersion(n)))),
-      loading&&h('p',{role:'status'},'正在核对原件版本…'),ev&&h(Locate,{ev,pdfT,onScopeLost:e=>{lose();BAD(e.message)}}),
+      loading&&h('p',{role:'status'},'正在核对原件版本…'),ev&&h(Locate,{ev,pdfT,sidebarScrollOwner:body,onScopeLost:e=>{lose();BAD(e.message)}}),
       chosen&&h('div',{className:'kb-family-section'},h(B,{onClick:()=>{const n=currentSnap()?.nodes.find(x=>x.id===chosen.id||isRef(x.ref)&&anchorKey(x.ref)===anchorKey(chosen.ref));resetDetail();TAB('graph');if(n)CHOOSE(n)}},'在图谱中定位'),h('small',null,'仅查看当前任务获准版本')))
     const graphInspector=chosen&&h('section',{className:'kb-family-reader kb-family-node-inspector'},h('div',{className:'kb-family-section'},h('h3',null,chosen.label),markChip(chosen)),
       nodeVersion(chosen)&&h('p',{className:'kb-context-note',title:chosen.ref?.versionId},nodeVersion(chosen)),
