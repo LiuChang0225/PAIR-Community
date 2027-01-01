@@ -84,14 +84,20 @@ test('canonical custody uses exact same-job G result, six seeds and fixed member
 })
 test('same native job only, normal caller read-only, both encrypted custody stages gated on actual success and exact owner, no other upload',()=>{
  const read=name=>readFileSync(new URL('../../.github/workflows/'+name,import.meta.url),'utf8')
- const ordinary=read('pair-win-canonical-ntfs-qualification.yml'),custody=read('community-windows-custody.yml'),shared=read('pair-win-canonical-native-job.yml')
+ const caller=read('pair-win-canonical-ntfs-qualification.yml'),shared=read('pair-win-canonical-native-job.yml')
+ const [ordinary,custody]=caller.split('  canonical-native-custody:\n')
+ assert(ordinary&&custody)
  const callee='uses: ./.github/workflows/pair-win-canonical-native-job.yml'
  assert(ordinary.includes(callee)&&custody.includes(callee))
+ assert.equal((caller.match(/^  canonical-native-(?:source|custody):$/gm)||[]).length,2)
  assert.match(ordinary,/permissions:\n      contents: read[\s\S]*custody_mode: none/)
  assert.doesNotMatch(ordinary,/contents: write|github\.token|upload-artifact|secrets:/)
  assert.match(custody,/permissions:\n      contents: write[\s\S]*custody_mode: encrypted-custody-only/)
- assert.match(custody,/^on:\n  workflow_dispatch:/m)
+ assert.match(custody,/github\.event_name == 'workflow_dispatch'/)
+ assert.match(custody,/product_candidate: true/)
+ assert.match(caller,/^permissions:\n  contents: read$/m)
  assert.doesNotMatch(custody,/pull_request|schedule:|secrets:|upload-artifact/)
+ assert.equal((caller.match(/contents: write/g)||[]).length,1)
  assert.doesNotMatch(shared,/^permissions:|^    permissions:|secrets:|upload-artifact|continue-on-error|git push|gh release/m)
  assert.equal((shared.match(/scripts\/pair-web-rc3\.mjs prepare --canonical-source-only/g)||[]).length,1)
  assert.equal((shared.match(/community-canonical-product-candidate\.mjs \$root/g)||[]).length,1)
@@ -107,6 +113,35 @@ test('same native job only, normal caller read-only, both encrypted custody stag
  assert(shared.indexOf('Custody-only focused source and wrapper preflight')<shared.indexOf('scripts/pair-web-rc3.mjs prepare --canonical-source-only'))
  assert.match(shared,/git -c credential\.helper= -c http\.extraHeader= fetch --no-tags origin \$env:EXPECTED_COMMIT/)
  assert.match(shared,/python-version: '3\.12\.10'\n          token: ''/)
+})
+
+
+// Read the exact workflow conditions, not a duplicate production helper. The
+// fixtures use typed dispatch booleans and distinct identities; this bounded
+// local evaluation is not proof of GitHub's hosted expression engine.
+import {runInNewContext} from 'node:vm'
+test('active workflow dispatch selects exactly one job; every wrong owner/ref/source/mode is denied before privileged native work',()=>{
+ const caller=readFileSync(new URL('../../.github/workflows/pair-win-canonical-ntfs-qualification.yml',import.meta.url),'utf8')
+ const [ordinary,custody]=caller.split('  canonical-native-custody:\n')
+ assert(ordinary&&custody)
+ assert.match(ordinary,/custody_mode:\n        description: [^\n]+\n        type: choice\n        options:\n          - none\n          - encrypted-custody-only\n        default: none\n        required: false/)
+ const ordinaryCondition=ordinary.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1]
+ const custodyCondition=custody.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1]
+ assert.equal(ordinaryCondition,"github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && ((github.event_name == 'workflow_dispatch' && inputs.custody_mode == 'none') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'))")
+ assert.equal(custodyCondition,"github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/g-canonical-product-candidate-custody' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && inputs.expected_commit == github.sha")
+ const github={repository:target.repo,event:{repository:{private:false},pull_request:{head:{repo:{full_name:target.repo}},base:{ref:'main'}}},event_name:'workflow_dispatch',ref:'refs/heads/feat/g-canonical-product-candidate-custody',actor:'LiuChang0225',triggering_actor:'LiuChang0225',sha:source}
+ const inputs={custody_mode:'encrypted-custody-only',product_candidate:true,expected_commit:source}
+ const classify=(g=github,i=inputs)=>[ordinaryCondition,custodyCondition].map(expr=>Boolean(runInNewContext(expr.replaceAll('==','==='),{github:g,inputs:i},{timeout:100,contextCodeGeneration:{strings:false,wasm:false}})))
+ assert.deepEqual(classify(),[false,true])
+ for(const product_candidate of [false,true]){
+  assert.deepEqual(classify(github,{...inputs,custody_mode:'none',product_candidate}),[true,false])
+  assert.deepEqual(classify({...github,event_name:'pull_request',actor:'other'},{custody_mode:undefined,product_candidate:undefined,expected_commit:undefined}),[true,false])
+ }
+ for(const patch of [{actor:'other'},{triggering_actor:'other'},{ref:'refs/heads/main'},{sha:'c'.repeat(40)},{repository:'foreign/repo'},{event:{...github.event,repository:{private:true}}},{event_name:'schedule'},{event_name:'push'}])assert.deepEqual(classify({...github,...patch}),[false,false],JSON.stringify(patch))
+ for(const patch of [{custody_mode:'foreign'},{custody_mode:undefined},{product_candidate:false},{product_candidate:undefined},{expected_commit:'d'.repeat(40)},{expected_commit:undefined}])assert.deepEqual(classify(github,{...inputs,...patch}),[false,false],JSON.stringify(patch))
+ assert.deepEqual(classify({...github,event_name:'pull_request'},{...inputs,custody_mode:'encrypted-custody-only'}),[true,false])
+ assert.deepEqual(classify({...github,event_name:'pull_request',event:{...github.event,pull_request:{head:{repo:{full_name:'foreign/fork'}},base:{ref:'main'}}}},{}),[false,false])
+ assert.deepEqual(classify({...github,event_name:'pull_request',event:{...github.event,pull_request:{...github.event.pull_request,base:{ref:'other'}}}},{}),[false,false])
 })
 
 import {afterVerifiedCustodyTransfer} from './community-encrypted-custody.mjs'

@@ -55,7 +55,10 @@ test('current Windows hosted qualification is exact same-repository PR head or m
  const trigger=caller.match(/^on:\n([\s\S]+?)^permissions:\n/m)?.[1]
  assert.match(caller,/uses: \.\/\.github\/workflows\/pair-win-canonical-native-job\.yml/)
  assert.match(caller,/custody_mode: none/)
- assert.doesNotMatch(caller,/contents:\s*write|github\.token|secrets:|upload-artifact/i)
+ const ordinary=caller.split('  canonical-native-custody:\n')[0]
+ assert.match(ordinary,/permissions:\n      contents: read[\s\S]*custody_mode: none/)
+ assert.doesNotMatch(ordinary,/contents:\s*write|github\.token|secrets:|upload-artifact/i)
+ assert.doesNotMatch(caller,/github\.token|secrets:|upload-artifact/i)
  assert.match(shared,/^on:\n  workflow_call:/m)
  assert.doesNotMatch(shared,/^permissions:|^    permissions:|secrets: inherit/m)
  assert(trigger)

@@ -1,5 +1,5 @@
 name: PAIR canonical Windows source and NTFS qualification (Community)
-# Same-repository PR/manual native source and disposable sealed-start qualification. No release or user installation.
+# Same-repository PR/manual qualification; explicit owner-only encrypted custody is a separate manual job. No release or user installation.
 on:
   pull_request:
     branches: [main]
@@ -15,12 +15,20 @@ on:
         type: boolean
         default: false
         required: false
+      custody_mode:
+        description: Explicit owner-only encrypted temporary custody (not release approval)
+        type: choice
+        options:
+          - none
+          - encrypted-custody-only
+        default: none
+        required: false
 permissions:
   contents: read
 
 jobs:
   canonical-native-source:
-    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main')) }}
+    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && ((github.event_name == 'workflow_dispatch' && inputs.custody_mode == 'none') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main')) }}
     permissions:
       contents: read
     uses: ./.github/workflows/pair-win-canonical-native-job.yml
@@ -28,3 +36,16 @@ jobs:
       expected_commit: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.expected_commit }}
       product_candidate: ${{ (github.event_name == 'workflow_dispatch' && inputs.product_candidate == true) || (github.event_name == 'pull_request' && github.head_ref == 'feat/g-canonical-product-candidate') }}
       custody_mode: none
+
+  canonical-native-custody:
+    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/g-canonical-product-candidate-custody' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && inputs.expected_commit == github.sha }}
+    concurrency:
+      group: community-windows-custody-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    uses: ./.github/workflows/pair-win-canonical-native-job.yml
+    with:
+      expected_commit: ${{ inputs.expected_commit }}
+      product_candidate: true
+      custody_mode: encrypted-custody-only

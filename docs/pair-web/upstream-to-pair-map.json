@@ -1587,7 +1587,7 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",
-      "sha256": "ee9b575236c078c22c4bbc755623129b4f27e09975e0ce1409bf4b6d4c18b05e"
+      "sha256": "c31f1a5bc1441b8ce6190cfe6170476a45eff8b69faa29b5d3f3751d1f05c612"
     },
     {
       "path": "apps/pair-web/upstream.mjs",
@@ -1740,10 +1740,6 @@
     {
       "path": ".github/workflows/pair-win-canonical-native-job.yml",
       "sha256": "2aca6373f84f45557a04cbcac5db4345ff5202bd3eab5b385db571ad3f487b3b"
-    },
-    {
-      "path": ".github/workflows/community-windows-custody.yml",
-      "sha256": "46339be47da9ac4f427f0bd66ec83dcee1e2823058f5aa0ef0212386354fcc3e"
     },
     {
       "path": "qualification/windows-rc3/community-canonical-custody.mjs",

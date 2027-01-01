@@ -82,10 +82,15 @@ neither actual install bytes nor Windows execution has been claimed.
 
 The historical five-component instructions and receipt are unchanged. The
 ordinary current PAIR Community qualification remains read-only and has no
-transfer. A separate explicit owner-only manual caller on the reviewed
-`feat/g-canonical-product-candidate-custody` branch uses the same native
-Windows 2025 job with the same exact G build, existing lifecycle and final
-byte/notice audit. It must not use a historical runtime or reconstruct an
+transfer. The existing registered `pair-win-canonical-ntfs-qualification.yml`
+workflow uses two mutually exclusive jobs. Ordinary PR and manual
+`custody_mode=none` runs keep read-only permissions. The separate
+owner-only custody job requires a manual dispatch of the exact reviewed
+`feat/g-canonical-product-candidate-custody` branch, matching both owner
+actors, with `expected_commit` set to its exact source SHA,
+`product_candidate=true` and `custody_mode=encrypted-custody-only`.
+It uses the same native Windows 2025 job, exact G build, existing lifecycle
+and final byte/notice audit. It must not use a historical runtime or reconstruct an
 already discarded artifact. A failed stage cannot reach custody.
 
 The dedicated canonical adapter independently rechecks the actual source,
@@ -104,12 +109,12 @@ member-set digest is SHA-256 of the UTF-8 compact JSON array of
 JSON object order and reproducible from the decrypted Python ZIP manifest.
 
 Same previously pinned official age tool and sole public PQ recipient; same
-unique draft ciphertext transfer only. The ordinary caller grants read-only
-permissions; the custody caller must explicitly be dispatched by the owner
-with both actors matching and source SHA matching the exact approved branch
-head. No secret inheritance, write token in source preparation or token passed
-to local native verification child commands. Only the final network call uses
-the job token. No actual canonical custody or distribution is claimed by
+unique draft ciphertext transfer only. The workflow and ordinary job grant
+read-only permissions; only the explicitly gated custody job requests
+`contents: write`. No secret inheritance or job token passed to local
+source preparation or native verification child commands. The custody job
+has write permission at job level; only the final upload step explicitly
+maps `GH_TOKEN` for the network call. No actual canonical custody or distribution is claimed by
 source tests. Before public distribution, independently verify the encrypted
 receipt, exact original bytes, source/notice and all terms; keep every HOLD
 flag and do not publish the custody draft.
