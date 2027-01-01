@@ -31,7 +31,7 @@ test('two separate fixed hosted scenario slots only',()=>{
  assert.throws(()=>qualificationSlot({scenario:'production',work,localAppData}))
 })
 
-import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,retainedSessionObservation,observeSelectedResumeMarker,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,createNativeStatusHttpObservation,createSuccessorNetworkObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
+import {assertObservedHandoff,observedPanelValue,sameOriginDraftScope,isNativeSendEndpoint,createNativeSendObserver,nativeSessionId,sessionWitness,meetingWitness,retainedSessionObservation,observeSelectedResumeMarker,createNativeHandoffWireObservation,createNativeHandoffHttpObservation,createNativeStatusHttpObservation,nativeSessionFixtureArguments,assertNativeSessionFixtureWireContract,createSuccessorNetworkObservation,classifyVisiblePlannedStatus,createCarrierUpdateHandoffObservation} from './canonical-update-browser.mjs'
 const observedFixture={releaseIdentity:'a'.repeat(64),prior:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.12'},target:{id:'@pair/meeting-notes',version:'0.4.0-rc.1-pair.13',artifact:{bytes:1234}}}
 const u1='00000000-0000-4000-8000-000000000001',u2='00000000-0000-4000-8000-000000000002',u3='00000000-0000-4000-8000-000000000003'
 function observation(phase){
@@ -44,6 +44,17 @@ function observation(phase){
   {action:'handoff-successor-status',phase,stageGeneration:u1,releaseIdentity:f.releaseIdentity,attemptId:u2,carrierGeneration:u3,installAuthorized:false}
  ]
 }
+test('native fixture uses the exact generated named Typert args for list, create, rename',()=>{
+ const empty={},request={cwd:'fixture'}
+ assert.deepEqual(nativeSessionFixtureArguments('list',empty),{_request:empty})
+ assert.deepEqual(nativeSessionFixtureArguments('create',request),{request})
+ assert.deepEqual(nativeSessionFixtureArguments('rename',request),{request})
+ assert.throws(()=>nativeSessionFixtureArguments('prompt',{}))
+ const descriptors=['create','rename','list'].map(method=>({id:'@deepseek-ai/dsh-api-session-controller#session/'+method,parameters:[{name:method==='list'?'_request':'request'}]}))
+ assert.doesNotThrow(()=>assertNativeSessionFixtureWireContract(descriptors))
+ assert.throws(()=>assertNativeSessionFixtureWireContract(descriptors.map(x=>x.id.endsWith('/list')?{...x,parameters:[{name:'request'}]}:x)))
+ assert.throws(()=>assertNativeSessionFixtureWireContract([...descriptors,descriptors[0]]))
+})
 test('ordinary native status polling retains bounded fixed HTTP categories without raw response bodies',()=>{
  const seen=createNativeStatusHttpObservation()
  for(let n=0;n<600;n++){seen.request();seen.response(403);seen.failed()}

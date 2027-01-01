@@ -8,7 +8,7 @@ import {existsSync,lstatSync,readFileSync,realpathSync,writeFileSync} from 'node
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
 import {qualificationSlot,prepareHostedUpdateFixture} from './canonical-update-fixture.mjs'
-import {runNativeUpdateBrowser,verifyNativeColdBrowser,until,createCarrierUpdateHandoffObservation,classifyNativePreClickFailure,classifyNativePostClickFailure,nativePostClickFailure} from './canonical-update-browser.mjs'
+import {runNativeUpdateBrowser,verifyNativeColdBrowser,until,createCarrierUpdateHandoffObservation,classifyNativePreClickFailure,classifyNativePostClickFailure,nativePostClickFailure,assertNativeSessionFixtureWireContract} from './canonical-update-browser.mjs'
 import {createStartupObserver,currentExitReceipt,observeStartupExitReceipt} from './startup-observer.mjs'
 
 const [work]=process.argv.slice(2)
@@ -32,6 +32,9 @@ assert.equal(json(join(playwright,'package.json')).name,'playwright-core')
 assert.equal(json(join(playwright,'package.json')).version,'1.61.1')
 assert(lstatSync(browserExe).isFile()&&!lstatSync(browserExe).isSymbolicLink())
 const {chromium}=await import(pathToFileURL(join(playwright,'index.mjs')))
+const generatedTypert=join(work,'b','upstream','packages','api','session-controller','lib','typert.host.js')
+assert(lstatSync(generatedTypert).isFile()&&!lstatSync(generatedTypert).isSymbolicLink()&&realpathSync(generatedTypert)===generatedTypert)
+const {TYPERT}=await import(pathToFileURL(generatedTypert).href);assertNativeSessionFixtureWireContract(TYPERT.invocations)
 const run=(exe,args,timeout)=>execFileSync(exe,args,{cwd:root,windowsHide:true,timeout,maxBuffer:32*1024*1024})
 const deadline=(promise,ms,reason)=>{let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(reason)),ms)})]).finally(()=>clearTimeout(timer))}
 const paths=slot=>{

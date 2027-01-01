@@ -317,7 +317,7 @@ export function createStagedOwnerObservation(){
   }
  })
 }
-const postClickReasons=new Set(['successor-observer-unavailable','carrier-completion','completion-identity','completion-digest','autonomous-reload','successor-response','handoff-receipts','final-read-http','completion-phase','wire-terminal','selected-draft','retained-meeting','retained-primary','retained-companion','selected-activation','preclick-primary-commit','preclick-companion-commit','preclick-primary','preclick-companion','no-send','successor-owner','cold-owner','cold-browser'])
+const postClickReasons=new Set(['successor-observer-unavailable','carrier-completion','completion-identity','completion-digest','autonomous-reload','successor-response','handoff-receipts','final-read-http','completion-phase','wire-terminal','selected-draft','retained-meeting','retained-primary','retained-companion','selected-activation','preclick-primary-commit','preclick-companion-commit','preclick-primary','preclick-companion','no-send','successor-owner','cold-owner','cold-browser','cold-open','cold-same-origin-draft','cold-list','cold-list-primary','cold-list-companion','cold-selected-session','cold-meeting','cold-no-send'])
 export function classifyNativePostClickFailure(message){
  for(const reason of postClickReasons)if(message==='Native post-click evidence: '+reason)return message
 }
@@ -488,14 +488,28 @@ const meetingRPC=(p,route,data,pcm=false)=>p.evaluate(async({route,data,pcm})=>{
  if(!r.ok)throw Error('Native meeting metadata request rejected')
  return r.json()
 },{route,data,pcm})
-const sessionRPC=(p,method,request)=>p.evaluate(async({method,request,rpcId})=>{
+// Typert uses the original declared parameter *name* as its strict wire
+// argument. The ordinary native list method names its empty input _request;
+// create and rename name theirs request. Never fall back/retry another shape.
+export function nativeSessionFixtureArguments(method,request){
+ assert(['create','rename','list'].includes(method)&&request&&typeof request==='object'&&!Array.isArray(request))
+ return method==='list'?{_request:request}:{request}
+}
+export function assertNativeSessionFixtureWireContract(descriptors){
+ assert(Array.isArray(descriptors))
+ for(const method of ['create','rename','list']){
+  const matches=descriptors.filter(x=>x.id==='@deepseek-ai/dsh-api-session-controller#session/'+method)
+  assert.equal(matches.length,1);assert.deepEqual(matches[0].parameters.map(x=>x.name),Object.keys(nativeSessionFixtureArguments(method,{})))
+ }
+}
+const sessionRPC=(p,method,request)=>p.evaluate(async({method,args,rpcId})=>{
  const endpoint='session/'+method
  const r=await fetch('/api/'+endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({type:'client-request',rpcId,method:endpoint,payload:{args:{request}}})})
+  body:JSON.stringify({type:'client-request',rpcId,method:endpoint,payload:{args}})})
  const value=await r.json()
  if(!r.ok||!value.result?.ok)throw Error('Native session metadata request rejected')
  return value.result.value
-},{method,request,rpcId:randomUUID()})
+},{method,args:nativeSessionFixtureArguments(method,request),rpcId:randomUUID()})
 const editorFor=(p,id)=>p.locator('[data-composer-session="'+id+'"] [contenteditable="true"][role="textbox"]').first()
 const rowFor=(p,id)=>p.locator('[data-row-key="session:'+id+'"]')
 async function storedDraft(p,id,draft){return await p.evaluate(({id,draft})=>{
@@ -653,32 +667,34 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
 }
 export async function verifyNativeColdBrowser({chromium,browserExe,userData,url,profile,prior,nativeSourceRoot}){
  const view=await openContext({chromium,browserExe,userData,url})
+ let proofStage='cold-open',draftScope=sameOriginDraftScope(prior.origin,view.origin)
  try{
   await openNative(view,url)
   const requireDraft=prior.origin===view.origin
   const row=rowFor(view.p,prior.seeded.session.id)
   // A new origin has no old navigation storage. The native session must still
   // be discoverable and readable; do not seed browser draft or claim its loss.
-  if(requireDraft)await assertSession(view,prior.seeded.session,1,true)
+  if(requireDraft){proofStage='cold-same-origin-draft';await assertSession(view,prior.seeded.session,1,true)}
   else {
    // Blank rows outside the current Workspace selection are deliberately
    // hidden in native navigation. The ordinary native list and immutable
    // primary bytes still establish both sessions on a different origin.
-   const listed=await sessionRPC(view.p,'list',{})
-   assert(listed.items.some(x=>x.sessionId===prior.seeded.session.id))
-   assert(listed.items.some(x=>x.sessionId===prior.seeded.session.companionId))
+   proofStage='cold-list';const listed=await sessionRPC(view.p,'list',{})
+   proofStage='cold-list-primary';assert(listed.items.some(x=>x.sessionId===prior.seeded.session.id))
+   proofStage='cold-list-companion';assert(listed.items.some(x=>x.sessionId===prior.seeded.session.companionId))
    if(await row.isVisible()){
+    proofStage='cold-selected-session'
     if(await row.getAttribute('aria-selected')!=='true')await row.click()
     await assertSession(view,prior.seeded.session,1,false)
    }
   }
-  await verifyMeeting(view,profile,prior.seeded.record)
-  const selectedRetained=retainedSelectedResume(profile,prior.seeded.session.id,prior.seeded.session.primary,prior.seeded.session.primaryResume,nativeSourceRoot)
+  proofStage='cold-meeting';await verifyMeeting(view,profile,prior.seeded.record)
+  proofStage='retained-primary';const selectedRetained=retainedSelectedResume(profile,prior.seeded.session.id,prior.seeded.session.primary,prior.seeded.session.primaryResume,nativeSourceRoot)
   if(!selectedRetained.exact){console.error('PAIR native retained selected resume '+JSON.stringify(selectedRetained));throw Error(nativePostClickFailure('retained-primary'))}
-  demandRetainedSession(profile,prior.seeded.session.companionId,prior.seeded.session.companion,nativeSourceRoot,'companion')
-  view.check()
+  proofStage='retained-companion';demandRetainedSession(profile,prior.seeded.session.companionId,prior.seeded.session.companion,nativeSourceRoot,'companion')
+  proofStage='cold-no-send';view.check()
   return {meetingPreserved:true,primaryPreserved:true,companionPreserved:true,noSend:true,
    draftScope:sameOriginDraftScope(prior.origin,view.origin),draftPreserved:requireDraft?true:null}
- }catch(e){console.error('PAIR native browser cold proof incomplete '+JSON.stringify({stats:view.stats()}));throw e}
+ }catch(e){console.error('PAIR native browser cold proof incomplete '+JSON.stringify({proofStage,draftScope,stats:view.stats()}));throw Error(classifyNativePostClickFailure(e?.message)??nativePostClickFailure(proofStage))}
  finally{await view.ctx.close()}
 }
