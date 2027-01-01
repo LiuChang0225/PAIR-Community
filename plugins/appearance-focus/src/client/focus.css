@@ -1,0 +1,165 @@
+/* Stable native data contracts, scoped exclusively to the selected recipe.
+   Never move/hide an owner control or replace an editor, session or panel. */
+body[data-pair-appearance='pair-focus'] {
+  --pair-motion: 160ms ease;
+  --pair-focus-motion: 200ms ease;
+  --dsh-sidebar-label-gap: 8px;
+  --dsh-sidebar-row-padding: 10px;
+  --dsh-sidebar-inline-padding: 12px;
+  --pair-gutter: clamp(18px, 3vw, 40px);
+  accent-color: var(--pair-focus-action);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A drawer uses the original native leading seat, toggle, width and focus. */
+body[data-pair-appearance='pair-focus'] [data-slot='sidebar'] > div:has([data-sidebar-scrollport]) {
+  --dsh-sidebar-label-gap: 8px;
+  --dsh-sidebar-row-padding: 10px;
+  --dsh-sidebar-inline-padding: 12px;
+}
+body[data-pair-appearance='pair-focus'] [data-sidebar-scrollport] > nav {
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  margin-bottom: 10px;
+}
+body[data-pair-appearance='pair-focus'] [data-slot='sidebar.session.action'] button {
+  min-height: 34px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  border-radius: 999px;
+}
+body[data-pair-appearance='pair-focus'] [data-sidebar-list-area] [role='treeitem'][aria-selected='true'] {
+  background: var(--dsw-specific-sidebar-nav-item-active);
+  border-radius: 8px;
+}
+body[data-pair-appearance='pair-focus'] [data-sidebar-workspace-header] {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 500;
+}
+body[data-pair-appearance='pair-focus'] :is([data-sidebar-toggle], [data-sidebar-right-expand], [data-slot='sidebar'] button) {
+  transition: background-color var(--pair-motion), color var(--pair-motion);
+}
+
+/* Unlike the standard workbench's large lockup, focus uses the original
+   compact PAIR emblem and one quiet native heading, never a new hero. */
+body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] {
+  gap: 12px;
+  margin-block: 0 24px;
+}
+body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] > svg {
+  height: 36px;
+  width: auto;
+}
+body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] h1 {
+  font-size: clamp(24px, 2.6vw, 28px);
+  line-height: 1.3;
+  letter-spacing: -.022em;
+  font-weight: 525;
+}
+body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] + nav:has([data-pair-task]) {
+  justify-content: start;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 12px;
+  padding-inline: 0;
+}
+body[data-pair-appearance='pair-focus'] [data-pair-task] {
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+body[data-pair-appearance='pair-focus'] [data-pair-task]:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* Compact native editor capsule. Width preference remains native; blank
+   hero alone adopts a reference-inspired max, not the live transcript. */
+body[data-pair-appearance='pair-focus'] [data-composer-card] {
+  --dsw-alias-button-info-fill: var(--pair-focus-action);
+  --dsw-alias-button-info-hover: var(--pair-focus-action-hover);
+  --dsw-alias-label-on-color: var(--pair-focus-action-ink);
+  border-radius: 24px;
+  box-shadow: 0 0 0 1px var(--pair-focus-capsule-stroke);
+  transition: box-shadow var(--pair-focus-motion), background-color var(--pair-focus-motion);
+}
+body[data-pair-appearance='pair-focus'] [data-composer-card]:focus-within {
+  box-shadow: 0 0 0 1px var(--pair-focus-capsule-focus), 0 0 0 3px var(--pair-focus);
+}
+body[data-pair-appearance='pair-focus'] [data-content-phase='hero'] [data-composer-card] {
+  max-width: min(var(--dsh-composer-card-max-width), 764px);
+  border-radius: 29px;
+}
+body[data-pair-appearance='pair-focus'] [data-composer-placeholder] {
+  color: var(--dsw-alias-label-tertiary);
+}
+body[data-pair-appearance='pair-focus'] [data-chat-flow] [data-message-bubble] {
+  border-radius: 19px;
+  background-color: var(--dsw-specific-bubble-highlight);
+}
+body[data-pair-appearance='pair-focus'] [data-chat-flow] button[data-turn-process] {
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+body[data-pair-appearance='pair-focus'] [data-rightbar-col] {
+  --dsw-alias-bg-base: var(--dsw-alias-bg-layer-1);
+}
+body[data-pair-appearance='pair-focus'] [data-dockkit-strip] {
+  background: var(--pair-secondary-surface);
+}
+body[data-pair-appearance='pair-focus'] [data-plugin-panel] {
+  --plugin-page-inset: var(--pair-gutter);
+}
+
+/* Additive native badge: passive, outside content, no focus/pointer capture.
+   Restrict to blank desktop conversation and suppress during every occupied
+   drawer/rightbar/global panel posture. */
+body[data-pair-appearance='pair-focus'] [data-pair-focus-mark] {
+  display: none;
+  pointer-events: none;
+}
+@media (min-width: 960px) and (min-height: 640px) {
+  body[data-pair-appearance='pair-focus']:has([data-conversation-variant='main'][data-content-phase='hero']):not(:has([data-global-panel='true'])) [data-rightbar-collapsed][data-sidebar-collapsed] [data-shell-overlay] [data-pair-focus-mark] {
+    position: absolute;
+    inset: 58px auto auto 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    font: 500 10px/14px var(--dsw-font-family, system-ui);
+    letter-spacing: .11em;
+    color: var(--dsw-alias-label-secondary);
+    border: 1px solid var(--dsw-alias-border-l2);
+    border-radius: 999px;
+    background-color: var(--dsw-alias-bg-base);
+    pointer-events: none;
+  }
+  body[data-pair-appearance='pair-focus'] .pair-focus-mark-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background-color: var(--pair-green);
+  }
+}
+@media (max-height: 580px) {
+  body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] {
+    margin-block: 0 8px;
+    gap: 8px;
+  }
+  body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] > svg { height: 26px; }
+  body[data-pair-appearance='pair-focus'] [data-pair-brand='hero'] h1 { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-pair-appearance='pair-focus'] {
+    --pair-motion: 0s;
+    --pair-focus-motion: 0s;
+  }
+}
+@media (forced-colors: active) {
+  body[data-pair-appearance='pair-focus'] [data-composer-card] { outline: 1px solid CanvasText; }
+  body[data-pair-appearance='pair-focus'] [data-composer-card]:focus-within { outline: 2px solid Highlight; }
+}

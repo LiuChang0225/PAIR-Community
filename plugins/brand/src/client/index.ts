@@ -15,11 +15,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { PairDocumentTitle, PairHeroBrand, PairSidebarMark, PairSidebarName } from './BrandSurfaces.tsx'
 import { en, zh, type PairBrandKey } from './locales.ts'
+import { AppearanceSettings, type AppearanceSettingsSource } from './AppearanceSettings.tsx'
 import {
   PAIR_BRAND_SOURCE, PAIR_FAVICON_SIZE, PAIR_FAVICON_TYPE, PAIR_FAVICON_URL, PAIR_FAVICON_DARK_URL,
 } from '../identity.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** PAIR product identity and empty-session promise. */
     'pair-brand': PairBrandKey
@@ -133,7 +134,7 @@ function installFavicon(): () => void {
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'pair-brand: dictionaries')
   // An optional PAIR capability, not an original DSH requirement.
-  const appearance = (ctx.layout as typeof ctx.layout & { appearance?: { register(input: {
+  const appearance = (ctx.layout as typeof ctx.layout & { appearance?: AppearanceSettingsSource & { register(input: {
     id: string; label: string; contractVersion: 1; tokens: ThemeTokenOverrides;
     navigation: 'column' | 'drawer'; canvasInset: number
   }): () => void } }).appearance
@@ -143,6 +144,13 @@ export function apply(ctx: ClientContext): void {
       ?? ctx.theme.overrideTokens(PAIR_THEME_SOURCE, PAIR_THEME_TOKENS),
     'pair-brand: theme token layer',
   )
+  if (appearance && typeof appearance.getSnapshot === 'function' && typeof appearance.select === 'function'
+    && typeof appearance.subscribe === 'function') {
+    ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+      name: 'settings.general.item', id: 'pair-design', order: 10.5, locale: NS,
+      inject: () => ({ appearance }),
+    }, AppearanceSettings))
+  }
   ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.inject('sidebar.brand.lockup', function* () {
     yield ctx.slots.register({ name: 'sidebar.brand.mark', priority: -100 }, PairSidebarMark)
     yield ctx.slots.register({ name: 'sidebar.brand.lockup', priority: -100, locale: NS }, PairSidebarName)

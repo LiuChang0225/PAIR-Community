@@ -1,0 +1,257 @@
+/* Console is a native client recipe, not a substitute component tree.
+ * All rules are dormant when another appearance is selected. No CSS
+ * reparenting, hit-target removal, fixed session widths or hidden actions. */
+body[data-pair-appearance='pair-console'] {
+  --console-line: var(--dsw-alias-border-l2);
+  --console-strong: var(--dsw-alias-border-l3);
+  --console-quiet: var(--dsw-alias-label-secondary);
+  --console-surface: var(--dsw-alias-bg-layer-1);
+  --pair-motion: 120ms ease;
+  --dsw-mask-blur: none;
+  accent-color: var(--pair-action);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A single native vertical navigation plane; prefer the user's native
+ * collapsed, responsive and manually resized geometry over any theme width. */
+body[data-pair-appearance='pair-console'] [data-slot='sidebar'] > div:has([data-sidebar-scrollport]) {
+  --dsh-sidebar-label-gap: 9px;
+  --dsh-sidebar-row-padding: 9px;
+  --dsh-sidebar-inline-padding: 10px;
+  background: var(--dsw-specific-sidebar-fill);
+}
+body[data-pair-appearance='pair-console'] [data-sidebar-scrollport] > nav {
+  gap: 2px;
+  border-bottom: 1px solid var(--console-line);
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+}
+body[data-pair-appearance='pair-console'] [data-slot='sidebar'] nav button[aria-current='page'],
+body[data-pair-appearance='pair-console'] [data-sidebar-list-area] [role='treeitem'][aria-selected='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--pair-selected);
+  box-shadow: inset 2px 0 0 var(--pair-action);
+  border-radius: 6px;
+  font-weight: 550;
+}
+body[data-pair-appearance='pair-console'] [data-slot='sidebar'] nav button {
+  min-height: 34px;
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-console'] [data-sidebar-workspace-header] {
+  color: var(--console-quiet);
+  font-weight: 550;
+}
+body[data-pair-appearance='pair-console'] [data-slot='sidebar.session.action'] button {
+  min-height: 36px;
+  border-radius: 6px;
+  background: var(--console-surface);
+  color: var(--dsw-alias-label-primary);
+  border: 1px solid var(--console-strong);
+  box-shadow: none;
+}
+body[data-pair-appearance='pair-console'] [data-slot='sidebar.session.action'] button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+body[data-pair-appearance='pair-console'] [data-slot='sidebar.session.action'] kbd {
+  color: var(--console-quiet);
+}
+body[data-pair-appearance='pair-console'] [data-sidebar-scrollport] [data-slot='sidebar.settings'] {
+  border-top: 1px solid var(--console-line);
+}
+
+/* Native title/actions/tabs are the scope strip; no duplicate custom navigation. */
+body[data-pair-appearance='pair-console'] [data-slot='conversation.header'] header {
+  border-bottom: 1px solid var(--console-line);
+  background: var(--dsw-alias-bg-base);
+}
+body[data-pair-appearance='pair-console'] [data-conversation-header-leading] {
+  border-inline-end: 1px solid var(--console-line);
+}
+body[data-pair-appearance='pair-console'] [data-conversation-tabs] [role='tab'] {
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-console'] [data-conversation-tabs] [role='tab'][aria-selected='true'] {
+  background: var(--pair-selected);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The home becomes a quiet, left-aligned command surface centered as a group.
+ * Existing native identity artwork and actual available launcher buttons stay. */
+body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-brand='hero'] {
+  width: min(100%, 640px);
+  box-sizing: border-box;
+  margin-inline: 0;
+  margin-block: 0 18px;
+  padding: 0 2px 14px;
+  align-items: center;
+  justify-content: flex-start;
+  flex-direction: row;
+  text-align: start;
+  gap: 12px;
+  border-bottom: 1px solid var(--console-line);
+}
+body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-brand='hero'] svg {
+  inline-size: 32px;
+  block-size: 32px;
+  flex: none;
+}
+body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-brand='hero'] h1 {
+  font-size: clamp(22px, calc(var(--dsh-content-font-size, 14px) + 12px), 32px);
+  font-weight: 600;
+  letter-spacing: -.025em;
+  line-height: 1.3;
+  text-wrap: balance;
+  padding: 0;
+}
+body[data-pair-appearance='pair-console'] [data-content-phase='hero'] nav:has(> [data-pair-task]) {
+  width: min(100%, 640px);
+  justify-content: flex-start;
+  padding: 0;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-task] {
+  border: 1px solid var(--console-line);
+  min-height: 34px;
+  padding: 5px 10px;
+  font: inherit;
+  font-weight: 500;
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-pair-task]:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Native composer: precise edge, visually distinct control plane, existing
+ * caret/attachments/overlays/autogrow/sticky seat and focus stay as-is. */
+body[data-pair-appearance='pair-console'] [data-composer-card] {
+  --dsw-alias-label-on-color: var(--dsw-alias-label-primary-foreground);
+  background: var(--console-surface);
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--console-strong);
+}
+body[data-pair-appearance='pair-console'] [data-composer-card]:focus-within {
+  /* A solid neutral boundary, >=3:1 against adjacent Console canvases. */
+  box-shadow: 0 0 0 3px var(--console-focus-ring);
+}
+body[data-pair-appearance='pair-console'] [data-composer-card] > div:last-child:has(button[aria-label]) {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid var(--console-line);
+}
+body[data-pair-appearance='pair-console'] [data-composer-card] [data-composer-placeholder] {
+  color: var(--dsw-alias-label-caption);
+}
+body[data-pair-appearance='pair-console'] [data-composer-card] [data-pair-model-setup] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline: 9px;
+  border: 1px solid var(--console-strong);
+  border-radius: 6px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--pair-control);
+  font: inherit;
+  cursor: pointer;
+}
+body[data-pair-appearance='pair-console'] [data-pair-model-setup] span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body[data-pair-appearance='pair-console'] [data-pair-model-setup]:disabled { opacity: .55; cursor: default; }
+body[data-pair-appearance='pair-console'] [data-pair-model-notice] {
+  margin-inline: 10px;
+  padding-block: 6px;
+  color: var(--console-quiet);
+  overflow-wrap: anywhere;
+}
+@media (min-height: 620px) and (min-width: 680px) {
+  body[data-pair-appearance='pair-console'] [data-content-phase='hero'] [data-composer-input] { min-height: 66px; }
+}
+
+/* Keep reading surfaces flat. Native user rows, actual progress disclosure
+ * and error/approval semantics remain distinct and do not invent metrics. */
+body[data-pair-appearance='pair-console'] [data-chat-flow] [data-message-bubble] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-specific-bubble-highlight);
+  border: 1px solid var(--console-line);
+  border-radius: 12px 12px 4px 12px;
+}
+body[data-pair-appearance='pair-console'] [data-chat-flow] button[data-turn-process] {
+  border-radius: 6px;
+  padding-block: 4px;
+  color: var(--console-quiet);
+  font-variant-numeric: tabular-nums;
+}
+body[data-pair-appearance='pair-console'] [data-chat-flow] button[data-turn-process]:is(:hover,[aria-expanded='true']) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+body[data-pair-appearance='pair-console'] [data-chat-group-part='response'] :is(h1,h2,h3) {
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.4;
+}
+body[data-pair-appearance='pair-console'] [data-chat-group-part='response'] p {
+  line-height: 1.7;
+}
+body[data-pair-appearance='pair-console'] [data-chat-group-part='response'] :is(pre,table) { border-radius: 6px; }
+
+/* Settings is the original bounded modal. Native navigation, focus trap,
+ * provider dialogs and section content are not replaced or resized. */
+body[data-pair-appearance='pair-console'] [data-shortcut-modal='settings'] {
+  --dsw-alias-settings-card-fill: var(--console-surface);
+  --dsw-alias-settings-card-stroke: var(--console-line);
+  --dsw-alias-bg-module-platform: var(--pair-control);
+  --dsw-alias-appearance-selected-fill: var(--pair-selected);
+  background: var(--console-surface);
+  border-radius: 12px;
+}
+body[data-pair-appearance='pair-console'] [data-shortcut-modal='settings'] > nav {
+  background: var(--pair-secondary-surface);
+  border-inline-end: 1px solid var(--console-line);
+}
+body[data-pair-appearance='pair-console'] [data-shortcut-modal='settings'] > nav button {
+  min-height: 34px;
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-console'] [data-shortcut-modal='settings'] > nav button[aria-current='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--pair-selected);
+  font-weight: 550;
+}
+body[data-pair-appearance='pair-console'] [data-shortcut-modal='settings'] div:has(> [data-slot='settings.general.group']) {
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--console-line);
+  background: var(--console-surface);
+}
+body[data-pair-appearance='pair-console'] [data-slot='settings.section'] h2 {
+  letter-spacing: -.025em;
+  font-weight: 600;
+}
+body[data-pair-appearance='pair-console'] [data-rightbar-col] {
+  --dsw-alias-bg-base: var(--console-surface);
+}
+body[data-pair-appearance='pair-console'] [data-dockkit-strip] {
+  background: var(--pair-secondary-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-pair-appearance='pair-console'] { --pair-motion: 0s; }
+  body[data-pair-appearance='pair-console'] [data-pair-brand='hero'] svg path { animation: none; }
+}
+@media (forced-colors: active) {
+  body[data-pair-appearance='pair-console'] [data-composer-card] { outline: 1px solid CanvasText; box-shadow: none; }
+  body[data-pair-appearance='pair-console'] [data-composer-card]:focus-within { outline: 2px solid Highlight; box-shadow: none; }
+  body[data-pair-appearance='pair-console'] :is(button[aria-current], [role='treeitem'][aria-selected='true'], [role='tab'][aria-selected='true']) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

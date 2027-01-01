@@ -40,6 +40,8 @@ export interface PairAppearanceRecipe {
 export interface PairAppearanceSnapshot {
   readonly active: PairAppearanceRecipe
   readonly choices: readonly { readonly id: string; readonly label: string }[]
+  /** The saved design has not registered, or the selected design was removed. */
+  readonly unavailable: boolean
 }
 export interface PairAppearance extends HostObservable<PairAppearanceSnapshot> {
   register(recipe: PairAppearanceRecipe): () => void
@@ -83,7 +85,7 @@ class AppearanceRegistry implements PairAppearance {
   private readonly priorAttribute = this.body?.getAttribute(APPEARANCE_ATTRIBUTE) ?? null
   private desired: string
   private snapshot: PairAppearanceSnapshot = Object.freeze({
-    active: stockAppearance, choices: Object.freeze([{ id: DEFAULT_DESIGN, label: 'PAIR' }]),
+    active: stockAppearance, choices: Object.freeze([{ id: DEFAULT_DESIGN, label: 'PAIR' }]), unavailable: false,
   })
   private projectedBase?: PairAppearanceRecipe
   private projectedActive?: PairAppearanceRecipe
@@ -92,6 +94,7 @@ class AppearanceRegistry implements PairAppearance {
 
   constructor(private readonly theme: ClientContext['theme'], initial: unknown, private readonly save: (id: string) => void) {
     this.desired = typeof initial === 'string' && /^[a-z][a-z0-9-]{0,79}$/.test(initial) ? initial : DEFAULT_DESIGN
+    if (this.desired !== DEFAULT_DESIGN) this.snapshot = Object.freeze({ ...this.snapshot, unavailable: true })
   }
   getSnapshot = (): PairAppearanceSnapshot => this.snapshot
   subscribe = (listener: () => void): (() => void) => {
@@ -99,7 +102,7 @@ class AppearanceRegistry implements PairAppearance {
     return () => { this.listeners.delete(listener) }
   }
 
-  private publish(desired: string): void {
+  private publish(desired: string, removed = this.snapshot.unavailable && this.desired === DEFAULT_DESIGN): void {
     if (this.disposed) throw new Error('PAIR appearance owner disposed')
     const base = this.recipes.get(DEFAULT_DESIGN) ?? stockAppearance
     const next = this.recipes.get(desired) ?? base
@@ -118,7 +121,10 @@ class AppearanceRegistry implements PairAppearance {
     const choices = [base, ...[...this.recipes.values()].filter(r => r.id !== DEFAULT_DESIGN)]
       .map(({ id, label }) => Object.freeze({ id, label }))
     this.desired = desired
-    this.snapshot = Object.freeze({ active: next, choices: Object.freeze(choices) })
+    this.snapshot = Object.freeze({
+      active: next, choices: Object.freeze(choices),
+      unavailable: removed || next.id !== desired,
+    })
     // Subscription observers are downstream of a committed presentation.
     // One broken observer cannot make a successful selection report failure
     // or prevent another native view from observing the current snapshot.
@@ -140,14 +146,16 @@ class AppearanceRegistry implements PairAppearance {
       if (this.disposed || this.recipes.get(exact.id) !== exact) return
       const selected = exact.id !== DEFAULT_DESIGN && this.snapshot.active.id === exact.id
       this.recipes.delete(exact.id)
-      this.publish(selected ? DEFAULT_DESIGN : this.desired)
-      if (selected) this.save(DEFAULT_DESIGN)
+      if (selected) {
+        this.publish(DEFAULT_DESIGN, true)
+        this.save(DEFAULT_DESIGN)
+      } else this.publish(this.desired)
     }
   }
 
   select(id: string): void {
     if (id !== DEFAULT_DESIGN && !this.recipes.has(id)) throw new Error('PAIR appearance is unavailable')
-    this.publish(id)
+    this.publish(id, false)
     this.save(id)
   }
 

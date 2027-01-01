@@ -20,7 +20,7 @@
     "packages/client/ui-layout/src/client/index.ts": {
       "source": "src/packages/client/ui-layout/src/client/index.ts",
       "upstreamBefore": "cd53d36e97c1be9a5d644f9743ed7ffa2b3945df1891ccfe7064c0c4407080fb",
-      "sha256": "88ba32a6b3fb8e86981d22ee2413de83229baa65b99795d801217a7c5572155c"
+      "sha256": "bf528f6b3f4e0ca9249b06f35c60e6d3e1bf4f8a60d5067499bac6b8336bf3df"
     },
     "packages/client/ui-layout/src/client/stores.ts": {
       "source": "src/packages/client/ui-layout/src/client/stores.ts",

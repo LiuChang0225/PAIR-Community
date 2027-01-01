@@ -75,9 +75,8 @@ layout source files applied in a small isolated stage and an alias for
 the actual native Cordis, themes, slots, renderer, Session scope renderer,
 React and jsdom, not a mocked layout. The QA stage and receipts are kept
 separately; do not import packed loader-format client bundles into ordinary
-Node. The user-facing design picker and the three independently installable
-design packages are subsequent work, followed by actual matched native
-product/browser proof on each design.
+Node. The three independently installable design packages and actual matched
+native product/browser proof on each design remain separate work.
 
 Independent geometry review found that a presentation-forced wide drawer
 could still reserve the ordinary left column in the native rightbar owner
@@ -94,3 +93,33 @@ switching back restores 620px. The original narrow (710px) rule remains
 unchanged. Root identity, native scoped draft and mounted content still
 satisfy the original proof. Exact first candidate was red, successor
 green; no new failed stock assertion or owner-local type diagnostic.
+
+
+### Native General settings design selector
+
+The existing PAIR brand contributor registers one compact localized
+`settings.general.item` row (id `pair-design`) between Appearance and
+Fonts when the optional native layout capability is present. The
+browser-native select projects only registered design ids and labels;
+PAIR is always the default, and there is no install/authorization or
+new Session action. The existing native theme row continues to own
+Light/Dark/System and font choices. A missing saved id displays PAIR
+and an availability status while contributors register; the user can
+explicitly forget that id even when the default is already displayed.
+Disabling the active design resets the same separate local appearance
+preference, reports fallback, and cannot silently reselect on re-enable.
+The stock host without the optional capability retains its old brand
+path and has no selector.
+
+The mounted `tests/presentation-selector.client.spec.tsx` proof uses
+the actual brand apply, layout, native GeneralGroup, renderer, theme,
+and persisted client snapshot store in jsdom. The surrounding settings
+seat and Session backing data are synthetic. A cold saved choice is
+read before the two independent recipe fibers register; both late
+restoration and explicit forget are tested through the actual row,
+along with focused native select changes, stale action refusal, active
+disposal, real native color-mode controls, same editor instance and
+unsent draft, slot-owner removal/reload, and brand teardown. Changing
+design writes only the existing separate local appearance preference.
+UA popup and physical keyboard traversal, full browser visuals, real
+host/profile and Windows are not established by this fixture.
