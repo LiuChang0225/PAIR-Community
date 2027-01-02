@@ -1531,7 +1531,7 @@
     },
     {
       "path": "distribution/enterprise-update/release-contract.mjs",
-      "sha256": "292f314f2cae37628c525fbdd5795811797782cd9021016feb6482172175a0c4"
+      "sha256": "d2e6acd900f8dc831b3ecab5f9117d67fcf9f70ae1f44a67f56b325cc40dc647"
     },
     {
       "path": "distribution/enterprise-update/release-contract.test.mjs",
@@ -1539,7 +1539,7 @@
     },
     {
       "path": "distribution/enterprise-update/startup-update.mjs",
-      "sha256": "4a47d1ef3efa853328ea7eeafca388f458716fad46e260c4b46f3634200fff92"
+      "sha256": "0940c490496fdc10984e2bbe1f80dde84b19d6b57b55e0cb0b8190862b71248a"
     },
     {
       "path": "distribution/enterprise-update/update-panel-controller.mjs",
@@ -1547,7 +1547,7 @@
     },
     {
       "path": "distribution/enterprise-update/local-source.mjs",
-      "sha256": "82ad9fdf99e8b0ee910e56dc3cc28cf956c2276b8dabed249b3a6246bc239a47"
+      "sha256": "e741cf47c4c26d5cebe59ed4b4b0a6f54ec114769f371b8197f7df3ae91896a6"
     },
     {
       "path": "distribution/windows/pair-carrier.mjs",
@@ -1667,7 +1667,7 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-publication.mjs",
-      "sha256": "498343d35cc528eebdf4f070a037259dea738b829354c907d814f8350f6b2c05"
+      "sha256": "d6ef9e6d917661c3eca0361043cbcba3cf17540ca4fcd67d59a5bbd977141070"
     },
     {
       "path": "distribution/enterprise-update/intent-journal.mjs",
@@ -1675,7 +1675,7 @@
     },
     {
       "path": "distribution/enterprise-update/windows-update-owner.mjs",
-      "sha256": "ccba79c0626e0502f99f7fa217c751d7d70f099301d016aae46959be77c18a44"
+      "sha256": "ac1c01821be7677b77eb3fcd055aa0d0bc4e258a8b611331ef5962beb1614250"
     },
     {
       "path": "plugins/meeting-notes/package.json",
@@ -1715,7 +1715,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "1f6ac991f7d239fefcd3cc4f5a12a914daa9c252ebf50edc52a399372d1e51ab"
+      "sha256": "39768cc9ac0f95a95188c5c695f0884b704931998b5f591cc6f1d090090e712a"
     },
     {
       "path": "qualification/windows-rc3/native-session-witness-decoder.mjs",
@@ -1723,11 +1723,11 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-fixture.mjs",
-      "sha256": "01fc53823facf7b2c4595c6af316924b11ca0e970ceb71983868e713878f1afc"
+      "sha256": "8e7b788bceebb054519aa95867ecb81ac68cb874544ffd023ad024290a64829a"
     },
     {
       "path": "qualification/windows-rc3/canonical-windows-update-e2e.mjs",
-      "sha256": "c91e556240d384023dc06f7e425ed18101c5cd2815199cd9e4f861f2eb05e936"
+      "sha256": "a98889bc9240c16e9295e239630b3cc80b9720a03b9b4d97c41d9070117067f8"
     },
     {
       "path": "apps/pair-web/composition.mjs",

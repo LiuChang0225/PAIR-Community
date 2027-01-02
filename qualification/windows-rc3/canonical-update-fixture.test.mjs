@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
 import {inspectStandardArchiveMembers} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {canonicalProductVersions} from '../../apps/pair-web/canonical-product-cohort.mjs'
 import {deriveQualificationMeetingArchive,deriveQualificationKbArchive,qualificationKbVersion,qualificationMeetingVersion,qualificationSlot} from './canonical-update-fixture.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
 test('only version manifest changes, same member identities, no payload modification',()=>{
@@ -706,16 +707,16 @@ test('native handoff trace reserves bounded terminal and parent outcome capacity
 })
 
 test('KB qualification successor changes only the exact numbered manifest version and preserves original code bytes',()=>{
- const version='0.1.0-rc.5',archiveBytes=fixtureArchive('@pair/kb-lite',version,[{name:'package/lib/original.js',data:'export const original=true;'}])
+ const version=canonicalProductVersions['@pair/kb-lite'],archiveBytes=fixtureArchive('@pair/kb-lite',version,[{name:'package/lib/original.js',data:'export const original=true;'}])
  const result=deriveQualificationKbArchive({archiveBytes,version,archiveSha256:sha(archiveBytes)})
- assert.equal(result.version,'0.1.0-rc.6')
+ assert.equal(result.version,'0.1.0-rc.'+(Number(version.split('.').at(-1))+1))
  const parse=(bytes,v)=>inspectStandardArchiveMembers({archiveBytes:bytes,expectedName:'@pair/kb-lite',expectedVersion:v,expectedArchiveSha256:sha(bytes),selected:['package.json','lib/original.js']})
  assert.deepEqual(parse(archiveBytes,version).selectedBytes.get('lib/original.js'),parse(result.bytes,result.version).selectedBytes.get('lib/original.js'))
  assert.throws(()=>qualificationKbVersion('0.1.0-rc.0'))
  assert.throws(()=>deriveQualificationKbArchive({archiveBytes:fixtureArchive('@pair/skill-center',version),version,archiveSha256:sha(fixtureArchive('@pair/skill-center',version))}))
 })
 test('actual panel receipt for two component group requires both rows and exact sum, never partial approval',()=>{
- const second={prior:{id:'@pair/kb-lite',version:'0.1.0-rc.5'},target:{id:'@pair/kb-lite',version:'0.1.0-rc.6',artifact:{bytes:5678}}}
+ const version=canonicalProductVersions['@pair/kb-lite'];const second={prior:{id:'@pair/kb-lite',version},target:{id:'@pair/kb-lite',version:qualificationKbVersion(version),artifact:{bytes:5678}}}
  const fixture={...observedFixture,changes:[second,{prior:observedFixture.prior,target:observedFixture.target}]}
  for(const [scenario,phase] of [['success','ready'],['rollback','rolled-back']]){
   const events=observation(phase),staged=events.find(row=>row.action==='prepare-detected')
