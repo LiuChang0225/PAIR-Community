@@ -1,6 +1,7 @@
 import {registerHooks,createRequire} from 'node:module'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
+import {ServerResponse} from 'node:http'
 const root=process.env.PAIR_ASR_ROOT
 if(!root)throw Error('missing isolated root')
 const alias={
@@ -18,3 +19,13 @@ for(const [obj,key] of [[vad,'front'],[rec,'getResult']])if(typeof obj[key]!=='f
 const front=vad.front, result=rec.getResult
 vad.front=function(...args){const value=front.apply(this,args); if(pending!==null)throw Error('native segment observer out of order');pending={start:value.start,count:value.samples.length};return value}
 rec.getResult=function(...args){const value=result.apply(this,args);if(pending===null)throw Error('native result without segment');process.stderr.write('PAIR_Q_ASR_SEG '+JSON.stringify({...pending,text:value.text})+'\n');pending=null;return value}
+
+// Ordered stderr barrier from the actual HTTP server response completion, after
+// all synchronous native front/result observations for that request.
+let completed=0
+const end=ServerResponse.prototype.end
+ServerResponse.prototype.end=function(...args){
+ if(pending!==null)throw Error('unfinished native VAD observation at response boundary')
+ process.stderr.write('PAIR_Q_ASR_END '+JSON.stringify({request:++completed})+'\n')
+ return end.apply(this,args)
+}

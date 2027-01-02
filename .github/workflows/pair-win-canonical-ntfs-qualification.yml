@@ -1,51 +1,75 @@
-name: PAIR canonical Windows source and NTFS qualification (Community)
-# Same-repository PR/manual qualification; explicit owner-only encrypted custody is a separate manual job. No release or user installation.
+name: PAIR Q-ASR-1 isolated Windows native speech qualification
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       expected_commit:
-        description: Exact independently reviewed Community source commit (40 lowercase hex)
-        type: string
+        description: Exact independently reviewed Q-ASR-1 test-only commit
         required: true
-      product_candidate:
-        description: Qualify the exact ordinary Community product candidate without publishing
-        type: boolean
-        default: false
-        required: false
-      custody_mode:
-        description: Explicit owner-only encrypted temporary custody (not release approval)
-        type: choice
-        options:
-          - none
-          - encrypted-custody-only
-        default: none
-        required: false
+        type: string
 permissions:
   contents: read
-
 jobs:
-  canonical-native-source:
-    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && ((github.event_name == 'workflow_dispatch' && inputs.custody_mode == 'none') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main')) }}
-    permissions:
-      contents: read
-    uses: ./.github/workflows/pair-win-canonical-native-job.yml
-    with:
-      expected_commit: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.expected_commit }}
-      product_candidate: ${{ (github.event_name == 'workflow_dispatch' && inputs.product_candidate == true) || (github.event_name == 'pull_request' && github.head_ref == 'feat/g-canonical-product-candidate') }}
-      custody_mode: none
-
-  canonical-native-custody:
-    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/g-rc5-canonical-product-candidate-custody' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && inputs.expected_commit == github.sha }}
-    concurrency:
-      group: community-windows-custody-${{ github.ref }}
-      cancel-in-progress: false
-    permissions:
-      contents: write
-    uses: ./.github/workflows/pair-win-canonical-native-job.yml
-    with:
-      expected_commit: ${{ inputs.expected_commit }}
-      product_candidate: true
-      custody_mode: encrypted-custody-only
+  q-asr-1:
+    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/proof/q-asr-1-windows-no-tts' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && inputs.expected_commit == github.sha }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Bound all subsequent work and cleanup
+        shell: pwsh
+        run: |
+          "Q_ASR_DEADLINE=$([DateTime]::UtcNow.AddMinutes(13).ToString('o'))" >> $env:GITHUB_ENV
+          "Q_ASR_OUTER=$([IO.Path]::Combine($env:RUNNER_TEMP, 'pair-q-asr-'+[guid]::NewGuid().ToString('N')))" >> $env:GITHUB_ENV
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+          sparse-checkout: |
+            qualification/windows-asr
+          sparse-checkout-cone-mode: false
+      - name: Exact source, local SAPI preflight, official Node and native probe
+        shell: pwsh
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $deadline=[DateTime]::Parse($env:Q_ASR_DEADLINE).ToUniversalTime()
+          $phase='source'
+          try {
+            if($env:EXPECTED_COMMIT -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD).Trim() -cne $env:EXPECTED_COMMIT){throw 'exact source mismatch'}
+            if((git rev-parse HEAD~2).Trim() -cne '44221b4f755bfac8cd7ec7dbce57e9d3271f87b5'){throw 'exact base mismatch'}
+            New-Item -ItemType Directory -Path $env:Q_ASR_OUTER | Out-Null
+            $phase='local-sapi-preflight'
+            $sapi=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
+            $script=Join-Path $PWD 'qualification/windows-asr/sapi.ps1'
+            $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName=$sapi;$psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
+            foreach($a in @('-NoProfile','-NonInteractive','-File',$script,'-Root',$env:Q_ASR_OUTER)){$psi.ArgumentList.Add($a)}
+            $p=[Diagnostics.Process]::Start($psi)
+            try{
+              $o=$p.StandardOutput.ReadToEndAsync();$e=$p.StandardError.ReadToEndAsync()
+              if(-not $p.WaitForExit(65000)){$p.Kill($true);$p.WaitForExit(5000)|Out-Null;throw 'local voice deadline'}
+              if($p.ExitCode -ne 0 -or $o.GetAwaiter().GetResult().Trim() -cne 'Q_ASR_SAPI=PASS'){throw 'local exact voices unavailable'}
+            }finally{if(-not $p.HasExited){$p.Kill($true);$p.WaitForExit(5000)|Out-Null};$p.Dispose()}
+            $phase='official-node'
+            $archive=Join-Path $env:Q_ASR_OUTER 'node.zip'
+            $remaining=[Math]::Floor(($deadline-[DateTime]::UtcNow).TotalSeconds)
+            if($remaining -lt 60){throw 'insufficient time budget'}
+            & curl.exe --fail --silent --location --proto '=https' --max-time ([Math]::Min($remaining,90)) --output $archive 'https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip' 2>$null
+            if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $archive).Length -ne 37762649 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f'){throw 'official Node archive mismatch'}
+            Expand-Archive -LiteralPath $archive -DestinationPath $env:Q_ASR_OUTER
+            $node=Join-Path $env:Q_ASR_OUTER 'node-v24.22.3-win-x64/node.exe'
+            $sig=Get-AuthenticodeSignature -LiteralPath $node
+            if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Thumbprint -ne '387DC5A15A4B785E506DF9870ED4590FD794F267'){throw 'official Node signature mismatch'}
+            $phase='native-qualification'
+            # separate pwsh so run.ps1 exit does not bypass outer finally
+            & pwsh -NoProfile -File qualification/windows-asr/run.ps1 -NodeExe $node -Repo $PWD.Path -VoiceRoot $env:Q_ASR_OUTER -DeadlineUtc $env:Q_ASR_DEADLINE
+            if($LASTEXITCODE -ne 0){throw 'native qualification did not pass'}
+          }catch{Write-Output (@{status='HOLD';phase=$phase}|ConvertTo-Json -Compress);exit 1}
+          finally{if(Test-Path -LiteralPath $env:Q_ASR_OUTER){Remove-Item -LiteralPath $env:Q_ASR_OUTER -Recurse -Force -ErrorAction Stop};if(Test-Path -LiteralPath $env:Q_ASR_OUTER){throw 'outer scratch cleanup failed'}}
+      - name: Verify exact outer scratch cleanup
+        if: always()
+        shell: pwsh
+        run: |
+          if($env:Q_ASR_OUTER -and (Test-Path -LiteralPath $env:Q_ASR_OUTER)){Remove-Item -LiteralPath $env:Q_ASR_OUTER -Recurse -Force -ErrorAction Stop}
+          if($env:Q_ASR_OUTER -and (Test-Path -LiteralPath $env:Q_ASR_OUTER)){throw 'outer scratch cleanup failed'}
+          Write-Output 'Q_ASR_OUTER_CLEANUP=PASS'
