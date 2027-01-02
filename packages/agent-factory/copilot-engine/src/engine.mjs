@@ -377,6 +377,7 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
     enableConfigDiscovery:false,
     github:{capi:{enabled:false},telemetryEnabled:false,fetchManagedSettings:false},
     inference:{
+      ...product?{allowMultipleToolCalls:false}:{},
       providers:product?[{name:'pair-internal',type:'openai',baseUrl:internalBaseUrl,wireApi:'completions',transport:'http'}]:[{
         name:route.provider, type:'openai', baseUrl:route.baseUrl,
         wireApi:supportedApis.get(route.api), bearerTokenProvider:token,
@@ -385,7 +386,8 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
         ...(typeof route.model.modelId==='string'?{modelId:route.model.modelId}:{}),
         name:route.model.label??route.model.id}],
     },
-    tools:textOnly?{availableTools:[],excludedTools:['builtin:*','custom:*','mcp:*'],definitions:[],manageScheduleEnabled:false}:nativeDeclarations?{availableTools:['custom:*'],excludedTools:['builtin:*','mcp:*'],definitions:[],manageScheduleEnabled:false}:{availableTools:['custom:'+readTool],definitions:[tool],manageScheduleEnabled:false},
+    ...product?{agents:{includedBuiltinAgents:[]}}:{},
+    tools:textOnly?{availableTools:[],excludedTools:['builtin:*','custom:*','mcp:*'],definitions:[],manageScheduleEnabled:false,...product?{largeOutput:{enabled:false}}:{}}:nativeDeclarations?{availableTools:['custom:*'],excludedTools:['builtin:*','mcp:*'],definitions:[],manageScheduleEnabled:false,...product?{largeOutput:{enabled:false}}:{}}:{availableTools:['custom:'+readTool],definitions:[tool],manageScheduleEnabled:false},
     // Host tool handler is the only path to synthetic data. No other grants.
     permissions:{onRequest:async(request,invocation)=>{
       const denied={kind:'reject',feedback:'C1 fixture: non-fixture or unavailable tool denied'};
@@ -427,7 +429,7 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
     ...systemConfig?{systemMessage:systemConfig}:{},
     skills:{enabled:false},
     extensions:{enabled:false},
-    hooks:{enableRepositoryHooks:false,...[7,8].includes(binding.engineContractVersion)?{
+    hooks:{enableRepositoryHooks:false,...product?{enableHostHooks:false}:{},...[7,8].includes(binding.engineContractVersion)?{
       onPostToolUse:async(input,invocation)=>{
         const turn=active
         try{

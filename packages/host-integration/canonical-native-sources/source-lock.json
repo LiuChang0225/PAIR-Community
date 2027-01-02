@@ -282,7 +282,7 @@
       "target": "packages/api/session-controller/src/client/contract/sessions.ts",
       "before": "7f6d464611a93668a04c41ab6ec8f8c8491fd607c1c7fbdec68dfddba4961069",
       "source": "packages/host-integration/session-client-native/src/client/contract/sessions.ts",
-      "after": "6092985a945c65e30a8e71e67eab71b30377fc93c255a562ac170f437cdcdc54",
+      "after": "d203040f2e757996c657f825b7c8238c7a1556ac009a54f7c0f6ccb67de6a0c0",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-client-native",

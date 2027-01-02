@@ -11,7 +11,7 @@ import {canonicalLock} from '../../packages/host-integration/provider/canonical-
 const sha=b=>createHash('sha256').update(b).digest('hex')
 export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.22','0.1.6','0.1.0-rc.10','0.4.0-rc.1-pair.12','0.4.0-rc.1-pair.7','0.4.0-alpha.22'][i]])))
 export const canonicalModelsPairPins=Object.freeze({
- '@pair/llm-provider-canonical':'83be78ef1c67996f16e84596d21f414e572a6888f48537cff6237fff4a76dfd2',
+ '@pair/llm-provider-canonical':'2a9b50c586d663e862ccd0be10c71a43b6083e0ae09206889f8c9264f484b432',
  '@pair/llm-provider-models-ui':'37cc4df636f6a2f8fe403385838570ef6035a9f87eff42ca96ad468e7214cddc',
 })
 export const canonicalPortableSeedPins=Object.freeze({...canonicalModelsPairPins,'@pair/document-processing':'6642c83ce5fce0b353397398d67992facea8dda5b170e2c3ed69b8b6a011c6dd','@pair/kb-lite':'3811ea3b5078c2dee96aabe8e9bfa2f265e712ba0c1886c453c221e72d974cc9'})

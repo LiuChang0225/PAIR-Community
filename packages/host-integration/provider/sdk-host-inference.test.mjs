@@ -134,3 +134,14 @@ test('mixed assistant text and tool call output cannot complete either ordering'
  await assert.rejects(sdkHostChatResponse(stream([...text,...tool,end]),options).text(),/PAIR_SDK_HOST_PROVIDER_INCOMPLETE/)
  await assert.rejects(sdkHostChatResponse(stream([...tool,...text,end]),options).text(),/PAIR_SDK_HOST_PROVIDER_INCOMPLETE/)
 })
+test('explicit SDK single-tool hint must be exactly false and never forward as provider control',async()=>{
+ const baseline=await parseSdkChatRequest(request(),alias)
+ assert.deepEqual(await parseSdkChatRequest(request({...original(),parallel_tool_calls:false}),alias),baseline)
+ const expected=[{id:echoId,name:declaration.name,arguments:echoArgs,result:'safe synthetic result'}]
+ const toolBaseline=await parseSdkChatRequest(request(toolBody()),alias,undefined,authority(expected))
+ assert.deepEqual(await parseSdkChatRequest(request({...toolBody(),parallel_tool_calls:false}),alias,undefined,authority(expected)),toolBaseline)
+ for(const invalid of [true,null,0,'false']){
+   await assert.rejects(parseSdkChatRequest(request({...original(),parallel_tool_calls:invalid}),alias),/BODY_UNQUALIFIED/)
+   await assert.rejects(parseSdkChatRequest(request({...toolBody(),parallel_tool_calls:invalid}),alias,undefined,authority(expected)),/BODY_UNQUALIFIED/)
+ }
+})

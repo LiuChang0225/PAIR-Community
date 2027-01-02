@@ -60,7 +60,9 @@ export async function parseSdkChatRequest(request,expectedAlias,signal=request?.
  try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)))}
  catch{fail('PAIR_SDK_HOST_BODY_INVALID')}
  const tools=toolAuthority===undefined?undefined:approvedTools(toolAuthority.declarations)
- if(!exact(body,tools===undefined?['model','messages','stream','stream_options']:['model','messages','stream','stream_options','tools'])||body.model!==expectedAlias||
+ const expectedKeys=tools===undefined?['model','messages','stream','stream_options']:['model','messages','stream','stream_options','tools']
+ if(object(body)&&Object.hasOwn(body,'parallel_tool_calls')&&body.parallel_tool_calls===false)expectedKeys.push('parallel_tool_calls')
+ if(!exact(body,expectedKeys)||body.model!==expectedAlias||
     body.stream!==true||!exact(body.stream_options,['include_usage'])||body.stream_options.include_usage!==true||
     !Array.isArray(body.messages)||!body.messages.length||body.messages.length>MAX_MESSAGES)
   fail('PAIR_SDK_HOST_BODY_UNQUALIFIED')

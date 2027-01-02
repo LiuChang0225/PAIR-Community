@@ -27,7 +27,7 @@ PINS = {
     "native-azure-setup-bridge.mjs": "d22b19c77d8ec41e427e3a58f5b6a04d1db2406712d2e5a9d63c81bc9b008b90",
     "native-dsh.mjs": "a3f70830adf6aedd16d3a7d2acdc18896711763ea01b45b7d1fcc520ec6ff6ae",
     "sdk-text-preview-route.mjs": "0133d57756b34554c26a453d8497439a89275feb375b60505f868cca4a745bb3",
-    "sdk-host-inference.mjs": "68b2b33e10d58b87680f2b5da071c543497b11db28963bd4412a594a59a0180d",
+    "sdk-host-inference.mjs": "46e492ff10663c89d7b6fd4451e9af6e0db79de68ce1e0a375d1adf4592467bb",
     "sdk-local-product-route.mjs": "c461d998e367f83fcfec7c55e3fb4d26417b002f5d30b733a68dbdd2c91dbc21",
 }
 NEW = "sdk-text-preview-route.mjs"

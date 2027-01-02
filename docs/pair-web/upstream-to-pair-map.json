@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "b52554f638efb73356c27dd07c3e9a61b35d54afe3f3dbc41075594380930963",
+    "sha256": "80759b19ef1c157fe54c150adcfd379eaceb8ce35e52c017203a8114213dce0a",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -170,7 +170,7 @@
         "target": "packages/api/session-controller/src/client/contract/sessions.ts",
         "source": "packages/host-integration/session-client-native/src/client/contract/sessions.ts",
         "upstreamBeforeSha256": "7f6d464611a93668a04c41ab6ec8f8c8491fd607c1c7fbdec68dfddba4961069",
-        "currentSha256": "6092985a945c65e30a8e71e67eab71b30377fc93c255a562ac170f437cdcdc54"
+        "currentSha256": "d203040f2e757996c657f825b7c8238c7a1556ac009a54f7c0f6ccb67de6a0c0"
       },
       {
         "target": "packages/api/session-controller/src/client/contract/snapshot.ts",
@@ -1489,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "c7b01238216f6cc094cce35dea6058f812bf6ea7baac0d105dbc8c18e8a03fa4"
+      "sha256": "6e30629c5e485a89c65ce7873311859cbc56c3775d1f2896cd28868521746760"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1569,7 +1569,7 @@
     },
     {
       "path": "qualification/harness-v03/canonical-integrated-product/pack-models.py",
-      "sha256": "beb422552d18a46b0f7ec29e9800a309c61172e7171f360ae3a2086eaf47f882"
+      "sha256": "8cba1b4cb8c64462b034226fcc6d9be7b961505a4f4e5acff627a399b15a280e"
     },
     {
       "path": "packages/host-integration/session-authority/run-windows-native-qualification.mjs",
@@ -1949,7 +1949,7 @@
     },
     {
       "path": "packages/agent-factory/copilot-engine/src/engine.mjs",
-      "sha256": "0fc2d3adf29692c275f60bd9a25f3ffd344f8a2f9811ac4b77782689480e64cb"
+      "sha256": "3bf87c6fa156eaeb36cdba7d6886258a1201845bd81deaa0271a229abba0f385"
     },
     {
       "path": "packages/agent-factory/factory/native-contract.d.mts",
@@ -2021,11 +2021,11 @@
     },
     {
       "path": "packages/host-integration/provider/sdk-host-inference.mjs",
-      "sha256": "68b2b33e10d58b87680f2b5da071c543497b11db28963bd4412a594a59a0180d"
+      "sha256": "46e492ff10663c89d7b6fd4451e9af6e0db79de68ce1e0a375d1adf4592467bb"
     },
     {
       "path": "packages/host-integration/provider/sdk-host-inference.test.mjs",
-      "sha256": "85e77965e7f05eda455d49c065a54a32eaf375beee54f7adba96519e10233379"
+      "sha256": "bf59e4bca76eb0801b2715fba095b9855ff826497d66e85cb262ba0557382e5b"
     },
     {
       "path": "packages/host-integration/provider/sdk-local-product-native.test.mjs",

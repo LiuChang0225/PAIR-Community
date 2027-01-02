@@ -67,7 +67,7 @@ export interface ISessions {
   discoverText?():Promise<boolean>
   isTextSession?(id:SessionId):Promise<boolean>
   createText?(workspaceId:WorkspaceId,qualification?:'native-read-fixture'):Promise<SessionId>
-  discoverProviderPreview?(contractVersion?:import('../text-remote.ts').ProviderVersion):Promise<import('../text-remote.ts').PreviewDiscovery|undefined>
+  discoverProviderPreview?(contractVersion?:import('../text-remote.ts').ProviderVersion):Promise<import('../text-remote.ts').ProviderDiscovery|undefined>
   createProviderPreview?(workspaceId:WorkspaceId,selection:import('../text-remote.ts').PreviewSelection):Promise<SessionId>
   discoverFixture?():Promise<'text'|'native-read-fixture'|undefined>
 
