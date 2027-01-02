@@ -99,7 +99,7 @@ export async function packStandardCohort({source,build,canonicalSourceOnly=false
    const models=await buildNativeModelsCandidate({upstream:join(build,'upstream'),out:modelsDir,canonicalWorkspaceLock:marker.canonicalWorkspaceLock})
    assert.equal(models.sourceBuild,true);assert.equal(models.nativeBundle,true);assert.equal(models.typecheck,true);assert.equal(models.canonicalWorkspaceLockSha256,marker.canonicalWorkspaceLock.canonicalSha256);assert.equal(models.version,canonicalProductVersions['@pair/llm-provider-models-ui'])
    const out=join(scratch,'canonical-pair');mkdirSync(out)
-   execFileSync(python,['-B',join(source,'qualification/harness-v03/canonical-integrated-product/pack-models.py'),scratch,source,out,'--from-source','--provider-archive',p.path,'--community-provider-only'],{windowsHide:true,stdio:'inherit'})
+   execFileSync(python,['-B',join(source,'qualification/harness-v03/canonical-integrated-product/pack-models.py'),scratch,source,out,'--from-source','--provider-archive',p.path,'--community-provider-only','--node',process.execPath],{windowsHide:true,stdio:'inherit'})
    const paired=[pinArchive(join(out,'pair-llm-provider-canonical-'+canonicalProductVersions['@pair/llm-provider-canonical']+'.tgz'),'@pair/llm-provider-canonical',canonicalProductVersions['@pair/llm-provider-canonical']),pinArchive(join(modelsDir,models.archive),'@pair/llm-provider-models-ui',canonicalProductVersions['@pair/llm-provider-models-ui'])]
    const artifacts=[paired[0],doc,kb,meeting,skill,paired[1]]
    const archives=new Map(artifacts.map(x=>[x.name,readFileSync(x.path)])),result=renderCanonicalProductCohort({archives})

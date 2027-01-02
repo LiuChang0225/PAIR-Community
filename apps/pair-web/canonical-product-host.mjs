@@ -58,7 +58,7 @@ export async function canonicalProductHostPlan(){
  const rc3=renderRc3StandardProfileSources()
  const sdkPatch=await readFile(join(root,'apps/pair-web/profiles/sdk-minimal/cordis.patch.yml'),'utf8')
  const sdk=await readJson(join(root,'apps/pair-web/profiles/sdk-minimal/package.json'))
- const addHost=manifest=>({...manifest,dependencies:{...manifest.dependencies,...Object.hasOwn(manifest.dependencies,'@pair/agent-factory')?{'@pair/agent-factory':'0.1.0-alpha.2'}:{},'@pair/session-authority':'0.1.0','@pair/session-metadata':'0.1.0'}})
+ const addHost=manifest=>({...manifest,dependencies:{...manifest.dependencies,...Object.hasOwn(manifest.dependencies,'@pair/agent-factory')?{'@pair/agent-factory':'0.1.0-alpha.3'}:{},'@pair/session-authority':'0.1.0','@pair/session-metadata':'0.1.0'}})
  const persistence=(source,id)=>stableReplace(source,id,'@deepseek-ai/dsh-session-persistence-jsonl','@pair/session-metadata/product-persistence')
  const basePatch=stableReplace(persistence(rc3.basePatch,'session-persistence-jsonl'),'storage-domain','@deepseek-ai/dsh-storage-domain','@pair/session-metadata/product-domain')
  return Object.freeze({priorBasePatch:rc3.basePatch,priorSdkPatch:sdkPatch,priorBaseSource:rc3.baseSource,priorSdkSource:sdk,priorProductSource:rc3.productSource,basePatch,
@@ -104,7 +104,7 @@ export async function stageCanonicalFactoryContract({upstream,work}){
  assert.equal(await realpath(factory),factory)
  assert(!existsSync(join(factory,'index.mjs')),'canonical source Factory already built')
  const manifest=await readJson(join(root,'packages/agent-factory/factory/package.json'))
- manifest.version='0.1.0-alpha.2';manifest.dependencies['@pair/session-authority']='0.1.0'
+ manifest.version='0.1.0-alpha.3';manifest.dependencies['@pair/session-authority']='0.1.0'
  manifest.exports['./native-contract']={types:'./native-contract.d.mts'}
  const target=join(factory,'package.json'),data=JSON.stringify(manifest,null,2)+'\n'
  if(fresh)await writeFile(target,data,{flag:'wx'});else assert.equal(await readFile(target,'utf8'),data)

@@ -10,9 +10,9 @@ import tarfile
 import subprocess
 import tempfile
 
-VERSION = "0.4.0-alpha.21"
+VERSION = "0.4.0-alpha.22"
 PREVIOUS = "0.4.0-community.2"
-PINS = {
+PRIOR_PINS = {
     "azure-cli-guided-login.mjs": "3656b39e9064d0ec31dda92e2505af600defaae92bf4bc248cd8dc58f17d0d14",
     "azure-setup-flow.mjs": "afdc602a5f75da06853eeb33a373c55c285a31f1f0d427206481ac2d752fd080",
     "dsh-provider-signin.mjs": "14bc99c0f5cceb26fec5a5ee5ce8005e9453991645526233f42bfca283154c5d",
@@ -20,7 +20,17 @@ PINS = {
     "native-dsh.mjs": "cca9c6f5d2b73da0972fff3634e4906d942d90528298019bed9f0b0c96ecd23f",
     "sdk-text-preview-route.mjs": "0133d57756b34554c26a453d8497439a89275feb375b60505f868cca4a745bb3",
 }
+PINS = {
+    "azure-cli-guided-login.mjs": "3656b39e9064d0ec31dda92e2505af600defaae92bf4bc248cd8dc58f17d0d14",
+    "azure-setup-flow.mjs": "afdc602a5f75da06853eeb33a373c55c285a31f1f0d427206481ac2d752fd080",
+    "dsh-provider-signin.mjs": "14bc99c0f5cceb26fec5a5ee5ce8005e9453991645526233f42bfca283154c5d",
+    "native-azure-setup-bridge.mjs": "d22b19c77d8ec41e427e3a58f5b6a04d1db2406712d2e5a9d63c81bc9b008b90",
+    "native-dsh.mjs": "f9daf4e274e282618b21f48ada59f275ee678b6b06aaaf1dc77c11d6c9d107d9",
+    "sdk-text-preview-route.mjs": "0133d57756b34554c26a453d8497439a89275feb375b60505f868cca4a745bb3",
+    "sdk-local-product-route.mjs": "a7a2dc8f551fa7ec24f884bff724f1540b4535fdd14f7bcb203cadfc5aa08a90",
+}
 NEW = "sdk-text-preview-route.mjs"
+LOCAL = "sdk-local-product-route.mjs"
 def digest(data): return hashlib.sha256(data).hexdigest()
 def file_sha(path):
     with path.open("rb") as f: return hashlib.file_digest(f, "sha256").hexdigest()
@@ -30,7 +40,7 @@ def archive_manifest(path):
 
 # The previously reviewed M6 owner change is materialized directly from the
 # exact current public prerequisite package and source patch, not from a Mac QA artifact.
-def source_overlays(old, repo):
+def source_overlays(old, repo, node):
     provider = repo / "packages/host-integration/provider"
     lock_file = provider / "native-use-scope.lock.json"
     assert file_sha(lock_file) == "245452938236e8a07530576f6c90825e5dceaeba9a016bbbbb4963446b7594ae"
@@ -61,6 +71,12 @@ def source_overlays(old, repo):
                 assert {name:file_sha(work/name) for name in lock["candidate"]} == lock["candidate"]
         overlays = {name:(work/name).read_bytes() for name in lock["candidate"]}
     overlays[NEW] = (provider/NEW).read_bytes()
+    assert {name:digest(data) for name,data in overlays.items()} == PRIOR_PINS
+    # Apply the independently qualified local SDK owner to exactly the prior
+    # public production body, with the official build Node (never a shell).
+    script = "import {readFileSync} from 'node:fs';import {pathToFileURL} from 'node:url';if(process.versions.node!=='24.22.3')throw Error('wrong Node');const {renderCanonicalLocalSdkProduct}=await import(pathToFileURL(process.argv[1]).href);process.stdout.write(renderCanonicalLocalSdkProduct(readFileSync(0)));"
+    overlays["native-dsh.mjs"] = subprocess.run([str(node), "--input-type=module", "-e", script, str(provider/"canonical-local-sdk-runtime.mjs")], input=overlays["native-dsh.mjs"], stdout=subprocess.PIPE, check=True).stdout
+    overlays[LOCAL] = (provider/LOCAL).read_bytes()
     assert {name:digest(data) for name,data in overlays.items()} == PINS
     return overlays
 
@@ -92,7 +108,7 @@ def pack(old, out, name, expected_sha, overlays, *, version=VERSION, public_meta
             info = tarfile.TarInfo(member.name)
             info.size, info.mode, info.mtime = len(data), member.mode, 0
             dst.addfile(info, io.BytesIO(data))
-        assert set(replacements) == ({NEW} if overlays else set())
+        assert set(replacements) == ({NEW, LOCAL} if overlays else set())
         for rel, data in replacements.items():
             info = tarfile.TarInfo("package/"+rel)
             info.size, info.mode, info.mtime = len(data), 0o644, 0
@@ -109,15 +125,15 @@ def pack(old, out, name, expected_sha, overlays, *, version=VERSION, public_meta
     assert verified == new_members
     return {"name":name,"version":version,"archive":str(out),"bytes":out.stat().st_size,"sha256":file_sha(out),"priorSha256":expected_sha,"members":len(verified),"unchanged":len(verified)-len(changed),"changed":{n:verified[n] for n in sorted(changed)}}
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("prior",type=Path); p.add_argument("provider",type=Path); p.add_argument("out",type=Path); p.add_argument("--from-source",action="store_true"); p.add_argument("--provider-archive",type=Path); p.add_argument("--ui-archive",type=Path); p.add_argument("--community-provider-only",action="store_true"); a=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument("prior",type=Path); p.add_argument("provider",type=Path); p.add_argument("out",type=Path); p.add_argument("--from-source",action="store_true"); p.add_argument("--provider-archive",type=Path); p.add_argument("--ui-archive",type=Path); p.add_argument("--community-provider-only",action="store_true"); p.add_argument("--node",type=Path,required=True); a=p.parse_args()
     assert a.out.is_dir() and not any(a.out.iterdir())
     if a.community_provider_only:
         # The public UI is now compiled directly at its new version. Do not
         # import or recreate the historical private metadata UI archive.
         assert a.from_source and a.provider_archive is not None and a.ui_archive is None
         base = a.provider_archive.resolve()
-        overlays = source_overlays(base, a.provider.resolve())
-        row = pack(base, a.out/"pair-llm-provider-canonical-0.4.0-alpha.21.tgz",
+        overlays = source_overlays(base, a.provider.resolve(),a.node.resolve(strict=True))
+        row = pack(base, a.out/"pair-llm-provider-canonical-0.4.0-alpha.22.tgz",
                    "@pair/llm-provider-canonical",
                    "38740ea8859b34e0bad5379f9fa756dc364dd6a048f429bea6a312d6ad43a1e9",
                    overlays, version=VERSION, public_metadata=True)

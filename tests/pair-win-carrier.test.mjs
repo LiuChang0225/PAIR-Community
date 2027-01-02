@@ -20,24 +20,38 @@ test('pinned native runtime identity and ordinary Windows path budget',()=>{
  assert.throws(()=>manifestBudget({...m,files:{['a'.repeat(239)]:{}}},'D:\\PAIR'),/pinned preflight/)
  assert.throws(()=>manifestBudget({...m,files:{['a'.repeat(212)]:{}}},'C:\\Users\\runneradmin\\AppData\\Local\\PAIR\\r\\757e21c'),/too long/)
 })
-test('PAIR desktop ICO has seven exact transparent native frames of the 08B mark',()=>{
+test('PAIR desktop ICO has fifteen exact transparent native frames of the approved rounded B mark',()=>{
  const ico=readFileSync(new URL('../distribution/windows/pair.ico',import.meta.url))
  assert.equal(ico.readUInt16LE(0),0);assert.equal(ico.readUInt16LE(2),1)
  const frameHashes={
-  16:'ff5e7683cecdab6c858ff7087240eadb7f3f92000b9b3e680858dc08f073f298',
-  24:'280096f33011e74541fb2f69f3e1cf892cd9899a2674768c6708a23fb611103a',
-  32:'742d0eeff5c30ac1caaf3aad39df15452813d35cefcd8101799fe7ad664e3dd7',
-  48:'c33100106a05a2c4dd3a2ea3482ebdc1927fbd62da9e1866de9927cdef6d03c3',
-  64:'3ef7bb2da2daf7b61b445af495aa91d70e59c53fdd69d7a9087efcde132b19e7',
-  128:'614ff40d8b7cc4309eb86d3fc613eccee2636d4a940e270c10ad30992571b378',
-  256:'1aa83120afac242b26133b1231181252b55672cc38cea98bfc508cb452248aa6'
+  16:'7d04cb7a005cee4b6f9d8be4e5692deef8f449d18836c60502a6941ac1f96561',
+  20:'2854c13380675de345cc52838284db2b99a08c0cfbab88a38b2aa79e7bc0bd90',
+  24:'484a8f25df2807c55b59e177e39e694ae10f4854369e20b1ebd42a2f7eeaccdc',
+  30:'af77671469c0058820228834e126aec1547e2e79a05fbc696f750f5c26e7c2cc',
+  32:'af530962e1f0a80b4462b9821f71284f85ea092a289f8984f013ff548b391c5b',
+  36:'aebff7520462feb848d93582cad8b97995d4f41804dd79b182620d6cf3c009ff',
+  40:'e4280622347edb7299b27751e04f0a1b8ff1fcd691e1c12c81e2db5c98f1d807',
+  48:'c8282f77c92f6f9f34d37e3ea1dda856cbaf575c462749b28a6ac6ba44571789',
+  60:'72af652b235c06486b5aa5baac9090a3d11fbbe177417df7a541d41a115ce184',
+  64:'a74d057073feb198c6cb7d2d8c794d1e15375ab85bee17c244e2296c48dff18b',
+  72:'184aacdd1bd3b6efd482cc3f52d2429fbd201379848974145b0d9db65dc8745a',
+  80:'1cc4c213c7ca3bf51ac1d45e74353bed9e87579c6b2134d23a9f61705edd3ef8',
+  96:'eaba84ed6c50484681ed8dbaaf1ec08e65abf309f23faa808de5a8a98c93e5b2',
+  128:'0e908a880574f6928adb9f981d8cc1d7d7a60b23503b508abb47126b6e944c04',
+  256:'144e0f93698642fb356bbf58cd899dbe79d4a1fbd4e035c147fe6073e0edf6e4'
  }
- assert.equal(createHash('sha256').update(ico).digest('hex'),'645ce4e512bcd2a398a160c7ffa909be10fa2cc5fa303b7090e3054ba9cda117')
+ assert.equal(createHash('sha256').update(ico).digest('hex'),'9c24415d9101f0e4e73e504346da770fbb91e62b8260741f0b5134c557d40e13')
  const sizes=[]
+ assert.equal(ico.readUInt16LE(4),15)
+ let expectedOffset=6+16*15
  for(let i=0;i<ico.readUInt16LE(4);i++){
    const off=6+i*16,n=ico[off]||256;assert.equal(ico[off+1]||256,n);sizes.push(n)
    const size=ico.readUInt32LE(off+8),offset=ico.readUInt32LE(off+12)
+   assert.equal(offset,expectedOffset);assert(size>0&&offset+size<=ico.length)
+   expectedOffset=offset+size
+   assert.equal(ico.readUInt16LE(off+4),1)
    const png=ico.subarray(offset,offset+size)
+   assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
    assert.equal(ico.readUInt16LE(off+6),32)
    assert.equal(png.readUInt32BE(16),n);assert.equal(png.readUInt32BE(20),n)
    assert.deepEqual([...png.subarray(24,29)],[8,6,0,0,0]) // RGBA8, non-interlaced
@@ -53,7 +67,8 @@ test('PAIR desktop ICO has seven exact transparent native frames of the 08B mark
    assert.equal(rows[4],0,'The desktop/wallpaper must show through')
    assert.equal(createHash('sha256').update(png).digest('hex'),frameHashes[n])
  }
- assert.deepEqual(sizes,[16,24,32,48,64,128,256])
+ assert.deepEqual(sizes,[16,20,24,30,32,36,40,48,60,64,72,80,96,128,256])
+ assert.equal(expectedOffset,ico.length)
 })
 
 test('shortcut artwork keeps the approved app framing, ink and optical cuts without its PWA tile',()=>{

@@ -68,7 +68,7 @@ export async function applyCanonicalNativeProductSources({upstream}){
 const originalWorkspaceLockSha256='88b40220178458517c960c51cecaa731983d906430e1f2ea82c61036cf7425e0'
 const canonicalWorkspaceLockSha256='5729188962276e4fb9e7945116aac2629674a27bfe2536827f54035ab6b5054c'
 const canonicalWorkspaceLinks=Object.freeze([
- Object.freeze({importer:'packages/api/session-controller',name:'@pair/agent-factory',path:'../../../.pair-factory',version:'0.1.0-alpha.2'}),
+ Object.freeze({importer:'packages/api/session-controller',name:'@pair/agent-factory',path:'../../../.pair-factory',version:'0.1.0-alpha.3'}),
  Object.freeze({importer:'packages/api/session-controller',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),
  Object.freeze({importer:'packages/client/ui-conversation',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),
  Object.freeze({importer:'packages/core/session-store',name:'@pair/session-authority',path:'../../../.pair-host-core/session-authority',version:'0.1.0'}),

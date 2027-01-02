@@ -18,7 +18,7 @@ test('A2c exact maintained source, shared wire single authority and historical a
  for(const [f,row] of Object.entries(native.lock.files)){
   if(row.ownerSource){assert(!existsSync(join(packageRoot,f)));assert.equal(sha(native.source[f]),sha(read('plugins/llm-provider/'+row.ownerSource)))}
  }
- assert.equal(native.manifest.version,'0.4.0-alpha.21')
+ assert.equal(native.manifest.version,'0.4.0-alpha.22')
  assert.match(native.source['src/index.ts'].toString(),/credentialOnboarding: z\.boolean\(\)\.default\(true\)\.volatile\(\)/)
  assert.match(native.source['src/index.ts'].toString(),/welcomeNotice: z\.boolean\(\)\.default\(true\)\.volatile\(\)/)
  assert.equal(native.manifest.dsh.bundle.patch,'./cordis.patch.yml')

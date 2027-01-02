@@ -1,6 +1,6 @@
 {
   "name": "@pair/copilot-kernel-runtime",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": true,
   "description": "Optional official Copilot SDK runtime contribution; no AgentFactory or route registration.",
   "license": "MIT",
@@ -10,7 +10,7 @@
     "./package.json": "./package.json",
     "./cordis.patch.yml": "./cordis.patch.yml"
   },
-  "files": ["index.mjs","cordis.patch.yml","README.md"],
+  "files": ["index.mjs","cordis.patch.yml","README.md","LICENSE"],
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "dependencies": { "@microsoft/copilot-sdk": "2.0.16" },
   "peerDependencies": { "@deepseek-ai/cordis": "4.3.0" }

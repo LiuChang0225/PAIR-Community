@@ -9,10 +9,10 @@ import {renderRc3StandardProfileSources} from './rc3-standard-profile-sources.mj
 import {inspectStandardArchiveMembers} from './standard-archive-roster.mjs'
 import {canonicalLock} from '../../packages/host-integration/provider/canonical-runtime.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex')
-export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.21','0.1.6','0.1.0-rc.10','0.4.0-rc.1-pair.12','0.4.0-rc.1-pair.7','0.4.0-alpha.21'][i]])))
+export const canonicalProductVersions=Object.freeze(Object.fromEntries(modelsSeedOrder.map((name,i)=>[name,['0.4.0-alpha.22','0.1.6','0.1.0-rc.10','0.4.0-rc.1-pair.12','0.4.0-rc.1-pair.7','0.4.0-alpha.22'][i]])))
 export const canonicalModelsPairPins=Object.freeze({
- '@pair/llm-provider-canonical':'89ed6618ee83511e726a34db3a9fdc0b1cdcc792b064d619269e4dea331a9b2e',
- '@pair/llm-provider-models-ui':'845c08f3a32ed57513f6852f80bf1b1e165adef9115590787e45c07f01c5888b',
+ '@pair/llm-provider-canonical':'7f572343678b8b2efa10069488b81eb59c36fed39d26435ca819d1b33891d36c',
+ '@pair/llm-provider-models-ui':'37cc4df636f6a2f8fe403385838570ef6035a9f87eff42ca96ad468e7214cddc',
 })
 export const canonicalPortableSeedPins=Object.freeze({...canonicalModelsPairPins,'@pair/document-processing':'6642c83ce5fce0b353397398d67992facea8dda5b170e2c3ed69b8b6a011c6dd','@pair/kb-lite':'3811ea3b5078c2dee96aabe8e9bfa2f265e712ba0c1886c453c221e72d974cc9'})
 const [backend,,,,,ui]=modelsSeedOrder

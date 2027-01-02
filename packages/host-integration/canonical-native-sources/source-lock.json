@@ -414,7 +414,7 @@
       "target": "packages/api/session-controller/src/index.ts",
       "before": "89e8f07c33bb154c7b225d7eb3ef4bde6b62bb61a513b71db7f9a15a4451031b",
       "source": "packages/host-integration/session-controller-native/src/index.ts",
-      "after": "9cfdd55e4ca8ad321ab51062cb458260ced4e538a30387c52756a9d0906639c7",
+      "after": "cc96562e7ff4683edb449f788f433f81cadf36fbdd4109d0334af6ec56bb6371",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",
@@ -447,7 +447,7 @@
       "target": "packages/api/session-controller/src/provider-preview-wire.mjs",
       "before": null,
       "source": "packages/host-integration/session-controller-native/src/provider-preview-wire.mjs",
-      "after": "4cce71920ab94480213301562c1dacee1d1fdfa3c1faa5ff73315519c10ab7fd",
+      "after": "e206fcd6fc779d21b44077fa2c0a86e16014fe87571f8e8e7682265dd06bde1f",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",
@@ -480,7 +480,7 @@
       "target": "packages/api/session-controller/src/text-command.ts",
       "before": null,
       "source": "packages/host-integration/session-controller-native/src/text-command.ts",
-      "after": "90e90ec79a0630f33f3c945dec0f386cf3b80ced0edaa10f659fed2bfaa51548",
+      "after": "f52275d44aed6a24033d05d3b2f1ec6b69562192707fcffbb3bb5e2d1506ad8a",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",

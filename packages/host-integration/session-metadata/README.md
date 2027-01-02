@@ -178,8 +178,10 @@ sdk-minimal stable row IDs and configuration, one PAIR Factory; no
 qualification-policy row, replacement conversation or SDK package in default
 seeds. The historical B1 release digest and historic locked qualifications
 remain exactly reproducible at their original commits. Canonical source
-qualification generates Factory `0.1.0-alpha.2`; the Mac output is
-`d6cefddc6442bcea3de253ca7689461092e96944ccf46fd3a201ffc98a70d9f2`.
+qualification originally generated Factory `0.1.0-alpha.2` (Mac output
+`d6cefddc6442bcea3de253ca7689461092e96944ccf46fd3a201ffc98a70d9f2`).
+The RC5 source candidate selects a distinct Factory `0.1.0-alpha.3`; actual
+current compiler output and target receipts are verified during source qualification.
 The actual old base defaults to compressed zstd V4, whereas sdk-minimal
 explicitly chooses none. Preserve the original native V4 bytes and backend
 configuration; V5 remains its separate physical root and receipt authority.

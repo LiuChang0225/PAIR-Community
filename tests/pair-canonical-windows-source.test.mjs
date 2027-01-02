@@ -17,7 +17,7 @@ test('existing explicit source path is distinct from historical Windows ready st
  assert.equal(Object.values(plan.nativeSeatRoster).reduce((n,r)=>n+Object.keys(r).length,0),21)
  assert.equal(plan.nativeSeatRoster.base['agent-loop'],'@pair/agent-factory')
  assert.equal(plan.nativeSeatRoster.base['session-title'],'@deepseek-ai/dsh-session-title')
- assert.equal(plan.baseSource.dependencies['@pair/agent-factory'],'0.1.0-alpha.2')
+ assert.equal(plan.baseSource.dependencies['@pair/agent-factory'],'0.1.0-alpha.3')
  assert.equal(plan.productSource.dependencies['@pair/brand'],'0.2.1-alpha.7')
  assert(!Object.hasOwn(plan.productSource.dependencies,'@pair/copilot-kernel-runtime'))
  const launcher=await readFile(new URL('../scripts/pair-runtime-prototype.mjs',import.meta.url),'utf8')
