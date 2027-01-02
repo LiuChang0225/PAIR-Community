@@ -165,7 +165,7 @@ test('pinned Creator product copy keeps all supported locales while branding PAI
   })
   assert.equal(expected.filter((line,index)=>line!==stock[index]).length,24,'eight pinned locales, only three Creator-facing keys')
   await applyLockedPatch(parent,resolve(patches,'native-ui-and-presets.patch'),lock)
-  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:true,files:8})
+  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:true,files:9})
   assert.equal(await readFile(resolve(parent,localePath),'utf8'),expected.join('\n'))
 })
 
@@ -173,7 +173,7 @@ test('direct native preset identity cohort refuses partial application before wr
   const parent=await realpath(await mkdtemp(resolve(tmpdir(),'pair-preset-identity-')))
   t.after(()=>rm(parent,{recursive:true,force:true}))
   const {rows}=await readProductPresetIdentitySources()
-  assert.equal(rows.length,8)
+  assert.equal(rows.length,9)
   const stock=await Promise.all(rows.map(row=>readFile(resolve(root,'vendor/dsh',row.target))))
   for(const [i,row] of rows.entries()){
     const dest=resolve(parent,row.target);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,stock[i])
@@ -184,9 +184,9 @@ test('direct native preset identity cohort refuses partial application before wr
   await assert.rejects(applyProductPresetIdentitySources(parent),/differs from locked input/)
   assert.deepEqual(await contents(),mixed)
   await writeFile(resolve(parent,rows[0].target),stock[0])
-  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:true,files:8})
+  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:true,files:9})
   assert.deepEqual(await contents(),rows.map(row=>row.body))
-  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:false,files:8})
+  assert.deepEqual(await applyProductPresetIdentitySources(parent),{changed:false,files:9})
   await assert.rejects(applyProductPresetIdentitySources(resolve(root,'vendor/dsh')),/separate physical build tree/)
 })
 

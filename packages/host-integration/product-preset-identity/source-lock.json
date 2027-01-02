@@ -42,6 +42,11 @@
       "upstreamBefore": "cc9e93ac4cfeefe9ccb76050081ee5a3234a39ced837b8df22444274a55e7d10",
       "sha256": "54d93215a90b3654de8fc0045d764eb250bb36348c937daab96e93b46b5a54a3"
     },
+    "packages/client/ui-plugin-manager/src/client/locales.ts": {
+      "source": "src/packages/client/ui-plugin-manager/src/client/locales.ts",
+      "upstreamBefore": "8c178dfdc9adb6c23af4b8897e89b7e518d5f0bd33baa2dc26f101d5fa3a44df",
+      "sha256": "4c8951360f0bca835a6c06630d4331188a03ade2757cd1bcf5d61116197f240d"
+    },
     "packages/context/harness-dev-context/src/index.ts": {
       "source": "src/packages/context/harness-dev-context/src/index.ts",
       "upstreamBefore": "3211b69e828cad6a7546de94b63b6ff7a35acf8385a88553623c192eef9d49b6",
