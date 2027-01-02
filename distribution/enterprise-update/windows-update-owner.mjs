@@ -8,16 +8,16 @@ import {join,dirname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {isCanonicalWindowsQualification} from './release-contract.mjs'
-import {readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline} from './local-source.mjs'
+import {readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline,canonicalWindowsQualificationRows} from './local-source.mjs'
 import {createWindowsUpdateRevisionPublication,inspectWindowsUpdateRevisionSnapshot,windowsUpdateRevisionDirectory,windowsUpdateAdmissionLeaf} from './windows-update-publication.mjs'
-import {inspectCanonicalWindowsLiveStage,inspectCanonicalWindowsColdCandidate} from './startup-update.mjs'
+import {inspectCanonicalWindowsLiveStage,inspectCanonicalWindowsColdCandidate,readCanonicalWindowsTargetPackages} from './startup-update.mjs'
 import {bindWindowsNativeUpdateRoot,resolveNativeProfileUpdateParticipant,windowsNativeUpdateRootMatches} from './native-admission.mjs'
 export {qualificationNativeDrainDiagnostic,createQualificationNativeDrainTrace} from './native-admission.mjs'
 import {ownedUpdateProfileHook} from './owned-profile-hook.mjs'
 import {createUpdatePanelController} from './update-panel-controller.mjs'
 import {assertCanonicalFreshSeedCompatibility,modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {createStandardNativeResolver,qualifyStandardNativeOwner,standardSeedManagerEnvironment} from '../../apps/pair-web/standard-profile-boot.mjs'
-import {createWindowsStandardObserver,verifyInstalledStandardPackage,standardArchiveMemberRosterBytes,readStandardArchiveMemberRoster,witnessInstalledStandardPackageManifest} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {createWindowsStandardObserver,verifyInstalledStandardPackage,witnessInstalledStandardPackageManifest} from '../../apps/pair-web/standard-archive-roster.mjs'
 const root='C:\\PAIR-QA'
 const sha=b=>createHash('sha256').update(b).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(x)
@@ -142,13 +142,13 @@ export function prepareWindowsCarrierUpdate({base,runtime,manifestSha256,assertO
 // Only the disposable fixture's bounded original primary session and Meeting
 // bytes, plus immutable profile configuration. Derived caches and native
 // lock files are not data. No arbitrary profile traversal or user file read.
-function preservedStamp(profileRoot){
+function preservedStamp(profileRoot,includeKb=false){
  const rows=[],profileDir=join(profileRoot,'profiles','web')
  let bytes=0
  const file=(directory,name)=>{
   const raw=readUpdatePhysical(directory,name,16*1024*1024)
   bytes+=raw.length;assert(bytes<=32*1024*1024&&rows.length<1024)
-  rows.push([directory.slice(profileRoot.length),name,sha(raw)])
+  rows.push([directory.slice(profileRoot.length),name,sha(raw)]);return raw
  }
  for(const n of ['cordis.patch.yml','pair-standard-seeds-v2.json'])if(!absent(join(profileDir,n)))file(profileDir,n)
  if(!absent(join(profileRoot,'cordis.patch.yml')))file(profileRoot,'cordis.patch.yml')
@@ -173,6 +173,43 @@ function preservedStamp(profileRoot){
   }
  }
  assert(sessionCount>0&&meetingCount>0,'Actual fixture primary data required before update')
+ if(includeKb)rows.push(['qualification-kb','committed-fixture',inspectQualificationKbRetainedBytes(profileRoot)])
+ return sha(JSON.stringify(rows))
+}
+/** Bounded exact evidence for the one browser-created KB fixture, not a
+ * general user-data scanner. Only the admitted disposable owner calls this
+ * when the exact version-only two-component qualification is selected. */
+export function inspectQualificationKbRetainedBytes(profileRoot){
+ const vaults=join(profileRoot,'pair-kb-lite','vaults')
+ const names=p=>{updatePhysicalDirectory(p);const x=readdirSync(p).sort();assert(x.length<=128);return x}
+ const ids=names(vaults);assert.equal(ids.length,1);assert(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(ids[0]))
+ const vault=join(vaults,ids[0])
+ assert.deepEqual(names(vault),['CURRENT','drafts','manifests','scratch','snapshots','sources'].sort())
+ for(const transient of ['drafts','scratch'])assert.equal(names(join(vault,transient)).length,0)
+ const rows=[];let bytes=0
+ const file=(dir,name)=>{
+   const raw=readUpdatePhysical(dir,name,16*1024*1024);bytes+=raw.length
+   assert(bytes<=32*1024*1024&&rows.length<1024);rows.push([dir.slice(vault.length),name,sha(raw)]);return raw
+ }
+ const pointer=JSON.parse(file(vault,'CURRENT'))
+ assert(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(pointer.manifestId)&&hex(pointer.sha256))
+ const manifest=readUpdatePhysical(join(vault,'manifests'),pointer.manifestId+'.json',16*1024*1024)
+ assert.equal(sha(manifest),pointer.sha256)
+ const current=JSON.parse(manifest)
+ assert.equal(current.vaultId,ids[0]);assert(Array.isArray(current.documents)&&current.documents.length===1,'Actual fixture original required')
+ const doc=current.documents[0],version=doc.versions?.find(row=>row.versionId===doc.activeVersionId)
+ assert(version&&hex(version.sha256))
+ let originals=0
+ const walk=(dir,depth=0)=>{
+  assert(depth<8&&rows.length<1024);rows.push([dir.slice(vault.length),'directory'])
+  for(const n of names(dir)){
+   const p=join(dir,n),stat=lstatSync(p);assert(!stat.isSymbolicLink())
+   if(stat.isDirectory())walk(p,depth+1)
+   else {assert(stat.isFile());const raw=file(dir,n);if((dir.startsWith(join(vault,'sources'))||dir.startsWith(join(vault,'snapshots')))&&sha(raw)===version.sha256)originals++}
+  }
+ }
+ for(const name of ['manifests','sources','snapshots'])walk(join(vault,name))
+ assert(originals>0,'Actual fixture original bytes required')
  return sha(JSON.stringify(rows))
 }
 export async function createWindowsStoppedAdapters(b,live){
@@ -183,14 +220,10 @@ export async function createWindowsStoppedAdapters(b,live){
  const managerRequire=createRequire(managerPath),{withFileLock}=await import(pathToFileURL(managerRequire.resolve('@deepseek-ai/dsh-atomic-write')).href)
  const pythonPath=join(b.runtime,'native','document-processing','dependencies','python','python.exe')
  const observer=await createWindowsStandardObserver({runtimeRoot:b.runtime,profileRoot:b.profileRoot,pythonPath,outerManifest:b.manifest})
- const stage=join(b.stateRoot,live.generation),target=live.targetRows.find(r=>r.id==='@pair/meeting-notes')
- const archive=readUpdatePhysical(stage,'objects/sha256/'+target.archiveSha256+'.tgz',96*1024*1024,{sha256:target.archiveSha256,bytes:target.bytes})
- const rosterBytes=standardArchiveMemberRosterBytes({archiveBytes:archive,expectedName:target.id,expectedVersion:target.version,expectedArchiveSha256:target.archiveSha256})
- assert.equal(sha(rosterBytes),target.memberRosterSha256)
- const memberCount=JSON.parse(rosterBytes).memberCount,roster=readStandardArchiveMemberRoster({rosterBytes,expectedName:target.id,expectedVersion:target.version,
-  expectedArchiveSha256:target.archiveSha256,expectedRosterSha256:target.memberRosterSha256,expectedMemberCount:memberCount})
- const targetPackage={name:target.id,version:target.version,bytes:target.bytes,sha256:target.archiveSha256,memberRosterSha256:target.memberRosterSha256,memberCount,roster}
- const targetPath=join(stage,'objects','sha256',target.archiveSha256+'.tgz')
+ const stage=join(b.stateRoot,live.generation),selected=canonicalWindowsQualificationRows(b.config.installed,live.verified)
+ assert(equal(selected.prior,live.priorRows)&&equal(selected.target,live.targetRows))
+ const targets=readCanonicalWindowsTargetPackages({catalogRoot:b.runtime,baseline:b.baseline,stage,changed:selected.changed})
+ const targetPaths=targets.map(row=>row.path)
  const context={profile:'web',dir:b.profileDir,home:b.profileRoot,cwd:join(b.base,'data','workspace'),installAnchor}
  let running=false
  const locked=()=>{b.check();assert.equal(readUpdatePhysical(b.profileDir,'package.json.lock',1024).toString('utf8'),process.pid+'\n')}
@@ -204,7 +237,7 @@ export async function createWindowsStoppedAdapters(b,live){
    await resolver.refresh()
    for(const row of b.baseline.packages){
     await resolver.assertNoFallback(row.name)
-    const expected=!isPrior&&row.name===target.id?targetPackage:row,selected=await resolver.findSelected(row.name)
+    const expected=(!isPrior?targets.find(candidate=>candidate.name===row.name):null)??row,selected=await resolver.findSelected(row.name)
     assert(selected?.enabled===true&&selected.scope==='profile'&&selected.bundle===true)
     const full=['@pair/document-processing','@pair/kb-lite','@pair/meeting-notes','@pair/llm-provider-models-ui'].includes(row.name)
     await qualifyStandardNativeOwner({row:expected,selected,profileDir:b.profileDir,full,signal,verifyInstalledStandardPackage,observeWindowsTree:observer.observeWindowsTree})
@@ -213,17 +246,19 @@ export async function createWindowsStoppedAdapters(b,live){
   }finally{await resolver.dispose()}
   locked();assert(!running)
   return {rows,catalogManifestSha256:isPrior?live.priorCatalogManifestSha256:live.targetCatalogManifestSha256,
-   profileStamp:canonicalWindowsProfileStamp(b.profileRoot),metadataStamp:canonicalWindowsMetadataStamp(b.profileRoot),preservedStamp:preservedStamp(b.profileRoot),noNativeRun:true}
+   profileStamp:canonicalWindowsProfileStamp(b.profileRoot),metadataStamp:canonicalWindowsMetadataStamp(b.profileRoot),preservedStamp:preservedStamp(b.profileRoot,targets.length===2),noNativeRun:true}
  }
  return Object.freeze({withNativeProfileLock:withFileLock,inspectInstalled,async mutateNative({stagePath,verified,prior,target:targetRows}){
   locked();assert(!running&&stagePath===stage&&equal(verified,live.verified)&&equal(prior,live.priorRows)&&equal(targetRows,live.targetRows))
-  for(const [p,kind] of [[b.stateRoot,'directory'],[stage,'directory'],[targetPath,'file']])await observer.observeWindowsPath({profileRoot:b.profileRoot,path:p,kind,mode:'update-private'})
-  assert.equal(sha(readUpdatePhysical(stage,'objects/sha256/'+target.archiveSha256+'.tgz',96*1024*1024)),target.archiveSha256)
-  const priorMeeting=prior.find(r=>r.id===target.id)
+  for(const [p,kind] of [[b.stateRoot,'directory'],[stage,'directory'],...targetPaths.map(path=>[path,'file'])])await observer.observeWindowsPath({profileRoot:b.profileRoot,path:p,kind,mode:'update-private'})
+  assert.deepEqual(readCanonicalWindowsTargetPackages({catalogRoot:b.runtime,baseline:b.baseline,stage,changed:selected.changed}),targets)
+  // Exactly one native transaction for the signed group. The rollback
+  // scenario deliberately mismatches only its final (Meeting) expectation.
+  const expected=targets.map((row,i)=>({name:row.name,version:b.config.scenario==='rollback'&&i===targets.length-1?prior.find(p=>p.id===row.name).version:row.version}))
   running=true
-  try{return await manager.runProfilePnpm(context,['add',targetPath,'--offline','--ignore-scripts'],{command:process.execPath,args:[join(b.runtime,'upstream','node_modules','pnpm','bin','pnpm.cjs')],
+  try{return await manager.runProfilePnpm(context,['add',...targetPaths,'--offline','--ignore-scripts'],{command:process.execPath,args:[join(b.runtime,'upstream','node_modules','pnpm','bin','pnpm.cjs')],
     env:{...standardSeedManagerEnvironment(),DSH_HOME:b.profileRoot},execution:'service',outputBytes:4096,idleTimeoutMs:120000,lookupTimeoutMs:20000,lockWaitMs:30000,
-    signal:AbortSignal.timeout(300000),expected:{name:target.id,version:b.config.scenario==='rollback'?priorMeeting.version:target.version}})}
+    signal:AbortSignal.timeout(300000),expected:expected.length===1?expected[0]:expected})}
   finally{running=false}
  }})
 }

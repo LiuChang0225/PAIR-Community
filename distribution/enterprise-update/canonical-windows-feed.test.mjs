@@ -11,7 +11,7 @@ import {createWindowsUpdateRevisionLedger,windowsUpdateRevisionDirectory,windows
 import {publishLocalPluginRelease,observeLocalPluginChannel,stageLocalPluginObjects,verifyCanonicalWindowsSelectedCandidate} from './local-source.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex'),rev='a'.repeat(40),nowMs=1800000000000
 const scope={productId:'pair-canonical-windows-qualification',channel:'canonical-native-sealed',platform:'win32',arch:'x64'}
-function fixture(t){
+function fixture(t,{group=false,changedPayload=false}={}){
  const root=realpathSync(mkdtempSync(join(tmpdir(),'pair-canonical-feed-')));t.after(()=>rmSync(root,{recursive:true,force:true}))
  const catalogRoot=join(root,'baseline'),publisherRoot=join(root,'publisher'),canonicalWindowsTargetRoot=join(root,'target'),stageRoot=join(root,'stage')
  for(const dir of [catalogRoot,publisherRoot,canonicalWindowsTargetRoot,stageRoot])mkdirSync(dir)
@@ -39,9 +39,11 @@ function fixture(t){
  const installed={...scope,sequence:1,releaseSha256:sha('baseline release'),releaseVersion:hostVersion,host,components:baseline},highWater={...scope,sequence:1,channelSha256:sha('baseline channel'),releaseSha256:installed.releaseSha256}
  const targetId='@pair/meeting-notes',targetVersion='0.1.1',targetBytes=fixtureArchive(targetId,targetVersion),targetRoster=standardArchiveMemberRosterBytes({archiveBytes:targetBytes,expectedName:targetId,expectedVersion:targetVersion,expectedArchiveSha256:sha(targetBytes)})
  const targetPath=join(canonicalWindowsTargetRoot,'pair-meeting-notes-'+targetVersion+'.tgz');writeFileSync(targetPath,targetBytes)
- const release={schema:'pair-update-release/v1',...scope,sequence:2,releaseVersion:hostVersion,allowedFrom:[{sequence:1,releaseSha256:installed.releaseSha256}],host,components:baseline.map(x=>x.id===targetId?row(targetId,targetVersion,targetBytes,targetRoster):x),notes:'Synthetic single component'}
+ const kbId='@pair/kb-lite',kbBytes=fixtureArchive(kbId,targetVersion,changedPayload?[{name:'package/changed.js',data:'changed code'}]:[]),kbRoster=standardArchiveMemberRosterBytes({archiveBytes:kbBytes,expectedName:kbId,expectedVersion:targetVersion,expectedArchiveSha256:sha(kbBytes)})
+ if(group)writeFileSync(join(canonicalWindowsTargetRoot,'pair-kb-lite-'+targetVersion+'.tgz'),kbBytes)
+ const release={schema:'pair-update-release/v1',...scope,sequence:2,releaseVersion:hostVersion,allowedFrom:[{sequence:1,releaseSha256:installed.releaseSha256}],host,components:baseline.map(x=>x.id===targetId?row(targetId,targetVersion,targetBytes,targetRoster):group&&x.id===kbId?{...row(kbId,targetVersion,kbBytes,kbRoster),dependencies:x.dependencies}:x),notes:'Synthetic selected components'}
  const publish=(overrides={})=>publishLocalPluginRelease({publisherRoot,catalogRoot,catalogManifestSha256:sha(seal),canonicalWindowsTargetRoot,release,trust,installed,highWater,nowMs,issuedAt:nowMs-1000,expiresAt:nowMs+60000,signPayload:b=>sign(null,b,privateKey),expectedCurrentChannelSha256:null,...overrides})
- return {catalogRoot,publisherRoot,canonicalWindowsTargetRoot,stageRoot,trust,installed,highWater,release,publish,targetBytes,targetId,targetPath,seal}
+ return {catalogRoot,publisherRoot,canonicalWindowsTargetRoot,stageRoot,trust,installed,highWater,release,publish,targetBytes,targetId,targetPath,kbId,kbBytes,seal}
 }
 test('canonical Windows signed six fixture publishes and stages only changed archive, unchanged host/owners stay exact',t=>{
  const f=fixture(t),published=f.publish(),obs=observeLocalPluginChannel({sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater,nowMs})
@@ -89,9 +91,9 @@ test('canonical exact six layout, dependency edges, source baseline and fresh hi
  assert.throws(()=>verifyCanonicalWindowsSelectedCandidate({...seen,highWater:{...seen.highWater,sequence:3}}),{code:'PAIR_UPDATE_ROLLBACK'})
 })
 
-for(const expired of [false,true])test('signed Windows '+(expired?'historical expired':'fresh')+' cold candidate binds exact original seed and host without claiming native authority',{skip:process.platform==='win32'},async t=>{
+for(const group of [false,true])for(const expired of [false,true])test('signed Windows '+(group?'Meeting+KB':'Meeting')+' '+(expired?'historical expired':'fresh')+' cold candidate binds exact original seed and host without claiming native authority',{skip:process.platform==='win32'},async t=>{
  const {inspectCanonicalWindowsColdCandidate,inspectCanonicalWindowsLiveStage}=await import('./startup-update.mjs')
- const f=fixture(t),now=Date.now()-(expired?120000:0)
+ const f=fixture(t,{group}),now=Date.now()-(expired?120000:0)
  f.publish({nowMs:now,issuedAt:now-10000,expiresAt:now+60000})
  const obs=observeLocalPluginChannel({sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater,nowMs:now})
  const binding={originDigest:sha('synthetic exact approved origin'),genesisHighWaterSha256:sha(Buffer.from(JSON.stringify(f.highWater)))}
@@ -140,6 +142,12 @@ for(const expired of [false,true])test('signed Windows '+(expired?'historical ex
  const candidate=select()
  assert.equal(candidate.kind,'pair-canonical-windows-cold-candidate');assert.equal(candidate.nativeReady,false);assert.equal(candidate.installAuthorized,false)
  assert.deepEqual(candidate.rows,selected.targetRows);assert.equal(candidate.packages.find(r=>r.name===f.targetId).version,'0.1.1')
+ if(group){
+  assert.equal(candidate.packages.find(r=>r.name===f.kbId).version,'0.1.1')
+  const kbPath=join(stageRoot,'objects','sha256',sha(f.kbBytes)+'.tgz')
+  assert(candidate.observedPaths.some(row=>row.path===kbPath&&row.kind==='file'))
+  unlinkSync(kbPath);assert.throws(()=>select());writeFileSync(kbPath,f.kbBytes,{flag:'wx'})
+ }
  // Only the actual selected signed roster may witness each of the six
  // program manifests. These are synthetic physical manifests, not native
  // owner claims; the original complete package owner check remains separate.
@@ -185,6 +193,7 @@ for(const expired of [false,true])test('signed Windows '+(expired?'historical ex
  const rollback=select({...journal,phase:expired?'rolled-back':'rollback-verified',reason:'native-manager-restored-prior'})
  assert.deepEqual(rollback.rows,selected.priorRows)
  assert.deepEqual(rollback.packages.map(row=>row.name),modelsSeedOrder)
+ if(group)assert.equal(rollback.packages.find(r=>r.name===f.kbId).version,'0.1.0')
  const priorMeeting=rollback.packages.find(row=>row.name===f.targetId),targetMeeting=candidate.packages.find(row=>row.name===f.targetId)
  assert.throws(()=>witnessInstalledStandardPackageManifest(witnessArgs(priorMeeting)))
  for(const row of rollback.packages){materializeManifest(row);assert.equal(witnessInstalledStandardPackageManifest(witnessArgs(row)).sha256,row.roster.files['package.json'].sha256)}
@@ -309,4 +318,39 @@ test('V2 selected metadata consumers use the same central native authority; no a
  const fixture=read('../../qualification/windows-rc3/canonical-windows-update-e2e.mjs')
  assert.doesNotMatch(fixture,/intent\.json|high-water\.json/)
  assert.match(fixture,/fixture\.metadata=\(\)=>metadataModule\.inspectWindowsUpdateRevisionSnapshot/)
+})
+
+test('qualification group admits only signed Meeting+KB with exact physical version-only changed members',async t=>{
+ const {verifyCanonicalWindowsBaseline}=await import('./local-source.mjs')
+ const {readCanonicalWindowsTargetPackages}=await import('./startup-update.mjs')
+ for(const changedPayload of [false,true]){
+  const f=fixture(t,{group:true,changedPayload}),published=f.publish(),obs=observeLocalPluginChannel({sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:f.highWater,nowMs})
+  const input={sourceRoot:f.publisherRoot,trust:f.trust,installed:f.installed,highWater:obs.proposedHighWater,nowMs}
+  const verified=stageLocalPluginObjects(input,f.stageRoot)
+  assert.equal(published.objects.filter(x=>x.endsWith('.tgz')).length,2);assert.equal(verified.verifiedChanged.length,2)
+  const baseline=verifyCanonicalWindowsBaseline({catalogRoot:f.catalogRoot,catalogManifestSha256:sha(f.seal),installed:f.installed})
+  const {canonicalWindowsQualificationRows}=await import('./local-source.mjs')
+  const {changed}=canonicalWindowsQualificationRows(f.installed,verified)
+  const args={catalogRoot:f.catalogRoot,baseline,stage:f.stageRoot,changed}
+  if(changedPayload)assert.throws(()=>readCanonicalWindowsTargetPackages(args),{code:'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE'})
+  else assert.deepEqual(readCanonicalWindowsTargetPackages(args).map(row=>row.name),[f.kbId,f.targetId])
+  for(const wrong of [[changed[0]],[changed[1],changed[0]],[changed[0],changed[0]],[changed[0],changed[1],changed[1]]])assert.throws(()=>readCanonicalWindowsTargetPackages({...args,changed:wrong}))
+ }
+})
+
+test('bounded KB qualification witness requires actual original, rejects extra vault/transient state and detects changed committed bytes',async t=>{
+ const {inspectQualificationKbRetainedBytes}=await import('./windows-update-owner.mjs'),f=fixture(t)
+ const profile=join(f.catalogRoot,'profile'),vaults=join(profile,'pair-kb-lite','vaults'),vault=join(vaults,'kb-fixture')
+ mkdirSync(vault,{recursive:true})
+ for(const name of ['manifests','sources','snapshots','scratch','drafts'])mkdirSync(join(vault,name))
+ const bytes=Buffer.from('fixture original content'),manifest=Buffer.from(JSON.stringify({vaultId:'kb-fixture',documents:[{activeVersionId:'v-fixture',versions:[{versionId:'v-fixture',sha256:sha(bytes)}]}]}))
+ writeFileSync(join(vault,'CURRENT'),JSON.stringify({manifestId:'m-fixture',sha256:sha(manifest)}));writeFileSync(join(vault,'manifests','m-fixture.json'),manifest)
+ const original=join(vault,'sources','original.txt'),snapshot=join(vault,'snapshots','scaffold.md')
+ writeFileSync(original,bytes);writeFileSync(snapshot,'fixture snapshot')
+ const pin=inspectQualificationKbRetainedBytes(profile);assert.match(pin,/^[a-f0-9]{64}$/)
+ writeFileSync(snapshot,'mutated snapshot');assert.notEqual(inspectQualificationKbRetainedBytes(profile),pin);writeFileSync(snapshot,'fixture snapshot')
+ writeFileSync(original,'wrong original');assert.throws(()=>inspectQualificationKbRetainedBytes(profile));writeFileSync(original,bytes)
+ const extra=join(vault,'scratch','unknown');writeFileSync(extra,'busy');assert.throws(()=>inspectQualificationKbRetainedBytes(profile));unlinkSync(extra)
+ mkdirSync(join(vaults,'extra-vault'));assert.throws(()=>inspectQualificationKbRetainedBytes(profile));rmSync(join(vaults,'extra-vault'),{recursive:true})
+ assert.equal(inspectQualificationKbRetainedBytes(profile),pin)
 })

@@ -29,6 +29,14 @@ export function isAnyMacSourceQualification(x){return isMacSourceQualification(x
 // never authorize platform access or any runtime action.
 export function isCanonicalWindowsQualification(x){return x?.productId==='pair-canonical-windows-qualification'&&x.channel==='canonical-native-sealed'&&x.platform==='win32'&&x.arch==='x64'}
 export function isCanonicalSixQualification(x){return isCanonicalMacSourceQualification(x)||isCanonicalWindowsQualification(x)}
+// One legacy Meeting or this exact two-component compatibility qualification.
+// This is intentionally not general component activation or product trust.
+export function isCanonicalWindowsQualificationChangeSet(rows){
+ if(!Array.isArray(rows))return false
+ const ids=rows.map(row=>row?.id)
+ return ids.length===1&&ids[0]==='@pair/meeting-notes'||ids.length===2&&ids[0]==='@pair/kb-lite'&&ids[1]==='@pair/meeting-notes'
+}
+
 const windowsScope=x=>x?.platform==='win32'&&x.arch==='x64'&&!['pair-mac-qualification','pair-canonical-mac-qualification','pair-canonical-windows-qualification'].includes(x.productId)&&!['m2b-native','canonical-native-source','canonical-native-sealed'].includes(x.channel)
 function scoped(x,expected){require(scopeFields.every(k=>x[k]===expected[k]),'PAIR_UPDATE_SCOPE')}
 function scope(x){return Object.fromEntries(scopeFields.map(k=>[k,x[k]]))}
@@ -158,7 +166,7 @@ export function planReleaseUpdate({channelEnvelope,releaseEnvelope,trust,install
  if(isAnyMacSourceQualification(trust)||isCanonicalWindowsQualification(trust))require(isDeepStrictEqual(installed.host,r.host),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED');
  const hostChange=equalOrUpgrade(installed.host,r.host);(hostChange?downloads:unchanged).push(planItem(r.host))
  for(const p of r.components){const changed=equalOrUpgrade(oldIds.get(p.id),p);(changed?downloads:unchanged).push(planItem(p))}
- if(isCanonicalWindowsQualification(trust))require(downloads.length===0||(downloads.length===1&&downloads[0].id==='@pair/meeting-notes'),'PAIR_UPDATE_COMPONENT_SET')
+ if(isCanonicalWindowsQualification(trust))require(downloads.length===0||isCanonicalWindowsQualificationChangeSet(downloads),'PAIR_UPDATE_COMPONENT_SET')
  if(r.sequence===installed.sequence)require(obs.releaseSha256===installed.releaseSha256&&downloads.length===0&&r.releaseVersion===installed.releaseVersion,'PAIR_UPDATE_STATE')
  return frozen({kind:hostChange?'host-update':downloads.length?'plugin-update':r.sequence===installed.sequence?'current':'metadata-only',...scope(trust),sequence:r.sequence,releaseSha256:obs.releaseSha256,releaseVersion:r.releaseVersion,source:{sequence:installed.sequence,releaseSha256:installed.releaseSha256},proposedHighWater:obs.proposedHighWater,notes:r.notes,downloads,unchanged,hostDataSchemaChanged:r.host.dataSchema!==installed.host.dataSchema,artifactBytesVerified:false,installAuthorized:false,activationAuthorized:false})
 }

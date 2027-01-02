@@ -13,7 +13,7 @@ const json=p=>JSON.parse(readFileSync(p))
 const digest=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const put=(p,value)=>writeFileSync(p,JSON.stringify(value,null,2)+'\n',{flag:'wx',mode:0o600})
 const scope=Object.freeze({productId:'pair-canonical-windows-qualification',channel:'canonical-native-sealed',platform:'win32',arch:'x64'})
-const meeting='@pair/meeting-notes'
+const meeting='@pair/meeting-notes',kb='@pair/kb-lite'
 const regular=b=>b[156]===0||b[156]===48
 const field=b=>b.subarray(0,b.includes(0)?b.indexOf(0):b.length).toString('utf8')
 const physicalDir=p=>assert(lstatSync(p).isDirectory()&&!lstatSync(p).isSymbolicLink()&&realpathSync(p)===p)
@@ -27,11 +27,18 @@ export function qualificationMeetingVersion(version){
 /** Change the single archive member that declares its version. The original
  * complete bounded archive and target complete roster are verified by the
  * real source parser. No source code or bundled dependency is rebuilt. */
-export function deriveQualificationMeetingArchive({archiveBytes,version,archiveSha256}){
+export function qualificationKbVersion(version){
+ const m=/^(0\.1\.0-rc\.)([1-9]\d*)$/.exec(version)
+ assert(m&&Number.isSafeInteger(Number(m[2]))&&Number(m[2])<Number.MAX_SAFE_INTEGER,'Exact numbered native KB baseline required')
+ return m[1]+(Number(m[2])+1)
+}
+export function deriveQualificationMeetingArchive(input){return deriveQualificationArchive(input,meeting,qualificationMeetingVersion)}
+export function deriveQualificationKbArchive(input){return deriveQualificationArchive(input,kb,qualificationKbVersion)}
+function deriveQualificationArchive({archiveBytes,version,archiveSha256},component,nextIdentity){
  assert(Buffer.isBuffer(archiveBytes)&&digest(archiveSha256))
- const before=inspectStandardArchiveMembers({archiveBytes,expectedName:meeting,expectedVersion:version,expectedArchiveSha256:archiveSha256,selected:['package.json']})
- const original=JSON.parse(before.selectedBytes.get('package.json')),nextVersion=qualificationMeetingVersion(version)
- assert.equal(original.name,meeting);assert.equal(original.version,version)
+ const before=inspectStandardArchiveMembers({archiveBytes,expectedName:component,expectedVersion:version,expectedArchiveSha256:archiveSha256,selected:['package.json']})
+ const original=JSON.parse(before.selectedBytes.get('package.json')),nextVersion=nextIdentity(version)
+ assert.equal(original.name,component);assert.equal(original.version,version)
  const target={...original,version:nextVersion}
  const targetManifest=Buffer.from(JSON.stringify(target,null,2)+'\n')
  const tar=gunzipSync(archiveBytes,{maxOutputLength:384*1024*1024})
@@ -55,7 +62,7 @@ export function deriveQualificationMeetingArchive({archiveBytes,version,archiveS
  }
  assert.equal(count,1);assert.equal(offset,tar.length)
  const bytes=gzipSync(Buffer.concat(pieces)),targetSha256=sha(bytes)
- const after=inspectStandardArchiveMembers({archiveBytes:bytes,expectedName:meeting,expectedVersion:nextVersion,expectedArchiveSha256:targetSha256,selected:['package.json']})
+ const after=inspectStandardArchiveMembers({archiveBytes:bytes,expectedName:component,expectedVersion:nextVersion,expectedArchiveSha256:targetSha256,selected:['package.json']})
  const priorRoster=JSON.parse(before.rosterBytes),nextRoster=JSON.parse(after.rosterBytes)
  assert.deepEqual(Object.keys(nextRoster.files),Object.keys(priorRoster.files))
  assert.deepEqual(JSON.parse(after.selectedBytes.get('package.json')),target)
@@ -76,7 +83,7 @@ function componentsFor(verified,host){
  }
  return components
 }
-export async function prepareHostedUpdateFixture({work,scenario}){
+export async function prepareHostedUpdateFixture({work,scenario,group=false}){
  assert.equal(process.platform+'-'+process.arch+'-'+process.versions.node,'win32-x64-24.22.3')
  assert.equal(process.env.GITHUB_ACTIONS,'true');assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted')
  assert.equal(process.env.GITHUB_REPOSITORY,'LiuChang0225/PAIR-Community')
@@ -101,20 +108,27 @@ export async function prepareHostedUpdateFixture({work,scenario}){
  const releaseSha256=sha(Buffer.from(JSON.stringify(baselineDescriptor)))
  const installed={...baselineDescriptor,releaseSha256}
  const highWater={...scope,sequence:1,channelSha256:sha(Buffer.from(JSON.stringify({kind:'same-job-disposable-predecessor',...scope,sequence:1,releaseSha256}))),releaseSha256}
- const old=verified.packages.find(p=>p.name===meeting),original=readFileSync(old.path)
- const next=deriveQualificationMeetingArchive({archiveBytes:original,version:old.version,archiveSha256:old.sha256})
+ const ids=group?[kb,meeting]:[meeting]
  mkdirSync(slot.sourceRoot);mkdirSync(slot.targetRoot)
- const archivePath=join(slot.targetRoot,'pair-meeting-notes-'+next.version+'.tgz')
- writeFileSync(archivePath,next.bytes,{flag:'wx'})
+ const targets=ids.map(id=>{
+  const old=verified.packages.find(p=>p.name===id),original=readFileSync(old.path)
+  const derive=id===meeting?deriveQualificationMeetingArchive:deriveQualificationKbArchive
+  const next=derive({archiveBytes:original,version:old.version,archiveSha256:old.sha256})
+  writeFileSync(join(slot.targetRoot,'pair-'+id.slice(6)+'-'+next.version+'.tgz'),next.bytes,{flag:'wx'})
+  const prior=components.find(p=>p.id===id)
+  const target={...prior,version:next.version,manifestSha256:next.memberRosterSha256,artifact:{format:'cordis-tgz',bytes:next.bytes.length,sha256:next.archiveSha256}}
+  return {prior,target}
+ })
  const {privateKey,publicKey}=generateKeyPairSync('ed25519'),trust={...scope,publisherSpki:publicKey.export({format:'der',type:'spki'}).toString('base64')}
  const release={schema:'pair-update-release/v1',...scope,sequence:2,releaseVersion:hostVersion,allowedFrom:[{sequence:1,releaseSha256}],host,
-  components:components.map(p=>p.id!==meeting?p:{...p,version:next.version,manifestSha256:next.memberRosterSha256,artifact:{format:'cordis-tgz',bytes:next.bytes.length,sha256:next.archiveSha256}}),notes:'Disposable same-job one-component Meeting qualification; no release.'}
+  components:components.map(p=>targets.find(x=>x.target.id===p.id)?.target??p),notes:'Disposable same-job exact component qualification; no release.'}
  const nowMs=Date.now()
  const published=publishLocalPluginRelease({publisherRoot:slot.sourceRoot,catalogRoot,catalogManifestSha256:manifestSha,canonicalWindowsTargetRoot:slot.targetRoot,release,trust,installed,highWater,nowMs,issuedAt:nowMs-1000,expiresAt:nowMs+3600000,signPayload:b=>sign(null,b,privateKey),expectedCurrentChannelSha256:null})
  const observation=observeLocalPluginChannel({sourceRoot:slot.sourceRoot,trust,installed,highWater,nowMs})
  const verification=verifyLocalPluginObjects({sourceRoot:slot.sourceRoot,trust,installed,highWater:observation.proposedHighWater,nowMs})
- assert.equal(verification.verifiedChanged.length,1);assert.equal(verification.verifiedChanged[0].id,meeting);assert.equal(verification.verifiedChanged[0].artifactSha256,next.archiveSha256)
- assert.equal(published.objects.filter(x=>x.endsWith('.tgz')).length,1)
+ assert.deepEqual(verification.verifiedChanged.map(row=>[row.id,row.version,row.artifactSha256]),targets.map(({target})=>[target.id,target.version,target.artifact.sha256]))
+ assert.equal(published.objects.filter(x=>x.endsWith('.tgz')).length,targets.length)
  put(slot.config,{schema:1,kind:'pair-canonical-windows-update-fixture',sourceRoot:slot.sourceRoot,trust,installed,highWater,scenario})
- return {slot,manifestSha256:manifestSha,catalogSha256:verified.catalogSha256,source:m.pair,prior:components.find(p=>p.id===meeting),target:release.components.find(p=>p.id===meeting),releaseIdentity:published.releaseSha256,changedArtifactBytes:next.bytes.length,installAuthorized:false}
+ const {prior,target}=targets.find(x=>x.target.id===meeting)
+ return {slot,manifestSha256:manifestSha,catalogSha256:verified.catalogSha256,source:m.pair,prior,target,changes:targets,releaseIdentity:published.releaseSha256,changedArtifactBytes:targets.reduce((n,row)=>n+row.target.artifact.bytes,0),installAuthorized:false}
 }

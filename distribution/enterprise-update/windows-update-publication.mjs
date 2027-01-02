@@ -15,6 +15,7 @@ import {release as osRelease} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {lstatSync,fstatSync,realpathSync,readdirSync,readFileSync,openSync,writeFileSync,fsyncSync,closeSync,mkdirSync} from 'node:fs'
 import {readUpdatePhysical,updatePhysicalDirectory} from './local-source.mjs'
+import {isCanonicalWindowsQualificationChangeSet} from './release-contract.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex'),hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const fail=(code,win32Error)=>{const e=Object.assign(Error(code),{code});if(Number.isInteger(win32Error)&&win32Error>=0&&win32Error<=0xffffffff)e.win32Error=win32Error;throw e}
 const check=(v,code='PAIR_UPDATE_WIN_PATH_UNQUALIFIED')=>{if(!v)fail(code)}
@@ -114,15 +115,15 @@ export function rejectWindowsUpdateMetadataResidue(profileRoot){
 // Same fixed signed stage roster on live publication and cold selection.
 // Directory/file durability is never inferred from names alone.
 export function inspectWindowsUpdateStagePaths(profileRoot,generation,verified,highWater){
- const row=verified?.verifiedChanged?.[0]
+ const changed=verified?.verifiedChanged
  check(localBasename(profileRoot)==='profile'&&typeof generation==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(generation)&&
-   verified?.verifiedChanged?.length===1&&row?.id==='@pair/meeting-notes'&&
-   hex(row.artifactSha256)&&Number.isSafeInteger(row.bytes)&&row.bytes>0&&row.bytes<=96*1024*1024&&
+   isCanonicalWindowsQualificationChangeSet(changed)&&changed.every(row=>hex(row.artifactSha256)&&Number.isSafeInteger(row.bytes)&&row.bytes>0&&row.bytes<=96*1024*1024)&&
+   new Set(changed.map(row=>row.artifactSha256)).size===changed.length&&
    hex(highWater?.channelSha256)&&hex(highWater?.releaseSha256)&&verified.releaseSha256===highWater.releaseSha256,'PAIR_UPDATE_WIN_METADATA')
  const stage=localJoin(profileRoot,'.enterprise-update-qualification',generation),objects=localJoin(stage,'objects'),hashRoot=localJoin(objects,'sha256')
  const files=[{root:stage,leaf:'channel.json',digest:highWater.channelSha256,limit:1024*1024},
    {root:hashRoot,leaf:highWater.releaseSha256+'.json',digest:highWater.releaseSha256,limit:1024*1024},
-   {root:hashRoot,leaf:row.artifactSha256+'.tgz',digest:row.artifactSha256,limit:96*1024*1024,bytes:row.bytes}]
+   ...changed.map(row=>({root:hashRoot,leaf:row.artifactSha256+'.tgz',digest:row.artifactSha256,limit:96*1024*1024,bytes:row.bytes}))]
  const exactNames=(dir,names)=>{updatePhysicalDirectory(dir);check(readdirSync(dir).sort().join('|')===names.sort().join('|'),'PAIR_UPDATE_WIN_STAGE_CHANGED')}
  exactNames(stage,['channel.json','objects']);exactNames(objects,['sha256']);exactNames(hashRoot,files.slice(1).map(x=>x.leaf))
  return Object.freeze({hashRoot,files:Object.freeze(files.map(Object.freeze))})

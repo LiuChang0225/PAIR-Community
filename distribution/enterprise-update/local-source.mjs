@@ -6,7 +6,7 @@ import {dirname,isAbsolute,join,relative,sep} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import {standardSeedOrder,modelsSeedOrder,verifyStandardSeedArchives,verifyStandardSeedCatalog} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
-import {authenticatePublisherPredecessor,observeUpdateChannel,planReleaseUpdate,isAnyMacSourceQualification,isCanonicalSixQualification,isCanonicalWindowsQualification} from './release-contract.mjs'
+import {authenticatePublisherPredecessor,observeUpdateChannel,planReleaseUpdate,isAnyMacSourceQualification,isCanonicalSixQualification,isCanonicalWindowsQualification,isCanonicalWindowsQualificationChangeSet} from './release-contract.mjs'
 
 const META=1024*1024,SEAL=64*1024*1024,ARCHIVE=96*1024*1024
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -160,14 +160,24 @@ export {readPhysical as readUpdatePhysical, directory as updatePhysicalDirectory
 // must separately prove which selected physical rows actually exist. This
 // function grants no native readiness or permission to change the initial
 // seed journal, host payload or another component.
+// One selection for staging, native owner and cold re-observation. It is
+// derived exclusively from the authenticated complete changed group.
+export function canonicalWindowsQualificationRows(installed,verified){
+ check(isCanonicalWindowsQualification(installed)&&isCanonicalWindowsQualificationChangeSet(verified?.verifiedChanged),'PAIR_UPDATE_COMPONENT_SET')
+ const prior=installed.components.map(r=>Object.freeze({id:r.id,version:r.version,bytes:r.artifact.bytes,archiveSha256:r.artifact.sha256,memberRosterSha256:r.manifestSha256}))
+ check(prior.length===modelsSeedOrder.length&&prior.every((row,i)=>row.id===modelsSeedOrder[i]),'PAIR_UPDATE_COMPONENT_SET')
+ const changed=verified.verifiedChanged.map(next=>{
+   check(next&&Object.keys(next).sort().join('|')==='artifactSha256|bytes|id|memberRosterSha256|version'&&hex(next.artifactSha256)&&hex(next.memberRosterSha256)&&Number.isSafeInteger(next.bytes)&&next.bytes>0&&next.bytes<=ARCHIVE,'PAIR_UPDATE_COMPONENT_SET')
+   const previous=prior.find(row=>row.id===next.id);check(previous&&previous.version!==next.version&&previous.archiveSha256!==next.artifactSha256,'PAIR_UPDATE_COMPONENT_SET')
+   return Object.freeze({id:next.id,version:next.version,bytes:next.bytes,archiveSha256:next.artifactSha256,memberRosterSha256:next.memberRosterSha256})
+ })
+ const target=prior.map(row=>changed.find(next=>next.id===row.id)??row)
+ return Object.freeze({prior:Object.freeze(prior),target:Object.freeze(target),changed:Object.freeze(changed)})
+}
 export function verifyCanonicalWindowsSelectedCandidate(input){
  check(isCanonicalWindowsQualification(input?.trust)&&isCanonicalWindowsQualification(input?.installed),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
- const verified=verifyLocalPluginObjects(input),changed=verified.verifiedChanged
- check(changed.length===1&&changed[0].id==='@pair/meeting-notes','PAIR_UPDATE_COMPONENT_SET')
- const prior=input.installed.components.map(r=>Object.freeze({id:r.id,version:r.version,bytes:r.artifact.bytes,archiveSha256:r.artifact.sha256,memberRosterSha256:r.manifestSha256}))
- check(prior.length===modelsSeedOrder.length&&prior.every((row,i)=>row.id===modelsSeedOrder[i]),'PAIR_UPDATE_COMPONENT_SET')
- const next=changed[0],target=prior.map(row=>row.id===next.id?Object.freeze({id:next.id,version:next.version,bytes:next.bytes,archiveSha256:next.artifactSha256,memberRosterSha256:next.memberRosterSha256}):row)
- return Object.freeze({kind:'pair-canonical-windows-signed-component-candidate',source:verified.source,releaseSha256:verified.releaseSha256,priorRows:Object.freeze(prior),targetRows:Object.freeze(target),installAuthorized:false,nativeReady:false})
+ const verified=verifyLocalPluginObjects(input),{prior,target}=canonicalWindowsQualificationRows(input.installed,verified)
+ return Object.freeze({kind:'pair-canonical-windows-signed-component-candidate',source:verified.source,releaseSha256:verified.releaseSha256,priorRows:prior,targetRows:target,installAuthorized:false,nativeReady:false})
 }
 
 // The sealed, unchanged host catalog is authoritative for all six baseline

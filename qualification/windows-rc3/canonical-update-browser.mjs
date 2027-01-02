@@ -1,7 +1,7 @@
 // Real native UI observation. Only synthetic local meeting/session data,
 // original browser controls for Prepare/Restart, no model/send or test relay.
 import assert from 'node:assert/strict'
-import {pollStandardKbStatus,standardReasons} from './kb-gate-observer.mjs'
+import {pollStandardKbStatus,standardReasons,readGlobalManagerState} from './kb-gate-observer.mjs'
 import {createHash,randomUUID} from 'node:crypto'
 import {lstatSync,readFileSync,readdirSync,realpathSync,openSync,closeSync,fstatSync,readSync,constants} from 'node:fs'
 import {execFileSync} from 'node:child_process'
@@ -171,8 +171,8 @@ export function assertObservedHandoff({events,fixture,scenario}) {
  assert(registered?.metadataVerified===true,'Actual native update notice missing')
  const staged=events.find(x=>x.action==='prepare-detected'&&x.phase==='staged'&&x.releaseIdentity===fixture.releaseIdentity)
  assert(staged?.stageVerified===true&&staged.plannedHandoffQualification===true&&uuid(staged.generation))
- assert.deepEqual(staged.changed,[{id:fixture.target.id,version:fixture.target.version,oldVersion:fixture.prior.version,bytes:fixture.target.artifact.bytes}])
- assert.equal(staged.totalBytes,fixture.target.artifact.bytes);assert.equal(staged.installAuthorized,false)
+ const changes=(fixture.changes??[{prior:fixture.prior,target:fixture.target}]).map(({prior,target})=>({id:target.id,version:target.version,oldVersion:prior.version,bytes:target.artifact.bytes}))
+ assert.deepEqual(staged.changed,changes);assert.equal(staged.totalBytes,changes.reduce((n,row)=>n+row.bytes,0));assert.equal(staged.installAuthorized,false)
  assert.equal(events.filter(x=>x.action==='handoff-start'&&x.phase==='starting').length,1,'One actual panel restart only')
  const finalizing=events.filter(x=>x.action==='handoff-status'&&x.phase==='finalizing'&&x.ended===true&&x.finalReadEligible===true&&x.installAuthorized===false)
  assert.equal(finalizing.length,1,'One actual late final-read readiness required')
@@ -317,7 +317,7 @@ export function createStagedOwnerObservation(){
   }
  })
 }
-const postClickReasons=new Set(['successor-observer-unavailable','carrier-completion','completion-identity','completion-digest','autonomous-reload','successor-response','handoff-receipts','final-read-http','completion-phase','wire-terminal','selected-draft','retained-meeting','retained-primary','retained-companion','selected-activation','preclick-primary-commit','preclick-companion-commit','preclick-primary','preclick-companion','no-send','successor-owner','cold-owner','cold-browser','cold-open','cold-same-origin-draft','cold-list','cold-list-primary','cold-list-companion','cold-selected-session','cold-meeting','cold-no-send'])
+const postClickReasons=new Set(['successor-observer-unavailable','carrier-completion','completion-identity','completion-digest','autonomous-reload','successor-response','handoff-receipts','final-read-http','completion-phase','wire-terminal','selected-draft','retained-meeting','retained-kb','retained-primary','retained-companion','selected-activation','preclick-primary-commit','preclick-companion-commit','preclick-primary','preclick-companion','no-send','successor-owner','cold-owner','cold-browser','cold-open','cold-same-origin-draft','cold-list','cold-list-primary','cold-list-companion','cold-selected-session','cold-meeting','cold-kb','cold-no-send'])
 export function classifyNativePostClickFailure(message){
  for(const reason of postClickReasons)if(message==='Native post-click evidence: '+reason)return message
 }
@@ -578,12 +578,45 @@ async function seedNative(view,profile,cwd,nativeSourceRoot){
  return {session:{id,draft,primary,companionId:other.sessionId,companion},record}
 }
 
+const kbLabel='PAIR synthetic update library',kbDocument='rc5-update-fixture.txt',kbOriginal=Buffer.from('Synthetic PAIR KB original. No model or external data.\n'),kbSha=sha(kbOriginal)
+async function openQualificationKb(view){
+ const p=view.p
+ await until(async()=>{const status=await p.evaluate(pollStandardKbStatus,standardReasons);if(status!==false&&status!=='ready')throw Error('Native KB qualification not ready');return status==='ready'},120000,'actual KB owner before library manager')
+ await p.locator('button.pairKbLiteFooter').click()
+ await p.getByRole('combobox',{name:'Current knowledge base',exact:true}).waitFor()
+ return p
+}
+async function readQualificationKb(p){
+ const state=await p.evaluate(readGlobalManagerState),doc=state.vault?.documents?.find(x=>x.title===kbDocument),version=doc?.versions?.find(x=>x.sha256===kbSha)
+ assert(doc&&version&&state.selectedVaultId&&state.vault.snapshotId)
+ return {vaultId:state.selectedVaultId,snapshotId:state.vault.snapshotId,generation:state.vault.generation,versionId:version.versionId,sha256:version.sha256}
+}
+async function seedQualificationKb(view,session){
+ const p=await openQualificationKb(view)
+ await p.getByRole('button',{name:'Create your first knowledge base',exact:true}).click();await p.getByLabel('知识库名称').fill(kbLabel);await p.getByRole('button',{name:'创建',exact:true}).click()
+ await p.getByText('还没有已登记的文档').waitFor()
+ const file=p.waitForEvent('filechooser');await p.getByRole('button',{name:'导入文档',exact:true}).first().click()
+ await (await file).setFiles({name:kbDocument,mimeType:'text/plain',buffer:kbOriginal})
+ await p.getByRole('button',{name:'导入这 1 份原件'}).click();await p.getByRole('checkbox',{name:'选择 '+kbDocument}).waitFor()
+ const proof=await readQualificationKb(p)
+ // The original selected session and draft must remain active before update.
+ await rowFor(p,session.id).click();await assertSession(view,session,1,true)
+ return proof
+}
+async function verifyQualificationKb(view,expected){
+ const p=await openQualificationKb(view)
+ await p.getByRole('combobox',{name:'Current knowledge base',exact:true}).selectOption({label:kbLabel})
+ await p.getByRole('tab',{name:'文档'}).click();await p.getByRole('checkbox',{name:'选择 '+kbDocument}).waitFor()
+ assert.deepEqual(await readQualificationKb(p),expected)
+}
+
 export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,profile,cwd,fixture,scenario,waitUpdateComplete,nativeSourceRoot}){
  const view=await openContext({chromium,browserExe,userData,url,observeSuccessor:true})
  let readiness,dialog,pageErrorsBeforeClick,proofStage='pre-click'
  try{
   await openNative(view,url)
   const seeded=await seedNative(view,profile,cwd,nativeSourceRoot)
+  if(fixture.changes?.length===2)seeded.kb=await seedQualificationKb(view,seeded.session)
   console.log('PAIR native browser: wait native notice and prepare')
   const p=view.p,toast=p.getByRole('status').filter({hasText:/A PAIR update is available|PAIR 有新版本/})
   await toast.waitFor({timeout:100000})
@@ -592,7 +625,7 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   await dialog.waitFor()
   const restart=dialog.getByRole('button',{name:/^(Restart and update \(qualification\)|重启并更新（验收）)$/})
   await restart.waitFor({timeout:120000})
-  await dialog.getByText(fixture.prior.version+' → '+fixture.target.version,{exact:true}).waitFor()
+  for(const {prior,target} of fixture.changes??[{prior:fixture.prior,target:fixture.target}])await dialog.getByText(prior.version+' → '+target.version,{exact:true}).waitFor()
   const stage=await until(()=>view.events.find(x=>x.action==='prepare-detected'&&x.phase==='staged'),15000,'native panel staged response')
   const observeKb=async()=>{const value=await p.evaluate(pollStandardKbStatus,standardReasons).catch(()=> 'browser-evaluate');if(value!==false&&value!=='ready')console.log('PAIR native staged KB status '+JSON.stringify({category:standardReasons.includes(value)?value:'unconfirmed'}));if(value!==false&&value!=='ready')demandPreClick('kb-status-unconfirmed');return value}
   const roster=()=>view.events.filter(x=>['status','prepare-detected'].includes(x.action)&&x.phase==='staged').at(-1)?.nativeOwnerRosterReady
@@ -653,9 +686,10 @@ export async function runNativeUpdateBrowser({chromium,browserExe,userData,url,p
   },30000,'native selected committed resume marker')
   seeded.session.primaryResume=resumed
   proofStage='retained-companion';demandRetainedSession(profile,seeded.session.companionId,seeded.session.companion,nativeSourceRoot,'companion')
+  if(seeded.kb){proofStage='retained-kb';await verifyQualificationKb(view,seeded.kb)}
   proofStage='no-send';view.check()
   console.log('PAIR native browser: actual selected draft and retained native bytes')
-  return {seeded,origin:view.origin,observed,automaticReload:true,sameOriginDraft:true,noSend:true,physicalConnections:view.stats().physical}
+  return {seeded,origin:view.origin,observed,...seeded.kb?{kbOriginalPreserved:true}:{},automaticReload:true,sameOriginDraft:true,noSend:true,physicalConnections:view.stats().physical}
  }catch(e){
   const planned=dialog?classifyVisiblePlannedStatus(await dialog.getByRole('status').allTextContents().catch(()=>[])):'not-visible'
   console.error('PAIR native browser update proof incomplete '+JSON.stringify({proofStage,successorNetwork:view.successorNetwork.snapshot(),stats:view.stats(),events:view.events.slice(-20),readiness:readiness??null,handoff:view.handoffHttp.snapshot(),statusHttp:view.statusHttp.snapshot(),planned,pageErrors:view.pageErrors(),pageErrorsAfterClick:pageErrorsBeforeClick===undefined?null:view.pageErrors()-pageErrorsBeforeClick}))
@@ -692,8 +726,9 @@ export async function verifyNativeColdBrowser({chromium,browserExe,userData,url,
   proofStage='retained-primary';const selectedRetained=retainedSelectedResume(profile,prior.seeded.session.id,prior.seeded.session.primary,prior.seeded.session.primaryResume,nativeSourceRoot)
   if(!selectedRetained.exact){console.error('PAIR native retained selected resume '+JSON.stringify(selectedRetained));throw Error(nativePostClickFailure('retained-primary'))}
   proofStage='retained-companion';demandRetainedSession(profile,prior.seeded.session.companionId,prior.seeded.session.companion,nativeSourceRoot,'companion')
+  if(prior.seeded.kb){proofStage='cold-kb';await verifyQualificationKb(view,prior.seeded.kb)}
   proofStage='cold-no-send';view.check()
-  return {meetingPreserved:true,primaryPreserved:true,companionPreserved:true,noSend:true,
+  return {meetingPreserved:true,...prior.seeded.kb?{kbOriginalPreserved:true}:{},primaryPreserved:true,companionPreserved:true,noSend:true,
    draftScope:sameOriginDraftScope(prior.origin,view.origin),draftPreserved:requireDraft?true:null}
  }catch(e){console.error('PAIR native browser cold proof incomplete '+JSON.stringify({proofStage,draftScope,stats:view.stats()}));throw Error(classifyNativePostClickFailure(e?.message)??nativePostClickFailure(proofStage))}
  finally{await view.ctx.close()}

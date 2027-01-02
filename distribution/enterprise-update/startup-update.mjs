@@ -5,11 +5,11 @@ import {mkdirSync,readdirSync,openSync,writeFileSync,closeSync,fsyncSync} from '
 import {join,dirname} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual as equal} from 'node:util'
-import {authenticatePublisherPredecessor,planReleaseUpdate,isMacSourceQualification,isAnyMacSourceQualification,isCanonicalMacSourceQualification,isCanonicalWindowsQualification} from './release-contract.mjs'
-import {stageLocalPluginObjects,verifyLocalPluginObjects,readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline} from './local-source.mjs'
+import {authenticatePublisherPredecessor,planReleaseUpdate,isMacSourceQualification,isAnyMacSourceQualification,isCanonicalMacSourceQualification,isCanonicalWindowsQualification,isCanonicalWindowsQualificationChangeSet} from './release-contract.mjs'
+import {stageLocalPluginObjects,verifyLocalPluginObjects,readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline,canonicalWindowsQualificationRows} from './local-source.mjs'
 import {readIntent,parseIntentRaw,replaceIntent,syncIntentDirectory,intentAbsent,digestIntent} from './intent-journal.mjs'
 import {requireWindowsUpdateRevisionPublication,inspectWindowsUpdateRevisionSnapshot,windowsUpdateRevisionDirectory,windowsUpdateAdmissionLeaf,inspectWindowsUpdateStagePaths} from './windows-update-publication.mjs'
-import {readStandardArchiveMemberRoster,standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
+import {readStandardArchiveMemberRoster,inspectStandardArchiveMembers} from '../../apps/pair-web/standard-archive-roster.mjs'
 import {modelsSeedOrder,modelsSeedJournal,assertCanonicalFreshSeedCompatibility} from '../../apps/pair-web/standard-profile-seeds.mjs'
 const check=(v,code)=>{if(!v)throw Object.assign(Error(code),{code})}
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
@@ -258,16 +258,36 @@ const windowsSelectedCatalog=(hostManifestSha256,seedCatalogSha256,rows)=>digest
 })))
 
 function canonicalWindowsRows(stageInput,verified,baseline,catalogManifestSha256){
- const prior=stageInput.installed.components.map(canonicalRow),change=verified.verifiedChanged[0]
- check(equal(prior.map(row=>row.id),modelsSeedOrder)&&verified.verifiedChanged.length===1&&
-   exact(change,['id','version','bytes','artifactSha256','memberRosterSha256'])&&change.id===canonicalMeeting.id,'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
- const targetRow={id:change.id,version:change.version,bytes:change.bytes,archiveSha256:change.artifactSha256,memberRosterSha256:change.memberRosterSha256}
- const target=prior.map(row=>row.id===change.id?targetRow:row)
- const priorRow=prior.find(row=>row.id===change.id)
- check(priorRow&&priorRow.version!==targetRow.version&&priorRow.archiveSha256!==targetRow.archiveSha256,'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
+ const {prior,target,changed}=canonicalWindowsQualificationRows(stageInput.installed,verified)
  const priorCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,prior)
  const targetCatalog=windowsSelectedCatalog(catalogManifestSha256,baseline.catalogSha256,target)
- return {prior,target,priorCatalog,targetCatalog,targetRow,transition:{id:change.id,prior:priorRow,target:targetRow}}
+ return {prior,target,changed,priorCatalog,targetCatalog}
+}
+/** The live selection, stopped owner and cold verifier share the same exact
+ * target archive derivation. The newly qualified two-package fixture has no
+ * data migration claim: require byte-identical payload members and only the
+ * manifest version changed. The original single Meeting scope is unchanged. */
+export function readCanonicalWindowsTargetPackages({catalogRoot,baseline,stage,changed}){
+ check(isCanonicalWindowsQualificationChangeSet(changed),'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
+ return Object.freeze(changed.map(target=>{
+   const bytes=readUpdatePhysical(stage,'objects/sha256/'+target.archiveSha256+'.tgz',96*1024*1024,{sha256:target.archiveSha256,bytes:target.bytes})
+   const actual=inspectStandardArchiveMembers({archiveBytes:bytes,expectedName:target.id,expectedVersion:target.version,expectedArchiveSha256:target.archiveSha256,selected:['package.json']})
+   const rosterBytes=actual.rosterBytes
+   check(digestIntent(rosterBytes)===target.memberRosterSha256,'PAIR_UPDATE_LOCAL_ROSTER')
+   const memberCount=JSON.parse(rosterBytes).memberCount,roster=readStandardArchiveMemberRoster({rosterBytes,expectedName:target.id,expectedVersion:target.version,
+     expectedArchiveSha256:target.archiveSha256,expectedRosterSha256:target.memberRosterSha256,expectedMemberCount:memberCount})
+   if(changed.length===2){
+     const original=baseline.packages.find(row=>row.name===target.id)
+     check(original&&equal(Object.keys(roster.files),Object.keys(original.roster.files))&&
+       Object.entries(original.roster.files).every(([name,row])=>name==='package.json'||equal(row,roster.files[name])),'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
+     const beforeBytes=readUpdatePhysical(catalogRoot,original.archive,96*1024*1024,{sha256:original.sha256,bytes:original.bytes})
+     const before=inspectStandardArchiveMembers({archiveBytes:beforeBytes,expectedName:original.name,expectedVersion:original.version,expectedArchiveSha256:original.sha256,selected:['package.json']})
+     const originalManifest=JSON.parse(before.selectedBytes.get('package.json')),targetManifest=JSON.parse(actual.selectedBytes.get('package.json'))
+     check(equal({...originalManifest,version:target.version},targetManifest),'PAIR_CANONICAL_STOPPED_COMPONENT_SCOPE')
+   }
+   return Object.freeze({name:target.id,version:target.version,bytes:target.bytes,sha256:target.archiveSha256,memberRosterSha256:target.memberRosterSha256,
+     memberCount,roster,path:join(stage,'objects','sha256',target.archiveSha256+'.tgz')})
+ }))
 }
 function canonicalStoppedScope({qualificationOnly,profileRoot,profile,stateRoot,highWaterPath,stageInput,windowsPublication,carrierBase,catalogRoot,catalogManifestSha256}){
  if(isCanonicalWindowsQualification(stageInput.installed)){
@@ -470,6 +490,7 @@ export function inspectCanonicalWindowsLiveStage({catalogRoot,catalogManifestSha
    equal(r.v.attempt,{generation:r.v.generation,kind:'live-source-only',stopAuthorized:false})&&
    r.v.generation===generation&&r.v.target.releaseSha256===releaseSha256,'PAIR_CANONICAL_STOPPED_LIVE_INTENT')
  const {verified,rows}=canonicalVerifiedStage({profileRoot,stateRoot,stageInput,highWaterPath,catalogRoot,catalogManifestSha256,windowsPublication},r)
+ if(rows.changed.length===2)readCanonicalWindowsTargetPackages({catalogRoot,baseline,stage:join(stateRoot,generation),changed:rows.changed})
  check(windowsSnapshot({profileRoot,catalogRoot,catalogManifestSha256,stageInput,windowsPublication}).snapshot.snapshotStamp===selected.snapshot.snapshotStamp&&equal(readUpdatePhysical(profileDir,modelsSeedJournal,1024*1024),seedBytes),'PAIR_CANONICAL_STOPPED_STAGE')
  return Object.freeze({kind:'pair-canonical-windows-live-stage',generation,releaseSha256,intentDigest:r.digest,
    originalSeedSha256:digestIntent(seedBytes),priorCatalogManifestSha256:rows.priorCatalog,targetCatalogManifestSha256:rows.targetCatalog,
@@ -514,18 +535,10 @@ export function inspectCanonicalWindowsColdCandidate({
  check(equal(r.v.source,projection(stageInput.installed))&&equal(r.v.target,projection(high))&&
    equal(r.v.verified,verified)&&verified.releaseSha256===high.releaseSha256,'PAIR_CANONICAL_STOPPED_STAGE')
  inspectWindowsUpdateStagePaths(home,r.v.generation,verified,high)
- const {prior,target,targetRow,priorCatalog,targetCatalog}=canonicalWindowsRows(stageInput,verified,baseline,catalogManifestSha256)
+ const {prior,target,changed,priorCatalog,targetCatalog}=canonicalWindowsRows(stageInput,verified,baseline,catalogManifestSha256)
  check(a.priorCatalogManifestSha256===priorCatalog&&a.targetCatalogManifestSha256===targetCatalog&&priorCatalog!==targetCatalog,'PAIR_CANONICAL_STOPPED_CATALOG')
- // Derive the changed roster from the authenticated exact archive itself,
- // rather than trust new row JSON from the owner or an unpinned path.
- const bytes=readUpdatePhysical(stage,'objects/sha256/'+targetRow.archiveSha256+'.tgz',96*1024*1024,{sha256:targetRow.archiveSha256,bytes:targetRow.bytes})
- const rosterBytes=standardArchiveMemberRosterBytes({archiveBytes:bytes,expectedName:targetRow.id,expectedVersion:targetRow.version,expectedArchiveSha256:targetRow.archiveSha256})
- check(digestIntent(rosterBytes)===targetRow.memberRosterSha256,'PAIR_UPDATE_LOCAL_ROSTER')
- const memberCount=JSON.parse(rosterBytes).memberCount,roster=readStandardArchiveMemberRoster({rosterBytes,expectedName:targetRow.id,expectedVersion:targetRow.version,
-   expectedArchiveSha256:targetRow.archiveSha256,expectedRosterSha256:targetRow.memberRosterSha256,expectedMemberCount:memberCount})
- const selected=rollback?baseline.packages:baseline.packages.map(row=>row.name===targetRow.id?Object.freeze({
-   name:targetRow.id,version:targetRow.version,bytes:targetRow.bytes,sha256:targetRow.archiveSha256,memberRosterSha256:targetRow.memberRosterSha256,memberCount,roster,
-   path:join(stage,'objects','sha256',targetRow.archiveSha256+'.tgz')}):row)
+ const targets=readCanonicalWindowsTargetPackages({catalogRoot,baseline,stage,changed})
+ const selected=rollback?baseline.packages:baseline.packages.map(row=>targets.find(next=>next.name===row.name)??row)
  check(windowsSnapshot({profileRoot:home,catalogRoot,catalogManifestSha256,stageInput,windowsPublication}).snapshot.snapshotStamp===selectedMetadata.snapshot.snapshotStamp&&equal(readUpdatePhysical(profileDir,modelsSeedJournal,1024*1024),seedBytes)&&equal(assertCanonicalFreshSeedCompatibility({profileDir,verified:baseline}),seedJournal),'PAIR_CANONICAL_WINDOWS_COLD_SELECTION')
  return Object.freeze({kind:'pair-canonical-windows-cold-candidate',phase,generation:r.v.generation,intentDigest:r.digest,metadataSnapshotStamp:selectedMetadata.snapshot.snapshotStamp,
    releaseSha256:verified.releaseSha256,priorCatalogManifestSha256:priorCatalog,targetCatalogManifestSha256:targetCatalog,
@@ -539,6 +552,6 @@ export function inspectCanonicalWindowsColdCandidate({
      {path:stage,kind:'directory'},{path:join(stage,'channel.json'),kind:'file'},{path:join(stage,'objects'),kind:'directory'},
      {path:join(stage,'objects','sha256'),kind:'directory'},
      {path:join(stage,'objects','sha256',verified.releaseSha256+'.json'),kind:'file'},
-     {path:join(stage,'objects','sha256',targetRow.archiveSha256+'.tgz'),kind:'file'}
+     ...targets.map(row=>({path:row.path,kind:'file'}))
    ].map(Object.freeze)),nativeReady:false,installAuthorized:false,productionQualified:false})
 }

@@ -46,11 +46,11 @@ function verifyOwner(fixture,p,status,{seedSha,selected=false,terminal=false}){
  const owner=json(p.owner)
  assert.equal(status.state,'ready');assert.equal(owner.pid,status.hostPid);assert.equal(owner.schema,2)
  assert.equal(owner.manifestSha256,fixture.manifestSha256);assert.equal(owner.catalogSha256,fixture.catalogSha256);assert.equal(owner.noInstallationFallback,true)
- const expectedMeeting=selected&&fixture.scenario==='success'?fixture.target:fixture.prior
+ const expectedRows=(fixture.changes??[{prior:fixture.prior,target:fixture.target}]).map(row=>selected&&fixture.scenario==='success'?row.target:row.prior)
  assert.equal(owner.packages.length,6)
  for(const [i,x] of owner.packages.entries()){
-  const r=manifest.profileStandardBundles.packages[i],expected=r.name===expectedMeeting.id?
-   {name:expectedMeeting.id,version:expectedMeeting.version,sha256:expectedMeeting.artifact.sha256,memberRosterSha256:expectedMeeting.manifestSha256}:r
+  const r=manifest.profileStandardBundles.packages[i],component=expectedRows.find(row=>row.id===r.name),expected=component?
+   {name:component.id,version:component.version,sha256:component.artifact.sha256,memberRosterSha256:component.manifestSha256}:r
   assert.deepEqual({name:x.name,version:x.version,archiveSha256:x.archiveSha256,memberRosterSha256:x.memberRosterSha256,scope:x.scope,enabled:x.enabled},
    {name:expected.name,version:expected.version,archiveSha256:expected.sha256,memberRosterSha256:expected.memberRosterSha256,scope:'profile',enabled:true})
  }
@@ -145,7 +145,7 @@ async function qualify(scenario){
  // already ran two ordinary baseline starts. The separate rollback slot must
  // also complete one ordinary Start/Stop before the gated update fixture.
  if(scenario==='rollback')await withOrdinaryBaseline(slot,p)
- const fixture={...await prepareHostedUpdateFixture({work,scenario}),scenario}
+ const fixture={...await prepareHostedUpdateFixture({work,scenario,group:true}),scenario}
  const seedSha=sha(readFileSync(p.seed)),pointerSha=sha(readFileSync(join(slot.base,'current.json')))
  const selectedRuntime=json(join(slot.base,'current.json')).runtime,config=json(slot.config),configSha256=sha(readFileSync(slot.config))
  const ownerModule=await import(pathToFileURL(join(selectedRuntime,'distribution','enterprise-update','windows-update-owner.mjs')).href)
@@ -160,7 +160,7 @@ async function qualify(scenario){
   let successor
   try{const status=json(p.status);assert.equal(status.pid,initial.pid);assert.equal(status.nonce,initial.nonce);assert.notEqual(status.hostPid,initial.hostPid);assert.equal(status.port,initial.port)
    successor=verifyOwner(fixture,p,status,{seedSha,selected:true});assert.notEqual(successor.pid,beforeOwner.pid)}catch{throw Error(nativePostClickFailure('successor-owner'))}
-  return {browser,selectedVersion:successor.packages.find(x=>x.name===fixture.target.id).version,selectedCatalogSha256:successor.selectedCatalogSha256,
+  return {browser,selectedVersion:successor.packages.find(x=>x.name===fixture.target.id).version,selectedVersions:fixture.changes.map(row=>({id:row.target.id,version:successor.packages.find(x=>x.name===row.target.id).version})),selectedCatalogSha256:successor.selectedCatalogSha256,
    terminalIntentSha256:sha(fixture.metadata().intent)}
  },{firstAdmission:true})
  assert.equal(sha(readFileSync(join(slot.base,'current.json'))),pointerSha)
@@ -172,9 +172,10 @@ async function qualify(scenario){
   return confirmation
  })
  assert.equal(sha(readFileSync(join(slot.base,'current.json'))),pointerSha)
+ assert.equal(result.browser.kbOriginalPreserved,true);assert.equal(cold.kbOriginalPreserved,true)
  const output={scenario,source:fixture.source,manifestSha256:fixture.manifestSha256,catalogSha256:fixture.catalogSha256,seedJournalSha256:seedSha,
-  releaseIdentity:fixture.releaseIdentity,baselineMeeting:fixture.prior.version,targetMeeting:fixture.target.version,selectedMeeting:result.selectedVersion,
-  ...result.browser.observed,automaticReload:true,sameOriginDraft:true,realProfileOwners:6,ordinaryStopAndColdStart:true,
+  releaseIdentity:fixture.releaseIdentity,baselineMeeting:fixture.prior.version,targetMeeting:fixture.target.version,selectedMeeting:result.selectedVersion,selectedVersions:result.selectedVersions,
+  ...result.browser.observed,kbOriginalPreserved:true,automaticReload:true,sameOriginDraft:true,realProfileOwners:6,ordinaryStopAndColdStart:true,
   terminalIntentSha256:result.terminalIntentSha256,selectedCatalogSha256:result.selectedCatalogSha256,unchangedHostPointer:true,
   dirtyMeetingMetadataAndPcm:true,actualBrowserNoSend:true,cold,releaseQualified:false,productionActivation:false,installAuthorized:false}
  return output
