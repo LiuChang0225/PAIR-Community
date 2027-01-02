@@ -64,3 +64,15 @@ No package names, command examples, runtime actions or upstream notices change.
 The direct identity cohort is nine rows; KB source-only QA verifies 39 distinct
 adapted targets. This is source qualification, not installed UI or Windows
 acceptance.
+
+## Office preview running-host copy
+
+The existing nine direct source rows and historical pins stay exact. The same
+product identity owner now also maintains the complete DSH-derived MIT Office
+preview locale file. Exactly one active unavailable-service guidance key in
+each of the eight languages names PAIR, the running host. Its existing enable
+document-preview service instructions, renderer IDs, Office service authority,
+permissions, fallback, and all other locale values are unchanged. The direct
+identity cohort is ten rows; the source-only KB QA census is 40 distinct
+adapted targets. This is source qualification, not Office rendering or installed
+product acceptance.

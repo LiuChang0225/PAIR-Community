@@ -17,6 +17,7 @@ const targets=[
  'packages/client/ui-agent-preset/src/client/guide-locales.ts',
  'packages/client/ui-entry-customization/src/client/locales.ts',
  'packages/client/ui-plugin-manager/src/client/locales.ts',
+ 'packages/client/ui-sidebar-documentpreview/src/client/office/locales.ts',
  'packages/context/harness-dev-context/src/index.ts',
 ]
 const samePath=(a,b)=>process.platform==='win32'?a.toLowerCase()===b.toLowerCase():a===b
