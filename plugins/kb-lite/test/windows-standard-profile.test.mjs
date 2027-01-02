@@ -7,6 +7,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {createRequire} from 'node:module'
 import {carrierStartCommand,standardSelfAdmission,confirmStandardPackage,matchesPackagedLauncher} from '../host/windows-standard-owner.mjs'
 import {inspectStandardProgram,matchesWindowsStandardSource} from '../host/windows-standard-source.mjs'
+import {carrierStartCommand as documentCarrierStartCommand} from '../../document-processing/host/windows-standard-owner.mjs'
 import {apply as applyDoc,ownsWindowsStandardServices} from '../../document-processing/host/native-plugin.mjs'
 import {exclusivePrivateWrite,retirePrivateFlat} from '../../document-processing/host/windows-standard-storage.mjs'
 import {consumeWindowsStandardMount} from '../host/standard-plugin.mjs'
@@ -16,13 +17,45 @@ const no='WINDOWS_STANDARD_OWNER_UNQUALIFIED',signal=()=>AbortSignal.timeout(300
 test('original supervisor argv and independent live DSH argv must describe the same ordinary, disjoint physical deployment',()=>{
  const root=String.raw`C:\pair-program`,work=String.raw`D:\User Data\PAIR`,n=String.raw`C:\approved\node.exe`,m='a'.repeat(64)
  const orig=[n,win32.join(root,'pair-runtime-prototype.mjs'),'start','--runtime',root,'--work',work,'--manifest-sha256',m]
- const cli=[n,win32.join(root,'upstream','apps','cli','lib','bin.js'),'--profile','web','--no-open']
+ const cli=[n,win32.join(root,'upstream','apps','cli','lib','bin.js'),'--profile','web','--patch',win32.join(root,'pair-standard-seeds','profile-layers','product.patch.yml'),'--patch',String.raw`C:\PAIR-QA\canonical-update-native.patch.yml`,'--no-open','--host','127.0.0.1','--port','0']
  assert.deepEqual(carrierStartCommand(orig,cli),{launcher:orig[1],root,home:win32.join(work,'profile'),manifest:m})
  assert.deepEqual(carrierStartCommand([...orig,'--full-verify'],cli),carrierStartCommand(orig,cli))
  for(const [k,value] of [[0,String.raw`C:\other\node.exe`],[1,String.raw`D:\other\pair-runtime-prototype.mjs`],[2,'verify'],[3,'--other'],[4,String.raw`\\server\path`],[5,'--profile'],[6,root],[6,win32.join(root,'nested')],[6,'D:\\'],[6,work+':stream'],[6,work+'\\con.txt'],[6,work+'\\x.'],[6,work+'\\..\\PAIR'],[7,'--hash'],[8,'not a digest']]){
   const x=[...orig];x[k]=value;assert.equal(carrierStartCommand(x,cli),null,JSON.stringify(x))
  }
  assert.equal(carrierStartCommand([...orig,'--extra'],cli),null)
+ // Original Carrier start, strict start, and the real replacement child
+ // suffix (port appended only after optional --full-verify), both packages.
+ const expected=carrierStartCommand(orig,cli),coldPort='43210',coldCli=[...cli.slice(0,-1),coldPort]
+ for(const parse of [carrierStartCommand,documentCarrierStartCommand]){
+  assert.deepEqual(parse(orig,cli),expected)
+  assert.deepEqual(parse([...orig,'--full-verify'],cli),expected)
+  for(const p of ['1','43210','65535']){
+   const live=[...cli.slice(0,-1),p]
+   assert.deepEqual(parse([...orig,'--port',p],live),expected)
+   assert.deepEqual(parse([...orig,'--full-verify','--port',p],live),expected)
+  }
+  for(const p of ['0','00','01','+1','1.0','1e3','-1','65536','99999',' 1','1 ',43210]){
+   assert.equal(parse([...orig,'--port',p],[...cli.slice(0,-1),p]),null)
+  }
+  for(const tail of [['--port'],['--port',coldPort,'--full-verify'],['--full-verify','--full-verify'],['--port',coldPort,'--port',coldPort],['--full-verify','--port',coldPort,'--extra'],['--extra','--port',coldPort]]){
+   assert.equal(parse([...orig,...tail],coldCli),null)
+  }
+  assert.equal(parse([...orig,'--port',coldPort],cli),null)
+  assert.equal(parse(orig,coldCli),null)
+  for(const invalidCli of [
+   [...coldCli.slice(0,-3),'0.0.0.0','--port',coldPort],
+   [...coldCli.slice(0,-3),'localhost','--port',coldPort],
+   [...coldCli.slice(0,-1),'43211'],
+   [...coldCli,'--extra'],
+   [...coldCli.slice(0,4),'--patch','relative.patch.yml',...coldCli.slice(4)],
+   [...coldCli.slice(0,4),'--extra',...coldCli.slice(4)],
+   [...coldCli.slice(0,4),'--patch',...coldCli.slice(4)],
+   coldCli.slice(0,-1),
+   [n,cli[1],'--profile','web','--no-open']
+  ])assert.equal(parse([...orig,'--port',coldPort],invalidCli),null)
+ }
+
  for(const k of [0,1,2,3]){const other=[...cli];other[k]='unrelated';assert.equal(carrierStartCommand(orig,other),null)}
 })
 test('read-only program audit enforces complete upstream bytes, closing links for a private projection',async t=>{

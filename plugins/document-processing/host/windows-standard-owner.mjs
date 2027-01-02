@@ -19,12 +19,28 @@ let observed
 export function carrierStartCommand(commandLine,cliArgv){
  // process.report's original, OS-recorded command line is not the rewritten
  // process.argv. No credentials/messages/environment are logged or retained.
- if(!Array.isArray(commandLine)||!Array.isArray(cliArgv)||!([9,10].includes(commandLine.length)))return null
- const [node,launcher,action,rflag,root,wflag,work,mflag,manifest,last]=commandLine
+ if(!Array.isArray(commandLine)||!Array.isArray(cliArgv)||commandLine.length<9||commandLine.length>12)return null
+ const [node,launcher,action,rflag,root,wflag,work,mflag,manifest]=commandLine
  if(!abs(node)||!abs(root)||!abs(work)||!abs(launcher)||action!=='start'||rflag!=='--runtime'||wflag!=='--work'||
-  mflag!=='--manifest-sha256'||!hash(manifest)||(commandLine.length===10&&last!=='--full-verify')||
+  mflag!=='--manifest-sha256'||!hash(manifest)||
   inTree(root,work)||inTree(work,root)||node!==cliArgv[0]||launcher!==win32.join(root,'pair-runtime-prototype.mjs')||cliArgv[1]!==win32.join(root,'upstream','apps','cli','lib','bin.js')||
   cliArgv[2]!=='--profile'||cliArgv[3]!=='web')return null
+ // The actual Carrier's replacement child appends its prior local origin's
+ // port to the ordinary command (after the optional full verification flag).
+ // Match this exact closed suffix against the rewritten native CLI tail.
+ const suffix=commandLine.slice(9)
+ if(suffix[0]==='--full-verify')suffix.shift()
+ let port='0'
+ if(suffix.length){
+  if(suffix.length!==2||suffix[0]!=='--port'||typeof suffix[1]!=='string'||!/^[1-9][0-9]{0,4}$/.test(suffix[1])||Number(suffix[1])>65535)return null
+  port=suffix[1]
+ }
+ const cliTail=cliArgv.slice(4)
+ while(cliTail[0]==='--patch'){
+  if(!abs(cliTail[1]))return null
+  cliTail.splice(0,2)
+ }
+ if(cliTail.length!==5||cliTail[0]!=='--no-open'||cliTail[1]!=='--host'||cliTail[2]!=='127.0.0.1'||cliTail[3]!=='--port'||cliTail[4]!==port)return null
  return {launcher,root,home:win32.join(work,'profile'),manifest}
 }
 // The new package can live in a user profile; unlike the historical sealed

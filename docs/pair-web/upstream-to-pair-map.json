@@ -1489,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "949f11823c8be3af976f16efd1a0db6c2bdee39104098365b8dbccf994181721"
+      "sha256": "ca0639e02bc56d8308ace4ac274b6f30a599c4779fca85f3ae7d09843a726f0f"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1705,7 +1705,7 @@
     },
     {
       "path": "plugins/document-processing/package.json",
-      "sha256": "f2c20347da2802e9328167944aedee8d8f545d617268afa37bdf5deed0aae434"
+      "sha256": "99a4310348a2939b4dad90d63e9bd89979bf2e107d5c62da774bcadffd2f3147"
     },
     {
       "path": "plugins/document-processing/host/windows-standard-launcher-pin.mjs",
@@ -1713,7 +1713,7 @@
     },
     {
       "path": "plugins/kb-lite/package.json",
-      "sha256": "886e1dd6acfba594f5374a013a51d22c5f7dfa46acf93972675cc0d150553d72"
+      "sha256": "56158b80827fa3189e668d598806111c5ae79c26904ef1424eb3a51e4fcc91fc"
     },
     {
       "path": "plugins/kb-lite/host/windows-standard-launcher-pin.mjs",
@@ -2053,7 +2053,7 @@
     },
     {
       "path": "plugins/kb-lite/README.md",
-      "sha256": "2c4496d61c0ffa855b238a5ba8fdbc07c74e86b39a36190039c777ee1869eefe"
+      "sha256": "900e70e796aff411bf715f46f2d11e367836d5ee8f3c69cc934b602f01ad0da4"
     },
     {
       "path": "plugins/kb-lite/host/native-personal-authority.mjs",
@@ -2069,7 +2069,19 @@
     },
     {
       "path": "tests/pair-canonical-windows-source.test.mjs",
-      "sha256": "d1a19ada3bf5f3367334b58c8d96773d0d8ddb38dbf162f388e69b5b5e9665c2"
+      "sha256": "a450abd9d2efbface6a5a1889ede9f366b4d89192e4aad6ffd8673491e20ec0f"
+    },
+    {
+      "path": "plugins/document-processing/host/windows-standard-owner.mjs",
+      "sha256": "514d77d18707a9c2ef04929d58bdefc71dba2ea738a458fb41b04a1c1b8ad897"
+    },
+    {
+      "path": "plugins/kb-lite/host/windows-standard-owner.mjs",
+      "sha256": "514d77d18707a9c2ef04929d58bdefc71dba2ea738a458fb41b04a1c1b8ad897"
+    },
+    {
+      "path": "plugins/kb-lite/test/windows-standard-profile.test.mjs",
+      "sha256": "3ca0ce666fd54f46fd9569f966ba9e4108e251d20e5f3ff77342a6ba09137c54"
     }
   ]
 }
