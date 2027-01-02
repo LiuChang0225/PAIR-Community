@@ -18,6 +18,7 @@ import {observeWindowsAssemblySignatures} from '../../apps/pair-web/windows-prod
 import {createCanonicalGTrafficObservation,assertCanonicalGTraffic,kbManagerLabels,blockKbFixtureServiceWorkers} from './community-native-browser-observer.mjs'
 import {observeNativeModels,modelsFailureCode,elapsedMs} from './native-models-observer.mjs'
 import {createStartupObserver,summarizeExit,currentExitReceipt} from './startup-observer.mjs'
+import {summarizeProfileCheckpointTiming} from '../../apps/pair-web/standard-profile-boot.mjs'
 import {uninstallSteps,summarizeUninstallFailure,observeUninstallCliRefusal} from './uninstall-observer.mjs'
 
 
@@ -314,6 +315,7 @@ async function startHost(expectedPair=descriptor.release.pair){
  const observer=createStartupObserver(event=>console.log('PAIR native startup marker '+JSON.stringify(event)))
  let phase='carrier-fork',outcome
  try{
+  const forkStarted=performance.now()
   const child=fork(join(installedBase,'pair-carrier.mjs'),['start','--no-open','--diagnostics'],{execPath:node,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true})
   const ended=childOutcome(child);activeHost={child,ended,port:null,nonce:null}
   void ended.then(v=>{outcome=v})
@@ -327,6 +329,17 @@ async function startHost(expectedPair=descriptor.release.pair){
   const s=await json(join(installedBase,'status.json'));assert.equal(s.state,'ready');assert.equal(s.pair,expectedPair);assert.equal(s.port,Number(parsed.port));assert.equal(s.ready,true)
   phase='ready'
   activeHost.port=Number(parsed.port);activeHost.nonce=s.nonce;timings[stage]=Math.round(performance.now()-begin)
+  if(canonical){
+    // The carrier clock is process-relative, not aligned with the QA clock.
+    // Missing observations are diagnostic, never another readiness gate.
+    observations.startupTimings??={}
+    const attempt=stage
+    observations.startupTimings[attempt]={forkToReadyMs:Math.round(performance.now()-forkStarted),carrierStages:observer.timingSnapshot()}
+    activeHost.captureStartupTiming=()=>{
+      const carrierStages=observer.timingSnapshot()
+      observations.startupTimings[attempt].carrierStages=carrierStages.filter(row=>!['host-stop-start','host-exit'].includes(row.stage))
+    }
+  }
   return url
  }catch(e){
   const exit=currentExitReceipt(prior,await readStartupExit())
@@ -343,6 +356,7 @@ async function stopHost(timingKey=stage){
  const exit=await json(join(installedBase,'last-exit.json'));assert.equal(exit.requested,true);assert.equal(exit.normal,true);assert.equal(exit.code,0);assert.equal(exit.signal,null)
  if(host.nonce)assert.equal(exit.nonce,host.nonce)
  if(host.port)assert(await portReleased(host.port));assert(!await exists(join(installedBase,'status.json')))
+ host.captureStartupTiming?.() // both streams drained by the ordinary child close
  timings[timingKey]=Math.round(performance.now()-begin);activeHost=null
 }
 
@@ -370,6 +384,10 @@ async function observeSeedOwner(phase) {
   assert.deepEqual(journal.fullOwners.find(row=>row.name===expected.name),{name:expected.name,version:expected.version,archiveSha256:expected.sha256,memberRosterSha256:expected.memberRosterSha256})
  }
  const bytes=await readFile(journalFile)
+ if(canonical){
+  const attempt={first:'start',ordinary:'ordinary-reopen-before-repair',cold:'cold-reopen'}[phase]
+  if(observations.startupTimings?.[attempt])observations.startupTimings[attempt].profile=summarizeProfileCheckpointTiming(owner.profileStartupTiming)
+ }
  return sha(bytes)
 }
 async function verifyCanonicalKb(page){
@@ -569,6 +587,12 @@ try{
    view.check();checks.push('global-kb-original-approved-parser-wiki-graph-without-session');await assertPrivateFixture()
  }finally{await view.ctx.close()}
  mark('stop');await stopHost();checks.push('ordinary-stop');await assertPrivateFixture()
+ if(canonical){
+  // Same installed bytes and profile, normal stop/relaunch, before any repair.
+  // This is a process restart, not a Windows reboot or OS-cache cold run.
+  mark('ordinary-reopen-before-repair');await startHost();assert.equal(await observeSeedOwner('ordinary'),seedJournal);await assertPrivateFixture()
+  mark('stop-ordinary-before-repair');await stopHost();await assertPrivateFixture()
+ }
  mark('repair');await installer({mode:'setup',expected:canonical?'更新或修复 PAIR':'更新或修复 PAIR Community'});await checkInstalled();checks.push('web-same-version-repair')
  mark('cold-reopen');const second=await startHost();assert.equal(await observeSeedOwner('cold'),seedJournal)
  const reopened=await openKb(second)

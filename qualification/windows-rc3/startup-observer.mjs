@@ -61,6 +61,7 @@ export function summarizeStartupDiagnostic(x){
 }
 export function createStartupObserver(onMilestone=()=>{}){
  const x={stages:[],profileStages:[],profileFailure:null,verifyFailure:null,timeout:null,failureStage:null,category:null,protocolFailure:false,progress:null}
+ const timings=[]
  const streams=new Map(['stdout','stderr'].map(k=>[k,{line:'',skip:false}]))
  const append=(a,v,max)=>{a.push(v);if(a.length>max)a.shift()}
  const reported=new Set()
@@ -68,7 +69,7 @@ export function createStartupObserver(onMilestone=()=>{}){
  function line(s){
   if(s.endsWith('\r'))s=s.slice(0,-1)
   let m
-  if((m=/^PAIR_STAGE=([a-z-]+) elapsed-ms=([0-9]{1,8})$/.exec(s))&&startupStages.has(m[1])&&int(Number(m[2]),86400000)){append(x.stages,m[1],32);accepted('carrier-stage',m[1])}
+  if((m=/^PAIR_STAGE=([a-z-]+) elapsed-ms=([0-9]{1,8})$/.exec(s))&&startupStages.has(m[1])&&int(Number(m[2]),86400000)){append(x.stages,m[1],32);append(timings,{stage:m[1],elapsedMs:Number(m[2])},32);accepted('carrier-stage',m[1])}
   else if((m=/^PAIR_PROFILE_STAGE=([a-z]+)$/.exec(s))&&profileStages.has(m[1])){append(x.profileStages,m[1],12);accepted('profile-stage',m[1])}
   else if((m=/^PAIR_PROFILE_FAILURE=([A-Z0-9_]+)$/.exec(s))&&s==='PAIR_PROFILE_FAILURE='+m[1]&&knownProfileFailure(m[1])){x.profileFailure=m[1];accepted('profile-failure',m[1])}
   else if((m=/^PAIR_VERIFY_PROGRESS=([0-9]{1,7})\/([0-9]{1,7})$/.exec(s))){const p={completed:Number(m[1]),total:Number(m[2])};if(validProgress(p))x.progress=p}
@@ -88,6 +89,7 @@ export function createStartupObserver(onMilestone=()=>{}){
     if(!p.skip){if(p.line.length>=256){p.skip=true;p.line=''}else p.line+=ch}
    }
   },
+  timingSnapshot(){return timings.map(row=>({...row}))},
   snapshot(extra={}){return summarizeStartupDiagnostic({...x,...extra})}
  }
 }
