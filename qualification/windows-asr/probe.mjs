@@ -45,4 +45,4 @@ try{
  child.kill();await bounded(exited,10000)
  if(port){const released=await new Promise(resolve=>{const c=net.connect(port,'127.0.0.1');c.setTimeout(1000);c.on('connect',()=>{c.destroy();resolve(false)});c.on('error',()=>resolve(true));c.on('timeout',()=>{c.destroy();resolve(false)})});assert(released,'worker port not released')}
 }
-console.log(JSON.stringify({cohort,results,offlineScope:'dedicated Node firewall validated by parent',workerExited:true,portReleased:true,hostUICancelTested:false}))
+console.log(JSON.stringify({cohort,results,executionScope:'actual local CPU inference and authenticated 127.0.0.1 worker; OS egress isolation not validated',osEgressIsolationValidated:false,workerExited:true,portReleased:true,hostUICancelTested:false}))

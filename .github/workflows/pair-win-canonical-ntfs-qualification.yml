@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 5
+          fetch-depth: 6
           persist-credentials: false
           sparse-checkout: |
             /.gitattributes
@@ -54,7 +54,7 @@ jobs:
           $phase='source'
           try {
             if($env:EXPECTED_COMMIT -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD).Trim() -cne $env:EXPECTED_COMMIT){throw 'exact source mismatch'}
-            if((git rev-parse HEAD~4).Trim() -cne '44221b4f755bfac8cd7ec7dbce57e9d3271f87b5'){throw 'exact base mismatch'}
+            if((git rev-parse HEAD~5).Trim() -cne '44221b4f755bfac8cd7ec7dbce57e9d3271f87b5'){throw 'exact base mismatch'}
             # All 15 exact required files are hydrated by sparse checkout.
             # Local checkout SHA256 must match reviewed G raw bytes; Git must not fetch a missing blob.
             $pins=Get-Content -LiteralPath 'qualification/windows-asr/source-pins.json' -Raw|ConvertFrom-Json

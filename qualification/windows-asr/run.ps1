@@ -1,11 +1,10 @@
-# Q-ASR-1 actual Windows public read-speech A/B only. Requires exact official Node binary, pinned public read-speech fixtures, admin for scoped temporary firewall rules.
+# Q-ASR-1 Windows functionality-only public read-speech A/B. Exact Node + public/pinned fixtures; OS egress isolation is not validated.
 param([Parameter(Mandatory)][string]$NodeExe,[Parameter(Mandatory)][string]$Repo,[Parameter(Mandatory)][string]$VoiceRoot,[Parameter(Mandatory)][string]$DeadlineUtc)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $deadline=[DateTime]::Parse($DeadlineUtc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
 $phase='preflight';$code='HOLD';$receipt=$null
 $root=Join-Path ([IO.Path]::GetTempPath()) ('pair-q-asr-'+[guid]::NewGuid().ToString('N'))
-$rule='PAIR-Q-ASR-'+[guid]::NewGuid().ToString('N')
 $node=Join-Path $root 'node.exe'
 $clean=$false
 function Check-Deadline { if([DateTime]::UtcNow -ge $deadline){throw 'Q-ASR time budget exhausted'} }
@@ -76,23 +75,9 @@ try {
  $assets=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'model-assets.json') -Raw|ConvertFrom-Json
  Verify-File (Join-Path $PSScriptRoot 'model-assets.json') 'd46d8e9dd0493725535997100bd2c1389fd3d0ddc5d2e2aefa5495a996d3f5d5' 1242
  foreach($asset in @($assets.models.int8,$assets.tokens,$assets.vad)){Download-Exact $asset.url (Join-Path $root $asset.name) $asset.sha256 $asset.bytes}
- # Test actual nonloopback egress from dedicated executable before and after only its temporary program rules.
- $phase='network'
- $ip=[Net.Dns]::GetHostAddresses('registry.npmjs.org')|Where-Object {$_.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork}|Select-Object -First 1
- if(-not $ip){throw 'HOLD: no positive nonloopback IPv4 target'}
- $networkScript=Join-Path $PSScriptRoot 'network.mjs'
- $before=Invoke-Node @($networkScript,$ip.IPAddressToString,'allow') 10
- New-NetFirewallRule -Name ($rule+'-v4') -DisplayName $rule -Direction Outbound -Action Block -Enabled True -Profile Any -Program $node -RemoteAddress @('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255')|Out-Null
- New-NetFirewallRule -Name ($rule+'-v6') -DisplayName $rule -Direction Outbound -Action Block -Enabled True -Profile Any -Program $node -RemoteAddress @('::/128','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')|Out-Null
- $addressExpected=@{'-v4'=@('0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255');'-v6'=@('::/128','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')}
- foreach($suffix in @('-v4','-v6')){
-  $actual=Get-NetFirewallRule -PolicyStore ActiveStore -Name ($rule+$suffix)
-  $app=$actual|Get-NetFirewallApplicationFilter
-  $addresses=$actual|Get-NetFirewallAddressFilter
-  if([string]$actual.Enabled -ne 'True' -or [string]$actual.Direction -ne 'Outbound' -or [string]$actual.Action -ne 'Block' -or [string]$actual.Profile -ne 'Any' -or [IO.Path]::GetFullPath($app.Program) -ine [IO.Path]::GetFullPath($node) -or @(Compare-Object @($addressExpected[$suffix]|Sort-Object) @($addresses.RemoteAddress|Sort-Object)).Count -ne 0){throw 'scoped firewall readback mismatch'}
- }
- $after=Invoke-Node @($networkScript,$ip.IPAddressToString,'deny-child') 10
- # Node child uses same exact exe. No additional host/runner traffic restriction.
+ # Functional scope only: the isolated child receives pinned public inputs,
+ # a stripped environment, CPU model configuration and loopback-only requests.
+ # OS firewall/egress qualification is separate and is not claimed here.
  $phase='baseline-native'
  $baseline=Invoke-Node @((Join-Path $root 'probe.mjs'),$root,'baseline') 180
  $phase='candidate-native'
@@ -105,7 +90,7 @@ try {
  $phase='compare'
  $a=$baseline|ConvertFrom-Json;$b=$candidate|ConvertFrom-Json
  foreach($lang in @('zh','en')){$x=$a.results.$lang;$y=$b.results.$lang;foreach($field in @('fixtureSHA','doubleSHA','doubleDuration')){if($x.$field -ne $y.$field){throw 'cohort input mismatch'}};for($i=0;$i -lt 2;$i++){if($x.one[$i].normalized -ne $y.one[$i].normalized -or $x.one[$i].duration -ne $y.one[$i].duration){throw 'cohort transcript mismatch'}};if(($x.segments|ConvertTo-Json -Compress) -cne ($y.segments|ConvertTo-Json -Compress)){throw 'cohort VAD mismatch'}}
- $receipt=@{status='PASS';scope='actual Windows public reference local ASR A/B';publicFixtureSource=$fixtureSource;fixtures=$fixtureProof;sourceRoster=$sourceRoster;baseline=$a;candidate=$b;networkBefore=$before;networkAfter=$after;modelDistributionQualified=$false;hostUICancelTested=$false;firewallPolicyReadback=$true}
+ $receipt=@{status='PASS';scope='actual Windows public reference local ASR A/B';publicFixtureSource=$fixtureSource;fixtures=$fixtureProof;sourceRoster=$sourceRoster;baseline=$a;candidate=$b;osEgressIsolationValidated=$false;scopeLocalCPUAndLoopback=$true;modelDistributionQualified=$false;hostUICancelTested=$false}
  $code='PASS'
  }catch {
  # Never print exception messages, child stderr, tokens, paths or other process diagnostics.
@@ -122,19 +107,9 @@ try {
   }
   if(@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction Stop|Where-Object {$_.ExecutablePath -and $_.ExecutablePath -ieq $node}).Count -ne 0){$cleanupOK=$false}
  }catch{$cleanupOK=$false}
- if($cleanupOK){
- try{
-  # Only the two GUID-owned rules; require successful store queries, not a
-  # suppressed query error mistaken for absence.
-  $names=@(($rule+'-v4'),($rule+'-v6'))
-  $owned=@(Get-NetFirewallRule -PolicyStore PersistentStore -ErrorAction Stop|Where-Object {$_.Name -in $names})
-  foreach($r in $owned){Remove-NetFirewallRule -PolicyStore PersistentStore -Name $r.Name -ErrorAction Stop}
-  foreach($store in @('PersistentStore','ActiveStore')){if(@(Get-NetFirewallRule -PolicyStore $store -ErrorAction Stop|Where-Object {$_.Name -in $names}).Count -ne 0){$cleanupOK=$false}}
- }catch{$cleanupOK=$false}
- }
  try{if(Test-Path -LiteralPath $root){Remove-Item -LiteralPath $root -Recurse -Force};if(Test-Path -LiteralPath $root){$cleanupOK=$false}}catch{$cleanupOK=$false}
  if(-not $cleanupOK){Write-Output '{"status":"HOLD","phase":"cleanup","cleanup":false}';exit 1}
  $clean=$true
 }
 if($code -ne 'PASS'){Write-Output (@{status='HOLD';phase=$phase;cleanup=$true}|ConvertTo-Json -Compress);exit 1}
-if($clean){$receipt.cleanup=$true;$receipt.firewallRulesAbsent=$true;$receipt.ownedNodeProcessesAbsent=$true;$receipt|ConvertTo-Json -Depth 12 -Compress}
+if($clean){$receipt.cleanup=$true;$receipt.ownedNodeProcessesAbsent=$true;$receipt|ConvertTo-Json -Depth 12 -Compress}
