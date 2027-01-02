@@ -6,7 +6,7 @@ import {basename,dirname,isAbsolute,join,relative,sep} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import {standardSeedOrder,modelsSeedOrder,verifyStandardSeedArchives,verifyStandardSeedCatalog} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
-import {authenticatePublisherPredecessor,observeUpdateChannel,planReleaseUpdate,isAnyMacSourceQualification,isCanonicalSixQualification,isCanonicalWindowsQualification,isCanonicalWindowsQualificationChangeSet} from './release-contract.mjs'
+import {authenticatePublisherPredecessor,observeUpdateChannel,planReleaseUpdate,isAnyMacSourceQualification,isCanonicalSixQualification,isOrdinaryCanonicalWindowsRoster,isCanonicalWindowsQualification,isCanonicalWindowsQualificationChangeSet} from './release-contract.mjs'
 
 const META=1024*1024,SEAL=64*1024*1024,ARCHIVE=96*1024*1024
 const sha=b=>createHash('sha256').update(b).digest('hex')
@@ -129,7 +129,7 @@ function verifyLocalPluginObjectsInternal({sourceRoot,trust,installed,highWater,
  const channelEnvelope=readPhysical(sourceRoot,'channel.json',META,undefined,readMeter),obs=observeUpdateChannel({channelEnvelope,trust,installed,highWater,nowMs})
  check(isDeepStrictEqual(obs.proposedHighWater,highWater),'PAIR_UPDATE_HIGHWATER_REQUIRED')
  const releaseEnvelope=readPhysical(sourceRoot,obs.releaseObjectPath,META,{bytes:obs.releaseBytes,sha256:obs.releaseSha256},readMeter)
- const plan=planReleaseUpdate({channelEnvelope,releaseEnvelope,trust,installed,highWater,nowMs}),order=isCanonicalSixQualification(trust)?modelsSeedOrder:standardSeedOrder;check(plan.kind==='plugin-update'&&plan.downloads.every(p=>order.includes(p.id)),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
+ const plan=planReleaseUpdate({channelEnvelope,releaseEnvelope,trust,installed,highWater,nowMs}),order=isCanonicalSixQualification(trust)||isOrdinaryCanonicalWindowsRoster(installed)?modelsSeedOrder:standardSeedOrder;check(plan.kind==='plugin-update'&&plan.downloads.every(p=>order.includes(p.id)),'PAIR_UPDATE_HOST_ADMISSION_REQUIRED')
  check(installed.components.length===order.length&&order.every(id=>installed.components.some(p=>p.id===id)),'PAIR_UPDATE_CATALOG')
  const verifiedChanged=[];for(const p of plan.downloads){const b=readPhysical(sourceRoot,p.objectPath,ARCHIVE,p.artifact,readMeter);rosterChecked(b,p);if(stage)publishBytes(stage,p.objectPath,b,{readMeter});verifiedChanged.push(Object.freeze({id:p.id,version:p.version,bytes:b.length,artifactSha256:p.artifact.sha256,memberRosterSha256:p.manifestSha256}))}
  check(sha(readPhysical(sourceRoot,'channel.json',META,undefined,readMeter))===sha(channelEnvelope),'PAIR_UPDATE_LOCAL_PIN')

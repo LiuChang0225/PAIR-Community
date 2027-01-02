@@ -38,6 +38,12 @@ export function isCanonicalWindowsQualificationChangeSet(rows){
 }
 
 const windowsScope=x=>x?.platform==='win32'&&x.arch==='x64'&&!['pair-mac-qualification','pair-canonical-mac-qualification','pair-canonical-windows-qualification'].includes(x.productId)&&!['m2b-native','canonical-native-source','canonical-native-sealed'].includes(x.channel)
+// Recognize an already admitted ordinary Windows six-owner state. The
+// caller must still supply independently trusted install and publisher state;
+// these metadata predicates cannot confer native/production authority.
+export function isOrdinaryCanonicalWindowsRoster(x){
+ return windowsScope(x)&&Array.isArray(x.components)&&x.components.length===modelsSeedOrder.length&&x.components.every((row,i)=>row?.id===modelsSeedOrder[i])
+}
 function scoped(x,expected){require(scopeFields.every(k=>x[k]===expected[k]),'PAIR_UPDATE_SCOPE')}
 function scope(x){return Object.fromEntries(scopeFields.map(k=>[k,x[k]]))}
 function frozen(x){if(x&&typeof x==='object'){for(const v of Object.values(x))frozen(v);Object.freeze(x)}return x}
@@ -105,8 +111,12 @@ function releaseSet(x){
   stack.delete(p.id);visited.add(p.id)
  }
  for(const p of x.components)visit(p)
- if(isCanonicalSixQualification(x)){
+ // Ordinary signed split Models releases must retain the exact same full
+ // roster and pair bindings; never infer them from the mutable source.
+ const ordinarySplitModels=windowsScope(x)&&ids.has(modelsSeedOrder.at(-1))
+ if(isCanonicalSixQualification(x)||ordinarySplitModels){
   require(ids.size===modelsSeedOrder.length&&modelsSeedOrder.every(id=>ids.has(id)),'PAIR_UPDATE_COMPONENT_SET')
+  if(ordinarySplitModels)require(isOrdinaryCanonicalWindowsRoster(x),'PAIR_UPDATE_COMPONENT_SET')
   if(isCanonicalWindowsQualification(x))require(x.components.every((row,i)=>row.id===modelsSeedOrder[i]),'PAIR_UPDATE_COMPONENT_SET')
   const backend=ids.get(modelsSeedOrder[0]),ui=ids.get(modelsSeedOrder.at(-1)),doc=ids.get('@pair/document-processing'),kb=ids.get('@pair/kb-lite')
   const binds=(consumer,provider)=>consumer.dependencies.some(d=>d.id===provider.id&&d.version===provider.version&&d.manifestSha256===provider.manifestSha256)

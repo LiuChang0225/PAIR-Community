@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
 import {standardSeedOrder,modelsSeedOrder} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
-import {publishLocalPluginRelease,observeLocalPluginChannel,verifyLocalPluginObjects} from './local-source.mjs'
+import {publishLocalPluginRelease,observeLocalPluginChannel,verifyLocalPluginObjects,stageLocalPluginObjects} from './local-source.mjs'
 const sha=b=>createHash('sha256').update(b).digest('hex'),h=s=>sha(s),rev='a'.repeat(40),nowMs=1800000000000
 const scope={productId:'pair-private-synthetic',channel:'test',platform:'win32',arch:'x64'}
 const keys=generateKeyPairSync('ed25519'),spki=keys.publicKey.export({format:'der',type:'spki'}),trust={...scope,publisherSpki:spki.toString('base64')}
@@ -14,10 +14,11 @@ const signPayload=b=>sign(null,b,keys.privateKey),envelope=o=>{const b=Buffer.fr
 const fixtureRoot=realpathSync(process.env.PAIR_M0B_FIXTURE_ROOT)
 const host={id:'pair-host',version:'0.4.0-rc.3',abi:'fixture-abi',dataSchema:'fixture-profile',sourceRevision:rev,manifestSha256:h('synthetic existing qualified host manifest'),artifact:{format:'windows-full-zip',bytes:1,sha256:h('synthetic unchanged host outer bytes not staged')}}
 const oldReleaseSha256=h('synthetic old release')
-const fixture=(t,{canonical=false}={})=>{
- const selectedScope=canonical?{productId:'pair-canonical-mac-qualification',channel:'canonical-native-source',platform:'darwin',arch:'arm64'}:scope
+const fixture=(t,{canonical=false,ordinarySix=false}={})=>{
+ canonical=canonical||ordinarySix
+ const selectedScope=canonical&&!ordinarySix?{productId:'pair-canonical-mac-qualification',channel:'canonical-native-source',platform:'darwin',arch:'arm64'}:scope
  const selectedTrust={...selectedScope,publisherSpki:trust.publisherSpki}
- const selectedHost=canonical?{...host,artifact:{...host.artifact,format:'macos-source-fixture'}}:host
+ const selectedHost=canonical&&!ordinarySix?{...host,artifact:{...host.artifact,format:'macos-source-fixture'}}:host
  const order=canonical?modelsSeedOrder:standardSeedOrder,platform=selectedScope.platform+'-'+selectedScope.arch,schema=canonical?2:1
  const root=mkdtempSync(join(fixtureRoot,'m0b-'));t.after(()=>rmSync(root,{recursive:true,force:true}));const sourceRoot=join(root,'producer'),publisherRoot=join(root,'publisher'),stateRoot=join(root,'state');mkdirSync(sourceRoot);mkdirSync(publisherRoot);mkdirSync(stateRoot);mkdirSync(join(sourceRoot,'pair-standard-seeds'))
  const files={},record=(rel,b)=>{writeFileSync(join(sourceRoot,rel),b);files[rel]={size:b.length,sha256:sha(b)}}
@@ -129,4 +130,35 @@ test('actual previous Mac source notice retains failure policy and monotonic hig
  const incomplete=controller.notice();assert.equal(incomplete.phase,'sync-incomplete');assert.equal(incomplete.installAuthorized,false);assert.equal(incomplete.qualificationMetadataDiagnostic,undefined);assert.equal(f.readState().sequence,f.release.sequence)
  renameSync(hidden,releasePath)
  const ready=controller.notice();assert.equal(ready.phase,'detected');assert.equal(ready.installAuthorized,false);assert.equal(ready.qualificationMetadataDiagnostic,undefined);assert.equal(ready.readMetrics.archiveReads,0)
+})
+
+// Existing signed source reader only: the publisher and native owner remain
+// unqualified for ordinary six-component releases. A synthetic maintainer key
+// is supplied separately by the test, never read from the synchronized source.
+test('ordinary Windows six-component signed cohort observes and prepares exact local artifacts, without activation',t=>{
+ const f=fixture(t,{ordinarySix:true}),source=f.publisherRoot,objects=join(source,'objects','sha256');mkdirSync(objects,{recursive:true})
+ const publishSigned=body=>{const release=envelope(body),channel=envelope({schema:'pair-update-channel/v1',...scope,sequence:12,issuedAt:nowMs-1000,expiresAt:nowMs+60000,release:{sha256:sha(release),bytes:release.length}});writeFileSync(f.obj(sha(release),'json'),release);writeFileSync(f.channelPath,channel);return channel}
+ const channel=publishSigned(f.release),observed=f.observe();f.commit(observed)
+ const changed=f.components.filter((p,i)=>p.version!==f.installed.components[i].version)
+ const input={sourceRoot:source,trust,installed:f.installed,highWater:f.readState(),nowMs},emptyStage=()=>mkdtempSync(join(f.root,'stage-'))
+ for(const p of changed){const row=f.packages.find(x=>x.name===p.id);writeFileSync(f.obj(p.artifact.sha256),readFileSync(join(f.sourceRoot,row.archive)))}
+ const stage=emptyStage(),receipt=stageLocalPluginObjects(input,stage)
+ assert.deepEqual(receipt.verifiedChanged.map(x=>x.id),changed.map(x=>x.id));assert.deepEqual(verifyLocalPluginObjects({...input,sourceRoot:stage}),receipt)
+ assert.equal(receipt.changedArtifactBytesVerified,true);assert.equal(receipt.nativeReady,false);assert.equal(receipt.installAuthorized,false);assert.equal(receipt.activationAuthorized,false)
+ assert.equal(existsSync(join(stage,'objects','sha256',host.artifact.sha256+'.zip')),false);assert.deepEqual(readFileSync(f.oldWorking),f.oldWorkingBytes)
+ const last=changed.at(-1),artifact=f.obj(last.artifact.sha256),raw=readFileSync(artifact);rmSync(artifact)
+ const incomplete=emptyStage();fail(()=>stageLocalPluginObjects(input,incomplete),'PAIR_UPDATE_LOCAL_INCOMPLETE');assert.equal(existsSync(join(incomplete,'channel.json')),false)
+ writeFileSync(artifact,Buffer.alloc(raw.length,0));const tampered=emptyStage();fail(()=>stageLocalPluginObjects(input,tampered),'PAIR_UPDATE_LOCAL_PIN');assert.equal(existsSync(join(tampered,'channel.json')),false);writeFileSync(artifact,raw)
+ const rogue=generateKeyPairSync('ed25519');writeFileSync(f.channelPath,JSON.stringify({...JSON.parse(channel),signature:sign(null,Buffer.from(JSON.parse(channel).payload,'base64'),rogue.privateKey).toString('base64')}))
+ fail(()=>f.observe(),'PAIR_UPDATE_SIGNATURE');writeFileSync(f.channelPath,channel)
+ fail(()=>verifyLocalPluginObjects({...input,highWater:f.highWater}),'PAIR_UPDATE_HIGHWATER_REQUIRED')
+ // Even a valid publisher signature cannot weaken the required canonical six
+ // identity or the exact Models backend/UI and KB/document dependency pins.
+ const refuseSigned=(components,code)=>{publishSigned({...f.release,components});const obs=observeLocalPluginChannel({...input,highWater:f.highWater});const rejected=emptyStage();fail(()=>stageLocalPluginObjects({...input,highWater:obs.proposedHighWater},rejected),code);assert.equal(existsSync(join(rejected,'channel.json')),false)}
+ refuseSigned(f.components.slice().reverse(),'PAIR_UPDATE_COMPONENT_SET')
+ refuseSigned(f.components.filter(p=>p.id!=='@pair/skill-center'),'PAIR_UPDATE_COMPONENT_SET')
+ refuseSigned(f.components.map(p=>p.id==='@pair/llm-provider-models-ui'?{...p,dependencies:[]}:p),'PAIR_UPDATE_COMPATIBILITY')
+ refuseSigned(f.components.map(p=>p.id==='@pair/kb-lite'?{...p,dependencies:[]}:p),'PAIR_UPDATE_COMPATIBILITY')
+ refuseSigned(f.components.map(p=>p.id==='@pair/llm-provider-models-ui'?{...p,version:'0.1.1'}:p),'PAIR_UPDATE_COMPATIBILITY')
+ assert.deepEqual(readFileSync(f.oldWorking),f.oldWorkingBytes)
 })
