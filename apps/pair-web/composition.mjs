@@ -14,6 +14,7 @@ import { applyProductChatStatusSources } from '../../packages/host-integration/p
 import { applyProductSidebarBrandSources } from '../../packages/host-integration/product-sidebar-brand/compose.mjs'
 import { applyProductShellLayoutSources } from '../../packages/host-integration/product-shell-layout/compose.mjs'
 import { applyMarkdownDocumentSources } from '../../packages/host-integration/markdown-document/compose.mjs'
+import { applyPdfBytePreviewSources } from '../../packages/host-integration/pdf-byte-preview/compose.mjs'
 import { applyWorkspacePickerSources } from '../../packages/host-integration/workspace-picker/compose.mjs'
 import { applyWorkspacePreparationSources } from '../../packages/host-integration/workspace-preparation/compose.mjs'
 
@@ -67,6 +68,8 @@ export async function applyNativeSources({upstream}) {
   await applyWorkspacePickerSources(upstream)
   // Optional settled-document presentation hook; ordinary chat and streaming retain the stock renderer.
   await applyMarkdownDocumentSources(upstream)
+  // Byte-only native PDF presentation; the KB owner still verifies and authorizes the original.
+  await applyPdfBytePreviewSources(upstream)
   // Keep Inspector virtual module metadata producer-portable.
   await applyLockedPatch(upstream,join(patches,'inspector-css-path.patch'),
     await json(join(patches,'inspector-css-path.lock.json')))

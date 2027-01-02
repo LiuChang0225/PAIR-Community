@@ -1,6 +1,15 @@
 diff --git a/packages/client/ui-settings-general/src/client/SettingsRoot.tsx b/packages/client/ui-settings-general/src/client/SettingsRoot.tsx
 --- a/packages/client/ui-settings-general/src/client/SettingsRoot.tsx
 +++ b/packages/client/ui-settings-general/src/client/SettingsRoot.tsx
+@@ -64,7 +64,7 @@
+   return (
+     <div className={css.overlay} role="presentation">
+       <div className={css.mask} aria-hidden="true" onClick={onClose} />
+-      <div ref={panel} tabIndex={-1} data-shortcut-modal="settings" className={css.panel} role="dialog" aria-modal="true" aria-labelledby={titleId}>
++      <div ref={panel} tabIndex={-1} data-shortcut-modal="settings" data-settings-presentation={active === 'models' ? 'models-compact' : undefined} className={css.panel} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+         {/* The four seats stay direct children of the panel and take their
+             places from its grid: title and header share the first row, the
+             navigation and the active section the second. */}
 @@ -151,15 +151,11 @@
      setCompletedOnboarding(new Set())
    }, [onboardingActive])
@@ -30,6 +39,62 @@ diff --git a/packages/client/ui-settings-general/src/client/SettingsRoot.tsx b/p
          complete: () => { completeOnboardingStep(onboardingStep.id) },
          openSection,
        }, { only: onboardingStep.id })}
+diff --git a/packages/client/ui-settings-general/src/client/SettingsRoot.module.css b/packages/client/ui-settings-general/src/client/SettingsRoot.module.css
+--- a/packages/client/ui-settings-general/src/client/SettingsRoot.module.css
++++ b/packages/client/ui-settings-general/src/client/SettingsRoot.module.css
+@@ -264,6 +264,52 @@
+   overflow-y: auto;
+ }
+
++/* Models is one compact, native Settings presentation. Use the same four
++   seats and scroll owner; never compress forms into the desktop rail's
++   remaining width. Other Settings sections and the existing narrow browser
++   layout keep their original geometry. The section marker comes from the
++   actual registered Settings section id, not localized copy. */
++@media (min-width: 768px) {
++  .panel[data-shortcut-modal='settings'][data-settings-presentation='models-compact'] {
++    grid-template-columns: minmax(0, 1fr) auto;
++    grid-template-rows: auto auto minmax(0, 1fr);
++    grid-template-areas:
++      'title header'
++      'nav nav'
++      'options options';
++    width: 640px;
++    height: min(640px, calc(100vh - 2 * max(24px, var(--dsh-frame-overlay-top, 24px))));
++  }
++
++  .panel[data-shortcut-modal='settings'][data-settings-presentation='models-compact'] > :is(.navTitle, .nav) {
++    border-inline-end: 0;
++  }
++
++  .panel[data-settings-presentation='models-compact'] .nav {
++    padding: 0;
++  }
++
++  .panel[data-settings-presentation='models-compact'] .navList {
++    flex-direction: row;
++    gap: 4px;
++    padding: 6px 24px 12px;
++    overflow-x: auto;
++    overflow-y: hidden;
++    scrollbar-width: thin;
++  }
++
++  .panel[data-settings-presentation='models-compact'] .navCell {
++    flex: 0 0 auto;
++    justify-content: center;
++    min-width: 108px;
++    padding: 0 14px;
++  }
++
++  .panel[data-settings-presentation='models-compact'] .navLabel {
++    flex: none;
++  }
++}
++
+ /* Browsers below 768px use the full-viewport panel and horizontal navigation.
+    Windows and Linux custom captions and macOS native titlebars retain the
+    desktop rail. The selected cell receives initial focus and
 diff --git a/packages/client/ui-settings/src/client/contract/slots.ts b/packages/client/ui-settings/src/client/contract/slots.ts
 --- a/packages/client/ui-settings/src/client/contract/slots.ts
 +++ b/packages/client/ui-settings/src/client/contract/slots.ts

@@ -1,7 +1,7 @@
 {
   "packages/client/ui-settings-general/src/client/SettingsRoot.tsx": [
     "61f06334f490e862320be526dab72ba46ce0f23500140aafe9cf60daa8d31330",
-    "6997ce6207213e7cbf33b8b7724870398175d5831027049d4a013a394f64190f"
+    "a140531ff60fc113e5c969d98f762c277828d8d56712c15e343f7269881ea681"
   ],
   "packages/client/ui-settings/src/client/contract/slots.ts": [
     "d7fcf38251f96d40698695a1166e8a8c3fe5a97f734ed5bd4930cc39e1aa8fb4",
@@ -42,5 +42,9 @@
   "packages/client/ui-settings-account/tests/onboarding.client.spec.tsx": [
     "eed6fb82da98bc0895f3f0baf684ae11c8bb05a519c77ca89c054c981b5a6a8d",
     "82eeba0b8a633cd9932b0013aed72b762f9640bae7b3a1a44d2b02bc3297c7aa"
+  ],
+  "packages/client/ui-settings-general/src/client/SettingsRoot.module.css": [
+    "9c83df7bc6871dcb9c931f52079637df7725e7795a284a72b8cdfc63a08333bf",
+    "620f0ca467d283eb9f29754ba3c9cd4561f314f6e5915956f4504816e4390f68"
   ]
 }

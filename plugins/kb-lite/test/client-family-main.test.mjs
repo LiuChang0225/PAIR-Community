@@ -4,17 +4,18 @@ import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 const code=readFileSync(new URL('../client/index.js',import.meta.url),'utf8')
 function factory(){const w={__ModuleLoader__:{load:m=>{w.run=m.factory}}};vm.runInNewContext(code.replace('  function Review(', '  window.family={mark:typeof FamilyMark==="function"?FamilyMark:null, kind:typeof familyKind==="function"?familyKind:null, version:typeof familyVersion==="function"?familyVersion:null, source:typeof familySourceLabel==="function"?familySourceLabel:null, draftSource:typeof familyCanCompileSource==="function"?familyCanCompileSource:null, cacheMark:typeof familyCacheMark==="function"?familyCacheMark:null, policy:documentPolicy, Markdown:typeof Markdown==="function"?Markdown:null,  graph:typeof familyGraphDoc==="function"?familyGraphDoc:null};\n  function Review('),{window:w,document:{},console,URL,Map,Set,Date,Intl,DOMException});w.run(()=>({Fragment:"Fragment",useState:x=>[x,()=>{}],useMemo:f=>f(),createElement(tag,props,...children){return {tag,props,children}}}));return w.family}
-test('internal PAIR Folio uses a theme-aware original SVG and lowercase lite; preserves home navigation',()=>{
+test('internal PAIR Folio uses a theme-aware original SVG and the localized Knowledge Base title; preserves home navigation',()=>{
   const render=factory().mark,home=()=>{},heading=render({onHome:home})
-  assert.equal(heading.tag,'h1');assert.equal(heading.props['aria-label'],'知识库 Lite')
+  assert.equal(heading.tag,'h1');assert.equal(heading.props['aria-label'],'知识库')
   const button=heading.children[0];assert.equal(button.tag,'button');assert.equal(button.props.onClick,home)
-  const [svg,name,edition]=button.children[0].children
+  assert.equal(button.children[0].children.length,2)
+  const [svg,name]=button.children[0].children
   assert.equal(svg.tag,'svg');assert.equal(svg.props.viewBox,'0 0 32 32');assert.equal(svg.props['aria-hidden'],true)
   assert.equal(svg.props.focusable,'false');assert.equal(svg.children.length,4)
   assert.ok(svg.children.every(path=>path.tag==='path'&&typeof path.props.d==='string'&&path.props.d.length>20))
   assert.ok(svg.children.some(path=>path.props.fill==='currentColor'))
   assert.ok(svg.children.some(path=>path.props.fill?.startsWith('var(--pair-kb-leaf,')))
-  assert.equal(name.children[0],'Pair-KB');assert.equal(edition.children[0],'lite')
+  assert.equal(name.children[0],'知识库')
   assert.match(code,/--pair-kb-leaf:var\(--kb-green,currentColor\)/)
   assert.match(code,/@media\(forced-colors:active\)\{\.kb-family \.fm-mark\{--pair-kb-leaf:currentColor\}/)
   assert.equal(render({}).children[0].tag,'Fragment')
