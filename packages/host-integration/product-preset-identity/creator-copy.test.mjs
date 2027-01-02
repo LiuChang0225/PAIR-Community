@@ -67,7 +67,7 @@ test('actual maintained preset composition brands Creator and draft prompts as P
     for(const key of Object.keys(oldEntry).filter(x=>!x.startsWith('createPrompt.')))
       assert.equal(newEntry[key],oldEntry[key],lang+' unchanged '+key)
   }
-  assert.equal(rows.length,9)
+  assert.equal(rows.length,10)
   assert(rows.some(row=>row.target===guide)&&rows.some(row=>row.target===entry))
   // The existing mechanism still uses the same Creator preset and append
   // semantics; these are copy changes, not actions executed by this test.

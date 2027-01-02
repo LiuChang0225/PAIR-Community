@@ -35,7 +35,7 @@ test('native source composition brands the running app in plugin restart, interr
       assert.equal(after[key],changed?before[key].replace(beforeBrand(key),'PAIR'):before[key],lang+' '+key)
     }
   }
-  assert.equal(rows.length,9)
+  assert.equal(rows.length,10)
   assert(rows.some(row=>row.target===locale))
   assert.equal(current.INSTALL_GIT_EXAMPLE,stock.INSTALL_GIT_EXAMPLE)
   assert.equal(current.INSTALL_PATH_EXAMPLE,stock.INSTALL_PATH_EXAMPLE)

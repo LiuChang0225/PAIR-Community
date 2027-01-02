@@ -47,6 +47,11 @@
       "upstreamBefore": "8c178dfdc9adb6c23af4b8897e89b7e518d5f0bd33baa2dc26f101d5fa3a44df",
       "sha256": "4c8951360f0bca835a6c06630d4331188a03ade2757cd1bcf5d61116197f240d"
     },
+    "packages/client/ui-sidebar-documentpreview/src/client/office/locales.ts": {
+      "source": "src/packages/client/ui-sidebar-documentpreview/src/client/office/locales.ts",
+      "upstreamBefore": "3c9b8d45fb05b3daa028f32b1cf5a6798935095b1278b490ff2126462a532484",
+      "sha256": "40eff32817b92ed06c1e46591fd24eb7098f908d93946ef07338124bf68635cc"
+    },
     "packages/context/harness-dev-context/src/index.ts": {
       "source": "src/packages/context/harness-dev-context/src/index.ts",
       "upstreamBefore": "3211b69e828cad6a7546de94b63b6ff7a35acf8385a88553623c192eef9d49b6",
