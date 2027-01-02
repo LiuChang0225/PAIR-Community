@@ -45,7 +45,7 @@ export async function stageIntegratedCanonicalSource({root,upstream,bindings}){
   assert.deepEqual(patches,bundle==='base'?'./cordis.patch.yml':['./cordis.patch.yml','./cua.patch.yml','./presets/standard.patch.yml','./presets/chat.patch.yml','./presets/ptc.patch.yml','./presets/minimal.patch.yml','./presets/cordis.patch.yml'])
   writeFileSync(join(dir,'cordis.patch.yml'),bindCanonicalNativeSourceRows(bundle==='base'?plan.basePatch:models.webAppRows.toString(),bindings[bundle]),{flag:'wx'})
   for(const p of (Array.isArray(patches)?patches:[patches]).slice(1)){const dest=join(dir,p);mkdirSync(dirname(dest),{recursive:true});writeFileSync(dest,readFileSync(join(stock,p)),{flag:'wx'})}
-  writeFileSync(join(dir,'package.json'),JSON.stringify({name,version:'0.1.0-alpha.3',private:true,dsh:{bundle:{patch:patches}}}),{flag:'wx'})
+  writeFileSync(join(dir,'package.json'),JSON.stringify({name,version:'0.1.0-alpha.4',private:true,dsh:{bundle:{patch:patches}}}),{flag:'wx'})
  }
  // The two source host bundles replace the template seats only. Never add them
  // as business package dependencies or change any of the six native install refs.
@@ -98,7 +98,7 @@ export async function prepareIntegratedCanonicalAnchor({product,upstream,stage,b
  for(const name of ['agent-factory','session-metadata']) {
   const p=join(nm,'@pair',name);mkdirSync(p)
   const source=name==='agent-factory'?join(sourceRoot,'packages/agent-factory/factory/package.json'):join(sourceRoot,'packages/host-integration/session-metadata/package.json')
-  const descriptor=json(source);if(name==='agent-factory')descriptor.version='0.1.0-alpha.3'
+  const descriptor=json(source);if(name==='agent-factory')descriptor.version='0.1.0-alpha.4'
   writeFileSync(join(p,'package.json'),JSON.stringify(descriptor,null,2)+'\n',{flag:'wx'})
   for(const file of name==='agent-factory'?['index.mjs']:['index.mjs','product-persistence.mjs','product-domain.mjs'])symlinkSync(realpathSync(join(stage,name==='agent-factory'?'factory-v5-final':'native',file)),join(p,file))
  }

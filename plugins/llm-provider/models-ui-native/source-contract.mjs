@@ -39,7 +39,7 @@ export function readNativeModelsSources(){
  const manifest=json(physical(packageRoot,'package.json'))
  const origin=json(physical(repoRoot,'vendor/dsh-origin.json'))
  assert.equal(lock.schema,1);assert.equal(lock.upstream.commit,origin.commit);assert.equal(lock.upstream.tree,origin.tree)
- assert.equal(manifest.name,modelsUiName);assert.equal(manifest.version,'0.4.0-alpha.22')
+ assert.equal(manifest.name,modelsUiName);assert.equal(manifest.version,'0.4.0-alpha.23')
  assert.equal(lock.pair.approvedUiVersion,manifest.version);assert.equal(lock.canonical.version,canonicalLock.canonicalVersion)
  assert.equal(lock.canonical.name,backendName);assert.equal(lock.canonical.archiveSha256,canonicalLock.archive.sha256)
  assert.deepEqual(lock.canonical.wireSha256,{providerAccount:canonicalLock.output['provider-account-wire.mjs'],azureSetup:canonicalLock.output['azure-setup-wire.mjs']})

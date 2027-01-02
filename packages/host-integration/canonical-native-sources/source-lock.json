@@ -480,7 +480,7 @@
       "target": "packages/api/session-controller/src/text-command.ts",
       "before": null,
       "source": "packages/host-integration/session-controller-native/src/text-command.ts",
-      "after": "4230be1b60b5d596ecf4f92d84c62899ebdce06ff846b8d172383d52af04e8f5",
+      "after": "c25c96e8339b8b58d641147e9277cbad8e715cceb9efa42d8dd43fbda175e0bf",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",
@@ -1166,7 +1166,7 @@
       "target": "packages/client/ui-conversation/src/client/skeleton/InputBar.tsx",
       "before": "abb672d846cf0c64fed337b2af77be8bb3e1c2fb4214863fe923978a1b7eddbc",
       "source": "packages/host-integration/session-ui-native/src/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx",
-      "after": "2c32d060872936d2a0f774352ff8efbe001a6d1c2f6c792f513d4191fb3fe692",
+      "after": "6fb11773d7ea2a40c732176c4e5cf12baa2f163c7a5ca8c40d601a31edeef7f9",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "native browser",
@@ -2833,6 +2833,39 @@
         "acceptedLane": "RC5-native-sdk-read",
         "owner": "@deepseek-ai/dsh-tool-fs",
         "profileSourceSelection": "maintained native read registration: transport marker on exact definition, ordinary native ToolRuntime unchanged"
+      }
+    },
+    {
+      "target": "packages/client/ui-session/src/client/index.ts",
+      "before": "51c7aef6aca17b62bb88b59657c21372608c4c9827a4d47d27fcce92f0ea2e3c",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/client/ui-session/src/client/index.ts",
+      "after": "8f4f398edfbdcbfdee77796e84c7a377b1614ff637a2a832e0f8120a626d6557",
+      "origin": {
+        "acceptedLane": "canonical",
+        "owner": "@deepseek-ai/dsh-client-ui-session",
+        "profileSourceSelection": "PAIR component kit immediate native permission read"
+      }
+    },
+    {
+      "target": "packages/guard/repeat-tool-reminder/src/index.ts",
+      "before": "7023c47f69c1f1bcfaae307629cab04a0a93928e1ca8a17b33f41969a9c697ed",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/guard/repeat-tool-reminder/src/index.ts",
+      "after": "89c08e67b49e85a7db2595e500a45d5887c123863386b20a2a41f872083234b9",
+      "origin": {
+        "acceptedLane": "canonical",
+        "owner": "@deepseek-ai/dsh-repeat-tool-reminder",
+        "profileSourceSelection": "Use existing checked message subpath and explicit runtime peer owner"
+      }
+    },
+    {
+      "target": "packages/guard/repeat-tool-reminder/package.json",
+      "before": "827b9627c9874978d6d412df46788d27c7842789121601795bf674e6d526a51c",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/guard/repeat-tool-reminder/package.json",
+      "after": "8e46efa3b4c755a58e3ebad862107bfa25b35a0842a20a1b0c983d5d4c71bf30",
+      "origin": {
+        "acceptedLane": "canonical",
+        "owner": "@deepseek-ai/dsh-repeat-tool-reminder",
+        "profileSourceSelection": "Use existing checked message subpath and explicit runtime peer owner"
       }
     }
   ],

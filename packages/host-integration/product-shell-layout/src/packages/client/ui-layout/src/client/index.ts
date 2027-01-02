@@ -3,6 +3,7 @@
  * panel. The Session Controller owns Session selection.
  * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
+import type { ComponentType, ComponentPropsWithRef } from 'react'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -27,6 +28,16 @@ import { ThemePresenter } from './theme-presenter.ts'
 export { LayoutController } from './service.ts'
 export type { ILayout, MainPanelId, PanelInfo } from './service.ts'
 
+/** Native Tooltip passes anchor props to this actual button; renderers must forward them unchanged. */
+export type PairIdleSendProps = Pick<ComponentPropsWithRef<'button'>,
+  'type' | 'disabled' | 'aria-label' | 'aria-busy' | 'aria-describedby' | 'ref'
+  | 'onMouseDown' | 'onClick' | 'onPointerEnter' | 'onPointerLeave' | 'onPointerDown' | 'onFocus' | 'onBlur'>
+  & { readonly dark: boolean }
+export interface PairComponentKitV1 {
+  readonly version: 1
+  readonly idleSend?: ComponentType<PairIdleSendProps>
+}
+
 /** PAIR presentation-only registration. The ordinary layout/slot/session owners
  * never change when a design is selected. Plugins register via their own effect. */
 export interface PairAppearanceRecipe {
@@ -36,6 +47,7 @@ export interface PairAppearanceRecipe {
   readonly tokens: ThemeTokenOverrides
   readonly navigation: 'column' | 'drawer'
   readonly canvasInset: number
+  readonly kit?: PairComponentKitV1
 }
 export interface PairAppearanceSnapshot {
   readonly active: PairAppearanceRecipe
@@ -44,6 +56,7 @@ export interface PairAppearanceSnapshot {
   readonly unavailable: boolean
 }
 export interface PairAppearance extends HostObservable<PairAppearanceSnapshot> {
+  readonly componentContract: 1
   register(recipe: PairAppearanceRecipe): () => void
   select(id: string): void
 }
@@ -74,11 +87,18 @@ function freezeRecipe(recipe: PairAppearanceRecipe): PairAppearanceRecipe {
     }
     tokens[name] = Object.freeze({ light: value.light, dark: value.dark })
   }
-  return Object.freeze({ ...recipe, tokens: Object.freeze(tokens) })
+  const kit = recipe.kit
+  if (kit !== undefined && (recipe.id === DEFAULT_DESIGN || kit === null || typeof kit !== 'object'
+    || Array.isArray(kit) || kit.version !== 1 || Object.keys(kit).some(key => !['version', 'idleSend'].includes(key))
+    || (kit.idleSend !== undefined && typeof kit.idleSend !== 'function'))) {
+    throw new TypeError('Invalid PAIR appearance component kit')
+  }
+  return Object.freeze({ ...recipe, tokens: Object.freeze(tokens), ...(kit === undefined ? {} : { kit: Object.freeze({ ...kit }) }) })
 }
 
 /** One selected layer above stock semantic tokens, not a second ThemeRuntime. */
 class AppearanceRegistry implements PairAppearance {
+  readonly componentContract = 1 as const
   private readonly recipes = new Map<string, PairAppearanceRecipe>()
   private readonly listeners = new Set<() => void>()
   private readonly body = typeof document === 'undefined' ? undefined : document.body
@@ -194,6 +214,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface GlobalStandardProps {
     /** Subscribe to the selected main panel independently of parent renders. */
     usePanelInfo: UsePanelInfo
+    /** Read-only presentation source; the existing layout service remains the sole registration owner. */
+    pairAppearance?: HostObservable<PairAppearanceSnapshot>
   }
 
   interface SlotMap {
@@ -346,7 +368,7 @@ export function apply(ctx: ClientContext): void {
     const appearance = new AppearanceRegistry(ctx.theme, savedAppearance.getSnapshot(), id => savedAppearance.set(id))
     const layout = Object.assign(new LayoutController(instance.actions, id =>
       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo), { appearance })
-    const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
+    const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo }, props: { pairAppearance: appearance } })
     const disposeService = ctx.reflect.provide('layout', layout)
     const disposeRegistration = ctx.slots.register({
       name: 'root',

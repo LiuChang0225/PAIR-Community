@@ -6,7 +6,7 @@ import type {ToolDefinition} from '@deepseek-ai/dsh-tools'
 import type {SessionId} from '@deepseek-ai/dsh-session'
 import type {BoundTextMembership} from '@deepseek-ai/dsh-workspace/native-text-admission'
 import type {EngineBinding} from '@pair/session-authority'
-import type {FixtureRoute} from './engine-types/engine.mjs'
+import type {FixtureRoute,SDKToolAuthority,HostProductCatalogueAdmission,HostProductRouteAdmission,HostProductSelection,HostProductRouteFacts} from './engine-types/engine.mjs'
 import type {TextOutcome} from './engine-types/host-native-text-turn.mjs'
 import type {BoundApprovalAudit,BoundApprovalSeat} from './engine-types/native-fixture-tool-turn.mjs'
 export type {BoundApprovalSeat} from './engine-types/native-fixture-tool-turn.mjs'
@@ -21,15 +21,16 @@ export interface TextFixturePlan {
  readonly nativeToolPolicy?:Readonly<{origin:object;eligible:(definition:ToolDefinition)=>boolean}>
  readonly toolFixture?:Readonly<{kind:'native-read-fixture';requiresApproval?:true;observeResultDispatch(input:{attemptId:string;callId:string}):Promise<Readonly<{attemptId:string;callId:string;hasAnswer:true}>|undefined>}>
 }
-export interface PreviewLease {
- readonly kind?:'host-product'
- readonly workspaceId?:string
- readonly cwd?:string
- paths?():Readonly<{workspace:string;baseDirectory:string}>
- prepareState?(resume:boolean,signal?:AbortSignal):Promise<void>
- infer?(request:Request,signal?:AbortSignal):Promise<Response>
- assertNativeSession?(signal?:AbortSignal):Promise<void>
- readonly route:Readonly<{provider:string;model:string;wireModel:string;wireApi:'openai-completions'|'openai-responses'|'host-native';baseUrl:string;revision:string;generalText?:true}>
+interface PreviewRouteFacts {
+ readonly provider:string
+ readonly model:string
+ readonly wireModel:string
+ readonly baseUrl:string
+ readonly revision:string
+ readonly generalText?:true
+}
+interface PreviewLeaseCommon {
+ readonly route:Readonly<PreviewRouteFacts>
  readonly contractVersion?:3
  readonly sdkSessionId:string
  readonly hostSessionId:SessionId
@@ -38,9 +39,28 @@ export interface PreviewLease {
  assertCurrent(signal?:AbortSignal):Promise<void>
  assertCurrentNow(signal?:AbortSignal):void
  assertUsable(signal?:AbortSignal):Promise<void>
- getBearerToken(invocation:{providerName:string;sessionId:string},signal?:AbortSignal):Promise<string>
  close():void
 }
+export interface LegacyPreviewLease extends PreviewLeaseCommon {
+ readonly kind?:never
+ paths?:never
+ readonly route:Readonly<PreviewRouteFacts&{wireApi:'openai-completions'|'openai-responses'}>
+ getBearerToken(invocation:{providerName:string;sessionId:string},signal?:AbortSignal):Promise<string>
+}
+export interface HostNativePreviewLease extends PreviewLeaseCommon {
+ readonly kind:'host-product'
+ readonly workspaceId:string
+ readonly cwd:string
+ readonly route:Readonly<PreviewRouteFacts&{wireApi:'host-native';generalText:true}>
+ readonly contractVersion:3
+ paths():Readonly<{workspace:string;baseDirectory:string}>
+ prepareState(resume:boolean,signal?:AbortSignal):Promise<void>
+ infer(request:Request,signal:AbortSignal,toolAuthority?:SDKToolAuthority):Promise<Response>
+ assertNativeSession(signal?:AbortSignal):Promise<void>
+ beginNativeRequest(signal?:AbortSignal):()=>void
+ getBearerToken?:never
+}
+export type PreviewLease=LegacyPreviewLease|HostNativePreviewLease
 export interface PreviewService {
  readonly kind?:'host-product'
  readonly qualification?:'provider-native-system-tool-errors'
@@ -63,6 +83,8 @@ export type NativeTextAgent=Agent&{readonly textTurn?:AwaitedTextTurn}
 
 /** Existing native service methods used at the SessionController ingress. */
 export interface NativeAgentFactoryContract {
+ qualifyHostProductCatalogue(signal?:AbortSignal):Promise<HostProductCatalogueAdmission>
+ qualifyHostProductRoute(request:HostProductSelection,route:HostProductRouteFacts,signal?:AbortSignal):Promise<HostProductRouteAdmission>
  qualifyTextStart<T>(ownerCtx:Context,kind:'create'|'resume',id:SessionId,binding:EngineBinding,plan:TextFixturePlan,invoke:()=>Promise<T>):Promise<T>
  qualifyProviderPreviewStart<T>(ownerCtx:Context,kind:'create'|'resume',id:SessionId,binding:EngineBinding,lease:PreviewLease,paths:{baseDirectory:string;workspace:string},invoke:()=>Promise<T>):Promise<T>
 }

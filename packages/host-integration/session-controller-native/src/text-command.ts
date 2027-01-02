@@ -204,7 +204,13 @@ export class TextCommands {
     const source=previewServiceOf(this.ctx),caller=previewServiceOf(ctx)
     if(!source||!caller||original(source)!==original(caller)||original(ctx.sessionPersistence)!==original(owner)||
        original(ctx.workspaceRegistry)!==original(this.ctx.workspaceRegistry)||!policy)return refuse('PAIR_SDK_PREVIEW_OWNER_REQUIRED')
+    // Product discovery may read Provider metadata, but only the existing
+    // native Factory can qualify use of the optional kernel on this host.
+    const factory=policy.kind==='host-product'?nativeFactoryOf(ctx):undefined
+    if(factory&&typeof factory.qualifyHostProductCatalogue!=='function')return refuse('PAIR_TEXT_FACTORY_UNAVAILABLE')
+    const hostAdmission=await factory?.qualifyHostProductCatalogue(signal)
     const selection=generalLane(lane)?await source.discover(signal,3):await source.discover(signal)
+    hostAdmission?.assertCurrent(signal)
     authorize(ctx);signal.throwIfAborted()
     const now=previewServiceOf(this.ctx),nowCaller=previewServiceOf(ctx)
     if(!now||!nowCaller||original(now)!==original(source)||original(nowCaller)!==original(source)||

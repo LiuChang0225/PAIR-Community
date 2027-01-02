@@ -4,7 +4,7 @@
  * @see [Shell and standard props](../../../README.md#shell-and-standard-props)
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import clsx from 'clsx'
 import {
@@ -34,6 +34,9 @@ import { ContextMeter } from './ContextMeter.tsx'
 import { observeControlRow } from './control-row-layout.ts'
 import css from './InputBar.module.css'
 
+const noAppearance = () => undefined
+const noAppearanceSubscribe = () => () => {}
+
 export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 
 export const InputBar = memo(function InputBar({
@@ -41,7 +44,7 @@ export const InputBar = memo(function InputBar({
   retryFileUpload, registerFileIntake,
   toggleCommandMenu, stop, retry, resumeQueue, t,
   renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-  useAccess, useMobile, useDocumentPortal,
+  useAccess, checkAccessNow, useMobile, useDocumentPortal, pairAppearance, useTheme,
   useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
@@ -52,6 +55,9 @@ export const InputBar = memo(function InputBar({
   const stopKeys = useStopShortcut(keys => keys)
   const mobile = useMobile()
   const Portal = useDocumentPortal()
+  const appearance = useSyncExternalStore(pairAppearance?.subscribe ?? noAppearanceSubscribe,
+    pairAppearance?.getSnapshot ?? noAppearance)
+  const dark = useTheme(snapshot => snapshot.active.colorScheme === 'dark')
   // A page whose access snapshot excludes prompting, stopping, or uploading to this Session is offered
   // no Send, no Stop, or no file intake rather than a disabled control. `useAccess` is undefined only
   // without a Session, where the bar is an inert placeholder with no keyboard, stop, or file intake.
@@ -417,6 +423,26 @@ export const InputBar = memo(function InputBar({
     if (!empty && !disabled && !machineBusy && !uploadsPending) keyboard.submit(primarySubmitMode, 'click')
   }
 
+  // The appearance contributes only the idle send presentation. Its callback
+  // is valid for exactly the committed owner render, input and selected recipe,
+  // and the original primary action remains the sole submission entry.
+  const IdleSend = !running && !machineBusy && !primaryStops && !primaryContinues && !textTurn
+    && !activity && variant === 'composer' && live && sessionId !== undefined && checkAccessNow !== undefined
+    ? appearance?.active.kit?.idleSend : undefined
+  const idleSendRef = useRef<object | undefined>(undefined)
+  const ownerRender = {}
+  useLayoutEffect(() => {
+    idleSendRef.current = ownerRender
+    return () => { if (idleSendRef.current === ownerRender) idleSendRef.current = undefined }
+  })
+  const onKitPrimary = (): void => {
+    if (IdleSend === undefined || idleSendRef.current !== ownerRender || sendDenied || primaryDisabled
+      || pairAppearance?.getSnapshot().active !== appearance?.active || keyboard?.snapshot !== input
+      || checkAccessNow?.('session/prompt') !== true) return
+    idleSendRef.current = undefined
+    onPrimary()
+  }
+
   // Claim ghost hint: rendered by CSS as generated content after the last
   // paragraph while the claim's args are blank (a hint implies a single-line
   // token draft). The translated per-command hint wins over the claim's own.
@@ -598,7 +624,8 @@ export const InputBar = memo(function InputBar({
             )}
             {(primaryStops ? cancelDenied : sendDenied) ? null : (
               <Tooltip label={primaryStops ? t('input.stop') : primaryLabel} shortcutKeys={primaryStops ? stopKeys : undefined} side="top" delayMs={500} disabled={primaryDisabled} portal>
-                <button
+                {IdleSend !== undefined ? <IdleSend dark={dark} type="button" aria-label={primaryLabel} aria-busy={false}
+                  disabled={primaryDisabled} onMouseDown={keepFocus} onClick={onKitPrimary} /> : <button
                   type="button"
                   className={css.primary}
                   aria-label={primaryLabel}
@@ -624,7 +651,7 @@ export const InputBar = memo(function InputBar({
                       <path d="M8.3125 0.980183C8.66767 1.0531 8.97902 1.20418 9.2627 1.43233C9.48724 1.61297 9.73029 1.85793 9.97949 2.10714L14.707 6.83468L13.293 8.24874L9 3.95577V15.0417H7V3.95577L2.70703 8.24874L1.29297 6.83468L6.02051 2.10714C6.26971 1.85793 6.51277 1.61297 6.7373 1.43233C6.97662 1.23986 7.28445 1.04402 7.6875 0.980183C7.8973 0.947006 8.1031 0.95516 8.3125 0.980183Z" fill="currentColor" />
                     </svg>
                   )}
-                </button>
+                </button>}
               </Tooltip>
             )}
           </div>

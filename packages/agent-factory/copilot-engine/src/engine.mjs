@@ -9,6 +9,7 @@ export const engineIdentity = Object.freeze({
   engineId: 'copilot-sdk', engineContractVersion: 1, sdkVersion: '2.0.16', runtimeVersion: '1.0.129', runtimeProtocol:4,
 });
 const opaque = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/u.test(value);
+const providerId=value=>typeof value==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/u.test(value);
 const internalBaseUrl='https://pair.invalid/v1',internalAlias='pair-model',internalChatUrl=internalBaseUrl+'/chat/completions';
 const supportedApis = new Map([['openai-responses','responses'], ['openai-completions','completions']]);
 const readTool = 'pair_read_fixture';
@@ -20,15 +21,15 @@ function requireBinding(route, binding) {
       route?.sessionId !== binding.sessionId || route?.routeId !== binding.routeId ||
       route.revision !== binding.routeRevision ||
       route.model?.id !== binding.modelId || !(supportedApis.has(route.api)||route.hostInference===true&&route.api==='host-native') ||
-      !opaque(route.provider) || (binding.engineContractVersion>=3?(typeof route.model.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(route.model.id)):!opaque(route.model.id)) ||
+      !(route.hostInference===true?providerId(route.provider):opaque(route.provider)) || (binding.engineContractVersion>=3?(typeof route.model.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(route.model.id)):!opaque(route.model.id)) ||
       typeof route.model.wireModel !== 'string' || !route.model.wireModel ||
-      typeof route.getBearerToken !== 'function' || typeof route.assertCurrent !== 'function') {
+      (route.hostInference===true?'getBearerToken' in route:typeof route.getBearerToken !== 'function') || typeof route.assertCurrent !== 'function') {
     throw new Error('C1_ROUTE_BINDING_REQUIRED');
   }
   if(binding.engineContractVersion>=2){
     if(route.preview!==true||binding.routeRef?.provider!==route.provider||binding.routeRef.model!==route.model.id||
        binding.routeRef.wireApi!==route.api||binding.routeRef.revision!==route.revision||
-       typeof route.assertCurrentNow!=='function'||(route.hostInference===true?(binding.engineContractVersion!==8||route.api!=='host-native'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/u.test(route.provider)):route.provider!=='opencode-go')||
+       typeof route.assertCurrentNow!=='function'||(route.hostInference===true?(binding.engineContractVersion!==8||route.api!=='host-native'||!providerId(route.provider)):route.provider!=='opencode-go')||
        (binding.engineContractVersion===2?(route.api!=='openai-completions'||route.generalText!==undefined):route.generalText!==true)||(([4,7,8].includes(binding.engineContractVersion))!==(route.nativeTools===true)))
       throw Error('PAIR_SDK_PREVIEW_BINDING_INVALID')
   }else if(route.preview!==undefined||route.generalText!==undefined||route.nativeTools!==undefined)throw Error('PAIR_SDK_PREVIEW_BINDING_INVALID')
@@ -88,7 +89,7 @@ export function bindHostFixtureRuntime(lookup) {
 export async function openHostProductEngine(options,{lookupRuntime,lookupRoute,lease}){
   const routeOwner=lookupRoute(),runtime=bindHostFixtureRuntime(lookupRuntime)
   if(!routeOwner||routeOwner.kind!=='host-product'||lease?.kind!=='host-product'||!routeOwner.owns(lease)||
-     typeof lease.paths!=='function'||typeof lease.prepareState!=='function'||typeof lease.infer!=='function'||options.binding.engineContractVersion!==8||options.route.hostInference!==true||options.route.api!=='host-native'||
+     'getBearerToken' in lease||typeof lease.paths!=='function'||typeof lease.prepareState!=='function'||typeof lease.infer!=='function'||options.binding.engineContractVersion!==8||options.route.hostInference!==true||options.route.api!=='host-native'||
      lease.hostSessionId!==options.binding.sessionId||lease.sdkSessionId!==options.binding.sdkSessionId||lease.route.revision!==options.binding.routeRevision)
     throw Error('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
   const check=signal=>{
@@ -121,6 +122,7 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
   const nativeDeclarations=strictTool&&typeof hostTool.declarations==='function';
   if([4,7,8].includes(binding.engineContractVersion)&&!nativeDeclarations)throw Error('PAIR_SDK_NATIVE_TOOLS_REQUIRED');
   if([7,8].includes(binding.engineContractVersion)&&(typeof hostTool?.postToolContext!=='function'||typeof hostTool?.beforeModelRequest!=='function'))throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED');
+  if(product&&typeof hostTool?.currentModelStep!=='function')throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED');
   if ((!textOnly&&!strictTool)&&(typeof hostTool?.authorize !== 'function' || typeof hostTool?.read !== 'function'))
     throw new Error('C1_HOST_TOOL_REQUIRED');
   if (typeof baseDirectory !== 'string' || typeof workspace !== 'string' ||
@@ -157,19 +159,35 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
   const handler=product?new(class extends CopilotRequestHandler{
     async sendRequest(request,ctx){
       if(ctx.transport!=='http'||ctx.sessionId!==binding.sdkSessionId||request.method!=='POST'||request.url!==internalChatUrl||ctx.url!==internalChatUrl)throw Error('PAIR_SDK_PRODUCT_TRANSPORT_UNQUALIFIED');
-      ctx.signal?.throwIfAborted();const turn=await beforeModelHandoff();ctx.signal?.throwIfAborted();
-      const signal=AbortSignal.any([boundSignal,turn.signal,ctx.signal]);
-      const witness=turn.modelStepWitness;
-      if(!witness||!Number.isSafeInteger(witness.step)||witness.step<1||
-         witness.step!==(turn.modelRequestStep??0)+1)throw Error('PAIR_SDK_PRODUCT_DUPLICATE_REQUEST');
-      const declarations=hostTool.declarations();
-      if(!Array.isArray(declarations)||!Object.isFrozen(declarations))throw Error('PAIR_SDK_NATIVE_TOOL_DECLARATIONS_REQUIRED');
-      // A text-only route remains one model request per turn. Native tools
-      // may authorize only the next exact step after its durable result.
-      if(!declarations.length&&witness.step!==1)throw Error('PAIR_SDK_PRODUCT_DUPLICATE_REQUEST');
-      turn.modelRequestStep=witness.step;
-      const authority=declarations.length?Object.freeze({declarations,assertHistory:witness.assertHistory}):undefined;
-      const response=await admission.infer(request,signal,authority);await afterModelHandoff(turn);signal.throwIfAborted();return response;
+      ctx.signal?.throwIfAborted()
+      const turn=active
+      if(!turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED')
+      const signal=AbortSignal.any([boundSignal,turn.signal,ctx.signal])
+      try{
+        // The native ToolRuntime already owns a.step. Read it without
+        // observing/committing a receipt, then synchronously spend the one
+        // transport slot before awaiting SDK callbacks or native evidence.
+        const step=hostTool.currentModelStep(signal)
+        if(!Number.isSafeInteger(step)||step<1||step!==(turn.modelRequestStep??0)+1)
+          throw Error('PAIR_SDK_PRODUCT_DUPLICATE_REQUEST')
+        turn.modelRequestStep=step
+        const admitted=await beforeModelHandoff()
+        signal.throwIfAborted()
+        const witness=turn.modelStepWitness
+        if(admitted!==turn||active!==turn||!witness||witness.step!==step||typeof witness.assertCurrent!=='function')
+          throw Error('PAIR_SDK_PRODUCT_DUPLICATE_REQUEST')
+        const declarations=hostTool.declarations()
+        if(!Array.isArray(declarations)||!Object.isFrozen(declarations))throw Error('PAIR_SDK_NATIVE_TOOL_DECLARATIONS_REQUIRED')
+        // Only a completed authorized native tool step advances a.step.
+        if(!declarations.length&&step!==1)throw Error('PAIR_SDK_PRODUCT_DUPLICATE_REQUEST')
+        const authority=declarations.length?Object.freeze({declarations,assertHistory:witness.assertHistory}):undefined
+        const response=await admission.infer(request,signal,authority)
+        await afterModelHandoff(turn);signal.throwIfAborted();return response
+      }catch(error){
+        // Abort admission synchronously; do not await abort within its
+        // own awaited SDK transport callback, and never recycle a spent step.
+        void abort().catch(()=>{});throw error
+      }
     }
     async openWebSocket(){throw Error('PAIR_SDK_PRODUCT_TRANSPORT_UNQUALIFIED')}
   })():undefined;
@@ -225,7 +243,18 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
     // Provider credential issuance may await. Recheck the same live native
     // approval seat and declarations before returning authorization to SDK.
     if([7,8].includes(binding.engineContractVersion)){
-      try{if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED');await hostTool.beforeModelRequest(turn.signal);turn.signal.throwIfAborted();if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED');route.assertCurrentNow?.(binding,turn.signal)}
+      try{
+        if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED')
+        if(product){
+          const witness=turn.modelStepWitness
+          if(!witness||witness.step!==turn.modelRequestStep||typeof witness.assertCurrent!=='function')
+            throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED')
+          witness.assertCurrent(turn.signal)
+        }else await hostTool.beforeModelRequest(turn.signal)
+        turn.signal.throwIfAborted()
+        if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED')
+        route.assertCurrentNow?.(binding,turn.signal)
+      }
       catch(error){void abort().catch(()=>{});throw error}
     }
   };

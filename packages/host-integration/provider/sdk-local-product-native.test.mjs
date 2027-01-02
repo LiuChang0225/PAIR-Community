@@ -41,6 +41,8 @@ const config=api=>({sdkHostProductText:true,providers:{
   'qwen-bailian':{api:'openai-completions',apiKeyEnv:ref,baseURL:endpoint,...process.argv[2]==='completions-catalogue'?{headers:{'x-test':'synthetic'}}:{},models:[modelConfig('local-sdk-text-test'),modelConfig('local-sdk-text-alt')]},
   'opencode-go':{api:'openai-responses',apiKeyEnv:ref,baseURL:endpoint,models:[modelConfig('local-sdk-text-test')]}
 }})
+const catalogueOnly=process.env.PAIR_PROVIDER_CATALOGUE_ONLY==='1'
+const providerEntry=catalogueOnly?'pair-local-provider-alt':'llm-pi-ai'
 const choices=[{provider:'qwen-bailian',model:'local-sdk-text-test'},{provider:'qwen-bailian',model:'local-sdk-text-alt'},{provider:'opencode-go',model:'local-sdk-text-test'}]
 
 async function boot(){
@@ -90,7 +92,7 @@ async function stage(){
  await writeFile(join(c,'package.json'),JSON.stringify({name:core,version:'1.0.0',dsh:{bundle:{patch:'./cordis.patch.yml'}}}))
  await writeCore('openai-completions')
  const deps={'@deepseek-ai/dsh-tool-fs':'0.4.0-rc.1',[core]:'1.0.0',[providerName]:pkg.version,'@pair/session-metadata':'0.1.0','@pair/session-authority':'0.1.0','@pair/agent-factory':'0.1.0-alpha.2','@deepseek-ai/dsh-api-session-controller':'0.4.0-rc.1','@deepseek-ai/dsh-session-store':'0.4.0-rc.1','@pair/copilot-kernel-runtime':'0.1.0-alpha.2'}
- await writeFile(join(dir,'package.json'),JSON.stringify({name:'local-sdk-product-owner',private:true,dependencies:deps,dsh:{profile:{bundles:[core,'@pair/copilot-kernel-runtime']}}}))
+ await writeFile(join(dir,'package.json'),JSON.stringify({name:'local-sdk-product-owner',private:true,dependencies:deps,dsh:{profile:{bundles:catalogueOnly?[core]:[core,'@pair/copilot-kernel-runtime']}}}))
  await writeFile(join(dir,'cordis.patch.yml'),'[]\n')
 }
 async function writeCore(api,optIn=true){
@@ -131,7 +133,7 @@ async function writeCore(api,optIn=true){
   {id:'storage-json',name:'@deepseek-ai/dsh-storage-json',config:{root:join(dsh,'storages')}},
   {id:'storage-domain',name:'@pair/session-metadata/product-domain',config:{backend:'json'}},
   {id:'workspace',name:'@deepseek-ai/dsh-workspace'},
-  {id:'llm-pi-ai',name:providerName+'/native-dsh',config:{...config(api),sdkHostProductText:optIn}},
+  {id:providerEntry,name:providerName+'/native-dsh',config:{...config(api),sdkHostProductText:optIn}},
  ]
  await writeFile(join(modules,core,'cordis.patch.yml'),JSON.stringify([{insert:rows}]))
 }
@@ -154,7 +156,10 @@ async function activate(){
 async function legacy(ctx){
  assert.equal(ctx.get('pairNativeSessionHost').generation,4)
  assert.equal(routeOf(ctx).kind,'host-product')
- await assert.rejects(routeOf(ctx).discover(),/PAIR_SDK_LOCAL_PRODUCT_V5_REQUIRED/)
+ assert.deepEqual(await routeOf(ctx).discover(),{kind:'host-product',models:choices,tools:false})
+ if(catalogueOnly){assert.equal(ctx.get('pairCopilotRuntime'),undefined);const rows=ctx.llm.listConfigurableProviders().filter(r=>choices.some(c=>c.provider===r.provider));assert.equal(rows.length,2);assert(rows.every(r=>r.settingsNs===providerEntry))}
+ const peer=ctx.connection.createPeer({principal:{kind:'owner'}})
+ try{await assert.rejects(ctx.typertGateway.invoke({namespace:'session',method:'discoverProviderPreviewText',args:{request:{}},peer}),/PAIR_TEXT_OWNER_UNAVAILABLE/)}finally{await peer.dispose()}
  const work=join(root,'workspace');await mkdir(work)
  const workspace=await ctx.workspaceRegistry.create(work),id=syntheticId()
  const writer=await ctx.sessionPersistence.create(buildSessionHeader(id))
@@ -163,7 +168,7 @@ async function legacy(ctx){
  const snapshot=await ctx.sessionPersistence.stat(id)
  assert(snapshot.location.path.endsWith('.jsonl.zstd'))
  await writeFile(join(root,'legacy.json'),JSON.stringify({id,path:snapshot.location.path,digest:sha(await readFile(snapshot.location.path)),workspaceId:workspace.id}))
- console.log('PAIR_LOCAL_SDK_V4: ordinary owner retained, SDK product lease refused')
+ console.log('PAIR_LOCAL_SDK_V4: ordinary owner retained, provider metadata visible, SDK product discovery refused')
 }
 async function versioned(ctx,api,mode){
  assert.equal(ctx.get('pairNativeSessionHost').generation,5)
@@ -194,8 +199,7 @@ async function versioned(ctx,api,mode){
   assert.equal(lease.route.wireApi,'host-native');assert.equal(lease.route.baseUrl,'https://pair.invalid/v1')
   assert(!JSON.stringify(lease.route).includes(synthetic));assert.equal(lease.route.wireModel,'local-sdk-text-test')
   await lease.assertUsable()
-  await assert.rejects(lease.getBearerToken({providerName:'qwen-bailian',sessionId:request.sdkSessionId}),/PAIR_SDK_PRODUCT_DIRECT_CREDENTIAL_FORBIDDEN/)
-  await assert.rejects(lease.getBearerToken({providerName:'opencode-go',sessionId:request.sdkSessionId}),/PAIR_SDK_PRODUCT_DIRECT_CREDENTIAL_FORBIDDEN/)
+  assert.equal('getBearerToken' in lease,false)
   await assert.rejects(service.open({...request,expectedRevision:'a'.repeat(64)}),/PAIR_SDK_LOCAL_PRODUCT_ROUTE_REVISION_CHANGED/)
   await ctx.credentials.set(ref,'second-local-test-value-only')
   assert.equal(lease.signal.aborted,true)
@@ -402,7 +406,7 @@ else if(phase==='legacy'||phase==='dormant'||phase==='no-runtime'||phase?.includ
   const [status]=await once(processChild,'close')
   assert.equal(status,0,out+'\n'+err);console.log(out.trim())
  }
- await execute('legacy');await execute('activate')
+ await execute('legacy');if(catalogueOnly)return;await execute('activate')
  const profilePath=join(dir,'package.json'),profile=JSON.parse(await readFile(profilePath,'utf8'))
  await writeFile(profilePath,JSON.stringify({...profile,dsh:{profile:{bundles:[core]}}}))
  await execute('dormant');await execute('no-runtime')

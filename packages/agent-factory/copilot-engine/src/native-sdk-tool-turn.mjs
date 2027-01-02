@@ -143,6 +143,14 @@ export function createNativeSdkToolTurn({writer,route,invokeTool,assertTool}){
   await a.admit(async()=>{current(a,s);await receipt(a,p.errorCode?{kind:'tool-error-observed',callId:p.context.callId,sdkEventId:observed.complete.id,errorCode:p.errorCode,transformedResultSha256:observed.transformedResultSha256}:{kind:'tool-result-observed',callId:p.context.callId,sdkEventId:observed.complete.id,...system?{hookEventId:observed.hookEventId,transformedResultSha256:observed.transformedResultSha256}:{}},s);current(a,s)})
   a.lastEnd=observed.end;a.prior=undefined
  }
+ // A pure read of the authoritative native step. No receipt history
+ // is observed or committed by this check; duplicate SDK requests can
+ // be rejected before the one-time beforeModelRequest admission.
+ const modelTransportStep=s=>{
+  const a=active;check(system&&a,'POST_TRANSPORT_ACTIVE');current(a,s)
+  check(!a.inflight&&!a.permissions.size&&!a.transportObserving,'POST_TRANSPORT_PENDING')
+  return a
+ }
  const hostTool=Object.freeze({
   permission(c,s){
    const a=context(c,s);check(!a.inflight&&!a.permissions.has(c.callId),'DUPLICATE_PERMISSION')
@@ -203,16 +211,16 @@ export function createNativeSdkToolTurn({writer,route,invokeTool,assertTool}){
    check(p&&!p.errorCode&&!p.hookCalled&&p.context.callId===c.callId&&p.context.tool===c.tool&&same(p.context.arguments,c.arguments)&&result?.resultType==='success'&&result.textResultForLlm===p.value,'POST_TOOL_CONTEXT_INPUT')
    p.hookCalled=true;return p.nextContext
   },
+  currentModelStep(s){return modelTransportStep(s).step},
   async beforeModelRequest(s){
-   const a=active;check(system&&a,'POST_TRANSPORT_ACTIVE');current(a,s)
-   check(!a.inflight&&!a.permissions.size&&!a.transportObserving,'POST_TRANSPORT_PENDING')
+   const a=modelTransportStep(s)
    a.transportObserving=true
    try{
     if(a.prior)await observePrior(a,s);current(a,s)
     const step=a.step
     // The Provider codec can only consume the exact durable native tool history
     // at this admitted step; SDK request text is not its own authority.
-    return Object.freeze({step,async assertHistory(history,signal){
+    return Object.freeze({step,assertCurrent(signal){check(modelTransportStep(signal)===a&&a.step===step&&!a.prior,'POST_TRANSPORT_PENDING')},async assertHistory(history,signal){
      current(a,signal);check(a.step===step&&!a.prior,'POST_TRANSPORT_PENDING')
      const view=await writer.nativeProjection({signal});current(a,signal)
      check(a.step===step&&view.revision===a.receipt.scope.revision,'POST_TRANSPORT_PENDING')

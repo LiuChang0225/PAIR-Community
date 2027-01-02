@@ -33,6 +33,8 @@ import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { PairTurnAgent } from './agent.ts'
 import {createTextHostEngineDispatcher,type EngineBinding,type HostEngineAdmission} from './host-dispatch-text.ts'
 import {createCopilotTextDriver,checkFixturePlan,assertPreviewOwner,makeProviderPreviewPlan,type PreviewLease,type CopilotTextController,type TextFixturePlan} from './copilot-text-driver.ts'
+import {captureHostProductAdmission} from '@pair/copilot-engine-poc/src/host-product-admission.mjs'
+import type {HostProductSelection,HostProductRouteFacts} from '@pair/copilot-engine-poc/src/engine.mjs'
 import { createPiOnlyEngineRegistry, type EngineDriver, type EngineSelection } from './engine-registry.ts'
 import { inboxProjectionDefinition, type InboxProjectionState } from './inbox.ts'
 import { DEFAULT_MAX_PARALLEL_TOOL_CALLS } from './constants.ts'
@@ -285,6 +287,20 @@ export class PairAgentFactory extends Service {
       startText:(ownerCtx,request,admission,plan)=>this.startTextAgent(ownerCtx,request,admission,plan),
       lifetimeSignal:this.ownership.signal,
     })
+  }
+
+  /** The existing registered Factory, not the Provider, owns optional kernel/physical admission. */
+  private assertHostProductOwner(){
+    const current=this.runtime.ctx.get('agentLoop')
+    if(!this.ownership.isActive()||!current||(Reflect.get(current,symbols.original)??current)!==(Reflect.get(this,symbols.original)??this))
+      throw Error('PAIR_SDK_LOCAL_PRODUCT_OWNER_WITHDRAWN')
+    this.ownership.signal.throwIfAborted()
+  }
+  qualifyHostProductCatalogue(signal?:AbortSignal){
+    return captureHostProductAdmission(this.runtime.ctx,()=>this.assertHostProductOwner(),this.ownership.signal,undefined,undefined,signal)
+  }
+  qualifyHostProductRoute(request:HostProductSelection,route:HostProductRouteFacts,signal?:AbortSignal){
+    return captureHostProductAdmission(this.runtime.ctx,()=>this.assertHostProductOwner(),this.ownership.signal,request,route,signal)
   }
 
   /** Private host qualification; no config/RPC/default engine selection. */

@@ -117,7 +117,7 @@ test('both downstream source packers require the exact canonical lock receipt wi
  for(const entry of Object.values(sourceManifest.exports))for(const file of Object.values(entry))
   await put(authorityRoot+'/'+file,await readFile(new URL(file,authority)))
  const factory=new URL('packages/agent-factory/factory/',source),factoryManifest=JSON.parse(await readFile(new URL('package.json',factory)))
- factoryManifest.version='0.1.0-alpha.3';factoryManifest.dependencies['@pair/session-authority']='0.1.0'
+ factoryManifest.version='0.1.0-alpha.4';factoryManifest.dependencies['@pair/session-authority']='0.1.0'
  factoryManifest.exports['./native-contract']={types:'./native-contract.d.mts'}
  await put('.pair-factory/package.json',JSON.stringify(factoryManifest))
  await put('.pair-factory/native-contract.d.mts',await readFile(new URL('native-contract.d.mts',factory)))

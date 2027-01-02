@@ -69,11 +69,15 @@ export function makeProviderPreviewPlan(ctx:Context,id:SessionId,binding:Copilot
      b.routeId!=='provider-preview'||b.routeRevision!==r.revision||b.modelId!==r.model||b.routeRef?.provider!==r.provider||
      b.routeRef.model!==r.model||b.routeRef.wireApi!==r.wireApi||b.routeRef.revision!==r.revision)fail('PAIR_SDK_PREVIEW_CALLBACK_MISMATCH')
  }
- const route=Object.freeze({preview:true as const,...lease.kind==='host-product'?{hostInference:true as const}:{},...binding.engineContractVersion>=3?{generalText:true as const}:{},...[4,7,8].includes(binding.engineContractVersion)?{nativeTools:true as const}:{},provider:r.provider,sessionId:id,routeId:'provider-preview',revision:r.revision,baseUrl:r.baseUrl,api:r.wireApi,
+ const common={preview:true as const,...binding.engineContractVersion>=3?{generalText:true as const}:{},...[4,7,8].includes(binding.engineContractVersion)?{nativeTools:true as const}:{},provider:r.provider,sessionId:id,routeId:'provider-preview',revision:r.revision,baseUrl:r.baseUrl,
    model:Object.freeze({id:r.model,wireModel:r.wireModel}),
    assertCurrent:async(b:unknown,signal:AbortSignal)=>{exact(b);await lease.assertCurrent(signal);lease.assertCurrentNow(signal)},
-   assertCurrentNow:(b:unknown,signal:AbortSignal)=>{exact(b);lease.assertCurrentNow(signal)},
-   getBearerToken:async(b:unknown,signal:AbortSignal)=>{exact(b);const key=await lease.getBearerToken({providerName:r.provider,sessionId:binding.recoveryId},signal);exact(b);lease.assertCurrentNow(signal);return key}})
+   assertCurrentNow:(b:unknown,signal:AbortSignal)=>{exact(b);lease.assertCurrentNow(signal)}}
+ if(lease.kind==='host-product'&&binding.engineContractVersion!==8)fail('PAIR_SDK_PREVIEW_BINDING_INVALID')
+ const route:FixtureRoute=lease.kind==='host-product'?
+   Object.freeze({...common,hostInference:true as const,api:lease.route.wireApi,generalText:true as const,nativeTools:true as const}):
+   Object.freeze({...common,api:lease.route.wireApi,
+     getBearerToken:async(b:unknown,signal:AbortSignal)=>{exact(b);const key=await lease.getBearerToken({providerName:r.provider,sessionId:binding.recoveryId},signal);exact(b);lease.assertCurrentNow(signal);return key}})
  let nativeToolPolicy:TextFixturePlan['nativeToolPolicy']
  if([4,7,8].includes(binding.engineContractVersion)){
   const policy=nativePolicyOf(ctx)

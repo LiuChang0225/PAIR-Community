@@ -10,7 +10,7 @@ import tarfile
 import subprocess
 import tempfile
 
-VERSION = "0.4.0-alpha.22"
+VERSION = "0.4.0-alpha.23"
 PREVIOUS = "0.4.0-community.2"
 PRIOR_PINS = {
     "azure-cli-guided-login.mjs": "3656b39e9064d0ec31dda92e2505af600defaae92bf4bc248cd8dc58f17d0d14",
@@ -28,7 +28,7 @@ PINS = {
     "native-dsh.mjs": "a3f70830adf6aedd16d3a7d2acdc18896711763ea01b45b7d1fcc520ec6ff6ae",
     "sdk-text-preview-route.mjs": "0133d57756b34554c26a453d8497439a89275feb375b60505f868cca4a745bb3",
     "sdk-host-inference.mjs": "46e492ff10663c89d7b6fd4451e9af6e0db79de68ce1e0a375d1adf4592467bb",
-    "sdk-local-product-route.mjs": "c461d998e367f83fcfec7c55e3fb4d26417b002f5d30b733a68dbdd2c91dbc21",
+    "sdk-local-product-route.mjs": "68cfd9ca37899336660747c08ffa3ec7795aa4e438625ade24a9a15cc717614a",
 }
 NEW = "sdk-text-preview-route.mjs"
 LOCAL = "sdk-local-product-route.mjs"
@@ -136,7 +136,7 @@ def main():
         assert a.from_source and a.provider_archive is not None and a.ui_archive is None
         base = a.provider_archive.resolve()
         overlays = source_overlays(base, a.provider.resolve(),a.node.resolve(strict=True))
-        row = pack(base, a.out/"pair-llm-provider-canonical-0.4.0-alpha.22.tgz",
+        row = pack(base, a.out/"pair-llm-provider-canonical-0.4.0-alpha.23.tgz",
                    "@pair/llm-provider-canonical",
                    "38740ea8859b34e0bad5379f9fa756dc364dd6a048f429bea6a312d6ad43a1e9",
                    overlays, version=VERSION, public_metadata=True)

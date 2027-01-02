@@ -3,8 +3,6 @@
  * not an Agent admission; the actual native Controller/Factory must separately
  * authorize the workspace, V5 publication and execution before dispatch. */
 import {createHash,randomUUID} from 'node:crypto'
-import {realpath,stat} from 'node:fs/promises'
-import {isDeepStrictEqual} from 'node:util'
 import {symbols} from '@deepseek-ai/cordis'
 import {createSystemMessage,createAssistantMessage,createToolResultMessage} from '@deepseek-ai/dsh-llm'
 import {parseSdkChatRequest,sdkHostChatResponse} from './sdk-host-inference.mjs'
@@ -19,7 +17,6 @@ const sessionId=value=>typeof value==='string'&&value.startsWith('session-')&&uu
 const modelId=/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u
 const credentialRef=/^[A-Za-z_][A-Za-z0-9_]{0,127}$/u
 const routeOwnerSlot='pairSdkTextPreviewRoute'
-const runtimeIdentity={sdkVersion:'2.0.16',runtimeVersion:'1.0.129',runtimeProtocol:4}
 const strictNativeProfile=ctx=>{
   const profile=original(ctx.get('profileContext'))
   const nativeUse=profile&&Reflect.getOwnPropertyDescriptor(profile,Symbol.for('@pair/native-profile-credential-request-use/v1'))?.value
@@ -27,23 +24,11 @@ const strictNativeProfile=ctx=>{
   nativeUse.assertOpen()
   return {profile,nativeUse}
 }
-const engineOwners=ctx=>{
-  const host=original(ctx.get('pairNativeSessionHost')),persistence=original(ctx.get('sessionPersistence')),workspace=original(ctx.get('workspaceRegistry'))
-  // The actual canonical product V5 owner and its profile marker are prerequisites.
-  // Never activate/migrate a profile here. Legacy V4 remains a valid Pi profile.
-  if(host?.generation!==5||typeof persistence?.createNativePublication!=='function'||typeof persistence?.resolveOwner!=='function'||
-     persistence.providerNativeSystemToolErrorsEnabled!==true||!workspace)fail('PAIR_SDK_LOCAL_PRODUCT_V5_REQUIRED')
-  const runtime=original(ctx.get('pairCopilotRuntime'))
-  if(!runtime||!Object.isFrozen(runtime)||!runtime.signal||runtime.signal.aborted||typeof runtime.load!=='function'||typeof runtime.assertCurrent!=='function'||
-     !Object.keys(runtimeIdentity).every(key=>runtime.identity?.[key]===runtimeIdentity[key]))fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
-  runtime.assertCurrent()
-  return {host,persistence,workspace,runtime}
-}
-
 export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,beginNativeUse,runNativeUse,providers}){
   if(config.sdkHostProductText!==true)return
   if(config.sdkTextPreview===true||config.sdkGeneralText===true||ctx.get('pairTextFixturePolicy'))fail('PAIR_SDK_LOCAL_PRODUCT_FIXTURE_CONFLICT')
-  if(!(providers instanceof Set)||ctx.fiber.entry?.options.id!=='llm-pi-ai'||typeof beginNativeUse!=='function'||typeof runNativeUse!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
+  const entry=ctx.fiber.entry,settingsNs=entry?.options.id
+  if(!(providers instanceof Set)||typeof settingsNs!=='string'||!settingsNs||typeof beginNativeUse!=='function'||typeof runNativeUse!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
   const profileSeat=strictNativeProfile(ctx)
   const llm=ctx.get('llm')
   if(!llm)fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
@@ -67,24 +52,15 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,begin
     if(!credentials)fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
     credentialsOwner??=credentials
     if(closed||config.sdkHostProductText!==true||config.sdkTextPreview===true||config.sdkGeneralText===true||ctx.get('pairTextFixturePolicy')||
-        current.profile!==profileSeat.profile||current.nativeUse!==profileSeat.nativeUse||original(ctx.get('llm'))!==original(llm)||credentials!==credentialsOwner||
+        ctx.fiber.entry!==entry||entry.options.id!==settingsNs||current.profile!==profileSeat.profile||current.nativeUse!==profileSeat.nativeUse||original(ctx.get('llm'))!==original(llm)||credentials!==credentialsOwner||
         original(ctx.get(routeOwnerSlot))!==service)fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_WITHDRAWN')
   }
-  const open=async(request,signal,discoverOnly=false)=>runNativeUse(async()=>{
+  // The directory/model/credential lease is independent of the selected Agent engine.
+  const selection=(provider,selectedModel,expectedRevision,signal)=>{
     active(signal)
-    const owners=engineOwners(ctx)
-    try{await owners.runtime.load()}catch{fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')}
-    active(signal);if(engineOwners(ctx).runtime!==owners.runtime)fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
     const capturedEpoch=epoch
-    if(!request||request.contractVersion!==3||!safeProvider.test(request.provider??'')||!providers.has(request.provider)||!modelId.test(request.model??'')||
-        !uuid.test(request.sdkSessionId??'')||!sessionId(request.hostSessionId)||
-        (request.expectedRevision!==undefined&&!/^[a-f0-9]{64}$/u.test(request.expectedRevision))||
-        Object.keys(request).some(name=>!['provider','model','sdkSessionId','hostSessionId','contractVersion','expectedRevision','workspaceId'].includes(name)))
-      fail('PAIR_SDK_LOCAL_PRODUCT_SELECTION_UNQUALIFIED')
-    const provider=request.provider,selectedModel=request.model,sdkSessionId=request.sdkSessionId,hostSessionId=request.hostSessionId
-    const workspace=discoverOnly?undefined:owners.workspace.get(request.workspaceId)
-    const cwd=workspace?owners.workspace.environments.mainDirectory(workspace.defaultEnvironmentId):undefined
-    if(!discoverOnly&&(!workspace||typeof cwd!=='string'||await realpath(cwd)!==cwd||!(await stat(cwd)).isDirectory()))fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
+    if(!safeProvider.test(provider??'')||!providers.has(provider)||!modelId.test(selectedModel??'')||
+      (expectedRevision!==undefined&&!/^[a-f0-9]{64}$/u.test(expectedRevision)))fail('PAIR_SDK_LOCAL_PRODUCT_SELECTION_UNQUALIFIED')
     const all=config.providers.get(),raw=all[provider],selected=profiles().get(provider)
     if(!raw||!selected||own().get(provider)!==selected||Object.keys(raw.headers??{}).length)
       fail('PAIR_SDK_LOCAL_PRODUCT_PROFILE_UNQUALIFIED')
@@ -95,19 +71,13 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,begin
     // Native route facts are nonsecret durable binding inputs only.
     const route=Object.freeze({provider,model:selectedModel,wireModel:descriptor.id,wireApi:'host-native',baseUrl:internalBaseUrl,generalText:true,
       revision:hash(['host-native-v1',provider,selectedModel,descriptor.id,descriptor.api,descriptor.baseUrl,raw,descriptor.contextWindow,descriptor.maxTokens])})
-    if(request.expectedRevision!==undefined&&request.expectedRevision!==route.revision)fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_REVISION_CHANGED')
-    const lifetime=new AbortController()
-    const signalOf=AbortSignal.any([lifetime.signal,owners.runtime.signal])
-    let retired=false,activeRequests=0
+    if(expectedRevision!==undefined&&expectedRevision!==route.revision)fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_REVISION_CHANGED')
     const check=s=>{
-      active(s);signalOf.throwIfAborted()
-      const current=engineOwners(ctx)
-      if(retired||current.host!==owners.host||current.persistence!==owners.persistence||current.workspace!==owners.workspace||current.runtime!==owners.runtime||
-          capturedEpoch!==epoch||config.providers.get()!==all||profiles().get(provider)!==selected||own().get(provider)!==selected||adapter.current()!==snapshot)
+      active(s)
+      if(capturedEpoch!==epoch||config.providers.get()!==all||profiles().get(provider)!==selected||own().get(provider)!==selected||adapter.current()!==snapshot)
         fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_WITHDRAWN')
-      if(workspace&&(owners.workspace.get(request.workspaceId)!==workspace||owners.workspace.environments.mainDirectory(workspace.defaultEnvironmentId)!==cwd))fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_WITHDRAWN')
       const directory=llm.listConfigurableProviders().filter(row=>row.provider===provider)
-      if(directory.length!==1||directory[0].settingsNs!=='llm-pi-ai'||directory[0].settingsPath?.join('.')!=='providers.'+provider)
+      if(directory.length!==1||directory[0].settingsNs!==settingsNs||directory[0].settingsPath?.join('.')!=='providers.'+provider)
         fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_CHANGED')
     }
     const prove=async s=>{
@@ -119,51 +89,47 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,begin
           JSON.stringify(info.inputModalities)!==JSON.stringify(exact.inputModalities)||info.context?.contextWindow!==exact.context?.contextWindow)
         fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_CHANGED')
     }
-    const boundSession=async s=>{
-      check(s)
-      // A discovered configuration is not a credential handoff permit.
-      // The same physical V5 owner must have admitted this exact new engine
-      // identity before a token can be returned to the SDK callback.
-      const observed=await owners.persistence.resolveOwner(hostSessionId,{signal:s})
-      check(s)
-      const binding=observed?.owner?.binding,ref=binding?.routeRef
-      if(observed?.owner?.kind!=='v5'||observed.owner.id!==hostSessionId||observed.header?.id!==hostSessionId||
-        observed.hostReceiptSchema!==2||binding?.engineId!=='copilot-sdk'||binding.engineContractVersion!==8||binding.recoveryId!==sdkSessionId||
-        observed.header.cwd!==cwd||ref?.provider!==route.provider||ref.model!==route.model||ref.wireApi!==route.wireApi||ref.revision!==route.revision)
-        fail('PAIR_SDK_LOCAL_PRODUCT_SESSION_REQUIRED')
-      const membership=owners.workspace.captureBoundTextMembership(hostSessionId)
-      if(membership.workspaceId!==request.workspaceId||membership.cwd!==cwd||membership.directory!==cwd||!workspace.sessionIds.includes(hostSessionId))fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
-      const projection=await owners.persistence.readBoundNativeProjection(hostSessionId,{signal:s})
-      check(s)
-      if(!projection.initialPermission||projection.header.id!==hostSessionId||projection.header.cwd!==cwd)fail('PAIR_PERMISSION_BOOTSTRAP_REQUIRED')
-      const sessions=ctx.get('sessions'),session=sessions?.get(hostSessionId)
-      if(!session||typeof sessions.isReceiptBound!=='function'||!sessions.isReceiptBound(session))fail('PAIR_SDK_LOCAL_PRODUCT_SESSION_REQUIRED')
-      owners.workspace.assertBoundTextMembership(session,membership,s??signalOf)
+    return Object.freeze({route,check,prove})
+  }
+  const open=async(request,signal)=>runNativeUse(async()=>{
+    active(signal)
+    if(!request||request.contractVersion!==3||!uuid.test(request.sdkSessionId??'')||!sessionId(request.hostSessionId)||
+        Object.keys(request).some(name=>!['provider','model','sdkSessionId','hostSessionId','contractVersion','expectedRevision','workspaceId'].includes(name)))
+      fail('PAIR_SDK_LOCAL_PRODUCT_SELECTION_UNQUALIFIED')
+    const {provider,model:selectedModel,sdkSessionId,hostSessionId}=request
+    const selected=selection(provider,selectedModel,request.expectedRevision,signal),route=selected.route
+    // Only the currently registered single Factory can capture the physical host admission.
+    // The caller cannot supply a capability, choose another owner, or waive its checks.
+    const factory=original(ctx.get('agentLoop')),qualify=factory?.qualifyHostProductRoute
+    if(!factory||typeof qualify!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
+    const host=await Reflect.apply(qualify,factory,[Object.freeze({...request}),route,signal])
+    if(!host||!Object.isFrozen(host)||!(host.signal instanceof AbortSignal)||typeof host.cwd!=='string'||
+      !['assertCurrent','paths','prepareState','assertBoundSession','assertTools'].every(name=>typeof host[name]==='function'))
+      fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
+    const lifetime=new AbortController(),signalOf=AbortSignal.any([lifetime.signal,host.signal])
+    let retired=false,activeRequests=0
+    const check=s=>{
+      selected.check(s);signalOf.throwIfAborted()
+      if(retired||original(ctx.get('agentLoop'))!==factory||factory.qualifyHostProductRoute!==qualify)fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_WITHDRAWN')
+      host.assertCurrent(s)
     }
+    const prove=async s=>{check(s);await selected.prove(s);check(s)}
+    const boundSession=async s=>{check(s);await host.assertBoundSession(s);check(s)}
     await prove(signal);check(signal);live.add(lifetime)
-    const lease=Object.freeze({kind:'host-product',route,sdkSessionId,hostSessionId,workspaceId:request.workspaceId,cwd,contractVersion:3,signal:signalOf,
-      paths(){check();if(discoverOnly||typeof owners.host.sdkStatePath!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED');return Object.freeze({workspace:cwd,baseDirectory:owners.host.sdkStatePath(hostSessionId)})},
-      async prepareState(resume,s){check(s);const state=await owners.host.stateDirectory(hostSessionId,lease,resume);check(s);if(state!==lease.paths().baseDirectory)fail('PAIR_SDK_PRODUCT_STATE_INVALID')},
+    const lease=Object.freeze({kind:'host-product',route,sdkSessionId,hostSessionId,workspaceId:request.workspaceId,cwd:host.cwd,contractVersion:3,signal:signalOf,
+      paths(){check();return host.paths()},
+      async prepareState(resume,s){check(s);await host.prepareState(lease,resume,s);check(s)},
       assertCurrent:s=>runNativeUse(()=>prove(s)),assertCurrentNow:check,
       async assertNativeSession(s){return runNativeUse(()=>boundSession(s))},
-      beginNativeRequest(s){check(s);if(discoverOnly)fail('PAIR_SDK_LOCAL_PRODUCT_SESSION_REQUIRED');const leave=beginNativeUse();if(typeof leave!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_PROFILE_REQUIRED');activeRequests++;let done=false;return()=>{if(done)return;done=true;activeRequests--;leave()}},
+      beginNativeRequest(s){check(s);const leave=beginNativeUse();if(typeof leave!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_PROFILE_REQUIRED');activeRequests++;let done=false;return()=>{if(done)return;done=true;activeRequests--;leave()}},
       async assertUsable(s){await prove(s);check(s)},
       // Product kernel may only dispatch through the original Provider owner;
       // it cannot obtain a bearer token or direct endpoint.
-      async getBearerToken(){fail('PAIR_SDK_PRODUCT_DIRECT_CREDENTIAL_FORBIDDEN')},
       async infer(request,s,toolAuthority){
-        if(discoverOnly||activeRequests!==1)fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
+        if(activeRequests!==1)fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
         const combined=AbortSignal.any([signalOf,...s?[s]:[]])
         await boundSession(combined)
-        if(toolAuthority){
-          const agent=ctx.get('agents')?.get(hostSessionId),tools=ctx.get('tools')
-          if(!agent||!tools||!Array.isArray(toolAuthority.declarations)||!Object.isFrozen(toolAuthority.declarations))
-            fail('PAIR_SDK_HOST_TOOL_SELECTION_INVALID')
-          const visible=tools.getAll(agent).filter(d=>Reflect.getOwnPropertyDescriptor(d,Symbol.for('@pair/native-sdk-text-tool/v1'))?.value===true)
-          if(visible.length!==toolAuthority.declarations.length||visible.some((d,i)=>tools.getRegistration(d.name,agent)!==d||
-              !isDeepStrictEqual({name:d.name,description:d.description,parameters:d.parameters},toolAuthority.declarations[i])))
-            fail('PAIR_SDK_HOST_TOOL_SELECTION_INVALID')
-        }
+        host.assertTools(toolAuthority,combined)
         // The durable native witness, never SDK message flags, identifies
         // the only supported error history (FS_NOT_FOUND).
         let toolResults
@@ -182,11 +148,11 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,begin
           Object.freeze({role:'user',content:[{type:'text',text}]}))
         await prove(combined)
         const prepared=await llm.prepareCall({provider,model:selectedModel},combined)
-        await boundSession(combined);check(combined)
+        await boundSession(combined);host.assertTools(toolAuthority,combined);check(combined)
         if(prepared.config.provider!==provider||prepared.config.model!==selectedModel||activeRequests!==1)
           fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_CHANGED')
         return sdkHostChatResponse(streamSignal=>{
-          check(streamSignal);if(activeRequests!==1)fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
+          check(streamSignal);host.assertTools(toolAuthority,streamSignal);if(activeRequests!==1)fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
           const upstream=prepared.stream({...prepared.config,messages,...toolAuthority?{tools:[...toolAuthority.declarations]}:{},signal:streamSignal,sessionId:hostSessionId})
           return (async function*(){for await(const chunk of upstream){check(streamSignal);if(activeRequests!==1)fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED');yield chunk}})()
         },{model:internalAlias,signal:combined,id:'chatcmpl-pair-'+randomUUID(),createdAt:Date.now(),toolAuthority})
@@ -197,23 +163,22 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,begin
   })
   const service=Object.freeze({kind:'host-product',qualification:'provider-native-system-tool-errors',
     owns(lease){active();return leases.has(lease)&&!lease.signal.aborted},
-    async discover(signal,contractVersion=3){
+    async discover(signal,contractVersion=3){return runNativeUse(async()=>{
       active(signal)
       if(contractVersion!==3)fail('PAIR_SDK_LOCAL_PRODUCT_SELECTION_UNQUALIFIED')
       // Catalogue discovery is existing owner metadata, never authentication.
-      const rawProviders=config.providers.get(),snapshot=adapter.current(),found=[]
+      const rawProviders=config.providers.get(),snapshot=adapter.current(),capturedEpoch=epoch,found=[]
       for(const provider of Object.keys(rawProviders)){
         const selected=own().get(provider);if(!providers.has(provider)||!selected||selected!==profiles().get(provider)||Object.keys(rawProviders[provider]?.headers??{}).length)continue
         for(const model of snapshot.models.getModels(provider)){
           if(!model.input?.includes('text')||!modelId.test(model.id))continue
-          const lease=await open({provider,model:model.id,sdkSessionId:randomUUID(),hostSessionId:'session-'+randomUUID(),contractVersion:3},signal,true)
-          try{await lease.assertUsable(signal);lease.assertCurrentNow(signal);found.push(Object.freeze({provider,model:model.id}))}
-          finally{lease.close()}
+          const candidate=selection(provider,model.id,undefined,signal)
+          await candidate.prove(signal);candidate.check(signal);found.push(Object.freeze({provider,model:model.id}))
         }
       }
-      active(signal);if(config.providers.get()!==rawProviders||adapter.current()!==snapshot)fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_WITHDRAWN')
+      active(signal);if(capturedEpoch!==epoch||config.providers.get()!==rawProviders||adapter.current()!==snapshot)fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_WITHDRAWN')
       return Object.freeze({kind:'host-product',models:Object.freeze(found),tools:false})
-    },
+    })},
     open(request,signal){return open(request,signal)}
   })
   // The same native Provider service slot is owned by exactly one route

@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {localSourceIdentity,verifySourceIdentity,communitySourceTag} from '../scripts/pair-release-manifest.mjs'
 const root=fileURLToPath(new URL('../',import.meta.url)),file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
-const expected={releaseTag:communitySourceTag,scope:'public-community-canonical-source-candidate',releaseQualified:false,installAuthorized:false,productionActivation:false,nativeSourceIntegrationComplete:false,sourcePackage:'pair-community-source',sourceVersion:'0.4.0-community.3',pairCommit:'a'.repeat(40),upstream:{tree:'b'.repeat(40)}}
+const expected={releaseTag:communitySourceTag,scope:'public-community-canonical-source-candidate',releaseQualified:false,installAuthorized:false,productionActivation:false,nativeSourceIntegrationComplete:false,sourcePackage:'pair-community-source',sourceVersion:'0.4.0-community.4',pairCommit:'a'.repeat(40),upstream:{tree:'b'.repeat(40)}}
 test('public candidate is exact evidence, not a release or a private-tag upgrade',()=>{
  verifySourceIdentity(expected,structuredClone(expected))
  for(const k of ['pairCommit','scope','releaseTag','sourcePackage','sourceVersion','releaseQualified'])assert.throws(()=>verifySourceIdentity(expected,{...expected,[k]:'changed'}))
@@ -38,7 +38,7 @@ test('current canonical identity binds actual clean Community source, not legacy
  // real native source build before either producer may call this identity helper.
  const verified={pairCommit:r.pairCommit,packageVersion:'0.4.0-rc.3',provider:{revision:canonicalLock.providerInput,profileVersion:canonicalProductVersions[backend],profileArchiveSha256:canonicalPortableSeedPins[backend]},sourceBuildSha256:'1'.repeat(64),nativeReceiptSha256:'2'.repeat(64),factorySha256:'3'.repeat(64),dshLockSha256:'4'.repeat(64),catalogSha256:'5'.repeat(64)}
  const id=canonicalSealedQualificationIdentity(verified)
- assert.equal(id.sourceVersion,'0.4.0-community.3');assert.equal(id.pairCommit,r.pairCommit);assert.equal(id.tree,r.tree);assert.deepEqual(id.upstream,{commit:r.upstream.commit,tree:r.upstream.tree});assert.equal(id.provider.canonicalVersion,'0.4.0-alpha.22');assert.equal(id.provider.sourceAdapterVersion,'0.4.0-community.2');assert.equal(id.nativeReceiptSha256,verified.nativeReceiptSha256);assert.equal(id.releaseQualified,false)
+ assert.equal(id.sourceVersion,'0.4.0-community.4');assert.equal(id.pairCommit,r.pairCommit);assert.equal(id.tree,r.tree);assert.deepEqual(id.upstream,{commit:r.upstream.commit,tree:r.upstream.tree});assert.equal(id.provider.canonicalVersion,'0.4.0-alpha.23');assert.equal(id.provider.sourceAdapterVersion,'0.4.0-community.2');assert.equal(id.nativeReceiptSha256,verified.nativeReceiptSha256);assert.equal(id.releaseQualified,false)
  for(const invalid of [{...verified,pairCommit:'f'.repeat(40)},{...verified,nativeReceiptSha256:'fake'},{...verified,provider:{...verified.provider,profileVersion:'0.4.0-community.2'}},{...verified,provider:{...verified.provider,profileArchiveSha256:'f'.repeat(64)}}])assert.throws(()=>canonicalSealedQualificationIdentity(invalid))
  assert.throws(()=>rc3DeliveryIdentity()) // old immutable identity remains separate
 })
