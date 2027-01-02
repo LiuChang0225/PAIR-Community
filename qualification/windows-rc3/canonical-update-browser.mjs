@@ -601,6 +601,9 @@ async function seedQualificationKb(view,session){
  const proof=await readQualificationKb(p)
  // The original selected session and draft must remain active before update.
  await rowFor(p,session.id).click();await assertSession(view,session,1,true)
+ // Observe the actual UI lease cleanup; never unbind from the qualification
+ // script or relax the update owner fence. No managed task grant is created.
+ await until(async()=>p.evaluate(async()=>{const response=await fetch('/api/pair-kc/v1/authority/status',{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{accept:'application/json'}});if(!response.ok)return false;return (await response.json()).managerBound===false}),15000,'actual KB manager holder released after navigation')
  return proof
 }
 async function verifyQualificationKb(view,expected){

@@ -1489,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "6e30629c5e485a89c65ce7873311859cbc56c3775d1f2896cd28868521746760"
+      "sha256": "949f11823c8be3af976f16efd1a0db6c2bdee39104098365b8dbccf994181721"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1713,7 +1713,7 @@
     },
     {
       "path": "plugins/kb-lite/package.json",
-      "sha256": "af0b5e955c3bffe237c2653a4cc047956ffb541392fb229bc91cc7edab01308f"
+      "sha256": "886e1dd6acfba594f5374a013a51d22c5f7dfa46acf93972675cc0d150553d72"
     },
     {
       "path": "plugins/kb-lite/host/windows-standard-launcher-pin.mjs",
@@ -1721,7 +1721,7 @@
     },
     {
       "path": "qualification/windows-rc3/canonical-update-browser.mjs",
-      "sha256": "39768cc9ac0f95a95188c5c695f0884b704931998b5f591cc6f1d090090e712a"
+      "sha256": "a492422006afd493884b4b9cc2db8b53bf5061ecf8138dafab0d100528178d79"
     },
     {
       "path": "qualification/windows-rc3/native-session-witness-decoder.mjs",
@@ -1941,7 +1941,7 @@
     },
     {
       "path": "plugins/kb-lite/client/index.js",
-      "sha256": "2654133ce592b00758cb3ce21bfba180e1e47e66e0f5af24c1e872a7215df56d"
+      "sha256": "5a0ec7130f7edc3afc9cd7212584e8768dffcc7c1de35143c02d27f1fd8f3f5f"
     },
     {
       "path": "packages/agent-factory/copilot-engine/src/engine.d.mts",
@@ -2050,6 +2050,26 @@
     {
       "path": "qualification/windows-rc3/community-notice-provenance.test.py",
       "sha256": "7b402297d6fb3f32621f5d3b8bbdc21d7e5f4c6e8fe998fe68fd958121d6b451"
+    },
+    {
+      "path": "plugins/kb-lite/README.md",
+      "sha256": "2c4496d61c0ffa855b238a5ba8fdbc07c74e86b39a36190039c777ee1869eefe"
+    },
+    {
+      "path": "plugins/kb-lite/host/native-personal-authority.mjs",
+      "sha256": "888d6ae71b206ae17215bf5d78368f2fa97652076e4fc66fe865ea6accf2bb05"
+    },
+    {
+      "path": "plugins/kb-lite/test/client-unified-library.test.mjs",
+      "sha256": "3ed17f050ab21e265972c409998a352870961aaeafd1104e94c8de85e88754a6"
+    },
+    {
+      "path": "plugins/kb-lite/test/native-manager-holder.test.mjs",
+      "sha256": "07136123367b730412d218ad0ce832c34f75567ba3436486c484317a85990b35"
+    },
+    {
+      "path": "tests/pair-canonical-windows-source.test.mjs",
+      "sha256": "d1a19ada3bf5f3367334b58c8d96773d0d8ddb38dbf162f388e69b5b5e9665c2"
     }
   ]
 }

@@ -8,7 +8,7 @@ Use **the same** scope, version and tarball on both hosts. The official Cordis p
 
 ```sh
 python3 scripts/pack-standard.py --out /path/to/local-artifacts
-dsh plugin --profile web add /path/to/local-artifacts/pair-kb-lite-0.1.0-rc.10.tgz --offline --ignore-scripts
+dsh plugin --profile web add /path/to/local-artifacts/pair-kb-lite-0.1.0-rc.11.tgz --offline --ignore-scripts
 ```
 
 Use the host's equivalent plugin manager on PAIR and restart. A raw `npm pack` drops KC's nested `.gitignore`; the standard packer emits an ordinary npm tarball from explicit files and preserves every upstream byte and executable bit. No Node, Python, credentials, user libraries or host source are bundled. The complete upstream tree is Apache-2.0 with original notices.

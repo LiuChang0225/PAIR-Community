@@ -39,10 +39,11 @@ window.__ModuleLoader__.load({ id: '@pair/kb-lite', meta: () => ({}), factory(re
   const lang=x=>(typeof x==='string'?x:'')
   async function request(route,data,signal,extra) {
     if (signal?.aborted) throw new DOMException('Aborted','AbortError')
+    const holderProtocol=extra?.managerHolderProtocol===true&&(route==='authority/bind'||route==='authority/unbind')
     const bundle=extra?.batchBlob,upload=extra?.file, stateRead=route==='state'||route==='scope'||route==='authority/status'||route==='authority/external/status'
     let response
     try { response=await fetch(prefix+route,{method:stateRead?'GET':'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal,
-      headers:{'x-pair-kc':'1','accept':'application/json',...surfaceHeaders(data?.ifScope||extra?.consent?.ifScope||extra),...(stateRead?{}:upload||bundle?{'content-type':'application/octet-stream',...(upload?{'x-pair-kc-filename':encodeURIComponent(upload.name)}:{}),...(extra.docId?{'x-pair-kc-doc-id':extra.docId}:{} ),'x-pair-kc-expected-vault':extra.consent?.expectedVaultId||'','x-pair-kc-expected-snapshot':extra.consent?.expectedSnapshotId||'','x-pair-kc-if-scope':encodeURIComponent(JSON.stringify(extra.consent?.ifScope??null))}:{'content-type':'application/json'})},
+      headers:{'x-pair-kc':'1','accept':'application/json',...surfaceHeaders(data?.ifScope||extra?.consent?.ifScope||extra),...(holderProtocol?{'x-pair-kc-manager-holder':'1'}:{}),...(stateRead?{}:upload||bundle?{'content-type':'application/octet-stream',...(upload?{'x-pair-kc-filename':encodeURIComponent(upload.name)}:{}),...(extra.docId?{'x-pair-kc-doc-id':extra.docId}:{} ),'x-pair-kc-expected-vault':extra.consent?.expectedVaultId||'','x-pair-kc-expected-snapshot':extra.consent?.expectedSnapshotId||'','x-pair-kc-if-scope':encodeURIComponent(JSON.stringify(extra.consent?.ifScope??null))}:{'content-type':'application/json'})},
       ...(stateRead?{}:{body:bundle||upload||JSON.stringify(data??{})})}) } catch(e){if(signal?.aborted)throw e;throw issue('NETWORK')}
     // A standard install with a missing toolbox has no functional routes.
     // Only read its owner-protected diagnostic; never replay a write or infer a grant.
@@ -1250,25 +1251,50 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
   const usableNativeSession=s=>typeof s==='string'&&s.length>0&&s.length<256&&!/[\u0000-\u001f\u007f]/.test(s)
   const authorityError=e=>scopeError(e)||['SESSION_BIND_REQUIRED','SESSION_NOT_BOUND','SESSION_REQUIRED','NATIVE_SESSION_REQUIRED','ACTOR_NOT_BOUND','BINDING_REQUIRED'].includes(e?.code)
   function sessionLeaseMatches(s,expected){if(!scopeStamp(s))return false;return expected!==null?usableNativeSession(expected)&&s.surface!=='library-manager'&&s.sessionId===expected:s.surface==='library-manager'&&usableNativeSession(s.managerLeaseId)}
-  const profileSurface=Object.freeze({surface:'library-manager'})
+  const profileSurface=Object.freeze({surface:'library-manager'}),holderSurface=Object.freeze({...profileSurface,managerHolderProtocol:true})
   // Caller has opened the library page or its catalogue selector. The manager
   // lease never creates a conversation, a working directory, or an Agent grant.
-  async function acquireManager(signal){
-    const r=await request('authority/bind',{manager:true},signal,profileSurface)
-    if(r?.manager!==true||r.boundSessionId!==null||r.boundWorkspaceId!==null)throw issue('NOT_AUTHORIZED')
-    const stamp=await request('scope',null,signal,profileSurface)
-    if(!sessionLeaseMatches(stamp.scope,null))throw issue('SCOPE_REVOKED')
-    return stamp
+  // Open and release only this logical UI holder. The host may share a
+  // profile-manager lease among the library page and simultaneous pickers;
+  // it retains that lease until the last exact holder leaves. Independently
+  // bounded bind/cleanup survives React cancellation between HTTP commit and
+  // response. A stale close cannot name a replacement holder.
+  function createManagerLease(){
+    let current=null
+    const release=row=>row?.releasePromise??(row.releasePromise=(async()=>{
+      try{await row.bound}catch{}
+      // A failed/lost bind response can still have committed the holder. Its
+      // unique token is sufficient for cleanup, never for scope admission.
+      await request('authority/unbind',{managerHolderId:row.id,...(row.stamp??{})},AbortSignal.timeout(5000),holderSurface)
+    })().catch(()=>{}))
+    const close=()=>{const row=current;current=null;if(row){row.closed=true;return release(row)}}
+    async function acquire(signal){
+      close();signal?.throwIfAborted()
+      const row={id:crypto.randomUUID(),stamp:null,closed:false,bound:null,releasePromise:null};current=row
+      row.bound=(async()=>{
+        const r=await request('authority/bind',{manager:true,managerHolderId:row.id},AbortSignal.timeout(5000),holderSurface)
+        if(r?.manager!==true||r.managerHolderId!==row.id||r.boundSessionId!==null||r.boundWorkspaceId!==null||!usableNativeSession(r.managerLeaseId)||!usableNativeSession(r.grantGeneration))throw issue('NOT_AUTHORIZED')
+        row.stamp={managerLeaseId:r.managerLeaseId,grantGeneration:r.grantGeneration}
+      })()
+      try{
+        await row.bound;signal?.throwIfAborted();if(row.closed||current!==row)throw issue('SCOPE_REVOKED')
+        const stamp=await request('scope',null,signal,profileSurface)
+        if(row.closed||current!==row||!sessionLeaseMatches(stamp.scope,null)||stamp.scope.managerLeaseId!==row.stamp.managerLeaseId||stamp.scope.grantGeneration!==row.stamp.grantGeneration)throw issue('SCOPE_REVOKED')
+        return stamp
+      }catch(e){row.closed=true;if(current===row)current=null;void release(row);throw e}
+    }
+    return Object.freeze({acquire,close})
   }
+  function useManagerLease(){const lease=useMemo(createManagerLease,[]);useLayoutEffect(()=>()=>{void lease.close()},[lease]);return lease}
   function ManagerAccess({expectedSessionId,notifyScope,nativePanel,projects,t=zhText,pdfT}){
-    const [scope,SCOPE]=useState(null),[message,WHY]=useState(''),gate=useGate()
+    const [scope,SCOPE]=useState(null),[message,WHY]=useState(''),gate=useGate(),holder=useManagerLease()
     const check=()=>{WHY('');SCOPE(null);gate.run(async s=>{
-      const stamp=expectedSessionId===null?await acquireManager(s):await request('scope',null,s,{sessionId:expectedSessionId})
+      const stamp=expectedSessionId===null?await holder.acquire(s):await request('scope',null,s,{sessionId:expectedSessionId})
       if(!sessionLeaseMatches(stamp.scope,expectedSessionId))throw issue('SCOPE_REVOKED')
       return scopeStamp(stamp.scope)
     },SCOPE,e=>WHY(e?.message||'无法读取本机知识库。'))}
     useEffect(()=>{check()},[])
-    if(scope)return h(ManagerScope,{expectedSessionId,managerLease:expectedSessionId===null?scope:null,notifyScope,nativePanel,projects,t,pdfT,onLeaseLost:()=>{SCOPE(null);WHY('知识库权限已变化。请重新核对。')}})
+    if(scope)return h(ManagerScope,{expectedSessionId,managerLease:expectedSessionId===null?scope:null,notifyScope,nativePanel,projects,t,pdfT,onLeaseLost:()=>{void holder.close();SCOPE(null);WHY('知识库权限已变化。请重新核对。')}})
     return h('section',{className:'pairKBLite kb-main kb-family','aria-label':t('title')},h('style',null,familyCss),h('div',{className:'kb-wrap'},h('header',{className:'fm-head'},h(FamilyMark,{t})),h('section',{className:'kb-empty'},h('h2',null,t('overview')),h('p',{role:message?'alert':'status'},message||t('opening')),message&&h(B,{onClick:check},t('reload')))))
   }
   // A native external connection is a one-time, owner-approved local descriptor,
@@ -2705,10 +2731,10 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
     const cancelSearch=()=>{if(searchTimer.current!=null){clearTimeout(searchTimer.current);searchTimer.current=null}}
     useLayoutEffect(()=>()=>{cancelSearch();if(exitTimer.current!=null)clearTimeout(exitTimer.current)},[])
     useLayoutEffect(()=>{const el=inventory.current;if(!el)return;if(scroll.current!==null){el.scrollTop=scroll.current;scroll.current=null}if(pageFocus.current!==null){const key=pageFocus.current;pageFocus.current=null;const target=[...el.querySelectorAll('input[data-version-key]')].find(v=>v.dataset.versionKey===key);target?.focus({preventScroll:true})}},[rows,pageInfo])
-    const closePicker=(committed=false)=>{if(closing.current||locked.current&&!committed)return;cancelSearch();if(!committed)g.invalidate()
+    const closePicker=(committed=false)=>{if(closing.current||locked.current&&!committed)return;cancelSearch();if(!committed)g.invalidate();void holder.close()
       const el=dialog.current;if(project||!el||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){onClose();return}
       closing.current=true;el.classList.add('kb-picker-closing');exitTimer.current=setTimeout(()=>onClose(),150)}
-    const g=useGate(),manager=useRef(null),locked=useRef(false),originalVault=useRef(''),originalMode=useRef(null),originalProject=useRef(null)
+    const g=useGate(),holder=useManagerLease(),manager=useRef(null),locked=useRef(false),originalVault=useRef(''),originalMode=useRef(null),originalProject=useRef(null)
     const verify=s=>{s.throwIfAborted();if(!active()||!project&&(!usableNativeSession(originalProject.current)||projectFor?.()!==originalProject.current))throw issue('SCOPE_REVOKED')}
     const acceptCatalog=q=>{
       if(!Array.isArray(q?.catalog)||!Array.isArray(q?.documents)||q.catalog.some(v=>!usableNativeSession(v.id)||!txt(v.label,180))||
@@ -2729,7 +2755,7 @@ function locatorText(ev){const x=ev?.locator||{};if(typeof x==='number'&&ev.loca
     function load(){
       if(locked.current||closing.current)return;PH('loading');ERR('');CAT([]);cleanPage();VERS(new Map());VAULT('');SUGGEST(false);manager.current=null;originalVault.current='';originalMode.current=null;originalProject.current=project?workspaceId:projectFor?.();choiceMemory.current={library:'',documentVault:'',refs:new Map(),names:new Map()}
       g.run(async s=>{
-        verify(s);const m=await acquireManager(s);verify(s);const guard=consentSnapshot(m)
+        verify(s);const m=await holder.acquire(s);verify(s);const guard=consentSnapshot(m)
         const options=await choose(guard,'',s);verify(s);let id='',refs=[],type='library',suggested=false,was=''
         if(project){const a=await request('authority/project/association',{...guard,workspaceId,action:'get'},s);verify(s);if(a.workspaceId!==workspaceId)throw issue('SCOPE_REVOKED');id=a.vaultId??''}
         else{

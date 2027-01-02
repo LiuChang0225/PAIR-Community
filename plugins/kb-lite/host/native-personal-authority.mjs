@@ -2,6 +2,9 @@ import {randomUUID} from 'node:crypto'
 import {Fault} from './bridge.mjs'
 const denied=code=>{throw new Fault(code)}
 const id=x=>typeof x==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(x)
+const managerHolderId=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x)
+const legacyManagerHolder=Symbol('legacy-manager-holder')
+const MAX_UNACKNOWLEDGED_MANAGER_CANCELLATIONS=1024
 const loopback=origin=>{try{return ['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname)}catch{return false}}
 const docKey=(vault,epoch,doc,version)=>JSON.stringify([vault,epoch,doc,version])
 const hasRef=(refs,doc,version)=>Array.isArray(refs)&&refs.some(r=>r.docId===doc&&r.versionId===version)
@@ -13,7 +16,7 @@ const hasRef=(refs,doc,version)=>Array.isArray(refs)&&refs.some(r=>r.docId===doc
 export function createNativePersonalAuthority(ctx,{profileOwnerId='local-profile-owner',personalMode=false,unifiedProfileLibraries=false}={}){
   if(personalMode!==true||!id(profileOwnerId)||!ctx?.sessions||typeof ctx.sessions.get!=='function'||!ctx.agents||typeof ctx.agents.get!=='function'||!ctx.workspaceRegistry||typeof ctx.workspaceRegistry.list!=='function'||!ctx.webServer||typeof ctx.webServer.getOrigin!=='function'||!loopback(ctx.webServer.getOrigin()))denied('NATIVE_PERSONAL_MODE_REQUIRED')
   let closed=false
-  const leases=new Map(),managerLeases=new Map(),managed=new Set(),leaseActors=new WeakMap(),managerActors=new WeakMap(),agentLeases=new WeakMap(),panelTurns=new WeakMap(),offs=[]
+  const leases=new Map(),managerLeases=new Map(),managed=new Set(),leaseActors=new WeakMap(),managerActors=new WeakMap(),cancelledManagerHolders=new WeakMap(),managerCancellationExhausted=new WeakSet(),agentLeases=new WeakMap(),panelTurns=new WeakMap(),offs=[]
   const allLeases=()=>new Set([...leases.values(),...managerLeases.values(),...managed])
   const owner=peer=>!closed&&loopback(ctx.webServer.getOrigin())&&peer?.principal?.kind==='owner'&&peer.interactions==='answer'&&!!peer.ctx&&peer.signal instanceof AbortSignal&&!peer.signal.aborted
   const workspaces=()=>ctx.workspaceRegistry.list().filter(w=>id(w?.id)&&typeof w.title==='string')
@@ -41,17 +44,47 @@ export function createNativePersonalAuthority(ctx,{profileOwnerId='local-profile
     if(!actor){actor=Object.freeze({});managerActors.set(peer,actor)}
     return actor
   }
-  function bindManager(peer){
+  function bindManager(peer,holder=legacyManagerHolder){
     const actor=managerActor(peer),former=live(managerLeases.get(peer))
-    if(former)return {scope:currentScope(former),agent:null}
-    const l={peer,actor,profileManager:true,surface:'library-manager',managerLeaseId:randomUUID(),generation:randomUUID(),abort:new AbortController(),raw:new Set(),agent:null}
+    if(holder!==legacyManagerHolder&&(managerCancellationExhausted.has(peer)||cancelledManagerHolders.get(peer)?.has(holder)))denied('SCOPE_REVOKED')
+    if(former){former.holders.add(holder);return {scope:currentScope(former),agent:null}}
+    const l={peer,actor,profileManager:true,surface:'library-manager',holders:new Set([holder]),managerLeaseId:randomUUID(),generation:randomUUID(),abort:new AbortController(),raw:new Set(),agent:null}
     l.onPeerAbort=()=>retire(l);managerLeases.set(peer,l);leaseActors.set(actor,l);peer.signal.addEventListener('abort',l.onPeerAbort,{once:true})
     if(!valid(l)){retire(l);denied('SCOPE_REVOKED')}
     return {scope:currentScope(l),agent:null}
   }
+  function releaseManagerHolder(peer,input){
+    if(!unifiedProfileLibraries||!owner(peer))denied('SCOPE_REQUIRED')
+    if(!input||!managerHolderId(input.managerHolderId)||
+      Object.keys(input).some(k=>!['managerHolderId','managerLeaseId','grantGeneration'].includes(k))||
+      Object.hasOwn(input,'managerLeaseId')!==Object.hasOwn(input,'grantGeneration')||
+      Object.hasOwn(input,'managerLeaseId')&&(!id(input.managerLeaseId)||!id(input.grantGeneration)))denied('INVALID_SELECTION')
+    const l=live(managerLeases.get(peer))
+    // A cancellation may reach the owner before its delayed bind body. UUIDs
+    // identify one acquisition only; remember only unacknowledged cancellations
+    // for the lifetime of this actual Peer so late bind cannot leak a holder.
+    if(!Object.hasOwn(input,'managerLeaseId')){
+      let cancelled=cancelledManagerHolders.get(peer)
+      if(!cancelled){cancelled=new Set();cancelledManagerHolders.set(peer,cancelled)}
+      if(cancelled.size>=MAX_UNACKNOWLEDGED_MANAGER_CANCELLATIONS&&!cancelled.has(input.managerHolderId))managerCancellationExhausted.add(peer)
+      else cancelled.add(input.managerHolderId)
+    }
+    if(!l||Object.hasOwn(input,'managerLeaseId')&&(input.managerLeaseId!==l.managerLeaseId||input.grantGeneration!==l.generation))return {cleared:true}
+    l.holders.delete(input.managerHolderId)
+    if(!l.holders.size)retire(l)
+    return {cleared:true}
+  }
+  function hasManagerHolder(peer,stamp){
+    if(!owner(peer)||!managerHolderId(stamp?.managerHolderId))return false
+    const l=live(managerLeases.get(peer))
+    return !!l&&l.managerLeaseId===stamp.managerLeaseId&&l.generation===stamp.grantGeneration&&l.holders.has(stamp.managerHolderId)
+  }
   async function bind(peer,input,transition=null){
     if(!owner(peer)||!input||Object.hasOwn(input,'principal')||Object.hasOwn(input,'project')||Object.hasOwn(input,'path'))denied('SCOPE_REQUIRED')
-    if(input.manager===true){if(transition||Object.keys(input).length!==1)denied('INVALID_SELECTION');return bindManager(peer)}
+    if(input.manager===true){if(transition||Object.keys(input).some(k=>!['manager','managerHolderId'].includes(k))||
+      Object.hasOwn(input,'managerHolderId')&&!managerHolderId(input.managerHolderId))denied('INVALID_SELECTION')
+      return bindManager(peer,input.managerHolderId??legacyManagerHolder)}
+    if(Object.hasOwn(input,'managerHolderId'))denied('INVALID_SELECTION')
     const sessionChosen=id(input.sessionId)&&input.workspaceId===undefined&&input.manager===undefined,workspaceChosen=id(input.workspaceId)&&input.sessionId===undefined&&input.manager===undefined
     if(!sessionChosen&&!workspaceChosen)denied('INVALID_SELECTION')
     let workspace,sessionObject,sessionId,surface
@@ -113,6 +146,8 @@ export function createNativePersonalAuthority(ctx,{profileOwnerId='local-profile
     },
     bind,
     managerActor,
+    releaseManagerHolder,
+    hasManagerHolder,
     ownerForActor(ref){const l=leaseActors.get(ref);if(l&&valid(l))return l.peer;if(owner(ref))return ref;denied('SCOPE_REQUIRED')},
     actorForRequest(peer,headers={}){
       if(!owner(peer))denied('SCOPE_REQUIRED')
@@ -157,7 +192,7 @@ export function createNativePersonalAuthority(ctx,{profileOwnerId='local-profile
     },
     activatePanelScope(peer,scope){const l=live(leases.get(peer));if(!l||!l.staging||l.generation!==scope.grantGeneration)denied('SCOPE_REVOKED');l.staging=false;l.granted=true;const a=ctx.agents.get(l.sessionId);if(activeAgent(l,a))associate(l,a);return l.agent},
     observePanelSession(peer,scope){const l=live(leases.get(peer));if(!l||l.surface!=='session'||l.generation!==scope.grantGeneration)denied('SCOPE_REVOKED');if(!panelTurns.has(l.sessionObject))panelTurns.set(l.sessionObject,{turnId:l.turnId,readOnly:false})},
-    unbind(peer){const l=leaseActors.get(peer)??leases.get(peer);if(l){if(!sameActor(l,peer))denied('SCOPE_REQUIRED');retire(l)}else if(!owner(peer))denied('SCOPE_REQUIRED');return {cleared:true}},
+    unbind(peer){const l=leaseActors.get(peer)??leases.get(peer);if(l){if(!sameActor(l,peer))denied('SCOPE_REQUIRED');if(l.profileManager){l.holders.delete(legacyManagerHolder);if(!l.holders.size)retire(l)}else retire(l)}else if(!owner(peer))denied('SCOPE_REQUIRED');return {cleared:true}},
     resolveUiScope(peer){const l=live(leaseActors.get(peer)??leases.get(peer));return l?currentScope(l):null},
     resolveAgentScope(agent){const l=live(agentLeases.get(agent));if(!l||!activeAgent(l,agent))return null;const s=currentScope(l),p=panelTurns.get(l.sessionObject);return p?.readOnly&&p.turnId===s.turnId?{...s,kbReadOnlyTurn:true}:s},
     currentEligibleAgent(scope){const l=live(leaseOfScope(scope));if(!l||l.surface!=='session')return null;const a=ctx.agents.get(l.sessionId);return activeAgent(l,a)?a:null},
@@ -207,15 +242,34 @@ export function createNativeAuthorityRoute(authority,getOrigin,{onBindAgent,exte
       const origin=getOrigin(),u=new URL(req.url,origin)
       if(!loopback(origin)||req.headers.host!==new URL(origin).host||u.origin!==origin||!u.pathname.startsWith(prefix))return send(res,403,{error:'SCOPE_REQUIRED'})
       const op=u.pathname.slice(prefix.length)
+      const holderMarker=req.headers['x-pair-kc-manager-holder']
+      const possibleHolder=holderMarker==='1'&&req.method==='POST'&&(op==='bind'||op==='unbind')&&req.headers['x-pair-kc-surface']==='library-manager'&&req.headers['x-pair-kc-session']===undefined
+      if(holderMarker!==undefined&&!possibleHolder)denied('INVALID_SELECTION')
       if(req.method==='GET'&&op==='status')return send(res,200,authority.status(peer))
       if(req.method==='GET'&&op==='external/status'){authority.status(peer);const actor=authority.actorForRequest(peer,req.headers);return send(res,200,typeof authority.statusExternal==='function'?await authority.statusExternal(actor):{supported:false,taskBound:false,active:null,lastReceipt:null})}
       if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-pair-kc']!=='1'||!String(req.headers['content-type']??'').startsWith('application/json'))return send(res,403,{error:'SCOPE_REQUIRED'})
       authority.status(peer) // Verify actual owner before reserving any binding operation.
-      const intent=(revisions.get(peer)??0)+1;revisions.set(peer,intent)
+      // Holder-scoped manager requests must not invalidate the independent
+      // native Session/managed task intent or each other's accepted work.
+      const intent=possibleHolder?null:(revisions.get(peer)??0)+1
+      if(!possibleHolder)revisions.set(peer,intent)
       const chunks=[];let size=0
       for await(const chunk of req){size+=chunk.length;if(size>(['panel/bind','external/offer'].includes(op)?32768:4096))denied('REQUEST_TOO_LARGE');chunks.push(chunk)}
-      if(revisions.get(peer)!==intent||signal.aborted)denied('SCOPE_REVOKED')
+      if(signal.aborted||!possibleHolder&&revisions.get(peer)!==intent)denied('SCOPE_REVOKED')
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}')
+      if(body&&Object.hasOwn(body,'managerHolderId')){
+        if(!possibleHolder||!managerHolderId(body.managerHolderId))denied('INVALID_SELECTION')
+        if(op==='unbind')return send(res,200,authority.releaseManagerHolder(peer,body))
+        if(body.manager!==true||Object.keys(body).length!==2)denied('INVALID_SELECTION')
+        const bound=await authority.bind(peer,body)
+        const stamp={managerHolderId:body.managerHolderId,managerLeaseId:bound.scope.managerLeaseId,grantGeneration:bound.scope.grantGeneration}
+        const scope=authority.resolveUiScope(authority.managerActor(peer))
+        if(signal.aborted||!scope||scope.grantGeneration!==bound.scope.grantGeneration||!authority.hasManagerHolder(peer,stamp)){
+          authority.releaseManagerHolder(peer,stamp);denied('SCOPE_REVOKED')
+        }
+        return send(res,200,{supported:true,manager:true,...stamp,boundSessionId:null,boundWorkspaceId:null})
+      }
+      if(possibleHolder)denied('INVALID_SELECTION')
       const actor=op==='bind'?peer:authority.actorForRequest(peer,req.headers)
       const manager=()=>{const from=authority.resolveUiScope(actor);if(!from||from.surface!=='library-manager'||from.project!==undefined||!body.ifScope||!Object.hasOwn(body,'expectedVaultId'))denied('SCOPE_REQUIRED');return from}
       const current=()=>revisions.get(peer)===intent&&!signal.aborted
