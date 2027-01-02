@@ -8,7 +8,7 @@
   },
   "nativeSourceLock": {
     "path": "packages/host-integration/canonical-native-sources/source-lock.json",
-    "sha256": "45866a5d0303a08069b800e70366f37be32e02a6ee04047f342bd5050a881271",
+    "sha256": "b52554f638efb73356c27dd07c3e9a61b35d54afe3f3dbc41075594380930963",
     "rows": [
       {
         "target": "apps/cli/src/bin.ts",
@@ -194,19 +194,19 @@
         "target": "packages/api/session-controller/src/client/sessions/service.ts",
         "source": "packages/host-integration/session-client-native/src/client/sessions/service.ts",
         "upstreamBeforeSha256": "4c689cafa514ff6b07ef8b1a54688a14ad2f5d4df995be137870d20ed8463c17",
-        "currentSha256": "046cbc54ea43afec3f79b00fda48b791f8b9a1608332a0b0eb7f477f0a13781a"
+        "currentSha256": "a20f7a9f9857d45040990b9543370485c077f95dcbd26eb42ce8b4d5a15ac4e9"
       },
       {
         "target": "packages/api/session-controller/src/client/sessions/session.ts",
         "source": "packages/host-integration/session-client-native/src/client/sessions/session.ts",
         "upstreamBeforeSha256": "53191c9c76098abad8b95bef182ad51e540fe44a6d51a747caed1f7dcebdbc3e",
-        "currentSha256": "5d7f2ae87441ef849720ed483c1cf97ee5808cb514a42efaf1c022a40e1d0744"
+        "currentSha256": "1eae429cd0dc89e856d8ce7bf4633856d9bba80bf5570f108089a24e79d6e15b"
       },
       {
         "target": "packages/api/session-controller/src/client/text-remote.ts",
         "source": "packages/host-integration/session-client-native/src/client/text-remote.ts",
         "upstreamBeforeSha256": null,
-        "currentSha256": "3e64128cc39566ea4527e3a99ad56b8182701260ed2503bbbef7fd2a4ad1edcc"
+        "currentSha256": "f65decd5523e3629164fd9c0aaa97662cdff26e0c83d6acb264239a9cba1ba64"
       },
       {
         "target": "packages/api/session-controller/src/commands.ts",
@@ -242,7 +242,7 @@
         "target": "packages/api/session-controller/src/index.ts",
         "source": "packages/host-integration/session-controller-native/src/index.ts",
         "upstreamBeforeSha256": "89e8f07c33bb154c7b225d7eb3ef4bde6b62bb61a513b71db7f9a15a4451031b",
-        "currentSha256": "cc96562e7ff4683edb449f788f433f81cadf36fbdd4109d0334af6ec56bb6371"
+        "currentSha256": "6abd2a831a56a0b8d91a983ca5ad4e222e2265b6ac2dd94576221be393af3ae4"
       },
       {
         "target": "packages/api/session-controller/src/native-profile-use.ts",
@@ -260,7 +260,7 @@
         "target": "packages/api/session-controller/src/provider-preview-wire.mjs",
         "source": "packages/host-integration/session-controller-native/src/provider-preview-wire.mjs",
         "upstreamBeforeSha256": null,
-        "currentSha256": "e206fcd6fc779d21b44077fa2c0a86e16014fe87571f8e8e7682265dd06bde1f"
+        "currentSha256": "ecfbb4ed12ad59bb3b3f72982d836debac5d8531dac23265421ec3cec969ab0b"
       },
       {
         "target": "packages/api/session-controller/src/skill-catalog.ts",
@@ -278,7 +278,7 @@
         "target": "packages/api/session-controller/src/text-command.ts",
         "source": "packages/host-integration/session-controller-native/src/text-command.ts",
         "upstreamBeforeSha256": null,
-        "currentSha256": "f52275d44aed6a24033d05d3b2f1ec6b69562192707fcffbb3bb5e2d1506ad8a"
+        "currentSha256": "4230be1b60b5d596ecf4f92d84c62899ebdce06ff846b8d172383d52af04e8f5"
       },
       {
         "target": "packages/api/session-controller/src/text-wire.d.mts",
@@ -644,7 +644,7 @@
         "target": "packages/client/ui-conversation/src/client/skeleton/InputBar.tsx",
         "source": "packages/host-integration/session-ui-native/src/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx",
         "upstreamBeforeSha256": "abb672d846cf0c64fed337b2af77be8bb3e1c2fb4214863fe923978a1b7eddbc",
-        "currentSha256": "cad0bf29e380c7feb883b5f3fddb885e34071df3428aa3a8596ee7876fa6c8c0"
+        "currentSha256": "2c32d060872936d2a0f774352ff8efbe001a6d1c2f6c792f513d4191fb3fe692"
       },
       {
         "target": "packages/client/ui-session-status/src/feed.ts",
@@ -680,7 +680,7 @@
         "target": "packages/client/ui-workspace/src/client/engine-selector.tsx",
         "source": "packages/host-integration/session-ui-native/product/ui-workspace/engine-selector.tsx",
         "upstreamBeforeSha256": null,
-        "currentSha256": "f8b8583c74efdbb53e686f79a76209c173dea1a01d6baf1447215ae96781f398"
+        "currentSha256": "3aea224e0b6cf239d9ea47d7c7ce43bfebf1557b5693c1344f4456325146c66d"
       },
       {
         "target": "packages/client/ui-workspace/src/client/index.ts",
@@ -692,7 +692,7 @@
         "target": "packages/client/ui-workspace/src/client/navigation.ts",
         "source": "packages/host-integration/session-ui-native/src/packages/client/ui-workspace/src/client/navigation.ts",
         "upstreamBeforeSha256": "98a7f9858b75486e22beb0a275e788fdf2ce4c4062e4d7525cf16ce2a5222957",
-        "currentSha256": "4c26963efbcd75d9eb65c77c6b34e89149206def0bc36a4bc9833790dbf51dd2"
+        "currentSha256": "b709ac6842e00494f9dd38347f7fc82df0dc03810b90e18222a0fa4e4fbcfd2e"
       },
       {
         "target": "packages/connector/cli-account/src/executor.ts",
@@ -1473,6 +1473,12 @@
         "source": "packages/host-integration/canonical-native-sources/src/packages/host/authentication-token/src/browser-auth.ts",
         "upstreamBeforeSha256": "69085b3e5fd4766d798e02657f9e98786a4c32a707fac667464b2f593862cb25",
         "currentSha256": "6eea99bbf5dda91f0be61df0660798d61ab40ac0329ee41c3d92dd4870197bcc"
+      },
+      {
+        "target": "packages/fs/tool-fs/src/read.ts",
+        "source": "packages/host-integration/canonical-native-sources/src/packages/fs/tool-fs/src/read.ts",
+        "upstreamBeforeSha256": "71e74d0c20856194ccbc68a871a7f71cac002ae9885483e1dea335ff6ba671e0",
+        "currentSha256": "f2087b6ec79d8bd587e8399da463b4f59f5ef693f4a7c881ad58560532de88ba"
       }
     ]
   },
@@ -1483,7 +1489,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "2ac0ae1aad54d914b177a8497e1ace362f17d9865c352d7cfc273592f069b330"
+      "sha256": "c7b01238216f6cc094cce35dea6058f812bf6ea7baac0d105dbc8c18e8a03fa4"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1563,7 +1569,7 @@
     },
     {
       "path": "qualification/harness-v03/canonical-integrated-product/pack-models.py",
-      "sha256": "bcc60477366fdcd432d43c5028dfc49e86255109e5b08feab815c03682ffce8e"
+      "sha256": "beb422552d18a46b0f7ec29e9800a309c61172e7171f360ae3a2086eaf47f882"
     },
     {
       "path": "packages/host-integration/session-authority/run-windows-native-qualification.mjs",
@@ -1603,7 +1609,7 @@
     },
     {
       "path": "packages/host-integration/canonical-native-sources/compose.test.mjs",
-      "sha256": "e23a1694be67cb4be4f3aa760396b8b6f5e66fbc1f79e754a92a9fbf01e3bb34"
+      "sha256": "6f3637dcab0041687bdea9626050ecb19bb73609e04e653f90f34313304c3e9e"
     },
     {
       "path": "packages/host-integration/session-authority/package.json",
@@ -1623,7 +1629,7 @@
     },
     {
       "path": "packages/host-integration/session-authority/owner.d.mts",
-      "sha256": "4734b5f932ce128069f011cc07fc8ca51b46b70b6b8ecce8de35eda6396d4e0c"
+      "sha256": "3ce1d73b548000f8b8485854fb3736fdeb8d656c6e40559eeb1f1f71146b2a77"
     },
     {
       "path": "packages/host-integration/session-authority/native-publication.d.mts",
@@ -1859,7 +1865,7 @@
     },
     {
       "path": "plugins/brand/src/client/Icons.css",
-      "sha256": "1204eeb82ffd29c7461cb3e55d278716c63758593ad42934c9bab2322803bb3b"
+      "sha256": "c9e4e2d6adfa07a3b735289d754e3ae80a0fe079bc4fe3176897fce9b86f3dbd"
     },
     {
       "path": "plugins/brand/src/client/Panels.css",
@@ -1939,35 +1945,35 @@
     },
     {
       "path": "packages/agent-factory/copilot-engine/src/engine.d.mts",
-      "sha256": "a2aa613c4a1d0bbfe15cf4b4c8b315fb9495149f2254ae28bc8baf8e8d6cab26"
+      "sha256": "471056516688352e2150b6a16aa5a6813962763bb3a8f9fa3df4769a1ef2c5c8"
     },
     {
       "path": "packages/agent-factory/copilot-engine/src/engine.mjs",
-      "sha256": "572841c1a06dabd3ed18a6fa3563a58ed81980c7b0f0c218542c7f61db1347dd"
+      "sha256": "0fc2d3adf29692c275f60bd9a25f3ffd344f8a2f9811ac4b77782689480e64cb"
     },
     {
       "path": "packages/agent-factory/factory/native-contract.d.mts",
-      "sha256": "3b546ae43244fc3f7ea99d4bd7250ebaebed918a67307d8929b1f53ebce821d2"
+      "sha256": "77340759fb160e68276367e05eff62e92455e8b3ddb7acd1f727abcccf31a6b9"
     },
     {
       "path": "packages/agent-factory/variants/native-stop/factory-variant.lock.json",
-      "sha256": "376436f63712217c5d1e87e9b15e5e7175a3559d96560c10d6826a765f00a886"
+      "sha256": "3ca87b6b768a3f9cefe36c937345b8732bf9b18fc4d825925b5b1de803f56352"
     },
     {
       "path": "packages/agent-factory/variants/native-stop/factory/copilot-text-driver.ts",
-      "sha256": "51e55f03c406e34dc1326ddce6046c3f57287156c1240d0d302830a9aaec0d63"
+      "sha256": "07f40db29823e47487c9766b7fa07832e46239457d84cb08e352c6136e82dcc6"
     },
     {
       "path": "packages/host-integration/provider/canonical-local-sdk-runtime.mjs",
-      "sha256": "6d8a87b7beb4365381c3fc56b433b65bd188c45b29c813b2db297794c01b23e4"
+      "sha256": "96d8b8382f9dbed827946b408f12f5ffe25b0682690d000904c15cca68119706"
     },
     {
       "path": "packages/host-integration/provider/sdk-local-product-route.mjs",
-      "sha256": "a7a2dc8f551fa7ec24f884bff724f1540b4535fdd14f7bcb203cadfc5aa08a90"
+      "sha256": "c461d998e367f83fcfec7c55e3fb4d26417b002f5d30b733a68dbdd2c91dbc21"
     },
     {
       "path": "packages/host-integration/session-metadata/product-persistence.mjs",
-      "sha256": "2a7ede2f9953cbe9c2d82c621416ba8f42e2bad7b71859a5e36ff2eb3e503596"
+      "sha256": "df3179c087da800e805715c30c4a3df7eea2fb9a348cfbfed4112860e85b6b6e"
     },
     {
       "path": "plugins/copilot-kernel-runtime/LICENSE",
@@ -1979,11 +1985,11 @@
     },
     {
       "path": "plugins/copilot-kernel-runtime/index.mjs",
-      "sha256": "9f9607183d0c3342c7d77521cab58f1852feacf0a7e00e3dc11f956dd343d539"
+      "sha256": "12d1774def1209e0fc1219c9cb931edd5a9dc827a3739de5aa264137072da680"
     },
     {
       "path": "plugins/copilot-kernel-runtime/package.json",
-      "sha256": "cdf278e5476983e2bc9f534ca77ec5e577a1754fbeb754c8b653b00d4dd9c775"
+      "sha256": "a827caba2f66ef3679e8dbe2df5503af5fb670667c25f585691c06b23469bd36"
     },
     {
       "path": "plugins/llm-provider/models-ui-native/package.json",
@@ -1991,7 +1997,59 @@
     },
     {
       "path": "qualification/windows-rc3/community_notice_provenance.py",
-      "sha256": "9eef896a8e34b03f52f53630fc12a80cab5f716a82b1d78661894e05940cfd91"
+      "sha256": "836a13a2a832f0fcf47e365e2602a055399e9c3135e7961fdd699a9200e3d261"
+    },
+    {
+      "path": "packages/agent-factory/copilot-engine/src/native-sdk-tool-turn.mjs",
+      "sha256": "058801eaf07770a4b2da0cec194432bb1db3ccd85b4fc49c14ecd1ea6cedc8eb"
+    },
+    {
+      "path": "packages/host-integration/product-chat-status/source-lock.json",
+      "sha256": "f5147313de37174785b551243403375d0e491ace2365ba6c71e623416ead47dc"
+    },
+    {
+      "path": "packages/host-integration/product-chat-status/src/packages/client/ui-chat/src/client/locale.ts",
+      "sha256": "ecf94896878b1db095e8ae49d29d904cf2b95247ccfc88742b44e2b3eedf4ae1"
+    },
+    {
+      "path": "packages/host-integration/product-chat-status/src/packages/client/ui-chat/tests/chat-view.client.spec.tsx",
+      "sha256": "99621aa36b7d8a43cf9bf9eeb30de30ec5786ec8a17af95987df4351ab0f4634"
+    },
+    {
+      "path": "packages/host-integration/product-chat-status/src/packages/client/ui-chat/tests/running-status.client.spec.tsx",
+      "sha256": "a4eb16f2c7ce353f7b85c45e6222c6820391af6fecb51943d558cf8774ed3101"
+    },
+    {
+      "path": "packages/host-integration/provider/sdk-host-inference.mjs",
+      "sha256": "68b2b33e10d58b87680f2b5da071c543497b11db28963bd4412a594a59a0180d"
+    },
+    {
+      "path": "packages/host-integration/provider/sdk-host-inference.test.mjs",
+      "sha256": "85e77965e7f05eda455d49c065a54a32eaf375beee54f7adba96519e10233379"
+    },
+    {
+      "path": "packages/host-integration/provider/sdk-local-product-native.test.mjs",
+      "sha256": "43a59c06060ea9f564177dda5fb5cdde38d1c9f0dd6380dca47816bf31194f19"
+    },
+    {
+      "path": "packages/host-integration/session-authority/index.d.mts",
+      "sha256": "c08cca2955de24379aa59347c696af964241f8e9d33575f2edc9e70f44b3bbf5"
+    },
+    {
+      "path": "packages/host-integration/session-authority/index.mjs",
+      "sha256": "aa18a7bf23340373da1e94a48a23d0067758565244da56b6ae777506c2c4d55f"
+    },
+    {
+      "path": "packages/host-integration/session-authority/index.test.mjs",
+      "sha256": "717fe33984a6768031b3390488908aa71d25b5c4f89fb808fdc76aaa36235617"
+    },
+    {
+      "path": "packages/host-integration/session-ui-native/src/engine-picker.tsx",
+      "sha256": "81fda6f0eea33899f4e4f5ceaced6682d64bb49ef1a77b4ec1bd65e1a53ba870"
+    },
+    {
+      "path": "qualification/windows-rc3/community-notice-provenance.test.py",
+      "sha256": "7b402297d6fb3f32621f5d3b8bbdc21d7e5f4c6e8fe998fe68fd958121d6b451"
     }
   ]
 }

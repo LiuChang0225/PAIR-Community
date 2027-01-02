@@ -20,8 +20,8 @@ export function apply(ctx){
    sdk=await import('@microsoft/copilot-sdk')
   }catch{throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE')}
   assertCurrent(signal)
-  if(typeof sdk.CopilotClient!=='function'||typeof sdk.RuntimeConnection?.forInProcess!=='function'||typeof sdk.defineTool!=='function')
+  if(typeof sdk.CopilotClient!=='function'||typeof sdk.RuntimeConnection?.forInProcess!=='function'||typeof sdk.defineTool!=='function'||typeof sdk.CopilotRequestHandler!=='function')
    throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
-  return Object.freeze({CopilotClient:sdk.CopilotClient,RuntimeConnection:sdk.RuntimeConnection,defineTool:sdk.defineTool})
+  return Object.freeze({CopilotClient:sdk.CopilotClient,RuntimeConnection:sdk.RuntimeConnection,defineTool:sdk.defineTool,CopilotRequestHandler:sdk.CopilotRequestHandler})
  }}))
 }

@@ -8,7 +8,7 @@ export interface FixtureBinding {
  readonly routeRevision:string
  readonly modelId:string
 }
-export type PreviewBinding=Readonly<Omit<FixtureBinding,'engineContractVersion'>&{engineContractVersion:2|3|4|5|6|7|8;routeRef:import('@pair/session-authority').CopilotPreviewBindingV2['routeRef']|import('@pair/session-authority').CopilotGeneralBindingV3['routeRef']}>
+export type PreviewBinding=Readonly<Omit<FixtureBinding,'engineContractVersion'>&{engineContractVersion:2|3|4|5|6|7|8;routeRef:import('@pair/session-authority').CopilotPreviewBindingV2['routeRef']|import('@pair/session-authority').CopilotGeneralBindingV3['routeRef']|import('@pair/session-authority').HostProviderRouteRef}>
 export interface FixtureRoute {
  readonly preview?:true
  readonly generalText?:true
@@ -19,7 +19,8 @@ export interface FixtureRoute {
  readonly routeId:string
  readonly revision:string
  readonly baseUrl:string
- readonly api:'openai-completions'|'openai-responses'
+ readonly api:'openai-completions'|'openai-responses'|'host-native'
+ readonly hostInference?:true
  readonly model:Readonly<{id:string;wireModel:string;modelId?:string;label?:string}>
  assertCurrent(binding:FixtureBinding|PreviewBinding,signal:AbortSignal):Promise<void>
  getBearerToken(binding:FixtureBinding|PreviewBinding,signal:AbortSignal):Promise<string>
@@ -44,7 +45,7 @@ export interface NativeFixtureHostTool {
  dispatch(context:NativeFixtureInvocation,signal:AbortSignal):Promise<string|Readonly<{textResultForLlm:string;resultType:'failure';error:'FS_NOT_FOUND'}>>
  beforeHandoff(context:NativeFixtureInvocation,signal:AbortSignal):void
  postToolContext?(context:NativeFixtureInvocation,result:unknown,signal:AbortSignal):string
- beforeModelRequest?(signal:AbortSignal):Promise<void>
+ beforeModelRequest?(signal:AbortSignal):Promise<Readonly<{step:number;assertHistory(history:readonly Readonly<{id:string;name:string;arguments:string;result:string}>[],signal:AbortSignal):Promise<readonly Readonly<{id:string;isError:boolean}>[]>}>>
 }
 export type FixtureOpenOptions = {route:FixtureRoute;binding:FixtureBinding|PreviewBinding;baseDirectory:string;workspace:string;signal?:AbortSignal;resume?:boolean;nativeSystemPolicy?:import('@pair/session-authority/native-system-policy').NativeSystemPolicy}&({textOnly:true}|{strictTool:true;hostTool:NativeFixtureHostTool})
 export interface HostFixtureRuntimeService {

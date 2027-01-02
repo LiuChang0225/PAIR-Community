@@ -326,7 +326,7 @@
       "target": "packages/api/session-controller/src/client/sessions/service.ts",
       "before": "4c689cafa514ff6b07ef8b1a54688a14ad2f5d4df995be137870d20ed8463c17",
       "source": "packages/host-integration/session-client-native/src/client/sessions/service.ts",
-      "after": "046cbc54ea43afec3f79b00fda48b791f8b9a1608332a0b0eb7f477f0a13781a",
+      "after": "a20f7a9f9857d45040990b9543370485c077f95dcbd26eb42ce8b4d5a15ac4e9",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-client-native",
@@ -337,7 +337,7 @@
       "target": "packages/api/session-controller/src/client/sessions/session.ts",
       "before": "53191c9c76098abad8b95bef182ad51e540fe44a6d51a747caed1f7dcebdbc3e",
       "source": "packages/host-integration/session-client-native/src/client/sessions/session.ts",
-      "after": "5d7f2ae87441ef849720ed483c1cf97ee5808cb514a42efaf1c022a40e1d0744",
+      "after": "1eae429cd0dc89e856d8ce7bf4633856d9bba80bf5570f108089a24e79d6e15b",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-client-native",
@@ -348,7 +348,7 @@
       "target": "packages/api/session-controller/src/client/text-remote.ts",
       "before": null,
       "source": "packages/host-integration/session-client-native/src/client/text-remote.ts",
-      "after": "3e64128cc39566ea4527e3a99ad56b8182701260ed2503bbbef7fd2a4ad1edcc",
+      "after": "f65decd5523e3629164fd9c0aaa97662cdff26e0c83d6acb264239a9cba1ba64",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-client-native",
@@ -414,7 +414,7 @@
       "target": "packages/api/session-controller/src/index.ts",
       "before": "89e8f07c33bb154c7b225d7eb3ef4bde6b62bb61a513b71db7f9a15a4451031b",
       "source": "packages/host-integration/session-controller-native/src/index.ts",
-      "after": "cc96562e7ff4683edb449f788f433f81cadf36fbdd4109d0334af6ec56bb6371",
+      "after": "6abd2a831a56a0b8d91a983ca5ad4e222e2265b6ac2dd94576221be393af3ae4",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",
@@ -447,7 +447,7 @@
       "target": "packages/api/session-controller/src/provider-preview-wire.mjs",
       "before": null,
       "source": "packages/host-integration/session-controller-native/src/provider-preview-wire.mjs",
-      "after": "e206fcd6fc779d21b44077fa2c0a86e16014fe87571f8e8e7682265dd06bde1f",
+      "after": "ecfbb4ed12ad59bb3b3f72982d836debac5d8531dac23265421ec3cec969ab0b",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",
@@ -480,7 +480,7 @@
       "target": "packages/api/session-controller/src/text-command.ts",
       "before": null,
       "source": "packages/host-integration/session-controller-native/src/text-command.ts",
-      "after": "f52275d44aed6a24033d05d3b2f1ec6b69562192707fcffbb3bb5e2d1506ad8a",
+      "after": "4230be1b60b5d596ecf4f92d84c62899ebdce06ff846b8d172383d52af04e8f5",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "session-controller-native",
@@ -1166,7 +1166,7 @@
       "target": "packages/client/ui-conversation/src/client/skeleton/InputBar.tsx",
       "before": "abb672d846cf0c64fed337b2af77be8bb3e1c2fb4214863fe923978a1b7eddbc",
       "source": "packages/host-integration/session-ui-native/src/packages/client/ui-conversation/src/client/skeleton/InputBar.tsx",
-      "after": "cad0bf29e380c7feb883b5f3fddb885e34071df3428aa3a8596ee7876fa6c8c0",
+      "after": "2c32d060872936d2a0f774352ff8efbe001a6d1c2f6c792f513d4191fb3fe692",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "native browser",
@@ -1227,7 +1227,7 @@
       "target": "packages/client/ui-workspace/src/client/engine-selector.tsx",
       "before": null,
       "source": "packages/host-integration/session-ui-native/product/ui-workspace/engine-selector.tsx",
-      "after": "f8b8583c74efdbb53e686f79a76209c173dea1a01d6baf1447215ae96781f398",
+      "after": "3aea224e0b6cf239d9ea47d7c7ce43bfebf1557b5693c1344f4456325146c66d",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "ui-workspace",
@@ -1249,7 +1249,7 @@
       "target": "packages/client/ui-workspace/src/client/navigation.ts",
       "before": "98a7f9858b75486e22beb0a275e788fdf2ce4c4062e4d7525cf16ce2a5222957",
       "source": "packages/host-integration/session-ui-native/src/packages/client/ui-workspace/src/client/navigation.ts",
-      "after": "4c26963efbcd75d9eb65c77c6b34e89149206def0bc36a4bc9833790dbf51dd2",
+      "after": "b709ac6842e00494f9dd38347f7fc82df0dc03810b90e18222a0fa4e4fbcfd2e",
       "origin": {
         "acceptedLane": "canonical",
         "owner": "native browser",
@@ -2822,6 +2822,17 @@
         "acceptedLane": "F19",
         "owner": "@deepseek-ai/dsh-host-authentication-token",
         "profileSourceSelection": "maintained qualification: exact existing browser credential observation without login admission"
+      }
+    },
+    {
+      "target": "packages/fs/tool-fs/src/read.ts",
+      "before": "71e74d0c20856194ccbc68a871a7f71cac002ae9885483e1dea335ff6ba671e0",
+      "source": "packages/host-integration/canonical-native-sources/src/packages/fs/tool-fs/src/read.ts",
+      "after": "f2087b6ec79d8bd587e8399da463b4f59f5ef693f4a7c881ad58560532de88ba",
+      "origin": {
+        "acceptedLane": "RC5-native-sdk-read",
+        "owner": "@deepseek-ai/dsh-tool-fs",
+        "profileSourceSelection": "maintained native read registration: transport marker on exact definition, ordinary native ToolRuntime unchanged"
       }
     }
   ],

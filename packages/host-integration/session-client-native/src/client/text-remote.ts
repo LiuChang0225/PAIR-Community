@@ -13,10 +13,14 @@ export const isProviderLane=(mode?:TextMode):mode is ProviderPreviewMode=>mode!=
 export const providerVersion=(mode?:TextMode):{contractVersion?:ProviderVersion}=>isProviderLane(mode)&&mode!=='provider-text-preview'?{contractVersion:providerModes[mode]}:{}
 export const providerTools=(mode:ProviderPreviewMode)=>mode==='provider-general-tools'||mode==='provider-native-system-tools'||mode==='provider-native-system-tool-errors'
 export type TextMode=FixtureMode|ProviderPreviewMode
-export type PreviewSelection=Readonly<{provider:'opencode-go';model:string;contractVersion?:ProviderVersion}>
-export type PreviewDiscovery=Readonly<{[K in ProviderPreviewMode]:PreviewSelection&{engine:'copilot-sdk';kind:K;contractVersion:typeof providerModes[K]}}[ProviderPreviewMode]>
-export type PreviewCapability=Readonly<{kind:'legacy-native';engine:'pi'}|PreviewDiscovery&{readOnly?:true;tools:boolean;queue:false;attachments:false;modelSwitch:false}>
-export const validPreviewCapability=(value:PreviewDiscovery&{readOnly?:true;tools:boolean}):boolean=>value.readOnly===true?value.contractVersion!==8&&!value.tools:value.tools===providerTools(value.kind)
+export type HostProvider=string
+export type PreviewSelection=Readonly<{provider:HostProvider;model:string;contractVersion?:ProviderVersion}>
+export type PreviewDiscovery=Readonly<{[K in ProviderPreviewMode]:{provider:'opencode-go';model:string;engine:'copilot-sdk';kind:K;contractVersion:typeof providerModes[K];hostProduct?:never}}[ProviderPreviewMode]>
+export type HostProductDiscovery=Readonly<{kind:'host-product';engine:'copilot-sdk';contractVersion:8;models:readonly Readonly<{provider:HostProvider;model:string}>[];tools:false}>
+export type ProviderDiscovery=PreviewDiscovery|HostProductDiscovery
+type HostCapabilityBase=Readonly<{kind:'provider-native-system-tool-errors';engine:'copilot-sdk';contractVersion:8;provider:HostProvider;model:string;hostProduct:true}>
+export type PreviewCapability=Readonly<{kind:'legacy-native';engine:'pi'}|(PreviewDiscovery|HostCapabilityBase)&{readOnly?:true;tools:boolean;queue:false;attachments:false;modelSwitch:false}>
+export const validPreviewCapability=(value:(PreviewDiscovery|HostCapabilityBase)&{readOnly?:true;tools:boolean}):boolean=>value.hostProduct===true?value.contractVersion===8&&!value.tools&&value.readOnly!==true:value.readOnly===true?value.contractVersion!==8&&!value.tools:value.tools===providerTools(value.kind)
 export type FixtureText='FIXTURE:WARMUP'|'FIXTURE:HOLD'|'FIXTURE:READ synthetic document doc-a'
 export type TextDiscovery=Readonly<{engine:'copilot-sdk';kind:'awaited-text-fixture'|'awaited-native-read-fixture';contractVersion:1}>
 export type TextCapability=Readonly<{kind:'legacy-native';engine:'pi'}|TextDiscovery&{tools:false|'fixture-read-only';queue:false;attachments:false;modelSwitch:false}>
@@ -47,7 +51,7 @@ export type AnyTextHistory=TextHistory|PreviewHistory
 export type TextOutcome=Readonly<{requestId:string;state:'complete'|'unresolved';finalContent?:string}>
 type Target={sessionId:SessionId}&FixtureSelection
 export interface TextRemotes{
- discoverProviderPreviewText(request:{contractVersion?:ProviderVersion},signal?:AbortSignal):Promise<RemoteResult<PreviewDiscovery>>
+ discoverProviderPreviewText(request:{contractVersion?:ProviderVersion},signal?:AbortSignal):Promise<RemoteResult<ProviderDiscovery>>
  capabilityProviderPreviewText(request:{sessionId:SessionId},signal?:AbortSignal):Promise<RemoteResult<PreviewCapability>>
  createProviderPreviewText(request:PreviewSelection&{workspaceId:string},signal?:AbortSignal):Promise<RemoteResult<{sessionId:SessionId}>>
  submitProviderPreviewText(request:{sessionId:SessionId;requestId:string;text:string;contractVersion?:ProviderVersion},signal?:AbortSignal):Promise<RemoteResult<TextOutcome>>
@@ -66,6 +70,7 @@ export interface TextRemotes{
 export interface TextTurnSnapshot{
  readonly kind:'awaited-text-fixture'|'awaited-native-read-fixture'|ProviderPreviewMode
  readonly previewSelection?:PreviewSelection
+ readonly hostProduct?:true
  readonly readOnly?:true
  readonly pending?:Readonly<{requestId:string;state:'submitting'|'uncertain'|'stop-requested'}>
  readonly unresolved:boolean
@@ -90,16 +95,28 @@ export async function discoverFixtureMode(method:TextRemotes['discoverText']):Pr
  return 'native-read-fixture'
 }
 
-export const validPreview=(value:unknown):value is PreviewDiscovery=>{
+const validModel=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(v)
+const validProvider=(v:unknown):v is HostProvider=>typeof v==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/u.test(v)
+export const validPreview=(value:unknown):value is PreviewDiscovery|HostCapabilityBase=>{
  if(typeof value!=='object'||value===null)return false
  const v=value as Record<string,unknown>
- return (typeof v.kind==='string'&&Object.hasOwn(providerModes,v.kind)&&v.contractVersion===providerModes[v.kind as ProviderPreviewMode])&&v.engine==='copilot-sdk'&&v.provider==='opencode-go'&&typeof v.model==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(v.model)
+ return typeof v.kind==='string'&&Object.hasOwn(providerModes,v.kind)&&v.contractVersion===providerModes[v.kind as ProviderPreviewMode]&&v.engine==='copilot-sdk'&&validModel(v.model)&&
+  (v.hostProduct===true?v.contractVersion===8&&validProvider(v.provider):v.hostProduct===undefined&&v.provider==='opencode-go')
 }
-export async function discoverPreview(method:TextRemotes['discoverProviderPreviewText']|undefined,contractVersion:ProviderVersion=2):Promise<PreviewDiscovery|undefined>{
+const validHostProductDiscovery=(value:unknown):value is HostProductDiscovery=>{
+ if(typeof value!=='object'||value===null)return false
+ const v=value as Record<string,unknown>
+ if(v.kind!=='host-product'||v.engine!=='copilot-sdk'||v.contractVersion!==8||v.tools!==false||!Array.isArray(v.models))return false
+ const seen=new Set<string>()
+ return v.models.every(m=>{if(!m||!validProvider(m.provider)||!validModel(m.model)||Object.keys(m).length!==2)return false
+  const key=m.provider+'/'+m.model;if(seen.has(key))return false;seen.add(key);return true})
+}
+export async function discoverPreview(method:TextRemotes['discoverProviderPreviewText']|undefined,contractVersion:ProviderVersion=2):Promise<ProviderDiscovery|undefined>{
  if(!method)return undefined
  const result=await method(contractVersion!==2?{contractVersion}:{})
  if(!result.ok){if(noQualifiedTextDiscovery(result.error))return undefined;throw result.error}
- if(!validPreview(result.value)||result.value.contractVersion!==contractVersion)throw Error('PAIR_TEXT_ENGINE_CHANGED')
+ if(validHostProductDiscovery(result.value)&&contractVersion===8)return result.value
+ if(!validPreview(result.value)||result.value.hostProduct===true||result.value.contractVersion!==contractVersion)throw Error('PAIR_TEXT_ENGINE_CHANGED')
  return result.value
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {

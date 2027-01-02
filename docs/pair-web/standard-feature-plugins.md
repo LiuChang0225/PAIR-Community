@@ -11,7 +11,7 @@
 | 原生连接器设置 | `@deepseek-ai/dsh-client-ui-connectors` 是原生设置 bundle；和 PAIR 编辑/浏览工程目录不是同一个功能。官方设备、登录或协作连接器各有包。 | 复用原插件与官方手动安装。筛选目录、显示可用性，不等于直接安装或授权连接任何企业系统。 |
 | 其它八项偏好 + 原生连接器 | 下列九项已有官方标准 bundle，不需要复制成九个带 PAIR 名字的 npm 包。 | **次版本仅改 PAIR 新 profile 的默认选择与实验卡片展示**；不改上游、Creator、市场手动安装、既有用户显式选择或权限。只有需要不同业务实现时，再演进对应官方兼容组件。 |
 | 文档处理工具箱 | `@pair/document-processing` 声明接口/DSH 引擎，尚无 `dsh.bundle.patch`；`host/runtime-resolver.mjs` 和 `profiles/35-document-processing.patch.yml` 依赖 PAIR 已签收的产品目录、解释器及清单哈希。 | **单独的共享能力**，由 KB Lite、Office/PDF Skills 共同消费。先定义宿主能力探测、可选运行时依赖的版本及清单；双宿主验证后再分包。不得擅改 DSH 内置 Python、塞第二份解释器或把缺包当成具备完整解析能力。 |
-| PAIR 外观、宿主调度、核心身份 | `@pair/brand` 改全局启动/身份及资源；Agent 引擎、Host 核心、更新/恢复机制控制所有模块。 | 首轮随宿主发，不把换品牌当插入 DSH 必需的前提。`chat.deepDiving` 及计时文案已在 RC2 改为“PAIR 工作中”；真实云服务、模型身份、来源和许可证不删。 |
+| PAIR 外观、宿主调度、核心身份 | `@pair/brand` 改全局启动/身份及资源；Agent 引擎、Host 核心、更新/恢复机制控制所有模块。 | 首轮随宿主发，不把换品牌当插入 DSH 必需的前提。`chat.deepDiving` 及计时文案在当前品牌修订中统一为“协同中 / Pairing…”；真实云服务、模型身份、来源和许可证不删。 |
 | 历史 Workflow、Creator、自动化 | `@pair/workflow-history` 是旧记录**只读渲染器**，没有旧 Workflow 执行器。Creator、计划任务/自动化、手动插件安装是不同能力。 | 不恢复已退休的 Workflow 执行、不因隐藏非默认实验卡片删除上述原生能力。 |
 
 RC2 直接打包技能中心有三个阻塞：发布 `files` 原样没有 `content/`；`plugins/skill-center/src/client/SkillArtwork.tsx` 等引用的是品牌插件的 `/pair/connectors/` 路由，原生 DSH 不保证有；其 Host 和浏览器面依赖多个宿主服务、npm MCP server/工具。**不能**从当前 monorepo 直接 `npm pack` 并宣称工作。应让已有标准包资源路由拥有这些静态资源，不使安装技能依赖于替换宿主品牌。回归不仅看卡片，还应显式安装/撤销一项 skill、未授权的连接器不执行、带许可的合成 MCP 生命周期、重启索引不丢、卸载不删用户工作成果。

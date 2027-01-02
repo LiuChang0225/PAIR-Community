@@ -9,6 +9,7 @@ export const engineIdentity = Object.freeze({
   engineId: 'copilot-sdk', engineContractVersion: 1, sdkVersion: '2.0.16', runtimeVersion: '1.0.129', runtimeProtocol:4,
 });
 const opaque = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/u.test(value);
+const internalBaseUrl='https://pair.invalid/v1',internalAlias='pair-model',internalChatUrl=internalBaseUrl+'/chat/completions';
 const supportedApis = new Map([['openai-responses','responses'], ['openai-completions','completions']]);
 const readTool = 'pair_read_fixture';
 function requireBinding(route, binding) {
@@ -18,7 +19,7 @@ function requireBinding(route, binding) {
       !opaque(binding.routeId) || !opaque(binding.routeRevision) ||
       route?.sessionId !== binding.sessionId || route?.routeId !== binding.routeId ||
       route.revision !== binding.routeRevision ||
-      route.model?.id !== binding.modelId || !supportedApis.has(route.api) ||
+      route.model?.id !== binding.modelId || !(supportedApis.has(route.api)||route.hostInference===true&&route.api==='host-native') ||
       !opaque(route.provider) || (binding.engineContractVersion>=3?(typeof route.model.id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(route.model.id)):!opaque(route.model.id)) ||
       typeof route.model.wireModel !== 'string' || !route.model.wireModel ||
       typeof route.getBearerToken !== 'function' || typeof route.assertCurrent !== 'function') {
@@ -27,12 +28,13 @@ function requireBinding(route, binding) {
   if(binding.engineContractVersion>=2){
     if(route.preview!==true||binding.routeRef?.provider!==route.provider||binding.routeRef.model!==route.model.id||
        binding.routeRef.wireApi!==route.api||binding.routeRef.revision!==route.revision||
-       typeof route.assertCurrentNow!=='function'||route.provider!=='opencode-go'||
+       typeof route.assertCurrentNow!=='function'||(route.hostInference===true?(binding.engineContractVersion!==8||route.api!=='host-native'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/u.test(route.provider)):route.provider!=='opencode-go')||
        (binding.engineContractVersion===2?(route.api!=='openai-completions'||route.generalText!==undefined):route.generalText!==true)||(([4,7,8].includes(binding.engineContractVersion))!==(route.nativeTools===true)))
       throw Error('PAIR_SDK_PREVIEW_BINDING_INVALID')
   }else if(route.preview!==undefined||route.generalText!==undefined||route.nativeTools!==undefined)throw Error('PAIR_SDK_PREVIEW_BINDING_INVALID')
   // This PoC is intentionally fixture-only. Do not convert to arbitrary
   // profile URLs: production route admission is owned by the Provider group.
+  if(route.hostInference===true){if(route.baseUrl!==internalBaseUrl)throw Error('PAIR_SDK_PRODUCT_STATE_INVALID');return}
   const url = new URL(route.baseUrl);
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' ||
       !url.port || url.pathname !== '/v1' || url.username || url.password ||
@@ -85,8 +87,8 @@ export function bindHostFixtureRuntime(lookup) {
 // Provider lease and optional runtime may open its physical SDK state.
 export async function openHostProductEngine(options,{lookupRuntime,lookupRoute,lease}){
   const routeOwner=lookupRoute(),runtime=bindHostFixtureRuntime(lookupRuntime)
-  if(!routeOwner||routeOwner.kind!=='local-product-byok'||lease?.kind!=='local-product-byok'||!routeOwner.owns(lease)||
-     typeof lease.paths!=='function'||typeof lease.prepareState!=='function'||options.binding.engineContractVersion!==8||
+  if(!routeOwner||routeOwner.kind!=='host-product'||lease?.kind!=='host-product'||!routeOwner.owns(lease)||
+     typeof lease.paths!=='function'||typeof lease.prepareState!=='function'||typeof lease.infer!=='function'||options.binding.engineContractVersion!==8||options.route.hostInference!==true||options.route.api!=='host-native'||
      lease.hostSessionId!==options.binding.sessionId||lease.sdkSessionId!==options.binding.sdkSessionId||lease.route.revision!==options.binding.routeRevision)
     throw Error('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
   const check=signal=>{
@@ -97,7 +99,7 @@ export async function openHostProductEngine(options,{lookupRuntime,lookupRoute,l
     if(paths.baseDirectory!==options.baseDirectory||paths.workspace!==options.workspace)throw Error('PAIR_SDK_PRODUCT_STATE_INVALID')
   }
   check(options.signal);await lease.prepareState(options.resume===true,options.signal);check(options.signal)
-  return openBoundFixtureEngine(options,Object.freeze({signal:AbortSignal.any([runtime.signal,lease.signal]),assertCurrent:check,load:signal=>runtime.load(signal)}),true)
+  return openBoundFixtureEngine(options,Object.freeze({signal:AbortSignal.any([runtime.signal,lease.signal]),assertCurrent:check,load:signal=>runtime.load(signal),infer:(request,signal,toolAuthority)=>lease.infer(request,signal,toolAuthority)}),true)
 }
 export function openFixtureEngine(options) {
   // The historical standalone isolated fixture is not an optional service
@@ -110,6 +112,7 @@ export function openServiceFixtureEngine(options,admission) {
 }
 async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hostTool,signal,resume=false,textOnly=false,strictTool=false,nativeSystemPolicy},admission,product=false) {
   requireBinding(route,binding);
+  if(Boolean(route.hostInference)!==product)throw Error('PAIR_SDK_PRODUCT_OWNER_REQUIRED');
   const nativeContextPolicy=[5,6,7,8].includes(binding.engineContractVersion)?await import('@pair/session-authority/native-context'):undefined;
   if([2,3,5,6].includes(binding.engineContractVersion)&&(!textOnly||strictTool||hostTool!==undefined))throw Error('PAIR_SDK_PREVIEW_TEXT_ONLY')
   const systemConfig=binding.engineContractVersion>=6?(await import('@pair/session-authority/native-system-policy')).sdkNativeSystemConfig(nativeSystemPolicy):undefined;
@@ -144,17 +147,49 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
     catch { throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE'); }
   }
   signal?.throwIfAborted();
-  const {CopilotClient,RuntimeConnection,defineTool}=sdk;
+  const {CopilotClient,RuntimeConnection,defineTool,CopilotRequestHandler}=sdk;
   if(typeof CopilotClient!=='function'||typeof RuntimeConnection?.forInProcess!=='function'||typeof defineTool!=='function')
     throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE');
   let active, closed=false, terminal=false, session, closePromise;
   const lifetime = new AbortController();
   const boundSignal = AbortSignal.any([lifetime.signal,...signal?[signal]:[],...admission?[admission.signal]:[]]);
+  if(product&&typeof CopilotRequestHandler!=='function')throw Error('PAIR_SDK_PRODUCT_TRANSPORT_UNAVAILABLE');
+  const handler=product?new(class extends CopilotRequestHandler{
+    async sendRequest(request,ctx){
+      if(ctx.transport!=='http'||ctx.sessionId!==binding.sdkSessionId||request.method!=='POST'||request.url!==internalChatUrl||ctx.url!==internalChatUrl)throw Error('PAIR_SDK_PRODUCT_TRANSPORT_UNQUALIFIED');
+      ctx.signal?.throwIfAborted();const turn=await beforeModelHandoff();ctx.signal?.throwIfAborted();
+      const signal=AbortSignal.any([boundSignal,turn.signal,ctx.signal]);
+      const witness=turn.modelStepWitness;
+      if(!witness||!Number.isSafeInteger(witness.step)||witness.step<1||
+         witness.step!==(turn.modelRequestStep??0)+1)throw Error('PAIR_SDK_PRODUCT_DUPLICATE_REQUEST');
+      const declarations=hostTool.declarations();
+      if(!Array.isArray(declarations)||!Object.isFrozen(declarations))throw Error('PAIR_SDK_NATIVE_TOOL_DECLARATIONS_REQUIRED');
+      // A text-only route remains one model request per turn. Native tools
+      // may authorize only the next exact step after its durable result.
+      if(!declarations.length&&witness.step!==1)throw Error('PAIR_SDK_PRODUCT_DUPLICATE_REQUEST');
+      turn.modelRequestStep=witness.step;
+      const authority=declarations.length?Object.freeze({declarations,assertHistory:witness.assertHistory}):undefined;
+      const response=await admission.infer(request,signal,authority);await afterModelHandoff(turn);signal.throwIfAborted();return response;
+    }
+    async openWebSocket(){throw Error('PAIR_SDK_PRODUCT_TRANSPORT_UNQUALIFIED')}
+  })():undefined;
+  // Product SDK runs in its own official bundled child, not FFI inside the
+  // credential-owning host. This explicit environment replaces inheritance;
+  // never forward process.env, proxy variables or Provider credentials.
+  if(product&&typeof RuntimeConnection.forSpawnedStdio!=='function')
+    throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE');
+  const runtime=product?RuntimeConnection.forSpawnedStdio({
+    baseDirectory,workingDirectory:baseDirectory,
+    env:{HOME:baseDirectory,USERPROFILE:baseDirectory,TMPDIR:baseDirectory,
+      TEMP:baseDirectory,TMP:baseDirectory,PATH:'',COPILOT_TELEMETRY_DISABLED:'true'},
+  }):RuntimeConnection.forInProcess({baseDirectory});
   const client = new CopilotClient({
     mode: 'empty',
-    runtime: RuntimeConnection.forInProcess({baseDirectory}),
+    runtime,
     github: {useLoggedInUser:false},
     observability:{logLevel:'warning'},
+    ...handler?{models:{requestHandler:handler},
+      network:{scope:'runtime',resolveProxy:async()=>{throw Error('PAIR_SDK_DIRECT_NETWORK_DENIED')}}}:{},
   });
   const assertLive = async () => {
     boundSignal.throwIfAborted();
@@ -163,8 +198,7 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
     await route.assertCurrent(binding,boundSignal);
     boundSignal.throwIfAborted();admission?.assertCurrent(boundSignal);route.assertCurrentNow?.(binding,boundSignal)
   };
-  const token = async ({providerName,sessionId}) => {
-    if (providerName!==route.provider || sessionId!==binding.sdkSessionId) throw Error('C1_TOKEN_WRONG_SESSION');
+  const beforeModelHandoff=async()=>{
     await assertLive();
     if (active?.signal.aborted) throw Error('C1_TURN_CANCELLED');
     const turn=[7,8].includes(binding.engineContractVersion)?active:undefined;
@@ -179,11 +213,12 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
         turn.signal.throwIfAborted()
         if(active!==turn||!witness||witness!==turn.userEvidence||witness.clientTurnId!==turn.id||witness.content!==turn.prompt||
           !nativeContextPolicy.matchesNativeTransformedContext(turn.prompt,turn.contextText,witness.transformedContent))throw Error('PAIR_NATIVE_CONTEXT_TRANSFORM_MISMATCH')
-        await hostTool.beforeModelRequest(turn.signal);turn.signal.throwIfAborted();if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED')
+        turn.modelStepWitness=await hostTool.beforeModelRequest(turn.signal);turn.signal.throwIfAborted();if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED')
       }catch(error){void abort().catch(()=>{});throw error}
     }
-    const value = await route.getBearerToken(binding, active?.signal ?? boundSignal);
-    if(typeof value!=='string'||!value)throw Error('C1_TOKEN_UNAVAILABLE');
+    return turn;
+  };
+  const afterModelHandoff=async turn=>{
     await assertLive();
     if (active?.signal.aborted) throw Error('C1_TURN_CANCELLED');
     route.assertCurrentNow?.(binding,active?.signal??boundSignal)
@@ -193,7 +228,13 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
       try{if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED');await hostTool.beforeModelRequest(turn.signal);turn.signal.throwIfAborted();if(active!==turn)throw Error('PAIR_NATIVE_TOOL_CONTEXT_UNQUALIFIED');route.assertCurrentNow?.(binding,turn.signal)}
       catch(error){void abort().catch(()=>{});throw error}
     }
-    return value;
+  };
+  const token=async({providerName,sessionId})=>{
+    if(product||providerName!==route.provider||sessionId!==binding.sdkSessionId)throw Error('C1_TOKEN_WRONG_SESSION');
+    const turn=await beforeModelHandoff();
+    const value=await route.getBearerToken(binding,active?.signal??boundSignal);
+    if(typeof value!=='string'||!value)throw Error('C1_TOKEN_UNAVAILABLE');
+    await afterModelHandoff(turn);return value;
   };
   // The host registry's captured declarations are the sole source of custom
   // tool names and schemas. The SDK's approve-once is only callback admission;
@@ -328,7 +369,7 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
       } catch { return {text:'Denied: unavailable or cancelled',resultType:'failure'}; }
     },
   });
-  const selectionId=route.provider+'/'+route.model.id;
+  const selectionId=product?'pair-internal/'+internalAlias:route.provider+'/'+route.model.id;
   const opts = {
     model: selectionId,
     workingDirectory: workspace,
@@ -336,11 +377,11 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
     enableConfigDiscovery:false,
     github:{capi:{enabled:false},telemetryEnabled:false,fetchManagedSettings:false},
     inference:{
-      providers:[{
+      providers:product?[{name:'pair-internal',type:'openai',baseUrl:internalBaseUrl,wireApi:'completions',transport:'http'}]:[{
         name:route.provider, type:'openai', baseUrl:route.baseUrl,
         wireApi:supportedApis.get(route.api), bearerTokenProvider:token,
       }],
-      models:[{provider:route.provider,id:route.model.id,wireModel:route.model.wireModel,
+      models:product?[{provider:'pair-internal',id:internalAlias,wireModel:internalAlias,name:internalAlias}]:[{provider:route.provider,id:route.model.id,wireModel:route.model.wireModel,
         ...(typeof route.model.modelId==='string'?{modelId:route.model.modelId}:{}),
         name:route.model.label??route.model.id}],
     },

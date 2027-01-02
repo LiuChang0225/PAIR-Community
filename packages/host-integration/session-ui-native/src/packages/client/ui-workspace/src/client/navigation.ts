@@ -38,7 +38,7 @@ export interface StartSessionOptions extends DraftInitializationOptions {
   readonly agentPreset?: string
   readonly engineId?:'copilot-sdk'
   readonly qualification?:'native-read-fixture'
-  readonly previewSelection?:Readonly<{provider:'opencode-go';model:string;contractVersion?:2|3|4|5|6|7|8}>
+  readonly previewSelection?:Readonly<{provider:string;model:string;contractVersion?:2|3|4|5|6|7|8}>
 }
 
 /** Workspace archive and directory operations consumed by Client UI domains. */

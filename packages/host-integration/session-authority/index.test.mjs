@@ -234,3 +234,11 @@ test('engine V6 native system binding distinct, historical context header immuta
 test('engine V7 combined tool/system contract distinct from historical V6 physical header',()=>{const h=header(),v6={...owner(),engineContractVersion:6,routeRef:{provider:'opencode-go',model:'provider-model',wireApi:'openai-responses',revision:'b'.repeat(64)}},v7={...v6,engineContractVersion:7},old=encodeV5Header(h,v6,2);assert.deepEqual(decodeV5Header(encodeV5Header(h,v7,2),h.id).engineBinding,v7);assert(!sameEngineBinding(v6,v7));assert.deepEqual(encodeV5Header(h,v6,2),old);assert.throws(()=>encodeV5Header(h,v7),code('PAIR_RECEIPT_SCHEMA_UNSUPPORTED'))})
 
 test('V8 expected tool error binding is distinct from historical V7 physical header',()=>{const h=header(),v7={...owner(),engineContractVersion:7,routeRef:{provider:'opencode-go',model:'provider-model',wireApi:'openai-responses',revision:'b'.repeat(64)}},v8={...v7,engineContractVersion:8},old=encodeV5Header(h,v7,2);assert.deepEqual(decodeV5Header(encodeV5Header(h,v8,2),h.id).engineBinding,v8);assert(!sameEngineBinding(v7,v8));assert.deepEqual(encodeV5Header(h,v7,2),old);assert.throws(()=>encodeV5Header(h,v8),code('PAIR_RECEIPT_SCHEMA_UNSUPPORTED'))})
+
+test('host-native v8 binding accepts future safe provider ID without widening historical fixture bindings',()=>{
+ const binding={...owner(),engineContractVersion:8,routeRef:{provider:'future-native-provider',model:'model-a',wireApi:'host-native',revision:'a'.repeat(64)}}
+ assert.deepEqual(parseEngineBinding(binding),binding)
+ assert.throws(()=>parseEngineBinding({...binding,engineContractVersion:7}),code('PAIR_SESSION_ROUTE_REF_INVALID'))
+ assert.throws(()=>parseEngineBinding({...binding,routeRef:{...binding.routeRef,wireApi:'openai-completions'}}),code('PAIR_SESSION_ROUTE_REF_INVALID'))
+ assert.throws(()=>parseEngineBinding({...binding,routeRef:{...binding.routeRef,provider:'https://bad.invalid'}}),code('PAIR_SESSION_ROUTE_REF_INVALID'))
+})

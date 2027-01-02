@@ -20,7 +20,7 @@ interface ProviderPreviewLease {
  readonly contractVersion?:2|3
  readonly sdkSessionId:string
  readonly hostSessionId:string
- readonly route:Readonly<{provider:'opencode-go';model:string;wireApi:'openai-completions'|'openai-responses';revision:string;generalText?:true}>
+ readonly route:Readonly<{provider:string;model:string;wireApi:'openai-completions'|'openai-responses'|'host-native';revision:string;generalText?:true}>
  readonly signal:AbortSignal
  assertCurrentNow(signal?:AbortSignal):void
  assertUsable(signal?:AbortSignal):Promise<void>

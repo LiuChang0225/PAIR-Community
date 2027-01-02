@@ -10,17 +10,17 @@
     "packages/client/ui-chat/src/client/locale.ts": {
       "source": "src/packages/client/ui-chat/src/client/locale.ts",
       "upstreamBefore": "ce5d01a641dfad6d4355cb6733a8e23420cbeee5bd0fe2e26aaa3f41dce59ef2",
-      "sha256": "d0087e3627a3eea4a779340f69dd03660bd7a3178f27d6fa57605b2a78953191"
+      "sha256": "ecf94896878b1db095e8ae49d29d904cf2b95247ccfc88742b44e2b3eedf4ae1"
     },
     "packages/client/ui-chat/tests/running-status.client.spec.tsx": {
       "source": "src/packages/client/ui-chat/tests/running-status.client.spec.tsx",
       "upstreamBefore": "0f67e75ba471697c10bbeb2bcffdf1baec35d01185b34e3737016915faabff00",
-      "sha256": "f55c43fd911d9dd46ecde74839c0bc01f5c542ef0763e876bfbd702122b97ba1"
+      "sha256": "a4eb16f2c7ce353f7b85c45e6222c6820391af6fecb51943d558cf8774ed3101"
     },
     "packages/client/ui-chat/tests/chat-view.client.spec.tsx": {
       "source": "src/packages/client/ui-chat/tests/chat-view.client.spec.tsx",
       "upstreamBefore": "84458f2898019c9d30838e66ca2c07b6247d128105cd84c0f36758e91847d234",
-      "sha256": "e76dd0882dfd9770b3819fa6506fcffadabe4b80a768edbe1848e27a72703b30"
+      "sha256": "99621aa36b7d8a43cf9bf9eeb30de30ec5786ec8a17af95987df4351ab0f4634"
     }
   },
   "previousRemainingPatchSha256": "ff08971fb091dfad58c855011be22d72b94207a2e5f4ebd6ec6f31db7dd6c07d",

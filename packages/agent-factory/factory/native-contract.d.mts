@@ -22,13 +22,14 @@ export interface TextFixturePlan {
  readonly toolFixture?:Readonly<{kind:'native-read-fixture';requiresApproval?:true;observeResultDispatch(input:{attemptId:string;callId:string}):Promise<Readonly<{attemptId:string;callId:string;hasAnswer:true}>|undefined>}>
 }
 export interface PreviewLease {
- readonly kind?:'local-product-byok'
+ readonly kind?:'host-product'
  readonly workspaceId?:string
  readonly cwd?:string
  paths?():Readonly<{workspace:string;baseDirectory:string}>
  prepareState?(resume:boolean,signal?:AbortSignal):Promise<void>
+ infer?(request:Request,signal?:AbortSignal):Promise<Response>
  assertNativeSession?(signal?:AbortSignal):Promise<void>
- readonly route:Readonly<{provider:'opencode-go';model:string;wireModel:string;wireApi:'openai-completions'|'openai-responses';baseUrl:string;revision:string;generalText?:true}>
+ readonly route:Readonly<{provider:string;model:string;wireModel:string;wireApi:'openai-completions'|'openai-responses'|'host-native';baseUrl:string;revision:string;generalText?:true}>
  readonly contractVersion?:3
  readonly sdkSessionId:string
  readonly hostSessionId:SessionId
@@ -41,11 +42,11 @@ export interface PreviewLease {
  close():void
 }
 export interface PreviewService {
- readonly kind?:'local-product-byok'
+ readonly kind?:'host-product'
  readonly qualification?:'provider-native-system-tool-errors'
  readonly nativeToolEligibility?:(definition:ToolDefinition)=>boolean
- discover(signal?:AbortSignal,contractVersion?:2|3):Promise<Readonly<{provider:'opencode-go';model:string}>>
- open(request:{provider:'opencode-go';model:string;sdkSessionId:string;hostSessionId:SessionId;expectedRevision?:string;contractVersion?:3;workspaceId?:string},signal?:AbortSignal):Promise<PreviewLease>
+ discover(signal?:AbortSignal,contractVersion?:2|3):Promise<Readonly<{provider:'opencode-go';model:string}>|Readonly<{kind:'host-product';models:readonly Readonly<{provider:string;model:string}>[];tools:false}>>
+ open(request:{provider:string;model:string;sdkSessionId:string;hostSessionId:SessionId;expectedRevision?:string;contractVersion?:3;workspaceId?:string},signal?:AbortSignal):Promise<PreviewLease>
  owns(lease:PreviewLease):boolean
 }
 export type TextRequestAdmission=Readonly<{requestId:string;signal:AbortSignal;membership:Readonly<BoundTextMembership>;assertCurrent?:()=>void;approvalSeat?:BoundApprovalSeat}>

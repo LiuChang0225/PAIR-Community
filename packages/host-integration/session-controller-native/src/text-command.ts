@@ -27,7 +27,7 @@ export type FixtureSelection = Readonly<{qualification?:FixtureLane}>
 export type TextRequest = Readonly<{sessionId:SessionId;requestId:string;text:string}&FixtureSelection>
 export type TextTarget = Readonly<{sessionId:SessionId}&FixtureSelection>
 export type TextCreate = Readonly<{engine:'copilot-sdk';workspaceId?:WorkspaceId}&FixtureSelection>
-type TextCreateInput=Readonly<{engine:'copilot-sdk';workspaceId?:WorkspaceId;provider?:'opencode-go';model?:string;qualification?:TextLane}>
+type TextCreateInput=Readonly<{engine:'copilot-sdk';workspaceId?:WorkspaceId;provider?:string;model?:string;qualification?:TextLane}>
 type TextTargetInput=Readonly<{sessionId:SessionId;qualification?:TextLane}>
 type TextRequestInput=Readonly<{sessionId:SessionId;requestId:string;text:string;qualification?:TextLane}>
 
@@ -50,12 +50,12 @@ export type TextHistory = Readonly<{engine:'copilot-sdk';contractVersion:1;quali
 export type ProviderPreviewHistory=Readonly<Omit<TextHistory,'contractVersion'|'qualification'>&{contractVersion:2;qualification:'provider-text-preview'}|Omit<TextHistory,'contractVersion'|'qualification'>&{contractVersion:3;qualification:'provider-general-text'}|Omit<TextHistory,'contractVersion'|'qualification'>&{contractVersion:4;qualification:'provider-general-tools'}|Omit<TextHistory,'contractVersion'|'qualification'>&{contractVersion:5;qualification:'provider-native-context'}|Omit<TextHistory,'contractVersion'|'qualification'>&{contractVersion:6;qualification:'provider-native-system'}|Omit<TextHistory,'contractVersion'|'qualification'>&{contractVersion:7;qualification:'provider-native-system-tools'}|Omit<TextHistory,'contractVersion'|'qualification'>&{contractVersion:8;qualification:'provider-native-system-tool-errors'}>
 type AnyTextHistory=TextHistory|ProviderPreviewHistory
 type BoundView=Awaited<ReturnType<VersionedSessionOwner['readBoundNativeProjection']>>&{engineBinding:EngineBinding}
-type FixturePolicy=Readonly<{kind?:'local-product-byok';qualification?:TextLane;plan?:(id:SessionId,binding:EngineBinding)=>TextFixturePlan;previewPaths?:Readonly<{baseDirectory:string;workspace:string}>;nativeToolEligibility?:(definition:ToolDefinition)=>boolean}>
+type FixturePolicy=Readonly<{kind?:'host-product';qualification?:TextLane;plan?:(id:SessionId,binding:EngineBinding)=>TextFixturePlan;previewPaths?:Readonly<{baseDirectory:string;workspace:string}>;nativeToolEligibility?:(definition:ToolDefinition)=>boolean}>
 // These services are intentionally host-only. Access their exact existing
 // Cordis slots without adding them to stock Agent/Context public reflection.
 const fixturePolicyOf=(ctx:Context):FixturePolicy|undefined=>Reflect.apply(ctx.get,ctx,['pairTextFixturePolicy']) as FixturePolicy|undefined
 const previewServiceOf=(ctx:Context):PreviewService|undefined=>Reflect.apply(ctx.get,ctx,['pairSdkTextPreviewRoute']) as PreviewService|undefined
-const textPolicyOf=(ctx:Context):FixturePolicy|undefined=>{const fixture=fixturePolicyOf(ctx);if(fixture)return fixture;const service=previewServiceOf(ctx);return service?.kind==='local-product-byok'&&service.qualification==='provider-native-system-tool-errors'?service:undefined}
+const textPolicyOf=(ctx:Context):FixturePolicy|undefined=>{const fixture=fixturePolicyOf(ctx);if(fixture)return fixture;const service=previewServiceOf(ctx);return service?.kind==='host-product'&&service.qualification==='provider-native-system-tool-errors'?service:undefined}
 const nativeAgentOf=(ctx:Context,id:SessionId):NativeTextAgent|undefined=>ctx.agents.get(id) as NativeTextAgent|undefined
 function nativeFactoryOf(ctx:Context):NativeAgentFactoryContract{
  const owner=Reflect.apply(ctx.get,ctx,['agentLoop']) as NativeAgentFactoryContract|undefined
@@ -135,7 +135,7 @@ export class TextCommands {
     if(lane!==undefined&&lane!=='native-read-fixture'&&!providerLane(lane))refuse('PAIR_TEXT_FIXTURE_UNAVAILABLE')
     const owner=this.ctx.get('sessionPersistence') as VersionedSessionOwner|undefined
     if(!owner||typeof owner.readBoundNativeProjection!=='function'||typeof owner.resolveOwner!=='function')refuse('PAIR_TEXT_OWNER_UNAVAILABLE')
-    if(this.policy(lane)?.kind==='local-product-byok'){if(lane!=='provider-native-system-tool-errors'||owner!.providerNativeSystemToolErrorsEnabled!==true)refuse('PAIR_SDK_PREVIEW_OWNER_REQUIRED');return owner!}
+    if(this.policy(lane)?.kind==='host-product'){if(lane!=='provider-native-system-tool-errors'||owner!.providerNativeSystemToolErrorsEnabled!==true)refuse('PAIR_SDK_PREVIEW_OWNER_REQUIRED');return owner!}
     if(historical&&providerLane(lane)&&lane!=='provider-native-system-tool-errors'&&owner!.providerNativeSystemToolErrorsEnabled===true&&this.policy('provider-native-system-tool-errors')?.previewPaths)return owner!
     if(historical&&providerLane(lane)&&lane!=='provider-native-system-tools'&&owner!.providerNativeSystemToolsEnabled===true&&this.policy('provider-native-system-tools')?.previewPaths)return owner!
     if(historical&&providerLane(lane)&&lane!=='provider-native-system'&&owner!.providerNativeSystemEnabled===true&&this.policy('provider-native-system')?.previewPaths)return owner!
@@ -173,9 +173,9 @@ export class TextCommands {
     if(Boolean(plan.toolFixture)!==(lane==='native-read-fixture'))refuse('PAIR_NATIVE_READ_FIXTURE_POLICY_MISMATCH')
     return plan
   }
-  private async preview(ctx:Context,id:SessionId,selection:{provider:'opencode-go';model:string},recoveryId:string,signal:AbortSignal,expected?:CopilotPreviewBindingV2|CopilotGeneralBindingV3|CopilotGeneralToolBindingV4|CopilotContextBindingV5|CopilotSystemContextBindingV6|CopilotSystemToolsBindingV7|CopilotSystemToolErrorsBindingV8,lane:ProviderLane='provider-text-preview',workspaceId?:WorkspaceId){
+  private async preview(ctx:Context,id:SessionId,selection:{provider:string;model:string},recoveryId:string,signal:AbortSignal,expected?:CopilotPreviewBindingV2|CopilotGeneralBindingV3|CopilotGeneralToolBindingV4|CopilotContextBindingV5|CopilotSystemContextBindingV6|CopilotSystemToolsBindingV7|CopilotSystemToolErrorsBindingV8,lane:ProviderLane='provider-text-preview',workspaceId?:WorkspaceId){
     const service=previewServiceOf(this.ctx),caller=previewServiceOf(ctx)
-    const policy=this.policy(lane),product=policy?.kind==='local-product-byok'
+    const policy=this.policy(lane),product=policy?.kind==='host-product'
     if(!service||!caller||original(service)!==original(caller)||!policy||!product&&(!policy.previewPaths||!Object.isFrozen(policy.previewPaths)))return refuse('PAIR_SDK_PREVIEW_OWNER_REQUIRED')
     authorize(ctx);signal.throwIfAborted()
     const selectedWorkspace=product?(workspaceId??(this.ctx.workspaceRegistry as Context['workspaceRegistry']&BoundTextAdmissionRegistry).captureBoundTextMembership(id).workspaceId??undefined):undefined
@@ -211,6 +211,8 @@ export class TextCommands {
        original(this.owner(lane))!==original(owner)||original(ctx.sessionPersistence)!==original(owner)||
        original(ctx.workspaceRegistry)!==original(this.ctx.workspaceRegistry)||original(this.policy(lane)!)!==original(policy))
       return refuse('PAIR_SDK_PREVIEW_OWNER_CHANGED')
+    if(policy.kind==='host-product'){if(!('kind' in selection)||selection.kind!=='host-product'||contractVersion!==8)return refuse('PAIR_SDK_PREVIEW_OWNER_REQUIRED');return Object.freeze({...selection,engine:'copilot-sdk' as const,contractVersion:8 as const})}
+    if('kind' in selection)return refuse('PAIR_SDK_PREVIEW_OWNER_REQUIRED')
     return Object.freeze({kind:lane,engine:'copilot-sdk' as const,contractVersion,...selection})
   }
   async capabilityPreview(ctx:Context,id:SessionId,signal:AbortSignal){
@@ -243,7 +245,7 @@ export class TextCommands {
     const admitted=await this.preview(ctx,id,selection,binding.recoveryId,signal,binding,lane)
     try{check();admitted.lease.assertCurrentNow(signal)
       return Object.freeze({kind:lane,engine:'copilot-sdk' as const,contractVersion:versionFor(lane),
-       ...selection,tools:policy?.kind!=='local-product-byok'&&(lane==='provider-general-tools'||lane==='provider-native-system-tools'||lane==='provider-native-system-tool-errors'),queue:false as const,attachments:false as const,modelSwitch:false as const})
+       ...selection,...policy?.kind==='host-product'?{hostProduct:true as const}:{},tools:policy?.kind!=='host-product'&&(lane==='provider-general-tools'||lane==='provider-native-system-tools'||lane==='provider-native-system-tool-errors'),queue:false as const,attachments:false as const,modelSwitch:false as const})
     }finally{admitted.lease.close()}
   }
   rejectLegacyBound(ctx:Context,id:SessionId|undefined):Promise<void>{return rejectLegacyBound(ctx,id)}
@@ -283,7 +285,7 @@ export class TextCommands {
     if(original(ctx.sessionPersistence)!==original(owner)||original(ctx.workspaceRegistry)!==original(registry))refuse('PAIR_TEXT_OWNER_CHANGED')
     const id=('session-'+randomUUID()) as SessionId
     const recoveryId=randomUUID(),preview=providerLane(lane)
-    if(preview&&(request.provider!=='opencode-go'||typeof request.model!=='string'||!request.workspaceId))refuse('PAIR_SDK_PREVIEW_SELECTION_UNQUALIFIED')
+    if(preview&&((policy?.kind==='host-product'?!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/u.test(request.provider??''):request.provider!=='opencode-go')||typeof request.model!=='string'||!request.workspaceId))refuse('PAIR_SDK_PREVIEW_SELECTION_UNQUALIFIED')
     const selected=preview?await this.preview(ctx,id,{provider:request.provider!,model:request.model!},recoveryId,signal,undefined,lane,request.workspaceId):undefined
     const binding=selected?.binding??Object.freeze({engineId:'copilot-sdk' as const,engineContractVersion:1 as const,recoveryId})
     const plan=selected?undefined:this.plan(id,binding,lane),cwd=selected?.paths.workspace??plan!.workspace
@@ -436,7 +438,7 @@ export class TextCommands {
       if(view.header.cwd!==membership.cwd||view.receipts.at(-1)?.decision.status==='unresolved-no-replay')refuse('PAIR_NATIVE_TITLE_UNAVAILABLE')
       const agent=await this.resumeBoundAgent(ctx,id,view,lane,commandSignal,reassess)
       reassess()
-      if(agent.textTurn?.kind!=='copilot-sdk-provider-native-system-tools'||agent.textTurn.tools!==(policy?.kind==='local-product-byok'?false:'native-scoped')||ctx.agents.get(id)!==agent||ctx.sessions.get(id)!==agent.session)refuse('PAIR_TEXT_AGENT_UNAVAILABLE')
+      if(agent.textTurn?.kind!=='copilot-sdk-provider-native-system-tools'||agent.textTurn.tools!==(policy?.kind==='host-product'?false:'native-scoped')||ctx.agents.get(id)!==agent||ctx.sessions.get(id)!==agent.session)refuse('PAIR_TEXT_AGENT_UNAVAILABLE')
       try{const accepted=await titles.renameReceiptBound(agent.session,title,commandSignal);return {title:accepted.title,seq:accepted.eventSeq}}
       catch(error){if(error instanceof SessionTitleInvalidError)throw new RemoteError('session/title-invalid',error.message,{sessionId:id});throw error}
     }finally{if(this.pending.get(id)===reservation)this.pending.delete(id)}
@@ -507,7 +509,7 @@ export class TextCommands {
       if(attempts.some(x=>x.state==='unresolved'))refuse('PAIR_TEXT_UNRESOLVED_NO_REPLAY')
       const agent=await this.resumeBoundAgent(ctx,id,view,lane,turnSignal,reassess)
       turnSignal.throwIfAborted();reassess()
-      if(agent.textTurn?.tools!==(policy?.kind==='local-product-byok'?false:(lane==='provider-general-tools'||lane==='provider-native-system-tools'||lane==='provider-native-system-tool-errors')?'native-scoped':lane==='native-read-fixture'?'fixture-read-only':false)||providerLane(lane)&&agent.textTurn?.kind!==((lane==='provider-native-system-tools'||lane==='provider-native-system-tool-errors')?'copilot-sdk-provider-native-system-tools':lane==='provider-general-tools'?'copilot-sdk-provider-general-tools':lane==='provider-native-system'?'copilot-sdk-provider-native-system':lane==='provider-native-context'?'copilot-sdk-provider-native-context':lane==='provider-general-text'?'copilot-sdk-provider-general-text':'copilot-sdk-provider-text-preview')||ctx.agents.get(id)!==agent||ctx.sessions.get(id)!==agent.session)refuse('PAIR_TEXT_AGENT_UNAVAILABLE')
+      if(agent.textTurn?.tools!==(policy?.kind==='host-product'?false:(lane==='provider-general-tools'||lane==='provider-native-system-tools'||lane==='provider-native-system-tool-errors')?'native-scoped':lane==='native-read-fixture'?'fixture-read-only':false)||providerLane(lane)&&agent.textTurn?.kind!==((lane==='provider-native-system-tools'||lane==='provider-native-system-tool-errors')?'copilot-sdk-provider-native-system-tools':lane==='provider-general-tools'?'copilot-sdk-provider-general-tools':lane==='provider-native-system'?'copilot-sdk-provider-native-system':lane==='provider-native-context'?'copilot-sdk-provider-native-context':lane==='provider-general-text'?'copilot-sdk-provider-general-text':'copilot-sdk-provider-text-preview')||ctx.agents.get(id)!==agent||ctx.sessions.get(id)!==agent.session)refuse('PAIR_TEXT_AGENT_UNAVAILABLE')
       let approvalSeat:BoundApprovalSeat|undefined
       if(lane==='provider-general-tools'||lane==='provider-native-system-tools'||lane==='provider-native-system-tool-errors'||this.owner(lane).nativeApprovalFixtureEnabled){
         const gateway=ctx.typertGateway as typeof ctx.typertGateway&{qualifyBoundApprovalOwner(peer:NonNullable<Context['invocation']>['peer'],agent:Agent,signal:AbortSignal,lane?:'provider-general-tools'):typeof approvalSeat}

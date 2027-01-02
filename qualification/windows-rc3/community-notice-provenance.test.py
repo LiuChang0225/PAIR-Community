@@ -76,8 +76,8 @@ class Provenance(unittest.TestCase):
             actual = p.provider_pilot(current, Path(current_archive))
             self.assertEqual((actual["sourceRevision"], actual["archiveVersion"], actual["archiveSha256"]),
                              (revision, version, expected_sha))
-            self.assertEqual(actual["memberCount"], 18426)
-            self.assertEqual(len(actual["changedVsPayloadLock"]), 8)
+            self.assertEqual(actual["memberCount"], 18427)
+            self.assertEqual(len(actual["changedVsPayloadLock"]), 9)
             self.assertFalse(actual["releaseQualified"])
             self.assertFalse(actual["redistributionAuthorized"])
             historical = os.environ.get("PAIR_NOTICE_PROVIDER_ARCHIVE")

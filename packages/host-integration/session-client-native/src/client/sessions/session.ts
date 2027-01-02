@@ -166,6 +166,7 @@ export class Session implements SessionFace {
   private textBound = false
   private textMode:TextMode|undefined
   private previewSelection:PreviewSelection|undefined
+  private previewHostProduct:boolean|undefined
   private previewReadOnly=false
   private textStream: RemoteStream<AnyTextHistory> | undefined
   private textRevision: string | undefined
@@ -211,10 +212,10 @@ export class Session implements SessionFace {
         if(capability.value.kind==='legacy-native'){if(this.textBound)throw this.textFailure('PAIR_TEXT_ENGINE_CHANGED');return false}
         if(!validPreview(capability.value)||!validPreviewCapability(capability.value)||
           capability.value.queue!==false||capability.value.attachments!==false||capability.value.modelSwitch!==false||this.textMode&&this.textMode!==capability.value.kind||
-          this.previewSelection&&(this.previewSelection.model!==capability.value.model||this.previewSelection.provider!==capability.value.provider))
+          this.previewSelection&&(this.previewSelection.model!==capability.value.model||this.previewSelection.provider!==capability.value.provider||this.previewHostProduct!==(capability.value.hostProduct===true)))
           throw this.textFailure('PAIR_TEXT_ENGINE_CHANGED')
         this.previewSelection=Object.freeze({provider:capability.value.provider,model:capability.value.model,...providerVersion(capability.value.kind)})
-        this.previewReadOnly=capability.value.readOnly===true;this.textMode=capability.value.kind;this.textBound=true;return true
+        this.previewHostProduct=capability.value.hostProduct===true;this.previewReadOnly=capability.value.readOnly===true;this.textMode=capability.value.kind;this.textBound=true;return true
       }
       if(isProviderLane(this.textMode)||!noQualifiedTextDiscovery(capability.error))throw capability.error
     }else if(isProviderLane(this.textMode))throw this.textFailure('PAIR_TEXT_HOST_UNAVAILABLE')
@@ -1249,7 +1250,7 @@ export class Session implements SessionFace {
     return {
       sessionId: this.sessionId,
       ...(this.cwd === undefined ? {} : { cwd: this.cwd }),
-      ...(this.textBound?{textTurn:{kind:expectedDiscovery(this.textMode!),...this.previewSelection?{previewSelection:this.previewSelection}:{},...this.previewReadOnly?{readOnly:true as const}:{},unresolved:this.textUnresolved||!this.textReady,...this.textPending?{pending:this.textPending}:{},...this.executionCapability?{executionCapability:this.executionCapability}:{}}}:{}),
+      ...(this.textBound?{textTurn:{kind:expectedDiscovery(this.textMode!),...this.previewSelection?{previewSelection:this.previewSelection}:{},...this.previewHostProduct?{hostProduct:true as const}:{},...this.previewReadOnly?{readOnly:true as const}:{},unresolved:this.textUnresolved||!this.textReady,...this.textPending?{pending:this.textPending}:{},...this.executionCapability?{executionCapability:this.executionCapability}:{}}}:{}),
       pendingSubmissions: this.acceptedSubmissions,
       running: this.running,
       subagent: this.address === undefined

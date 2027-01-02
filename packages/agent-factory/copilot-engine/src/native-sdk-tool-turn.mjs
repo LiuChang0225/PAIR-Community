@@ -207,7 +207,36 @@ export function createNativeSdkToolTurn({writer,route,invokeTool,assertTool}){
    const a=active;check(system&&a,'POST_TRANSPORT_ACTIVE');current(a,s)
    check(!a.inflight&&!a.permissions.size&&!a.transportObserving,'POST_TRANSPORT_PENDING')
    a.transportObserving=true
-   try{if(a.prior)await observePrior(a,s);current(a,s)}finally{a.transportObserving=false}
+   try{
+    if(a.prior)await observePrior(a,s);current(a,s)
+    const step=a.step
+    // The Provider codec can only consume the exact durable native tool history
+    // at this admitted step; SDK request text is not its own authority.
+    return Object.freeze({step,async assertHistory(history,signal){
+     current(a,signal);check(a.step===step&&!a.prior,'POST_TRANSPORT_PENDING')
+     const view=await writer.nativeProjection({signal});current(a,signal)
+     check(a.step===step&&view.revision===a.receipt.scope.revision,'POST_TRANSPORT_PENDING')
+     const calls=view.events.filter(e=>e.type==='tool/call')
+     check(Array.isArray(history)&&history.length===calls.length,'MODEL_TOOL_HISTORY')
+     const outcomes=[]
+     for(const [i,row] of calls.entries()){
+      const c=row.data,h=history[i],matched=view.receipts.filter(r=>r.entries.some(e=>e.kind==='tool-intent'&&e.callId===c.callId))
+      const results=view.events.filter(e=>e.type==='tool/result'&&e.data.message.toolCallId===c.callId)
+      check(matched.length===1&&results.length===1,'MODEL_TOOL_HISTORY')
+      const r=matched[0],result=results[0].data,failed=result.message.isError===true
+      const full=r.entries.find(e=>e.kind===(failed?'tool-error-receipt':'tool-full-receipt')&&e.callId===c.callId)
+      const observed=r.entries.find(e=>e.kind===(failed?'tool-error-observed':'tool-result-observed')&&e.callId===c.callId)
+      check(h?.id===c.callId&&h.name===c.name&&same(JSON.parse(h.arguments),JSON.parse(c.arguments))&&
+        (failed?result.error?.code==='FS_NOT_FOUND'&&full?.errorCode==='FS_NOT_FOUND'&&observed?.errorCode==='FS_NOT_FOUND'&&h.result===full?.content:
+          result.message.isError===false&&result.error===undefined&&full?.content===full?.detailedContent)&&
+        result.message.content?.length===1&&result.message.content[0].type==='text'&&result.message.content[0].text===full?.content&&
+        full&&observed&&r.entries.some(e=>e.kind==='tool-authorized'&&e.callId===c.callId)&&
+        createHash('sha256').update(h.result).digest('hex')===observed.transformedResultSha256,'MODEL_TOOL_HISTORY')
+      outcomes.push(Object.freeze({id:c.callId,isError:failed}))
+     }
+     return Object.freeze(outcomes)
+    }})
+   }finally{a.transportObserving=false}
   }
  })
  async function run({engine,toolStep,prompt,signal,requestId,admitPrefix,admit,admitNext,check:checkOwner,approvalSeat,getEngine}){

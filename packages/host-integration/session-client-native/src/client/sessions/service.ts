@@ -469,7 +469,7 @@ export class ClientSessions implements ISessions {
   }
   async createProviderPreview(workspaceId:WorkspaceId,selection:PreviewSelection):Promise<SessionId>{
     const preview=await this.discoverProviderPreview(selection.contractVersion??2),method=this.remote.session.createProviderPreviewText
-    if(!preview||!method||preview.provider!==selection.provider||preview.model!==selection.model)throw Error('PAIR_SDK_PREVIEW_SELECTION_UNQUALIFIED')
+    if(!preview||!method||(preview.kind==='host-product'?!preview.models.some(m=>m.provider===selection.provider&&m.model===selection.model):preview.provider!==selection.provider||preview.model!==selection.model))throw Error('PAIR_SDK_PREVIEW_SELECTION_UNQUALIFIED')
     const result=await method({workspaceId,...selection})
     if(!result.ok)throw result.error
     if(this.closed)throw Error('PAIR_TEXT_CLIENT_DISPOSED')

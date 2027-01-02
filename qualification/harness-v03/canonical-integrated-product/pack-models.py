@@ -25,12 +25,14 @@ PINS = {
     "azure-setup-flow.mjs": "afdc602a5f75da06853eeb33a373c55c285a31f1f0d427206481ac2d752fd080",
     "dsh-provider-signin.mjs": "14bc99c0f5cceb26fec5a5ee5ce8005e9453991645526233f42bfca283154c5d",
     "native-azure-setup-bridge.mjs": "d22b19c77d8ec41e427e3a58f5b6a04d1db2406712d2e5a9d63c81bc9b008b90",
-    "native-dsh.mjs": "f9daf4e274e282618b21f48ada59f275ee678b6b06aaaf1dc77c11d6c9d107d9",
+    "native-dsh.mjs": "a3f70830adf6aedd16d3a7d2acdc18896711763ea01b45b7d1fcc520ec6ff6ae",
     "sdk-text-preview-route.mjs": "0133d57756b34554c26a453d8497439a89275feb375b60505f868cca4a745bb3",
-    "sdk-local-product-route.mjs": "a7a2dc8f551fa7ec24f884bff724f1540b4535fdd14f7bcb203cadfc5aa08a90",
+    "sdk-host-inference.mjs": "68b2b33e10d58b87680f2b5da071c543497b11db28963bd4412a594a59a0180d",
+    "sdk-local-product-route.mjs": "c461d998e367f83fcfec7c55e3fb4d26417b002f5d30b733a68dbdd2c91dbc21",
 }
 NEW = "sdk-text-preview-route.mjs"
 LOCAL = "sdk-local-product-route.mjs"
+HOST_INFERENCE = "sdk-host-inference.mjs"
 def digest(data): return hashlib.sha256(data).hexdigest()
 def file_sha(path):
     with path.open("rb") as f: return hashlib.file_digest(f, "sha256").hexdigest()
@@ -77,6 +79,7 @@ def source_overlays(old, repo, node):
     script = "import {readFileSync} from 'node:fs';import {pathToFileURL} from 'node:url';if(process.versions.node!=='24.22.3')throw Error('wrong Node');const {renderCanonicalLocalSdkProduct}=await import(pathToFileURL(process.argv[1]).href);process.stdout.write(renderCanonicalLocalSdkProduct(readFileSync(0)));"
     overlays["native-dsh.mjs"] = subprocess.run([str(node), "--input-type=module", "-e", script, str(provider/"canonical-local-sdk-runtime.mjs")], input=overlays["native-dsh.mjs"], stdout=subprocess.PIPE, check=True).stdout
     overlays[LOCAL] = (provider/LOCAL).read_bytes()
+    overlays[HOST_INFERENCE] = (provider/HOST_INFERENCE).read_bytes()
     assert {name:digest(data) for name,data in overlays.items()} == PINS
     return overlays
 
@@ -108,7 +111,7 @@ def pack(old, out, name, expected_sha, overlays, *, version=VERSION, public_meta
             info = tarfile.TarInfo(member.name)
             info.size, info.mode, info.mtime = len(data), member.mode, 0
             dst.addfile(info, io.BytesIO(data))
-        assert set(replacements) == ({NEW, LOCAL} if overlays else set())
+        assert set(replacements) == ({NEW, LOCAL, HOST_INFERENCE} if overlays else set())
         for rel, data in replacements.items():
             info = tarfile.TarInfo("package/"+rel)
             info.size, info.mode, info.mtime = len(data), 0o644, 0

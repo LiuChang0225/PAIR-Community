@@ -26,6 +26,7 @@ export function apply(ctx:Context):void{
       const general=tools??await ctx.sessions.discoverProviderPreview?.(3).catch(()=>undefined)
       const preview=general??await ctx.sessions.discoverProviderPreview?.()
       if(!current)return
+      if(preview?.kind==='host-product')return // ordinary product selector owns this capability
       if(preview)setAvailable(Object.freeze({provider:preview.provider,model:preview.model,...preview.contractVersion!==2?{contractVersion:preview.contractVersion}:{}}))
       else{const fixture=await ctx.sessions.discoverFixture?.();if(current)setAvailable(fixture)}
     })().catch(()=>{})

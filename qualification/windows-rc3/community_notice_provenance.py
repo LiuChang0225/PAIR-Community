@@ -341,7 +341,7 @@ def provider_members(raw, source, version, archive_sha):
     lock = {p: {"mode": mode, "size": size, "sha256": h} for p, mode, size, h in payload["members"]}
     require(len(lock) == payload["memberCount"] == 18424, "PAYLOAD_ROSTER")
     # Exact reviewed packer constants above; no execution of package code.
-    expected_derivations = {"sdk-text-preview-route.mjs", "sdk-local-product-route.mjs"} if version == "0.4.0-alpha.22" else {"sdk-text-preview-route.mjs"}
+    expected_derivations = {"sdk-text-preview-route.mjs", "sdk-local-product-route.mjs", "sdk-host-inference.mjs"} if version == "0.4.0-alpha.22" else {"sdk-text-preview-route.mjs"}
     require(len(pins) == 5 + len(expected_derivations) and set(pins) - set(lock) == expected_derivations, "PROVIDER_DERIVATION")
     import io
     files, manifests, changed, found_casefold = {}, {}, [], set()

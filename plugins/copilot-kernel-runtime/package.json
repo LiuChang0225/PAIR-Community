@@ -1,6 +1,6 @@
 {
   "name": "@pair/copilot-kernel-runtime",
-  "version": "0.1.0-alpha.2",
+  "version": "0.1.0-alpha.3",
   "private": true,
   "description": "Optional official Copilot SDK runtime contribution; no AgentFactory or route registration.",
   "license": "MIT",

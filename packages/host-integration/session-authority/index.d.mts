@@ -43,7 +43,8 @@ export interface CopilotSystemContextBindingV6 {
  readonly routeRef:CopilotGeneralBindingV3['routeRef']
 }
 export interface CopilotSystemToolsBindingV7 extends Omit<CopilotSystemContextBindingV6,'engineContractVersion'> { readonly engineContractVersion:7 }
-export interface CopilotSystemToolErrorsBindingV8 extends Omit<CopilotSystemToolsBindingV7,'engineContractVersion'> { readonly engineContractVersion:8 }
+export type HostProviderRouteRef=Readonly<{provider:string;model:string;wireApi:'host-native';revision:string}>
+export interface CopilotSystemToolErrorsBindingV8 extends Omit<CopilotSystemToolsBindingV7,'engineContractVersion'|'routeRef'> { readonly engineContractVersion:8;readonly routeRef:CopilotGeneralBindingV3['routeRef']|HostProviderRouteRef }
 export type EngineBinding=EngineBindingV1|CopilotPreviewBindingV2|CopilotGeneralBindingV3|CopilotGeneralToolBindingV4|CopilotContextBindingV5|CopilotSystemContextBindingV6|CopilotSystemToolsBindingV7|CopilotSystemToolErrorsBindingV8
 export function parseEngineBinding(input:unknown):Readonly<EngineBinding>
 export function sameEngineBinding(a:unknown,b:unknown):boolean

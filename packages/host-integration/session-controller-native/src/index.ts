@@ -407,7 +407,7 @@ export class SessionController extends TypertRemoteService {
 
   private providerContractVersion(requested?:2|3|4|5|6|7|8):2|3|4|5|6|7|8|undefined {
     const route=this.ctx.get('pairSdkTextPreviewRoute' as never) as {kind?:string}|undefined
-    if(route?.kind!=='local-product-byok')return requested
+    if(route?.kind!=='host-product')return requested
     if(requested!==undefined&&requested!==8)throw new RemoteError('gateway/bad-request','PAIR_SDK_LOCAL_PRODUCT_SELECTION_UNQUALIFIED',{})
     return 8
   }
@@ -423,7 +423,7 @@ export class SessionController extends TypertRemoteService {
     const version=this.providerContractVersion(requested)
     return version===8?'provider-native-system-tool-errors':version===7?'provider-native-system-tools':version===6?'provider-native-system':version===5?'provider-native-context':version===4?'provider-general-tools':version===3?'provider-general-text':'provider-text-preview'
   }
-  protected createProviderPreviewText(request:{provider:'opencode-go';model:string;contractVersion?:2|3|4|5|6|7|8;workspaceId:import('@deepseek-ai/dsh-workspace').WorkspaceId},signal:AbortSignal){
+  protected createProviderPreviewText(request:{provider:string;model:string;contractVersion?:2|3|4|5|6|7|8;workspaceId:import('@deepseek-ai/dsh-workspace').WorkspaceId},signal:AbortSignal){
     return this.ownCall(() => this.textCommands.create(this.ctx,{...request,engine:'copilot-sdk',qualification:this.providerQualification(request.contractVersion)},signal))
   }
   protected submitProviderPreviewText(request:{sessionId:SessionId;contractVersion?:2|3|4|5|6|7|8;requestId:string;text:string},signal:AbortSignal){

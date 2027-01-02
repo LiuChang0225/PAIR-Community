@@ -12,8 +12,8 @@ export function renderCanonicalLocalSdkProduct(input){
  }
  change('import {mountSdkTextPreviewRoute} from "./sdk-text-preview-route.mjs";',
    'import {mountSdkTextPreviewRoute} from "./sdk-text-preview-route.mjs";\nimport {mountSdkLocalProductRoute} from "./sdk-local-product-route.mjs";')
- change('sdkGeneralText:z.boolean().default(false) });','sdkGeneralText:z.boolean().default(false), sdkLocalProductText:z.boolean().default(false) });')
+ change('sdkGeneralText:z.boolean().default(false) });','sdkGeneralText:z.boolean().default(false), sdkHostProductText:z.boolean().default(false) });')
  change('    mountSdkTextPreviewRoute({ctx,config,own,profiles,adapter,resolveApiKey,beginNativeUse,runNativeUse});',
-   '    if(config.sdkLocalProductText===true)mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,resolveApiKey,beginNativeUse,runNativeUse});\n    else mountSdkTextPreviewRoute({ctx,config,own,profiles,adapter,resolveApiKey,beginNativeUse,runNativeUse});')
+   '    if(config.sdkHostProductText===true)mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,beginNativeUse,runNativeUse,providers:pairNativeRoutes});\n    else mountSdkTextPreviewRoute({ctx,config,own,profiles,adapter,resolveApiKey,beginNativeUse,runNativeUse});')
  return Buffer.from(text)
 }

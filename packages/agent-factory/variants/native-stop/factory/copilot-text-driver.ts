@@ -34,7 +34,11 @@ declare module '@deepseek-ai/dsh-agent' {interface Agent {readonly textTurn?:Awa
 const previewPlans=new WeakSet<object>()
 const previewRuntimeSeats=new WeakMap<object,HostFixtureRuntimeService>()
 const originalService=(value:object)=>Reflect.get(value,symbols.original)??value
-const nativePolicyOf=(ctx:Context)=>{const fixture=ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string;nativeToolEligibility?:(definition:ToolDefinition)=>boolean}|undefined;if(fixture)return fixture;const route=ctx.get('pairSdkTextPreviewRoute');return route?.kind==='local-product-byok'?route:undefined}
+const nativePolicyOf=(ctx:Context)=>{const fixture=ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string;nativeToolEligibility?:(definition:ToolDefinition)=>boolean}|undefined;if(fixture)return fixture;const route=ctx.get('pairSdkTextPreviewRoute');return route?.kind==='host-product'?route:undefined}
+// A product tool must opt into this narrow transport from its actual
+// registered definition owner. It is not an authorization or a name list.
+const nativeSdkTextTool=(definition:ToolDefinition)=>Reflect.getOwnPropertyDescriptor(definition,Symbol.for('@pair/native-sdk-text-tool/v1'))?.value===true
+const eligibilityOf=(policy:ReturnType<typeof nativePolicyOf>,product:boolean)=>product?nativeSdkTextTool:policy?.nativeToolEligibility
 const runtimeOf=(ctx:Context):HostFixtureRuntimeService|undefined=>{
  const value=ctx.get('pairCopilotRuntime')
  return value?originalService(value) as HostFixtureRuntimeService:undefined
@@ -47,7 +51,7 @@ export function assertPreviewOwner(ctx:Context,plan:TextFixturePlan,signal?:Abor
  if(plan.nativeContextPolicy){const policy=nativePolicyOf(ctx);if(!policy||originalService(policy)!==plan.nativeContextPolicy||policy.qualification!==plan.nativeContextQualification)fail('PAIR_NATIVE_CONTEXT_OWNER_REQUIRED')}
  if(plan.nativeToolPolicy){
   const policy=nativePolicyOf(ctx)
-  if(!policy||originalService(policy)!==plan.nativeToolPolicy.origin||policy.qualification!==(plan.nativeContextQualification==='provider-native-system-tool-errors'?'provider-native-system-tool-errors':plan.nativeContextQualification==='provider-native-system-tools'?'provider-native-system-tools':'provider-general-tools')||policy.nativeToolEligibility!==plan.nativeToolPolicy.eligible)
+  if(!policy||originalService(policy)!==plan.nativeToolPolicy.origin||policy.qualification!==(plan.nativeContextQualification==='provider-native-system-tool-errors'?'provider-native-system-tool-errors':plan.nativeContextQualification==='provider-native-system-tools'?'provider-native-system-tools':'provider-general-tools')||eligibilityOf(policy,plan.previewLease?.kind==='host-product')!==plan.nativeToolPolicy.eligible)
    fail('PAIR_SDK_NATIVE_TOOL_POLICY_WITHDRAWN')
  }
  const selectedRuntime=previewRuntimeSeats.get(plan)
@@ -65,7 +69,7 @@ export function makeProviderPreviewPlan(ctx:Context,id:SessionId,binding:Copilot
      b.routeId!=='provider-preview'||b.routeRevision!==r.revision||b.modelId!==r.model||b.routeRef?.provider!==r.provider||
      b.routeRef.model!==r.model||b.routeRef.wireApi!==r.wireApi||b.routeRef.revision!==r.revision)fail('PAIR_SDK_PREVIEW_CALLBACK_MISMATCH')
  }
- const route=Object.freeze({preview:true as const,...binding.engineContractVersion>=3?{generalText:true as const}:{},...[4,7,8].includes(binding.engineContractVersion)?{nativeTools:true as const}:{},provider:r.provider,sessionId:id,routeId:'provider-preview',revision:r.revision,baseUrl:r.baseUrl,api:r.wireApi,
+ const route=Object.freeze({preview:true as const,...lease.kind==='host-product'?{hostInference:true as const}:{},...binding.engineContractVersion>=3?{generalText:true as const}:{},...[4,7,8].includes(binding.engineContractVersion)?{nativeTools:true as const}:{},provider:r.provider,sessionId:id,routeId:'provider-preview',revision:r.revision,baseUrl:r.baseUrl,api:r.wireApi,
    model:Object.freeze({id:r.model,wireModel:r.wireModel}),
    assertCurrent:async(b:unknown,signal:AbortSignal)=>{exact(b);await lease.assertCurrent(signal);lease.assertCurrentNow(signal)},
    assertCurrentNow:(b:unknown,signal:AbortSignal)=>{exact(b);lease.assertCurrentNow(signal)},
@@ -73,9 +77,9 @@ export function makeProviderPreviewPlan(ctx:Context,id:SessionId,binding:Copilot
  let nativeToolPolicy:TextFixturePlan['nativeToolPolicy']
  if([4,7,8].includes(binding.engineContractVersion)){
   const policy=nativePolicyOf(ctx)
-  if(!policy||!Object.isFrozen(originalService(policy))||policy.qualification!==(binding.engineContractVersion===8?'provider-native-system-tool-errors':binding.engineContractVersion===7?'provider-native-system-tools':'provider-general-tools')||typeof policy.nativeToolEligibility!=='function')
+  if(!policy||!Object.isFrozen(originalService(policy))||policy.qualification!==(binding.engineContractVersion===8?'provider-native-system-tool-errors':binding.engineContractVersion===7?'provider-native-system-tools':'provider-general-tools')||typeof eligibilityOf(policy,lease.kind==='host-product')!=='function')
    return fail('PAIR_SDK_NATIVE_TOOL_POLICY_REQUIRED')
-  nativeToolPolicy=Object.freeze({origin:originalService(policy),eligible:policy.nativeToolEligibility})
+  nativeToolPolicy=Object.freeze({origin:originalService(policy),eligible:eligibilityOf(policy,lease.kind==='host-product')!})
  }
  const contextQualification=binding.engineContractVersion===8?'provider-native-system-tool-errors':binding.engineContractVersion===7?'provider-native-system-tools':binding.engineContractVersion===6?'provider-native-system':'provider-native-context'
  const contextSeat=binding.engineContractVersion>=5?nativePolicyOf(ctx):undefined
@@ -85,7 +89,7 @@ export function makeProviderPreviewPlan(ctx:Context,id:SessionId,binding:Copilot
  // cannot choose the old standalone import. Unregistered historical fixture
  // plans remain exactly that: private qualification, not product readiness.
  const selectedRuntime=runtimeOf(ctx)
- if(lease.kind==='local-product-byok'&&(!selectedRuntime||binding.engineContractVersion!==8||service.kind!=='local-product-byok'||!lease.paths||!lease.prepareState))fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
+ if(lease.kind==='host-product'&&(!selectedRuntime||binding.engineContractVersion!==8||service.kind!=='host-product'||!lease.paths||!lease.prepareState))fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
  if(selectedRuntime){
   bindHostFixtureRuntime(()=>runtimeOf(ctx)===selectedRuntime?selectedRuntime:undefined)
   previewRuntimeSeats.set(plan,selectedRuntime)
@@ -215,7 +219,7 @@ class CopilotTextDriver implements Agent {
     },invokeTool:(step,callId,name,args,signal,assertTurn,audit,seat)=>this.#invokeGeneralNativeTool(step,callId,name,args,signal,assertTurn,audit,seat)})
   }
   this.textTurn=Object.freeze({kind:plan.previewLease?([7,8].includes(binding.engineContractVersion)?'copilot-sdk-provider-native-system-tools':binding.engineContractVersion===4?'copilot-sdk-provider-general-tools':binding.engineContractVersion===6?'copilot-sdk-provider-native-system':binding.engineContractVersion===5?'copilot-sdk-provider-native-context':binding.engineContractVersion===3?'copilot-sdk-provider-general-text':'copilot-sdk-provider-text-preview'):plan.toolFixture?'copilot-sdk-native-tool-qualification':'copilot-sdk-text-only-qualification',
-    tools:plan.previewLease?.kind==='local-product-byok'?false:plan.nativeToolPolicy?'native-scoped':plan.toolFixture?'fixture-read-only':false,durableInbox:false,modelSwitch:false,
+    tools:plan.previewLease?.kind==='host-product'?false:plan.nativeToolPolicy?'native-scoped':plan.toolFixture?'fixture-read-only':false,durableInbox:false,modelSwitch:false,
     ...plan.toolFixture?.requiresApproval||plan.nativeToolPolicy?{takeApprovalAudit:(service:object,request:{agent:Agent;toolName:string;callId?:string;reason?:string})=>this.#takeApprovalAudit(service,request)}:{},
     submit:(prompt:string,request?:TextRequestAdmission)=>this.#submit(prompt,request)})
  }
@@ -329,7 +333,7 @@ class CopilotTextDriver implements Agent {
  }
  #openFixture(options:FixtureOpenOptions):Promise<FixtureEngine>{
    const selectedRuntime=previewRuntimeSeats.get(this.#plan)
-   if(this.#plan.previewLease?.kind==='local-product-byok'){
+   if(this.#plan.previewLease?.kind==='host-product'){
      const lease=this.#plan.previewLease,owner=this.#plan.previewOwner!
      if(!selectedRuntime)fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
      return openHostProductEngine(options,{lookupRuntime:()=>runtimeOf(this.#loopCtx)===selectedRuntime?selectedRuntime:undefined,lookupRoute:()=>{const current=this.#loopCtx.get('pairSdkTextPreviewRoute');return current&&originalService(current)===originalService(owner)?originalService(owner):undefined},lease})

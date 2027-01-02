@@ -42,7 +42,7 @@ export async function apply(ctx,config){
     const stateDirectory=async (id,routeLease,resume)=>{
       await active()
       const provider=ctx.get('pairSdkTextPreviewRoute')
-      if(provider?.kind!=='local-product-byok'||routeLease?.kind!=='local-product-byok'||!provider.owns(routeLease)||routeLease.hostSessionId!==id)
+      if(provider?.kind!=='host-product'||routeLease?.kind!=='host-product'||!provider.owns(routeLease)||routeLease.hostSessionId!==id)
         fail('PAIR_SDK_PRODUCT_STATE_INVALID')
       const seen=await owner.resolveOwner(id)
       if(seen.owner.kind!=='v5'||seen.owner.binding.engineContractVersion!==8||seen.owner.binding.recoveryId!==routeLease.sdkSessionId||

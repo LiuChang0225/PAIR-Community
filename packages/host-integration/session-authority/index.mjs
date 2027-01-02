@@ -62,8 +62,9 @@ export function parseEngineBinding(input) {
   }
   if(b.engineId!=='copilot-sdk'||!Object.hasOwn(b,'routeRef'))fail('PAIR_SESSION_ENGINE_UNSUPPORTED')
   const r=record(b.routeRef,['provider','model','wireApi','revision'])
-  if(r.provider!=='opencode-go'||typeof r.model!=='string'||(b.engineContractVersion===2?!(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(r.model)):!r.model.length||!r.model.isWellFormed()||/[\x00-\x20\x7f]/u.test(r.model))||
-     !(b.engineContractVersion===2?['openai-completions']:['openai-completions','openai-responses']).includes(r.wireApi)||typeof r.revision!=='string'||!(/^[0-9a-f]{64}$/u.test(r.revision)))
+  const hosted=b.engineContractVersion===8&&r.wireApi==='host-native'
+  if((hosted?typeof r.provider!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/u.test(r.provider):r.provider!=='opencode-go')||typeof r.model!=='string'||(b.engineContractVersion===2?!(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/u.test(r.model)):!r.model.length||!r.model.isWellFormed()||/[\x00-\x20\x7f]/u.test(r.model))||
+     !hosted&&!(b.engineContractVersion===2?['openai-completions']:['openai-completions','openai-responses']).includes(r.wireApi)||typeof r.revision!=='string'||!(/^[0-9a-f]{64}$/u.test(r.revision)))
     fail('PAIR_SESSION_ROUTE_REF_INVALID')
   return Object.freeze({...base,routeRef:Object.freeze({provider:r.provider,model:r.model,wireApi:r.wireApi,revision:r.revision})})
 }
