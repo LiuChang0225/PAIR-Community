@@ -49,9 +49,9 @@ export function canonicalSealedQualificationIdentity(verified){
 // receipt or permission to distribute. Changes to native product source need
 // a fresh actual qualification and independently reviewed reference.
 export const historicalCanonicalF25Qualification=Object.freeze({schema:'pair-canonical-update-qualification-reference/v1',source:'248bd6aa265409045a7111267c9b3a7b192e5c1e',tree:'143e6b29a0a99ea93199907b898b4fe4ef52c2da',run:'53123792570',job:'164504794032',receiptSha256:'c5ced948cd0fbda5148c1247f36808ebd966f72a9c50bc2c4762fa187dc512ca',releaseQualified:false,productionActivation:false,installAuthorized:false})
-// Actual current source F qualification, independently reviewed after the paired
-// Provider/Models onboarding correction. Historical F25 remains evidence only.
-export const acceptedCanonicalUpdateQualification=Object.freeze({schema:'pair-canonical-update-qualification-reference/v1',source:'73200100c181fbee9e09da2a4bc84983938af895',tree:'a6a14e5f3bf3e15d22360a4ed0041959eee9525e',run:'53149496338',job:'164585231166',receiptSha256:'f2a691650913f7750b5a0c98a6ae666e0862b03ae9e12e773f3a2fd7943eaf6f',releaseQualified:false,productionActivation:false,installAuthorized:false})
+// Actual current source F qualification, independently reviewed after native
+// dual-component update and rollback. Historical earlier qualifications remain evidence only.
+export const acceptedCanonicalUpdateQualification=Object.freeze({schema:'pair-canonical-update-qualification-reference/v1',source:'9289f8a2af30fe0143767772a9fb4da5017a42c4',tree:'fc9ae3df6fd5a07b7e61e974774b4ae3c07b60da',run:'53252878684',job:'164913995370',receiptSha256:'902112d027f4433993b616bc2d6e208a3d72373ff09972f821fd97e1aac0e0ff',releaseQualified:false,productionActivation:false,installAuthorized:false})
 const candidatePackagingPaths=new Set([
  '.github/workflows/pair-win-canonical-ntfs-qualification.yml','.github/workflows/pair-win-canonical-native-job.yml','.github/workflows/community-windows-custody.yml','GOALS.md','PRINCIPLES.md','EVIDENCE.md','docs/pair-web/upstream-to-pair-map.json','tests/pair-canonical-windows-source.test.mjs',
  'scripts/pair-delivery-pins.mjs','scripts/pair-win-carrier-pack.mjs',

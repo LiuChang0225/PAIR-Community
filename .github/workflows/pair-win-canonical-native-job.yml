@@ -16,7 +16,7 @@ on:
         required: true
 jobs:
   canonical-native-source:
-    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && ((inputs.custody_mode == 'none' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'))) || (inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && github.event_name == 'workflow_dispatch' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && github.ref == 'refs/heads/feat/g-canonical-product-candidate-custody' && inputs.expected_commit == github.sha)) }}
+    if: ${{ github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && ((inputs.custody_mode == 'none' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'))) || (inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && github.event_name == 'workflow_dispatch' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && github.ref == 'refs/heads/feat/g-rc5-canonical-product-candidate-custody' && inputs.expected_commit == github.sha)) }}
     runs-on: windows-2025
     timeout-minutes: 90
     env:
@@ -47,7 +47,7 @@ jobs:
             if ($env:EXPECTED_COMMIT -cne $env:GITHUB_SHA -or $env:GITHUB_REF -notlike 'refs/heads/*') { throw 'Exact reviewed branch head required' }
           } else { throw 'Unsupported qualification event' }
           if ($env:PAIR_CUSTODY_MODE -ceq 'encrypted-custody-only') {
-            if ($env:PAIR_G_PRODUCT_CANDIDATE -cne '1' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/feat/g-canonical-product-candidate-custody' -or $env:GITHUB_ACTOR -cne 'LiuChang0225' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'LiuChang0225' -or $env:PAIR_CUSTODY_SOURCE -cne $env:GITHUB_SHA) { throw 'Explicit owner-only canonical custody required' }
+            if ($env:PAIR_G_PRODUCT_CANDIDATE -cne '1' -or $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_REF -cne 'refs/heads/feat/g-rc5-canonical-product-candidate-custody' -or $env:GITHUB_ACTOR -cne 'LiuChang0225' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'LiuChang0225' -or $env:PAIR_CUSTODY_SOURCE -cne $env:GITHUB_SHA) { throw 'Explicit owner-only canonical custody required' }
           } elseif ($env:PAIR_CUSTODY_MODE -cne 'none') { throw 'Unknown native qualification mode' }
           $os = Get-CimInstance Win32_OperatingSystem
           if ([int]$os.BuildNumber -lt 26100 -or $env:RUNNER_ARCH -cne 'X64' -or $env:RUNNER_OS -cne 'Windows') { throw 'Native Windows Server 2025 / x64 build 26100+ required' }
@@ -334,7 +334,7 @@ jobs:
           if ($update.scope -cne 'native-disposable-canonical-windows-update' -or $update.source -cne $env:EXPECTED_COMMIT -or $update.ordinaryExistingBaseline -ne $true -or $update.sameJobArchive -ne $true -or $update.update.scenario -cne 'success' -or $update.rollback.scenario -cne 'rollback' -or $update.releaseQualified -ne $false -or $update.productionActivation -ne $false -or $update.installAuthorized -ne $false) { throw 'Not the actual same-job disposable update and rollback receipt' }
           @{scope=$update.scope;source=$update.source;receiptSha256=(Get-FileHash -LiteralPath $updatePath -Algorithm SHA256).Hash.ToLowerInvariant();releaseQualified=$false;productionActivation=$false;installAuthorized=$false} | ConvertTo-Json -Compress
       - name: Verify pinned official age and prepare canonical ciphertext after actual successful G
-        if: ${{ success() && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && github.event_name == 'workflow_dispatch' && github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && github.ref == 'refs/heads/feat/g-canonical-product-candidate-custody' && inputs.expected_commit == github.sha }}
+        if: ${{ success() && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && github.event_name == 'workflow_dispatch' && github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && github.ref == 'refs/heads/feat/g-rc5-canonical-product-candidate-custody' && inputs.expected_commit == github.sha }}
         shell: pwsh
         env:
           PAIR_CUSTODY_PROFILE: canonical-six-component-v2
@@ -352,7 +352,7 @@ jobs:
           & $env:PAIR_OFFICIAL_NODE_EXE qualification/windows-rc3/community-encrypted-custody.mjs --prepare
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Owner-authorized canonical ciphertext-only temporary draft transfer
-        if: ${{ success() && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && github.event_name == 'workflow_dispatch' && github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && github.ref == 'refs/heads/feat/g-canonical-product-candidate-custody' && inputs.expected_commit == github.sha }}
+        if: ${{ success() && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && github.event_name == 'workflow_dispatch' && github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && github.ref == 'refs/heads/feat/g-rc5-canonical-product-candidate-custody' && inputs.expected_commit == github.sha }}
         shell: pwsh
         env:
           PAIR_CUSTODY_PROFILE: canonical-six-component-v2

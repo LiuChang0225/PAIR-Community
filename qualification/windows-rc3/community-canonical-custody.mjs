@@ -17,7 +17,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex')
 const hash=(n,l=64)=>typeof n==='string'&&n.length===l&&/^[0-9a-f]+$/.test(n)
 const rootSource=fileURLToPath(new URL('../../',import.meta.url))
 const max=2**31-1
-export const canonicalCustodyTarget=Object.freeze({repo:target.repo,ref:'refs/heads/feat/g-canonical-product-candidate-custody',name:'PAIR-Community-Windows-x64-product-candidate.zip'})
+export const canonicalCustodyTarget=Object.freeze({repo:target.repo,ref:'refs/heads/feat/g-rc5-canonical-product-candidate-custody',name:'PAIR-Community-Windows-x64-product-candidate.zip'})
 export const canonicalReceiptFiles=Object.freeze([canonicalCustodyTarget.name,'canonical-node-proof.json','w0-stage.json','b/pair-source-build.json','ntfs/canonical-windows-source-candidate.json','ntfs/native-ntfs.tap','g/pair-runtime-prototype.json',
  ...['source-identity','binary-inventory','runtime-admission','delivery-receipt','native-lifecycle','native-product-candidate-proof','final-byte-audit','canonical-product-candidate-result'].map(name=>'gr/'+name+'.json')])
 const recordLimit=32*1024*1024

@@ -103,7 +103,7 @@ test('same native job only, normal caller read-only, both encrypted custody stag
  assert.equal((shared.match(/community-canonical-product-candidate\.mjs \$root/g)||[]).length,1)
  const after=shared.split('      - name: Verify pinned official age and prepare canonical ciphertext after actual successful G')
  assert.equal(after.length,2);assert.doesNotMatch(after[0],/github\.token|GH_TOKEN:/)
- assert.equal((after[1].match(/if: \$\{\{ success\(\) && inputs\.custody_mode == 'encrypted-custody-only' && inputs\.product_candidate == true && github\.event_name == 'workflow_dispatch'[^\n]+github\.actor == 'LiuChang0225' && github\.triggering_actor == 'LiuChang0225' && github\.ref == 'refs\/heads\/feat\/g-canonical-product-candidate-custody' && inputs\.expected_commit == github\.sha/g)||[]).length,2)
+ assert.equal((after[1].match(/if: \$\{\{ success\(\) && inputs\.custody_mode == 'encrypted-custody-only' && inputs\.product_candidate == true && github\.event_name == 'workflow_dispatch'[^\n]+github\.actor == 'LiuChang0225' && github\.triggering_actor == 'LiuChang0225' && github\.ref == 'refs\/heads\/feat\/g-rc5-canonical-product-candidate-custody' && inputs\.expected_commit == github\.sha/g)||[]).length,2)
  assert.match(after[1],/--prepare[\s\S]*GH_TOKEN: \$\{\{ github\.token \}\}[\s\S]*--upload/)
  assert.equal((shared.match(/GH_TOKEN:/g)||[]).length,1)
  const preflight=shared.split('      - name: Custody-only focused source and wrapper preflight (before full source build)')[1].split('      - name: Native publication diagnostics')[0]
@@ -129,8 +129,8 @@ test('active workflow dispatch selects exactly one job; every wrong owner/ref/so
  const ordinaryCondition=ordinary.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1]
  const custodyCondition=custody.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1]
  assert.equal(ordinaryCondition,"github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && ((github.event_name == 'workflow_dispatch' && inputs.custody_mode == 'none') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'main'))")
- assert.equal(custodyCondition,"github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/g-canonical-product-candidate-custody' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && inputs.expected_commit == github.sha")
- const github={repository:target.repo,event:{repository:{private:false},pull_request:{head:{repo:{full_name:target.repo}},base:{ref:'main'}}},event_name:'workflow_dispatch',ref:'refs/heads/feat/g-canonical-product-candidate-custody',actor:'LiuChang0225',triggering_actor:'LiuChang0225',sha:source}
+ assert.equal(custodyCondition,"github.repository == 'LiuChang0225/PAIR-Community' && github.event.repository.private == false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/g-rc5-canonical-product-candidate-custody' && github.actor == 'LiuChang0225' && github.triggering_actor == 'LiuChang0225' && inputs.custody_mode == 'encrypted-custody-only' && inputs.product_candidate == true && inputs.expected_commit == github.sha")
+ const github={repository:target.repo,event:{repository:{private:false},pull_request:{head:{repo:{full_name:target.repo}},base:{ref:'main'}}},event_name:'workflow_dispatch',ref:'refs/heads/feat/g-rc5-canonical-product-candidate-custody',actor:'LiuChang0225',triggering_actor:'LiuChang0225',sha:source}
  const inputs={custody_mode:'encrypted-custody-only',product_candidate:true,expected_commit:source}
  const classify=(g=github,i=inputs)=>[ordinaryCondition,custodyCondition].map(expr=>Boolean(runInNewContext(expr.replaceAll('==','==='),{github:g,inputs:i},{timeout:100,contextCodeGeneration:{strings:false,wasm:false}})))
  assert.deepEqual(classify(),[false,true])
@@ -138,7 +138,7 @@ test('active workflow dispatch selects exactly one job; every wrong owner/ref/so
   assert.deepEqual(classify(github,{...inputs,custody_mode:'none',product_candidate}),[true,false])
   assert.deepEqual(classify({...github,event_name:'pull_request',actor:'other'},{custody_mode:undefined,product_candidate:undefined,expected_commit:undefined}),[true,false])
  }
- for(const patch of [{actor:'other'},{triggering_actor:'other'},{ref:'refs/heads/main'},{sha:'c'.repeat(40)},{repository:'foreign/repo'},{event:{...github.event,repository:{private:true}}},{event_name:'schedule'},{event_name:'push'}])assert.deepEqual(classify({...github,...patch}),[false,false],JSON.stringify(patch))
+ for(const patch of [{actor:'other'},{triggering_actor:'other'},{ref:'refs/heads/main'},{ref:'refs/heads/feat/g-canonical-product-candidate-custody'},{sha:'c'.repeat(40)},{repository:'foreign/repo'},{event:{...github.event,repository:{private:true}}},{event_name:'schedule'},{event_name:'push'}])assert.deepEqual(classify({...github,...patch}),[false,false],JSON.stringify(patch))
  for(const patch of [{custody_mode:'foreign'},{custody_mode:undefined},{product_candidate:false},{product_candidate:undefined},{expected_commit:'d'.repeat(40)},{expected_commit:undefined}])assert.deepEqual(classify(github,{...inputs,...patch}),[false,false],JSON.stringify(patch))
  assert.deepEqual(classify({...github,event_name:'pull_request'},{...inputs,custody_mode:'encrypted-custody-only'}),[true,false])
  assert.deepEqual(classify({...github,event_name:'pull_request',event:{...github.event,pull_request:{head:{repo:{full_name:'foreign/fork'}},base:{ref:'main'}}}},{}),[false,false])

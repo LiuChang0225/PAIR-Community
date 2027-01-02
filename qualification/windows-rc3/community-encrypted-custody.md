@@ -86,7 +86,7 @@ transfer. The existing registered `pair-win-canonical-ntfs-qualification.yml`
 workflow uses two mutually exclusive jobs. Ordinary PR and manual
 `custody_mode=none` runs keep read-only permissions. The separate
 owner-only custody job requires a manual dispatch of the exact reviewed
-`feat/g-canonical-product-candidate-custody` branch, matching both owner
+`feat/g-rc5-canonical-product-candidate-custody` branch, matching both owner
 actors, with `expected_commit` set to its exact source SHA,
 `product_candidate=true` and `custody_mode=encrypted-custody-only`.
 It uses the same native Windows 2025 job, exact G build, existing lifecycle

@@ -1593,7 +1593,7 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-ntfs-qualification.yml",
-      "sha256": "c31f1a5bc1441b8ce6190cfe6170476a45eff8b69faa29b5d3f3751d1f05c612"
+      "sha256": "f2a3ef74ee21b1efd8ddce6697e4e7763196c61a5b7904961b8e24a37ecba704"
     },
     {
       "path": "apps/pair-web/upstream.mjs",
@@ -1757,11 +1757,11 @@
     },
     {
       "path": ".github/workflows/pair-win-canonical-native-job.yml",
-      "sha256": "012e650d22ea1f7e854b2ff81dcdf7c735d0485284bb6dd768bd344e0bafa619"
+      "sha256": "de5e19679cc422202f77279b63bd9afd036141e26465e851cdb5032d6d2446fe"
     },
     {
       "path": "qualification/windows-rc3/community-canonical-custody.mjs",
-      "sha256": "81d564736515766deff04785826100e4a0dd81b190a2bd7e0c78f757a8f1da91"
+      "sha256": "01a4012a341a375a2f06cd7c79879ebf536c14a17ae906d64666858cb2507631"
     },
     {
       "path": "qualification/windows-rc3/community-encrypted-custody.mjs",
@@ -2082,6 +2082,18 @@
     {
       "path": "plugins/kb-lite/test/windows-standard-profile.test.mjs",
       "sha256": "3ca0ce666fd54f46fd9569f966ba9e4108e251d20e5f3ff77342a6ba09137c54"
+    },
+    {
+      "path": "qualification/windows-rc3/community-canonical-candidate.test.mjs",
+      "sha256": "3607ba4d147a75e12278e44412c321fcc920f94f32cf2191ab3c5128714f3bce"
+    },
+    {
+      "path": "qualification/windows-rc3/community-encrypted-custody.test.mjs",
+      "sha256": "3d7eb2c0a3adda0d15745d344ab84bdd98ca46cec1f0719f42da92aa1c29c9dc"
+    },
+    {
+      "path": "qualification/windows-rc3/delivery-identity.mjs",
+      "sha256": "bbda5e3d8174f847338272e340229065d56a164fc14c239679a95f99745bdac7"
     }
   ]
 }
