@@ -80,6 +80,25 @@ export function bindHostFixtureRuntime(lookup) {
   hostFixtureRuntimeAdmissions.add(admission);return admission;
 }
 
+// Product host owns state and route. Unlike the historical fixture entry,
+// no environment path is accepted as permission. Only this exact live
+// Provider lease and optional runtime may open its physical SDK state.
+export async function openHostProductEngine(options,{lookupRuntime,lookupRoute,lease}){
+  const routeOwner=lookupRoute(),runtime=bindHostFixtureRuntime(lookupRuntime)
+  if(!routeOwner||routeOwner.kind!=='local-product-byok'||lease?.kind!=='local-product-byok'||!routeOwner.owns(lease)||
+     typeof lease.paths!=='function'||typeof lease.prepareState!=='function'||options.binding.engineContractVersion!==8||
+     lease.hostSessionId!==options.binding.sessionId||lease.sdkSessionId!==options.binding.sdkSessionId||lease.route.revision!==options.binding.routeRevision)
+    throw Error('PAIR_SDK_LOCAL_PRODUCT_OWNER_REQUIRED')
+  const check=signal=>{
+    signal?.throwIfAborted()
+    if(lookupRoute()!==routeOwner||!routeOwner.owns(lease))throw Error('PAIR_SDK_LOCAL_PRODUCT_OWNER_WITHDRAWN')
+    lease.assertCurrentNow(signal);runtime.assertCurrent(signal)
+    const paths=lease.paths()
+    if(paths.baseDirectory!==options.baseDirectory||paths.workspace!==options.workspace)throw Error('PAIR_SDK_PRODUCT_STATE_INVALID')
+  }
+  check(options.signal);await lease.prepareState(options.resume===true,options.signal);check(options.signal)
+  return openBoundFixtureEngine(options,Object.freeze({signal:AbortSignal.any([runtime.signal,lease.signal]),assertCurrent:check,load:signal=>runtime.load(signal)}),true)
+}
 export function openFixtureEngine(options) {
   // The historical standalone isolated fixture is not an optional service
   // admission and has no production route.
@@ -89,7 +108,7 @@ export function openServiceFixtureEngine(options,admission) {
   if(!hostFixtureRuntimeAdmissions.has(admission))throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE');
   return openBoundFixtureEngine(options,admission);
 }
-async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hostTool,signal,resume=false,textOnly=false,strictTool=false,nativeSystemPolicy},admission) {
+async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hostTool,signal,resume=false,textOnly=false,strictTool=false,nativeSystemPolicy},admission,product=false) {
   requireBinding(route,binding);
   const nativeContextPolicy=[5,6,7,8].includes(binding.engineContractVersion)?await import('@pair/session-authority/native-context'):undefined;
   if([2,3,5,6].includes(binding.engineContractVersion)&&(!textOnly||strictTool||hostTool!==undefined))throw Error('PAIR_SDK_PREVIEW_TEXT_ONLY')
@@ -104,11 +123,13 @@ async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hos
   if (typeof baseDirectory !== 'string' || typeof workspace !== 'string' ||
       await realpath(baseDirectory)!==baseDirectory || await realpath(workspace)!==workspace)
     throw new Error('C1_PHYSICAL_FIXTURE_PATH_REQUIRED');
+  if(!product){
   const fixtureRoot=await realpath(process.env.C1_TEST_ROOT??'');
   const within=(path)=>{const r=relative(fixtureRoot,path);return r!==''&&!r.startsWith('..'+sep)&&r!=='..'&&!isAbsolute(r)};
   if(!within(baseDirectory)||!within(workspace)||dirname(baseDirectory)!==dirname(workspace)||
       baseDirectory===workspace||process.env.COPILOT_TELEMETRY_DISABLED!=='true')
     throw Error('C1_ISOLATED_FIXTURE_REQUIRED');
+  }else{admission.assertCurrent(signal);if(baseDirectory===workspace)throw Error('PAIR_SDK_PRODUCT_STATE_INVALID')}
   // Optional private host receipt sink for the C2.4 qualification only.
   // It is not an alternate permission system or a production journal.
   const receiptSink=hostTool?.recordReceipt;

@@ -2,7 +2,7 @@
   "scope": "canonical-native-stop-source-only; pinned B1 inputs unchanged",
   "files": {
     "agent.ts": "a4c1f10936b521faebdf2670f3a62e7200f8ffb29be63886c64a637ae9f382d9",
-    "copilot-text-driver.ts": "983f9d6e673e6e5843f365df1109b848b3bfc6c2d4354c4881aa37ee712ef4b8",
+    "copilot-text-driver.ts": "51e55f03c406e34dc1326ddce6046c3f57287156c1240d0d302830a9aaec0d63",
     "engine-registry.ts": "cd3950ce696575bc5847932650e90a0d352f11eb6ca870f4b4c53c7dd63c412c",
     "host-factory-candidate.ts": "e432646b9efe41e1d0a260fb3076c28570308df6dbd74104749e1e227206ab5d",
     "inbox.ts": "5d1360c9bd2beacb8d6d2cead907ed975cfdd4ed683e8348e5ccff3dfeca6726",

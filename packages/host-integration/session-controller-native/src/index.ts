@@ -405,30 +405,40 @@ export class SessionController extends TypertRemoteService {
     })
   }
 
+  private providerContractVersion(requested?:2|3|4|5|6|7|8):2|3|4|5|6|7|8|undefined {
+    const route=this.ctx.get('pairSdkTextPreviewRoute' as never) as {kind?:string}|undefined
+    if(route?.kind!=='local-product-byok')return requested
+    if(requested!==undefined&&requested!==8)throw new RemoteError('gateway/bad-request','PAIR_SDK_LOCAL_PRODUCT_SELECTION_UNQUALIFIED',{})
+    return 8
+  }
   protected discoverProviderPreviewText(request:Readonly<{contractVersion?:2|3|4|5|6|7|8}>,signal:AbortSignal){
-    return this.ownCall(() => this.textCommands.discoverPreview(this.ctx,signal,request.contractVersion))
+    return this.ownCall(() => this.textCommands.discoverPreview(this.ctx,signal,this.providerContractVersion(request.contractVersion)))
   }
   protected capabilityProviderPreviewText(request:{sessionId:SessionId},signal:AbortSignal){
     return this.ownCall(() => {
       return this.textCommands.capabilityPreview(this.ctx,request.sessionId,signal)
     })
   }
+  private providerQualification(requested?:2|3|4|5|6|7|8) {
+    const version=this.providerContractVersion(requested)
+    return version===8?'provider-native-system-tool-errors':version===7?'provider-native-system-tools':version===6?'provider-native-system':version===5?'provider-native-context':version===4?'provider-general-tools':version===3?'provider-general-text':'provider-text-preview'
+  }
   protected createProviderPreviewText(request:{provider:'opencode-go';model:string;contractVersion?:2|3|4|5|6|7|8;workspaceId:import('@deepseek-ai/dsh-workspace').WorkspaceId},signal:AbortSignal){
-    return this.ownCall(() => this.textCommands.create(this.ctx,{...request,engine:'copilot-sdk',qualification:request.contractVersion===8?'provider-native-system-tool-errors':request.contractVersion===7?'provider-native-system-tools':request.contractVersion===6?'provider-native-system':request.contractVersion===5?'provider-native-context':request.contractVersion===4?'provider-general-tools':request.contractVersion===3?'provider-general-text':'provider-text-preview'},signal))
+    return this.ownCall(() => this.textCommands.create(this.ctx,{...request,engine:'copilot-sdk',qualification:this.providerQualification(request.contractVersion)},signal))
   }
   protected submitProviderPreviewText(request:{sessionId:SessionId;contractVersion?:2|3|4|5|6|7|8;requestId:string;text:string},signal:AbortSignal){
-    return this.ownCall(() => this.textCommands.submit(this.ctx,{...request,qualification:request.contractVersion===8?'provider-native-system-tool-errors':request.contractVersion===7?'provider-native-system-tools':request.contractVersion===6?'provider-native-system':request.contractVersion===5?'provider-native-context':request.contractVersion===4?'provider-general-tools':request.contractVersion===3?'provider-general-text':'provider-text-preview'},signal))
+    return this.ownCall(() => this.textCommands.submit(this.ctx,{...request,qualification:this.providerQualification(request.contractVersion)},signal))
   }
   protected historyProviderPreviewText(request:{sessionId:SessionId;contractVersion?:2|3|4|5|6|7|8},signal:AbortSignal){
-    return this.ownCall(() => this.textCommands.history(this.ctx,{...request,qualification:request.contractVersion===8?'provider-native-system-tool-errors':request.contractVersion===7?'provider-native-system-tools':request.contractVersion===6?'provider-native-system':request.contractVersion===5?'provider-native-context':request.contractVersion===4?'provider-general-tools':request.contractVersion===3?'provider-general-text':'provider-text-preview'},signal) as Promise<ProviderPreviewHistory>)
+    return this.ownCall(() => this.textCommands.history(this.ctx,{...request,qualification:this.providerQualification(request.contractVersion)},signal) as Promise<ProviderPreviewHistory>)
   }
   protected async *followProviderPreviewText(request:{sessionId:SessionId;contractVersion?:2|3|4|5|6|7|8},signal:AbortSignal){
     using lifetime = { [Symbol.dispose]: this.beginUpdateCall() }
     void lifetime
-    yield* this.textCommands.follow(this.ctx,{...request,qualification:request.contractVersion===8?'provider-native-system-tool-errors':request.contractVersion===7?'provider-native-system-tools':request.contractVersion===6?'provider-native-system':request.contractVersion===5?'provider-native-context':request.contractVersion===4?'provider-general-tools':request.contractVersion===3?'provider-general-text':'provider-text-preview'},signal) as AsyncIterable<ProviderPreviewHistory>
+    yield* this.textCommands.follow(this.ctx,{...request,qualification:this.providerQualification(request.contractVersion)},signal) as AsyncIterable<ProviderPreviewHistory>
   }
   protected cancelProviderPreviewText(request:{sessionId:SessionId;contractVersion?:2|3|4|5|6|7|8;requestId:string}){
-    return this.ownCall(() => this.textCommands.cancel(this.ctx,{...request,qualification:request.contractVersion===8?'provider-native-system-tool-errors':request.contractVersion===7?'provider-native-system-tools':request.contractVersion===6?'provider-native-system':request.contractVersion===5?'provider-native-context':request.contractVersion===4?'provider-general-tools':request.contractVersion===3?'provider-general-text':'provider-text-preview'}))
+    return this.ownCall(() => this.textCommands.cancel(this.ctx,{...request,qualification:this.providerQualification(request.contractVersion)}))
   }
 
   @Remote('create')

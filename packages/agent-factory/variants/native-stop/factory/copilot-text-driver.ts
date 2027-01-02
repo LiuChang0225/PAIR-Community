@@ -19,7 +19,7 @@ import type {Agent,AgentOptions,AgentStatus,AgentCancelCause,Model,Inbox} from '
 import {createScope} from '@deepseek-ai/dsh-scope'
 import type {Scope} from '@deepseek-ai/dsh-scope'
 import type {Session,SessionId} from '@deepseek-ai/dsh-session'
-import {bindFixtureRoute,bindProviderPreviewRoute,openFixtureEngine,openServiceFixtureEngine,bindHostFixtureRuntime} from '@pair/copilot-engine-poc/src/engine.mjs'
+import {bindFixtureRoute,bindProviderPreviewRoute,openFixtureEngine,openServiceFixtureEngine,bindHostFixtureRuntime,openHostProductEngine} from '@pair/copilot-engine-poc/src/engine.mjs'
 import type {FixtureRoute,FixtureEngine,FixtureOpenOptions,HostFixtureRuntimeService} from '@pair/copilot-engine-poc/src/engine.mjs'
 import {runNativeTextTurn,verifyColdTextCorrelation,verifyColdContextCorrelation} from '@pair/copilot-engine-poc/src/host-native-text-turn.mjs'
 import type {NativeTextWriter,TextOutcome} from '@pair/copilot-engine-poc/src/host-native-text-turn.mjs'
@@ -34,6 +34,7 @@ declare module '@deepseek-ai/dsh-agent' {interface Agent {readonly textTurn?:Awa
 const previewPlans=new WeakSet<object>()
 const previewRuntimeSeats=new WeakMap<object,HostFixtureRuntimeService>()
 const originalService=(value:object)=>Reflect.get(value,symbols.original)??value
+const nativePolicyOf=(ctx:Context)=>{const fixture=ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string;nativeToolEligibility?:(definition:ToolDefinition)=>boolean}|undefined;if(fixture)return fixture;const route=ctx.get('pairSdkTextPreviewRoute');return route?.kind==='local-product-byok'?route:undefined}
 const runtimeOf=(ctx:Context):HostFixtureRuntimeService|undefined=>{
  const value=ctx.get('pairCopilotRuntime')
  return value?originalService(value) as HostFixtureRuntimeService:undefined
@@ -43,9 +44,9 @@ export function assertPreviewOwner(ctx:Context,plan:TextFixturePlan,signal?:Abor
  const current=ctx.get('pairSdkTextPreviewRoute')
  if(!current||!plan.previewOwner||originalService(current)!==originalService(plan.previewOwner)||!current.owns(plan.previewLease))
    fail('PAIR_SDK_PREVIEW_OWNER_WITHDRAWN')
- if(plan.nativeContextPolicy){const policy=ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string}|undefined;if(!policy||originalService(policy)!==plan.nativeContextPolicy||policy.qualification!==plan.nativeContextQualification)fail('PAIR_NATIVE_CONTEXT_OWNER_REQUIRED')}
+ if(plan.nativeContextPolicy){const policy=nativePolicyOf(ctx);if(!policy||originalService(policy)!==plan.nativeContextPolicy||policy.qualification!==plan.nativeContextQualification)fail('PAIR_NATIVE_CONTEXT_OWNER_REQUIRED')}
  if(plan.nativeToolPolicy){
-  const policy=ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string;nativeToolEligibility?:(definition:ToolDefinition)=>boolean}|undefined
+  const policy=nativePolicyOf(ctx)
   if(!policy||originalService(policy)!==plan.nativeToolPolicy.origin||policy.qualification!==(plan.nativeContextQualification==='provider-native-system-tool-errors'?'provider-native-system-tool-errors':plan.nativeContextQualification==='provider-native-system-tools'?'provider-native-system-tools':'provider-general-tools')||policy.nativeToolEligibility!==plan.nativeToolPolicy.eligible)
    fail('PAIR_SDK_NATIVE_TOOL_POLICY_WITHDRAWN')
  }
@@ -71,19 +72,20 @@ export function makeProviderPreviewPlan(ctx:Context,id:SessionId,binding:Copilot
    getBearerToken:async(b:unknown,signal:AbortSignal)=>{exact(b);const key=await lease.getBearerToken({providerName:r.provider,sessionId:binding.recoveryId},signal);exact(b);lease.assertCurrentNow(signal);return key}})
  let nativeToolPolicy:TextFixturePlan['nativeToolPolicy']
  if([4,7,8].includes(binding.engineContractVersion)){
-  const policy=ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string;nativeToolEligibility?:(definition:ToolDefinition)=>boolean}|undefined
+  const policy=nativePolicyOf(ctx)
   if(!policy||!Object.isFrozen(originalService(policy))||policy.qualification!==(binding.engineContractVersion===8?'provider-native-system-tool-errors':binding.engineContractVersion===7?'provider-native-system-tools':'provider-general-tools')||typeof policy.nativeToolEligibility!=='function')
    return fail('PAIR_SDK_NATIVE_TOOL_POLICY_REQUIRED')
   nativeToolPolicy=Object.freeze({origin:originalService(policy),eligible:policy.nativeToolEligibility})
  }
  const contextQualification=binding.engineContractVersion===8?'provider-native-system-tool-errors':binding.engineContractVersion===7?'provider-native-system-tools':binding.engineContractVersion===6?'provider-native-system':'provider-native-context'
- const contextSeat=binding.engineContractVersion>=5?ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string}|undefined:undefined
+ const contextSeat=binding.engineContractVersion>=5?nativePolicyOf(ctx):undefined
  if(binding.engineContractVersion>=5&&(!contextSeat||!Object.isFrozen(originalService(contextSeat))||contextSeat.qualification!==contextQualification||typeof lease.beginNativeRequest!=='function'))fail('PAIR_NATIVE_CONTEXT_OWNER_REQUIRED')
  const plan=Object.freeze({...paths,route,previewLease:lease,previewOwner:service,...contextSeat?{nativeContextPolicy:originalService(contextSeat),nativeContextQualification:contextQualification}:{},...nativeToolPolicy?{nativeToolPolicy}:{}})
  // Capture the selected optional service at fixture admission; owner loss
  // cannot choose the old standalone import. Unregistered historical fixture
  // plans remain exactly that: private qualification, not product readiness.
  const selectedRuntime=runtimeOf(ctx)
+ if(lease.kind==='local-product-byok'&&(!selectedRuntime||binding.engineContractVersion!==8||service.kind!=='local-product-byok'||!lease.paths||!lease.prepareState))fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
  if(selectedRuntime){
   bindHostFixtureRuntime(()=>runtimeOf(ctx)===selectedRuntime?selectedRuntime:undefined)
   previewRuntimeSeats.set(plan,selectedRuntime)
@@ -213,7 +215,7 @@ class CopilotTextDriver implements Agent {
     },invokeTool:(step,callId,name,args,signal,assertTurn,audit,seat)=>this.#invokeGeneralNativeTool(step,callId,name,args,signal,assertTurn,audit,seat)})
   }
   this.textTurn=Object.freeze({kind:plan.previewLease?([7,8].includes(binding.engineContractVersion)?'copilot-sdk-provider-native-system-tools':binding.engineContractVersion===4?'copilot-sdk-provider-general-tools':binding.engineContractVersion===6?'copilot-sdk-provider-native-system':binding.engineContractVersion===5?'copilot-sdk-provider-native-context':binding.engineContractVersion===3?'copilot-sdk-provider-general-text':'copilot-sdk-provider-text-preview'):plan.toolFixture?'copilot-sdk-native-tool-qualification':'copilot-sdk-text-only-qualification',
-    tools:plan.nativeToolPolicy?'native-scoped':plan.toolFixture?'fixture-read-only':false,durableInbox:false,modelSwitch:false,
+    tools:plan.previewLease?.kind==='local-product-byok'?false:plan.nativeToolPolicy?'native-scoped':plan.toolFixture?'fixture-read-only':false,durableInbox:false,modelSwitch:false,
     ...plan.toolFixture?.requiresApproval||plan.nativeToolPolicy?{takeApprovalAudit:(service:object,request:{agent:Agent;toolName:string;callId?:string;reason?:string})=>this.#takeApprovalAudit(service,request)}:{},
     submit:(prompt:string,request?:TextRequestAdmission)=>this.#submit(prompt,request)})
  }
@@ -327,6 +329,11 @@ class CopilotTextDriver implements Agent {
  }
  #openFixture(options:FixtureOpenOptions):Promise<FixtureEngine>{
    const selectedRuntime=previewRuntimeSeats.get(this.#plan)
+   if(this.#plan.previewLease?.kind==='local-product-byok'){
+     const lease=this.#plan.previewLease,owner=this.#plan.previewOwner!
+     if(!selectedRuntime)fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE')
+     return openHostProductEngine(options,{lookupRuntime:()=>runtimeOf(this.#loopCtx)===selectedRuntime?selectedRuntime:undefined,lookupRoute:()=>{const current=this.#loopCtx.get('pairSdkTextPreviewRoute');return current&&originalService(current)===originalService(owner)?originalService(owner):undefined},lease})
+   }
    if(!selectedRuntime)return openFixtureEngine(options)
    const admission=bindHostFixtureRuntime(()=>runtimeOf(this.#loopCtx)===selectedRuntime?selectedRuntime:undefined)
    return openServiceFixtureEngine(options,admission)

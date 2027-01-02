@@ -61,3 +61,5 @@ export interface HostFixtureRuntimeAdmission {
 export function bindHostFixtureRuntime(lookup:()=>HostFixtureRuntimeService|undefined):HostFixtureRuntimeAdmission
 export function openServiceFixtureEngine(options:FixtureOpenOptions,admission:HostFixtureRuntimeAdmission):Promise<FixtureEngine>
 export function openFixtureEngine(options:FixtureOpenOptions):Promise<FixtureEngine>
+
+export function openHostProductEngine(options:FixtureOpenOptions,admission:{lookupRuntime:()=>HostFixtureRuntimeService|undefined;lookupRoute:()=>object|undefined;lease:object}):Promise<FixtureEngine>

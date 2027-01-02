@@ -3,6 +3,7 @@
  * not an Agent admission; the actual native Controller/Factory must separately
  * authorize the workspace, V5 publication and execution before dispatch. */
 import {createHash,randomUUID} from 'node:crypto'
+import {realpath,stat} from 'node:fs/promises'
 import {symbols} from '@deepseek-ai/cordis'
 
 const fail=code=>{throw Error(code)}
@@ -80,9 +81,12 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,resol
     if(!request||request.contractVersion!==3||request.provider!==provider||!modelId.test(request.model??'')||
         !uuid.test(request.sdkSessionId??'')||!sessionId(request.hostSessionId)||
         (request.expectedRevision!==undefined&&!/^[a-f0-9]{64}$/u.test(request.expectedRevision))||
-        Object.keys(request).some(name=>!['provider','model','sdkSessionId','hostSessionId','contractVersion','expectedRevision'].includes(name)))
+        Object.keys(request).some(name=>!['provider','model','sdkSessionId','hostSessionId','contractVersion','expectedRevision','workspaceId'].includes(name)))
       fail('PAIR_SDK_LOCAL_PRODUCT_SELECTION_UNQUALIFIED')
     const selectedModel=request.model,sdkSessionId=request.sdkSessionId,hostSessionId=request.hostSessionId
+    const workspace=discoverOnly?undefined:owners.workspace.get(request.workspaceId)
+    const cwd=workspace?owners.workspace.environments.mainDirectory(workspace.defaultEnvironmentId):undefined
+    if(!discoverOnly&&(!workspace||typeof cwd!=='string'||await realpath(cwd)!==cwd||!(await stat(cwd)).isDirectory()))fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
     const all=config.providers.get(),raw=all[provider],selected=profiles().get(provider)
     if(!raw||!selected||own().get(provider)!==selected||!credentialRef.test(raw.apiKeyEnv??'')||raw.apiKeyEnv==='PAIR_SDK_PREVIEW_FIXTURE_KEY'||
         !['openai-completions','openai-responses'].includes(raw.api)||Object.keys(raw.headers??{}).length||
@@ -98,13 +102,14 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,resol
     if(request.expectedRevision!==undefined&&request.expectedRevision!==route.revision)fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_REVISION_CHANGED')
     const lifetime=new AbortController()
     const signalOf=AbortSignal.any([lifetime.signal,owners.runtime.signal])
-    let retired=false
+    let retired=false,activeRequests=0
     const check=s=>{
       active(s);signalOf.throwIfAborted()
       const current=engineOwners(ctx)
       if(retired||current.host!==owners.host||current.persistence!==owners.persistence||current.workspace!==owners.workspace||current.runtime!==owners.runtime||
           capturedEpoch!==epoch||config.providers.get()!==all||profiles().get(provider)!==selected||own().get(provider)!==selected||adapter.current()!==snapshot)
         fail('PAIR_SDK_LOCAL_PRODUCT_ROUTE_WITHDRAWN')
+      if(workspace&&(owners.workspace.get(request.workspaceId)!==workspace||owners.workspace.environments.mainDirectory(workspace.defaultEnvironmentId)!==cwd))fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_WITHDRAWN')
       const directory=llm.listConfigurableProviders().filter(row=>row.provider===provider)
       if(directory.length!==1||directory[0].settingsNs!=='llm-pi-ai'||directory[0].settingsPath?.join('.')!=='providers.opencode-go')
         fail('PAIR_SDK_LOCAL_PRODUCT_OWNER_CHANGED')
@@ -138,23 +143,34 @@ export function mountSdkLocalProductRoute({ctx,config,own,profiles,adapter,resol
       const binding=observed?.owner?.binding,ref=binding?.routeRef
       if(observed?.owner?.kind!=='v5'||observed.owner.id!==hostSessionId||observed.header?.id!==hostSessionId||
         observed.hostReceiptSchema!==2||binding?.engineId!=='copilot-sdk'||binding.engineContractVersion!==8||binding.recoveryId!==sdkSessionId||
-        ref?.provider!==route.provider||ref.model!==route.model||ref.wireApi!==route.wireApi||ref.revision!==route.revision)
+        observed.header.cwd!==cwd||ref?.provider!==route.provider||ref.model!==route.model||ref.wireApi!==route.wireApi||ref.revision!==route.revision)
         fail('PAIR_SDK_LOCAL_PRODUCT_SESSION_REQUIRED')
+      const membership=owners.workspace.captureBoundTextMembership(hostSessionId)
+      if(membership.workspaceId!==request.workspaceId||membership.cwd!==cwd||membership.directory!==cwd||!workspace.sessionIds.includes(hostSessionId))fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')
+      const projection=await owners.persistence.readBoundNativeProjection(hostSessionId,{signal:s})
+      check(s)
+      if(!projection.initialPermission||projection.header.id!==hostSessionId||projection.header.cwd!==cwd)fail('PAIR_PERMISSION_BOOTSTRAP_REQUIRED')
+      const sessions=ctx.get('sessions'),session=sessions?.get(hostSessionId)
+      if(!session||typeof sessions.isReceiptBound!=='function'||!sessions.isReceiptBound(session))fail('PAIR_SDK_LOCAL_PRODUCT_SESSION_REQUIRED')
+      owners.workspace.assertBoundTextMembership(session,membership,s??signalOf)
     }
     await prove(signal);check(signal);live.add(lifetime)
-    const lease=Object.freeze({kind:'local-product-byok',route,sdkSessionId,hostSessionId,contractVersion:3,signal:signalOf,
+    const lease=Object.freeze({kind:'local-product-byok',route,sdkSessionId,hostSessionId,workspaceId:request.workspaceId,cwd,contractVersion:3,signal:signalOf,
+      paths(){check();if(discoverOnly||typeof owners.host.sdkStatePath!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED');return Object.freeze({workspace:cwd,baseDirectory:owners.host.sdkStatePath(hostSessionId)})},
+      async prepareState(resume,s){check(s);const state=await owners.host.stateDirectory(hostSessionId,lease,resume);check(s);if(state!==lease.paths().baseDirectory)fail('PAIR_SDK_PRODUCT_STATE_INVALID')},
       assertCurrent:s=>runNativeUse(()=>prove(s)),assertCurrentNow:check,
-      beginNativeRequest(s){check(s);if(discoverOnly)fail('PAIR_SDK_LOCAL_PRODUCT_SESSION_REQUIRED');const leave=beginNativeUse();if(typeof leave!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_PROFILE_REQUIRED');return leave},
+      async assertNativeSession(s){return runNativeUse(()=>boundSession(s))},
+      beginNativeRequest(s){check(s);if(discoverOnly)fail('PAIR_SDK_LOCAL_PRODUCT_SESSION_REQUIRED');const leave=beginNativeUse();if(typeof leave!=='function')fail('PAIR_SDK_LOCAL_PRODUCT_PROFILE_REQUIRED');activeRequests++;let done=false;return()=>{if(done)return;done=true;activeRequests--;leave()}},
       async assertUsable(s){await tokenFor(s);check(s)},
       async getBearerToken(invocation,s){
         if(discoverOnly||invocation?.providerName!==provider||invocation?.sessionId!==sdkSessionId)fail('PAIR_SDK_LOCAL_PRODUCT_CALLBACK_MISMATCH')
-        return runNativeUse(async()=>{await boundSession(s);fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED')})
+        return runNativeUse(async()=>{await boundSession(s);if(activeRequests!==1)fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED');const value=await tokenFor(s);await boundSession(s);if(activeRequests!==1)fail('PAIR_SDK_LOCAL_PRODUCT_WORKSPACE_ADMISSION_REQUIRED');return value})
       },
       close(){retired=true;live.delete(lifetime);lifetime.abort(Error('PAIR_SDK_LOCAL_PRODUCT_ROUTE_WITHDRAWN'))}
     })
     leases.add(lease);return lease
   })
-  const service=Object.freeze({kind:'local-product-byok',
+  const service=Object.freeze({kind:'local-product-byok',qualification:'provider-native-system-tool-errors',nativeToolEligibility:()=>false,
     owns(lease){active();return leases.has(lease)&&!lease.signal.aborted},
     async discover(signal,contractVersion=3){
       active(signal)
