@@ -1,6 +1,6 @@
 {
   "name": "pair-community-source",
-  "version": "0.4.0-community.2",
+  "version": "0.4.0-community.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -16,7 +16,7 @@
     "test:standard:source": "node --test tests/pair-kb-standard-client.check.mjs tests/pair-kb-standard-cordis.check.mjs tests/pair-kb-standard-documents.check.mjs tests/standard-091-owned-shutdown.check.ts",
     "plugin:candidates": "node scripts/pair-plugin-candidates.mjs",
     "test:canonical-source": "node --test apps/pair-web/canonical-product-host.test.mjs tests/pair-canonical-windows-source.test.mjs plugins/llm-provider/models-ui-native/source-contract.test.mjs packages/host-integration/session-authority/windows-native.test.mjs distribution/enterprise-update/release-contract.test.mjs",
-    "community:identity": "node scripts/pair-release-manifest.mjs source community-source-0.4.0-canonical.1"
+    "community:identity": "node scripts/pair-release-manifest.mjs source community-source-0.4.0-canonical.2"
   },
   "license": "MIT"
 }

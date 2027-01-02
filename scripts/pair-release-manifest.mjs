@@ -14,7 +14,7 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const git=args=>execFileSync('git',['-C',root,...args],{windowsHide:true,maxBuffer:32*1024*1024})
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const clean=()=>assert.equal(git(['status','--porcelain=v1','--untracked-files=all']).toString().trim(),'','Use an exact committed clean Community source')
-export const communitySourceTag='community-source-0.4.0-canonical.1'
+export const communitySourceTag='community-source-0.4.0-canonical.2'
 export function localSourceIdentity(tag,{candidate=false}={}){
  assert.equal(tag,communitySourceTag,'Only the current Community source identity is supported')
  assert(candidate===false,'Legacy private candidate generation is retired')
@@ -22,7 +22,7 @@ export function localSourceIdentity(tag,{candidate=false}={}){
  const pairCommit=git(['rev-parse','HEAD']).toString().trim(),tree=git(['rev-parse','HEAD^{tree}']).toString().trim()
  const read=p=>git(['show',pairCommit+':'+p])
  const pkg=JSON.parse(read('package.json')), lock=JSON.parse(read('package-lock.json'))
- assert.equal(pkg.name,'pair-community-source');assert.equal(pkg.version,'0.4.0-community.2');assert.equal(pkg.license,'MIT')
+ assert.equal(pkg.name,'pair-community-source');assert.equal(pkg.version,'0.4.0-community.3');assert.equal(pkg.license,'MIT')
  assert.equal(lock.name,pkg.name);assert.equal(lock.version,pkg.version)
  assert.equal(git(['rev-parse',pairCommit+':vendor/dsh']).toString().trim(),upstreamLock.tree)
  verifyOriginObject(JSON.parse(read('vendor/dsh-origin.json')),upstreamLock)
@@ -41,7 +41,7 @@ export function verifySourceIdentity(expected,observed){
  assert.equal(expected?.releaseTag,communitySourceTag,'Only the current Community source identity is supported')
  assert.equal(expected?.scope,'public-community-canonical-source-candidate')
  for(const name of ['installAuthorized','productionActivation','nativeSourceIntegrationComplete','releaseQualified'])assert.equal(expected?.[name],false)
- assert.equal(expected?.sourcePackage,'pair-community-source');assert.equal(expected?.sourceVersion,'0.4.0-community.2')
+ assert.equal(expected?.sourcePackage,'pair-community-source');assert.equal(expected?.sourceVersion,'0.4.0-community.3')
  assert.deepEqual(observed,expected,'Source identity mismatch; do not publish')
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
