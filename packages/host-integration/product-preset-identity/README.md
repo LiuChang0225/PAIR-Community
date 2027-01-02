@@ -50,3 +50,17 @@ cohort is eight rows; the source-only KB QA census is 38 adapted targets (the
 previous 36 plus these exact two locale files). No existing package or archive
 mutation, vendor edits, runtime/interface changes or installed-product claims.
 A future compiled product must qualify its own source and delivered artifact.
+
+## Plugin manager running-app copy
+
+The existing eight direct source rows and historical source pins stay exact.
+The same product identity owner now maintains the complete DSH-derived MIT
+plugin-manager client locale file. In all eight existing languages, exactly
+seven active host restart/recovery and installation-safety strings name PAIR
+(the running app), preserving the original risk warning, restart reasons,
+placeholders and instructions. Compatibility version, source and official
+package information remain DSH where that identity has technical meaning.
+No package names, command examples, runtime actions or upstream notices change.
+The direct identity cohort is nine rows; KB source-only QA verifies 39 distinct
+adapted targets. This is source qualification, not installed UI or Windows
+acceptance.
