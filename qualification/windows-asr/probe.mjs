@@ -7,9 +7,10 @@ import net from 'node:net'
 const [root,cohort]=process.argv.slice(2)
 const sha=b=>createHash('sha256').update(b).digest('hex')
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
-const expect={zh:'今天测试语音识别',en:'thisisaspeechrecognitiontest'}
+
 import {loadFixtures,wav,checkSegments} from './fixtures.mjs'
 const fixtures=loadFixtures(root)
+const expect=Object.fromEntries(Object.entries(fixtures).map(([lang,f])=>[lang,norm(f.reference)]))
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const token=randomBytes(32).toString('hex')
 const worker=path.join(root,'vendor/dsh/packages/experimental/speech-to-text-sensevoice/src/worker.ts')
@@ -31,7 +32,7 @@ try{
   const f=fixtures[lang], one=[]
   for(let i=0;i<2;i++){const r=await call(f.single,lang);assert.equal(r.status,200);assert.equal(norm(r.value.text),expect[lang]);assert.equal(r.value.audioSeconds,f.seconds);assert(Number.isFinite(r.value.inferenceSeconds)&&r.value.inferenceSeconds>=0);const seg=await take(1);assert(seg.length>0&&seg.every(s=>norm(s.text)));assert.equal(seg.map(s=>norm(s.text)).join(''),expect[lang]);one.push({normalized:norm(r.value.text),duration:r.value.audioSeconds,inference:r.value.inferenceSeconds})}
   const r=await call(f.double,lang);assert.equal(r.status,200);assert.equal(norm(r.value.text),expect[lang]+expect[lang]);const segments=await take(2)
-  assert.equal(r.value.audioSeconds,2*f.seconds+2)
+  assert.equal(r.value.audioSeconds,(f.double.length-44)/32000);assert.equal(f.double.length-44,2*(f.single.length-44)+64000)
   checkSegments(segments,f.seconds,expect[lang])
   results[lang]={fixtureSHA:sha(f.single),doubleSHA:sha(f.double),one,segments:segments.map(s=>({start:s.start,count:s.count,normalized:norm(s.text)})),doubleDuration:r.value.audioSeconds}
  }

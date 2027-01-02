@@ -1,0 +1,35 @@
+{
+  "source": "Mozilla Common Voice 15",
+  "license": "CC0-1.0",
+  "licenseSource": "https://common-voice.github.io/common-voice-docs/en/datasets/",
+  "exampleRevision": "f116b5b6e72fe1f6d8ae6ab19e37dc4440c19c1f",
+  "exampleReference": "https://github.com/inclusionAI/Ming-3.0-asr/blob/f116b5b6e72fe1f6d8ae6ab19e37dc4440c19c1f/examples/cases/README.md",
+  "clips": {
+    "zh": {
+      "culture": "zh-CN",
+      "id": "common_voice_zh-CN_22099416",
+      "file": "chinese_common_voice.wav",
+      "bytes": 566828,
+      "sha256": "978e46a482b8b2f3a2eb1ad1d5ee61b9eb0e3668e2627ec1b49d809a12bf21da",
+      "gitBlob": "98c40a694280ea725b7e63664b542303f57093a1",
+      "samples48k": 283392,
+      "reference": "漓江和湘江有秦代开凿的灵渠沟通",
+      "samples16k": 94464,
+      "canonicalSha256": "65b98578f21976839d71a64de61645d88c5e8dadb28c4ea46f73926f27c9bd77",
+      "doubleSha256": "783030ceed2eddbb5254e8cc71a3e9326190de45a4786834e0780c040e9aad31"
+    },
+    "en": {
+      "culture": "en-US",
+      "id": "common_voice_en_100540",
+      "file": "english_common_voice.wav",
+      "bytes": 216620,
+      "sha256": "095b36c5cee7b6ffa23ee39538fd0ececab916c791013ac2d48d79214b762385",
+      "gitBlob": "c2e8f4fd331831b152f0541ecf20dfe198362a10",
+      "samples48k": 108288,
+      "reference": "same way you did",
+      "samples16k": 36096,
+      "canonicalSha256": "89833123fb5bd12fa98109beabd8bc5eec27aba250b5beac67921992496ba8c4",
+      "doubleSha256": "5adb57a40b834e1b2c005653a4702b18371cf212a29a42f7cbc8de607c7dbb18"
+    }
+  }
+}

@@ -22,12 +22,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
           sparse-checkout: |
             qualification/windows-asr
           sparse-checkout-cone-mode: false
-      - name: Exact source, local SAPI preflight, official Node and native probe
+      - name: Exact source, public CC0 fixture preflight, official Node and native probe
         shell: pwsh
         env:
           EXPECTED_COMMIT: ${{ inputs.expected_commit }}
@@ -37,19 +37,20 @@ jobs:
           $phase='source'
           try {
             if($env:EXPECTED_COMMIT -cnotmatch '^[0-9a-f]{40}$' -or (git rev-parse HEAD).Trim() -cne $env:EXPECTED_COMMIT){throw 'exact source mismatch'}
-            if((git rev-parse HEAD~2).Trim() -cne '44221b4f755bfac8cd7ec7dbce57e9d3271f87b5'){throw 'exact base mismatch'}
+            if((git rev-parse HEAD~3).Trim() -cne '44221b4f755bfac8cd7ec7dbce57e9d3271f87b5'){throw 'exact base mismatch'}
             New-Item -ItemType Directory -Path $env:Q_ASR_OUTER | Out-Null
-            $phase='local-sapi-preflight'
-            $sapi=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
-            $script=Join-Path $PWD 'qualification/windows-asr/sapi.ps1'
-            $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName=$sapi;$psi.UseShellExecute=$false;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
-            foreach($a in @('-NoProfile','-NonInteractive','-File',$script,'-Root',$env:Q_ASR_OUTER)){$psi.ArgumentList.Add($a)}
-            $p=[Diagnostics.Process]::Start($psi)
-            try{
-              $o=$p.StandardOutput.ReadToEndAsync();$e=$p.StandardError.ReadToEndAsync()
-              if(-not $p.WaitForExit(65000)){$p.Kill($true);$p.WaitForExit(5000)|Out-Null;throw 'local voice deadline'}
-              if($p.ExitCode -ne 0 -or $o.GetAwaiter().GetResult().Trim() -cne 'Q_ASR_SAPI=PASS'){throw 'local exact voices unavailable'}
-            }finally{if(-not $p.HasExited){$p.Kill($true);$p.WaitForExit(5000)|Out-Null};$p.Dispose()}
+            $phase='public-cc0-fixtures'
+            $manifest=Get-Content -LiteralPath 'qualification/windows-asr/public-fixtures.json' -Raw|ConvertFrom-Json
+            if($manifest.license -ne 'CC0-1.0' -or $manifest.exampleRevision -ne 'f116b5b6e72fe1f6d8ae6ab19e37dc4440c19c1f'){throw 'fixture source identity mismatch'}
+            foreach($lang in @('zh','en')){
+              $m=$manifest.clips.$lang
+              $url='https://raw.githubusercontent.com/inclusionAI/Ming-3.0-asr/'+$manifest.exampleRevision+'/examples/cases/audio/'+$m.file
+              $out=Join-Path $env:Q_ASR_OUTER ($lang+'.wav')
+              $remaining=[Math]::Floor(($deadline-[DateTime]::UtcNow).TotalSeconds)
+              if($remaining -lt 60){throw 'insufficient time budget'}
+              & curl.exe --fail --silent --location --proto '=https' --max-time ([Math]::Min($remaining,60)) --output $out $url 2>$null
+              if($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $out).Length -ne $m.bytes -or (Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash.ToLowerInvariant() -ne $m.sha256){throw 'public fixture byte mismatch'}
+            }
             $phase='official-node'
             $archive=Join-Path $env:Q_ASR_OUTER 'node.zip'
             $remaining=[Math]::Floor(($deadline-[DateTime]::UtcNow).TotalSeconds)
