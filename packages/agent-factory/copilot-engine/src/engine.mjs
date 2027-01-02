@@ -54,7 +54,42 @@ export function bindProviderPreviewRoute(route,sessionId,sdkSessionId,routeRef,c
  requireBinding(route,binding);return binding
 }
 
-export async function openFixtureEngine({route,binding,baseDirectory,workspace,hostTool,signal,resume=false,textOnly=false,strictTool=false,nativeSystemPolicy}) {
+// Explicit service-backed fixture qualification. This does not grant a
+// provider route, workspace, or native publication; all fixture gates below
+// remain unchanged. The selected service must never fall back to direct import.
+const hostFixtureRuntimeAdmissions=new WeakSet();
+export function bindHostFixtureRuntime(lookup) {
+  const service=lookup();
+  const unavailable=()=>{throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE')};
+  if(!service||!Object.isFrozen(service)||!isDeepStrictEqual(service.identity,{
+    sdkVersion:engineIdentity.sdkVersion,runtimeVersion:engineIdentity.runtimeVersion,runtimeProtocol:engineIdentity.runtimeProtocol,
+  })||!(service.signal instanceof AbortSignal)||typeof service.assertCurrent!=='function'||typeof service.load!=='function')
+    return unavailable();
+  const assertCurrent=signal=>{
+    signal?.throwIfAborted();
+    if(lookup()!==service||service.signal.aborted)return unavailable();
+    service.assertCurrent(signal);
+  };
+  assertCurrent();
+  const admission=Object.freeze({signal:service.signal,assertCurrent,async load(signal){
+    assertCurrent(signal);
+    const sdk=await service.load(signal);
+    assertCurrent(signal);
+    return sdk;
+  }});
+  hostFixtureRuntimeAdmissions.add(admission);return admission;
+}
+
+export function openFixtureEngine(options) {
+  // The historical standalone isolated fixture is not an optional service
+  // admission and has no production route.
+  return openBoundFixtureEngine(options);
+}
+export function openServiceFixtureEngine(options,admission) {
+  if(!hostFixtureRuntimeAdmissions.has(admission))throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE');
+  return openBoundFixtureEngine(options,admission);
+}
+async function openBoundFixtureEngine({route,binding,baseDirectory,workspace,hostTool,signal,resume=false,textOnly=false,strictTool=false,nativeSystemPolicy},admission) {
   requireBinding(route,binding);
   const nativeContextPolicy=[5,6,7,8].includes(binding.engineContractVersion)?await import('@pair/session-authority/native-context'):undefined;
   if([2,3,5,6].includes(binding.engineContractVersion)&&(!textOnly||strictTool||hostTool!==undefined))throw Error('PAIR_SDK_PREVIEW_TEXT_ONLY')
@@ -79,18 +114,21 @@ export async function openFixtureEngine({route,binding,baseDirectory,workspace,h
   const receiptSink=hostTool?.recordReceipt;
   if(receiptSink!==undefined&&typeof receiptSink!=='function')throw Error('C24_RECEIPT_SINK_INVALID');
   signal?.throwIfAborted();
-  // Optional SDK is not a Host/Factory startup dependency. Only this already
-  // validated isolated qualification route resolves the official package.
+  // The explicit service-backed path cannot fall back to the standalone
+  // import. Neither path is a Host/Factory startup dependency.
   let sdk;
-  try { sdk=await import('@microsoft/copilot-sdk'); }
-  catch { throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE'); }
+  if(admission){admission.assertCurrent(signal);sdk=await admission.load(signal);admission.assertCurrent(signal)}
+  else {
+    try { sdk=await import('@microsoft/copilot-sdk'); }
+    catch { throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE'); }
+  }
   signal?.throwIfAborted();
   const {CopilotClient,RuntimeConnection,defineTool}=sdk;
   if(typeof CopilotClient!=='function'||typeof RuntimeConnection?.forInProcess!=='function'||typeof defineTool!=='function')
     throw Error('PAIR_COPILOT_RUNTIME_UNAVAILABLE');
   let active, closed=false, terminal=false, session, closePromise;
   const lifetime = new AbortController();
-  const boundSignal = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal;
+  const boundSignal = AbortSignal.any([lifetime.signal,...signal?[signal]:[],...admission?[admission.signal]:[]]);
   const client = new CopilotClient({
     mode: 'empty',
     runtime: RuntimeConnection.forInProcess({baseDirectory}),
@@ -99,9 +137,10 @@ export async function openFixtureEngine({route,binding,baseDirectory,workspace,h
   });
   const assertLive = async () => {
     boundSignal.throwIfAborted();
+    admission?.assertCurrent(boundSignal);
     if (closed || terminal) throw Error('C1_ENGINE_UNAVAILABLE');
     await route.assertCurrent(binding,boundSignal);
-    boundSignal.throwIfAborted();route.assertCurrentNow?.(binding,boundSignal)
+    boundSignal.throwIfAborted();admission?.assertCurrent(boundSignal);route.assertCurrentNow?.(binding,boundSignal)
   };
   const token = async ({providerName,sessionId}) => {
     if (providerName!==route.provider || sessionId!==binding.sdkSessionId) throw Error('C1_TOKEN_WRONG_SESSION');

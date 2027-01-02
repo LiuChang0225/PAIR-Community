@@ -19,8 +19,8 @@ import type {Agent,AgentOptions,AgentStatus,AgentCancelCause,Model,Inbox} from '
 import {createScope} from '@deepseek-ai/dsh-scope'
 import type {Scope} from '@deepseek-ai/dsh-scope'
 import type {Session,SessionId} from '@deepseek-ai/dsh-session'
-import {bindFixtureRoute,bindProviderPreviewRoute,openFixtureEngine} from '@pair/copilot-engine-poc/src/engine.mjs'
-import type {FixtureRoute,FixtureEngine} from '@pair/copilot-engine-poc/src/engine.mjs'
+import {bindFixtureRoute,bindProviderPreviewRoute,openFixtureEngine,openServiceFixtureEngine,bindHostFixtureRuntime} from '@pair/copilot-engine-poc/src/engine.mjs'
+import type {FixtureRoute,FixtureEngine,FixtureOpenOptions,HostFixtureRuntimeService} from '@pair/copilot-engine-poc/src/engine.mjs'
 import {runNativeTextTurn,verifyColdTextCorrelation,verifyColdContextCorrelation} from '@pair/copilot-engine-poc/src/host-native-text-turn.mjs'
 import type {NativeTextWriter,TextOutcome} from '@pair/copilot-engine-poc/src/host-native-text-turn.mjs'
 import {isGeneralProviderText} from '@pair/session-authority/text-policy'
@@ -29,10 +29,15 @@ import type {EngineBinding,CopilotPreviewBindingV2,CopilotGeneralBindingV3,Copil
 
 import type {TextFixturePlan,PreviewLease,PreviewService,AwaitedTextTurn,TextRequestAdmission} from '@pair/agent-factory/native-contract'
 export type {TextFixturePlan,PreviewLease,PreviewService,AwaitedTextTurn} from '@pair/agent-factory/native-contract'
-declare module '@deepseek-ai/cordis' {interface Context {readonly pairSdkTextPreviewRoute?:PreviewService}}
+declare module '@deepseek-ai/cordis' {interface Context {readonly pairSdkTextPreviewRoute?:PreviewService;readonly pairCopilotRuntime?:HostFixtureRuntimeService}}
 declare module '@deepseek-ai/dsh-agent' {interface Agent {readonly textTurn?:AwaitedTextTurn}}
 const previewPlans=new WeakSet<object>()
+const previewRuntimeSeats=new WeakMap<object,HostFixtureRuntimeService>()
 const originalService=(value:object)=>Reflect.get(value,symbols.original)??value
+const runtimeOf=(ctx:Context):HostFixtureRuntimeService|undefined=>{
+ const value=ctx.get('pairCopilotRuntime')
+ return value?originalService(value) as HostFixtureRuntimeService:undefined
+}
 export function assertPreviewOwner(ctx:Context,plan:TextFixturePlan,signal?:AbortSignal){
  if(!plan.previewLease)return
  const current=ctx.get('pairSdkTextPreviewRoute')
@@ -44,6 +49,8 @@ export function assertPreviewOwner(ctx:Context,plan:TextFixturePlan,signal?:Abor
   if(!policy||originalService(policy)!==plan.nativeToolPolicy.origin||policy.qualification!==(plan.nativeContextQualification==='provider-native-system-tool-errors'?'provider-native-system-tool-errors':plan.nativeContextQualification==='provider-native-system-tools'?'provider-native-system-tools':'provider-general-tools')||policy.nativeToolEligibility!==plan.nativeToolPolicy.eligible)
    fail('PAIR_SDK_NATIVE_TOOL_POLICY_WITHDRAWN')
  }
+ const selectedRuntime=previewRuntimeSeats.get(plan)
+ if(selectedRuntime){if(runtimeOf(ctx)!==selectedRuntime)fail('PAIR_COPILOT_RUNTIME_UNAVAILABLE');selectedRuntime.assertCurrent(signal)}
  plan.previewLease.assertCurrentNow(signal)
 }
 export function makeProviderPreviewPlan(ctx:Context,id:SessionId,binding:CopilotPreviewBindingV2|CopilotGeneralBindingV3|CopilotGeneralToolBindingV4|CopilotContextBindingV5|CopilotSystemContextBindingV6|CopilotSystemToolsBindingV7|CopilotSystemToolErrorsBindingV8,lease:PreviewLease,paths:{baseDirectory:string;workspace:string}):TextFixturePlan{
@@ -73,6 +80,14 @@ export function makeProviderPreviewPlan(ctx:Context,id:SessionId,binding:Copilot
  const contextSeat=binding.engineContractVersion>=5?ctx.get('pairTextFixturePolicy' as never) as unknown as {qualification?:string}|undefined:undefined
  if(binding.engineContractVersion>=5&&(!contextSeat||!Object.isFrozen(originalService(contextSeat))||contextSeat.qualification!==contextQualification||typeof lease.beginNativeRequest!=='function'))fail('PAIR_NATIVE_CONTEXT_OWNER_REQUIRED')
  const plan=Object.freeze({...paths,route,previewLease:lease,previewOwner:service,...contextSeat?{nativeContextPolicy:originalService(contextSeat),nativeContextQualification:contextQualification}:{},...nativeToolPolicy?{nativeToolPolicy}:{}})
+ // Capture the selected optional service at fixture admission; owner loss
+ // cannot choose the old standalone import. Unregistered historical fixture
+ // plans remain exactly that: private qualification, not product readiness.
+ const selectedRuntime=runtimeOf(ctx)
+ if(selectedRuntime){
+  bindHostFixtureRuntime(()=>runtimeOf(ctx)===selectedRuntime?selectedRuntime:undefined)
+  previewRuntimeSeats.set(plan,selectedRuntime)
+ }
  previewPlans.add(plan);checkFixturePlan(plan,id,binding);return plan
 }
 const fail=(code:string):never=>{throw Error(code)}
@@ -310,6 +325,12 @@ class CopilotTextDriver implements Agent {
    const policy=nativeSystemPolicy(assembly.sections.filter(s=>!s.retire).map(s=>({name:s.name,order:s.order,text:renderPrompt({...assembly,sections:[s]})})))
    return {owner,assembly,selection,policy,assertSystemOwner}
  }
+ #openFixture(options:FixtureOpenOptions):Promise<FixtureEngine>{
+   const selectedRuntime=previewRuntimeSeats.get(this.#plan)
+   if(!selectedRuntime)return openFixtureEngine(options)
+   const admission=bindHostFixtureRuntime(()=>runtimeOf(this.#loopCtx)===selectedRuntime?selectedRuntime:undefined)
+   return openServiceFixtureEngine(options,admission)
+ }
  async #reconfigureNativeSystem(policy:NativeSystemPolicy,signal:AbortSignal,check:()=>void){
    const old=this.#engine;if(!old)fail('PAIR_NATIVE_SYSTEM_POLICY_UNQUALIFIED')
    if(old.systemPolicySha256===policy.sha256)return
@@ -318,7 +339,7 @@ class CopilotTextDriver implements Agent {
    const history=await old.history({native:true});for(const p of prior.receipts){if([7,8].includes(this.#binding.engineContractVersion))verifyColdNativeSdkTool(prior,history,p.scope.attemptId);else await verifyColdContextCorrelation(prior,history,p.scope.attemptId)}
    check();await old.close();check();this.#engine=undefined
    const {route,baseDirectory,workspace}=this.#plan,b=this.#binding;if(b.engineContractVersion<6)fail('PAIR_NATIVE_SYSTEM_POLICY_UNQUALIFIED')
-   this.#opening=openFixtureEngine({route,binding:bindProviderPreviewRoute(route,this.id,b.recoveryId,b.routeRef,b.engineContractVersion),baseDirectory,workspace,signal:AbortSignal.any([this.#signal,this.#lifetime.signal]),resume:true,nativeSystemPolicy:policy,...[7,8].includes(b.engineContractVersion)?{strictTool:true as const,hostTool:this.#boundGeneralTool() }:{textOnly:true as const}})
+   this.#opening=this.#openFixture({route,binding:bindProviderPreviewRoute(route,this.id,b.recoveryId,b.routeRef,b.engineContractVersion),baseDirectory,workspace,signal:AbortSignal.any([this.#signal,this.#lifetime.signal]),resume:true,nativeSystemPolicy:policy,...[7,8].includes(b.engineContractVersion)?{strictTool:true as const,hostTool:this.#boundGeneralTool() }:{textOnly:true as const}})
    this.#engine=await this.#opening;check()
    const restored=await this.#engine.history({native:true});for(const p of prior.receipts){if([7,8].includes(this.#binding.engineContractVersion))verifyColdNativeSdkTool(prior,restored,p.scope.attemptId);else await verifyColdContextCorrelation(prior,restored,p.scope.attemptId)}
    check()
@@ -347,7 +368,7 @@ class CopilotTextDriver implements Agent {
    const systemPolicy=this.#binding.engineContractVersion>=6?(await this.#assembleNativeSystem(signal)).policy:undefined
    const common={route,binding:this.#binding.engineContractVersion!==1?bindProviderPreviewRoute(route,this.id,this.#binding.recoveryId,this.#binding.routeRef,this.#binding.engineContractVersion):bindFixtureRoute(route,this.id,this.#binding.recoveryId),baseDirectory,workspace,signal,resume}
    const toolBridge=this.#generalToolBridge??this.#toolBridge
-   this.#opening=toolBridge?openFixtureEngine({...common,strictTool:true,...systemPolicy?{nativeSystemPolicy:systemPolicy}:{},hostTool:Object.freeze({
+   this.#opening=toolBridge?this.#openFixture({...common,strictTool:true,...systemPolicy?{nativeSystemPolicy:systemPolicy}:{},hostTool:Object.freeze({
      ...toolBridge.hostTool,declarations:()=>{
        this.#assertLive()
        if(!this.#nativeTools)fail('PAIR_SDK_NATIVE_TOOL_SCOPE_CHANGED')
@@ -355,7 +376,7 @@ class CopilotTextDriver implements Agent {
        return this.#nativeTools!.declarations
      }
    })}):
-     openFixtureEngine({...common,textOnly:true,...systemPolicy?{nativeSystemPolicy:systemPolicy}:{}})
+     this.#openFixture({...common,textOnly:true,...systemPolicy?{nativeSystemPolicy:systemPolicy}:{}})
    this.#engine=await this.#opening
    this.#assertLive()
    if(resume){

@@ -34,7 +34,7 @@ export interface FixtureEngine {
 }
 export function bindFixtureRoute(route:FixtureRoute,sessionId:string,sdkSessionId?:string):FixtureBinding
 export function bindProviderPreviewRoute(route:FixtureRoute,sessionId:string,sdkSessionId:string,routeRef:PreviewBinding['routeRef'],contractVersion?:2|3|4|5|6|7|8):PreviewBinding
-export function openFixtureEngine(options:{route:FixtureRoute;binding:FixtureBinding|PreviewBinding;baseDirectory:string;workspace:string;signal?:AbortSignal;resume?:boolean;textOnly:true;nativeSystemPolicy?:import('@pair/session-authority/native-system-policy').NativeSystemPolicy}):Promise<FixtureEngine>
+
 
 export interface NativeFixtureInvocation {readonly binding:FixtureBinding|PreviewBinding;readonly turnId:string;readonly callId:string;readonly id?:string;readonly tool:string;readonly arguments?:Readonly<Record<string,unknown>>}
 export interface NativeFixtureHostTool {
@@ -46,4 +46,18 @@ export interface NativeFixtureHostTool {
  postToolContext?(context:NativeFixtureInvocation,result:unknown,signal:AbortSignal):string
  beforeModelRequest?(signal:AbortSignal):Promise<void>
 }
-export function openFixtureEngine(options:{route:FixtureRoute;binding:FixtureBinding|PreviewBinding;baseDirectory:string;workspace:string;signal?:AbortSignal;resume?:boolean;strictTool:true;hostTool:NativeFixtureHostTool;nativeSystemPolicy?:import('@pair/session-authority/native-system-policy').NativeSystemPolicy}):Promise<FixtureEngine>
+export type FixtureOpenOptions = {route:FixtureRoute;binding:FixtureBinding|PreviewBinding;baseDirectory:string;workspace:string;signal?:AbortSignal;resume?:boolean;nativeSystemPolicy?:import('@pair/session-authority/native-system-policy').NativeSystemPolicy}&({textOnly:true}|{strictTool:true;hostTool:NativeFixtureHostTool})
+export interface HostFixtureRuntimeService {
+ readonly identity:Readonly<{sdkVersion:string;runtimeVersion:string;runtimeProtocol:number}>
+ readonly signal:AbortSignal
+ assertCurrent(signal?:AbortSignal):void
+ load(signal?:AbortSignal):Promise<unknown>
+}
+export interface HostFixtureRuntimeAdmission {
+ readonly signal:AbortSignal
+ assertCurrent(signal?:AbortSignal):void
+ load(signal?:AbortSignal):Promise<unknown>
+}
+export function bindHostFixtureRuntime(lookup:()=>HostFixtureRuntimeService|undefined):HostFixtureRuntimeAdmission
+export function openServiceFixtureEngine(options:FixtureOpenOptions,admission:HostFixtureRuntimeAdmission):Promise<FixtureEngine>
+export function openFixtureEngine(options:FixtureOpenOptions):Promise<FixtureEngine>
