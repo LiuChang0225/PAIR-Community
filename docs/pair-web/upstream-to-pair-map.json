@@ -1595,7 +1595,7 @@
     },
     {
       "path": "apps/pair-web/build-plugins.mjs",
-      "sha256": "5b8cfcc8e956ebbcdefd78e50326ea3ee1cb79ee9d2862ee6b3a266345c56ec4"
+      "sha256": "2ffa0c28c8ca00d4a9b5674ad8a1cba09c3d5341e7bf9d19d4cc9ffd16fe302d"
     },
     {
       "path": "packages/host-integration/canonical-native-sources/compose.mjs",
@@ -1760,6 +1760,182 @@
     {
       "path": "qualification/windows-rc3/community-encrypted-custody.mjs",
       "sha256": "f9b65831c8242a3d2589ebff0d9a637ad54ba5d1f7e65d06138f0ab9b20b894e"
+    },
+    {
+      "path": "apps/pair-web/profiles/product-package.json",
+      "sha256": "6a11c9d55ae9fee2e0444ce4fd0448adf8074f313860612738eba5174899909e"
+    },
+    {
+      "path": "apps/pair-web/rc3-standard-profile-sources.mjs",
+      "sha256": "b3250bd1849b04fc3673468a4fa3f20562993fbe2c1690b0d517d20b8f712ab6"
+    },
+    {
+      "path": "packages/host-integration/pdf-byte-preview/UPSTREAM-LICENSE.txt",
+      "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+    },
+    {
+      "path": "packages/host-integration/pdf-byte-preview/compose.mjs",
+      "sha256": "79a013e92b1daf8bfedbc4c0090bf782b61bec9caf56f9ff2babf5be6d6c31cb"
+    },
+    {
+      "path": "packages/host-integration/pdf-byte-preview/source-lock.json",
+      "sha256": "6b3880f5a717c31dc158beb7994e430a862f6b0074c5d66bda77a9e3dc4881e3"
+    },
+    {
+      "path": "packages/host-integration/pdf-byte-preview/src/client/index.ts",
+      "sha256": "3b39ff7f1f91dca5b1a8778f6b1258ec8c1c023174081bfc885c6a3b4f3616ed"
+    },
+    {
+      "path": "packages/host-integration/pdf-byte-preview/src/client/pdf/LazyPdfBody.tsx",
+      "sha256": "42e439022c12586060d97e3db975636c3b3f3ff2a939374e97458bbce1cf6715"
+    },
+    {
+      "path": "packages/host-integration/pdf-byte-preview/src/client/pdf/pdf.tsx",
+      "sha256": "1bf94e3358ce1287732feda88326d1bffa5e13933e683ba0023a33bd9e81c1ef"
+    },
+    {
+      "path": "packages/host-integration/product-shell-layout/compose.mjs",
+      "sha256": "9eea302e53faa5cb6ef0114a44063470166149991f35b7dabe8e9043228ab6a5"
+    },
+    {
+      "path": "packages/host-integration/product-shell-layout/source-lock.json",
+      "sha256": "f9a6abc29e52bfe55402fcd347ad99e61260b89f562f2a78320f086a6da480fb"
+    },
+    {
+      "path": "packages/host-integration/product-shell-layout/src/packages/client/ui-layout/src/client/AppFrame.tsx",
+      "sha256": "ee60cef3ce03572067c4df2737fd2aaca05da496c078c6dd612baa404f3ff1fe"
+    },
+    {
+      "path": "packages/host-integration/product-shell-layout/src/packages/client/ui-layout/src/client/index.ts",
+      "sha256": "bf528f6b3f4e0ca9249b06f35c60e6d3e1bf4f8a60d5067499bac6b8336bf3df"
+    },
+    {
+      "path": "plugins/appearance-focus/LICENSE",
+      "sha256": "60edf6a92106f4f9e81f61ad6ccc6c6bbde386f6498d2a557d4d7cc05357d623"
+    },
+    {
+      "path": "plugins/appearance-focus/cordis.patch.yml",
+      "sha256": "546f4d00e50e6bd536da7f4c44633cf2be18edddddfa4e04d4556b0fed0b4b72"
+    },
+    {
+      "path": "plugins/appearance-focus/package.json",
+      "sha256": "5b2f3626a21b40fa33f4558788157189842b4d0808bcbe1d9a895dd908980184"
+    },
+    {
+      "path": "plugins/appearance-focus/src/client/focus.css",
+      "sha256": "7d00f86f72dcbdfa115edbbf592b8214a2d2a6b2813e25cf9b0994eb9ceac349"
+    },
+    {
+      "path": "plugins/appearance-focus/src/client/index.ts",
+      "sha256": "8ec55fd71a9be0cf4c2561df283030fd23d02a7eaf60c6bfa232d94e8a7eace0"
+    },
+    {
+      "path": "plugins/appearance-focus/src/client/recipe.ts",
+      "sha256": "949d8720458f11a2f7a64c1e0c70c4190bf6c0580d152cc8ae6e31ed0666fdc1"
+    },
+    {
+      "path": "plugins/appearance-focus/src/css-modules.d.ts",
+      "sha256": "68937fe95088ffe97ac986edf4dcfb88cfe71df2e67db91ba03ee165779dedd7"
+    },
+    {
+      "path": "plugins/appearance-focus/src/index.ts",
+      "sha256": "d91b734de0827eb1db507f76331fb5bb754ce83ccc035d7dd9bc3c87e024fd6a"
+    },
+    {
+      "path": "plugins/brand/package.json",
+      "sha256": "b2d91cd9ba3fe640d617b652adfa928f873922e331f79287a830b8e7dd2c92cf"
+    },
+    {
+      "path": "plugins/brand/src/client/AppearanceSettings.module.css",
+      "sha256": "037917510e5fcd9eed30a6fc0b462a58eb10fe5e11647510766ca8dd6b835d23"
+    },
+    {
+      "path": "plugins/brand/src/client/AppearanceSettings.tsx",
+      "sha256": "a01cdb97612474b1d3aafd6c5b106f531a7fc8ac413b017c857712137aa09404"
+    },
+    {
+      "path": "plugins/brand/src/client/BrandSurfaces.tsx",
+      "sha256": "eaaa1aea03294232b0b60e3de617bcef397461bb6574577cbdce8cbd5151a38f"
+    },
+    {
+      "path": "plugins/brand/src/client/Icons.css",
+      "sha256": "1204eeb82ffd29c7461cb3e55d278716c63758593ad42934c9bab2322803bb3b"
+    },
+    {
+      "path": "plugins/brand/src/client/Panels.css",
+      "sha256": "2fc1e5881689986ed88a43098f24da1c37d2eeb589a177961b12afde6510c13c"
+    },
+    {
+      "path": "plugins/brand/src/client/Workbench.css",
+      "sha256": "7c2e5f4f6a836e3bb82c2af6d253a71cdd768b8684e82f8f75863aefc7c892df"
+    },
+    {
+      "path": "plugins/brand/src/client/index.ts",
+      "sha256": "90721d15f575f7a148fa97de467ee680b79bb24ea0d68bcaba627f91b56485eb"
+    },
+    {
+      "path": "plugins/brand/src/client/locales.ts",
+      "sha256": "a6f93798e0d1fa693348b360d2970172c950389e657acdc0fd037bdf61d18130"
+    },
+    {
+      "path": "plugins/design-console/LICENSE",
+      "sha256": "60edf6a92106f4f9e81f61ad6ccc6c6bbde386f6498d2a557d4d7cc05357d623"
+    },
+    {
+      "path": "plugins/design-console/cordis.patch.yml",
+      "sha256": "7461cca2b9b8d534454bfc8d751a45e104a2856c5a399d95ca702ae70675a710"
+    },
+    {
+      "path": "plugins/design-console/package.json",
+      "sha256": "cfc107cb184446fdbc2edea3d035473f9a7b86afc4092adc5985750e0b424b33"
+    },
+    {
+      "path": "plugins/design-console/src/client/Console.css",
+      "sha256": "3c3772331c32dfc36797e74d92bbc941f2d87aa0243fc09db6cf884b4052639a"
+    },
+    {
+      "path": "plugins/design-console/src/client/index.ts",
+      "sha256": "4263490d22af0cae814adcd20a3582652c26b7c3b6f8be7150d35011fc7af148"
+    },
+    {
+      "path": "plugins/design-console/src/css-modules.d.ts",
+      "sha256": "652e34b50d6703522d005a3705fe55587518559de913e90a518579d3feb76eb6"
+    },
+    {
+      "path": "plugins/design-console/src/index.ts",
+      "sha256": "d0aeb38d77a75abdc7e9332563554c9a85fde72faeed78a4fe5fa0ba8cb0976f"
+    },
+    {
+      "path": "plugins/design-copilot/LICENSE",
+      "sha256": "60edf6a92106f4f9e81f61ad6ccc6c6bbde386f6498d2a557d4d7cc05357d623"
+    },
+    {
+      "path": "plugins/design-copilot/cordis.patch.yml",
+      "sha256": "6e4a68a92c76f20dbf655a34ee5b6c52054b66c3d824b934a9d9009826f10092"
+    },
+    {
+      "path": "plugins/design-copilot/package.json",
+      "sha256": "4b229e56bbbf3d3494bbd71ef12ce58ae86a6b9bc3c57b920f2f09ffc40f671e"
+    },
+    {
+      "path": "plugins/design-copilot/src/client/Copilot.css",
+      "sha256": "f2c591ac75d4c06b599a362bc1120070705f2165c94b7bec3dff469768be21eb"
+    },
+    {
+      "path": "plugins/design-copilot/src/client/index.ts",
+      "sha256": "3d411b0bf2e2774be014eef998db038ae6bb3c1009b2ed6146b35d94c6be633d"
+    },
+    {
+      "path": "plugins/design-copilot/src/css-modules.d.ts",
+      "sha256": "652e34b50d6703522d005a3705fe55587518559de913e90a518579d3feb76eb6"
+    },
+    {
+      "path": "plugins/design-copilot/src/index.ts",
+      "sha256": "bdcd6f324616886e44e4196beb4960881d2077b5b773d2683b4e86e40ffe4c39"
+    },
+    {
+      "path": "plugins/kb-lite/client/index.js",
+      "sha256": "2654133ce592b00758cb3ce21bfba180e1e47e66e0f5af24c1e872a7215df56d"
     }
   ]
 }

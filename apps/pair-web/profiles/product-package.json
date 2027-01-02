@@ -11,7 +11,7 @@
     "pair": "./lib/bin.js"
   },
   "dependencies": {
-    "@pair/brand": "0.2.1-alpha.4",
+    "@pair/brand": "0.2.1-alpha.6",
     "@pair/skill-center": "0.2.2-rc.1",
     "@pair/meeting-notes": "0.4.0-rc.1-pair.1",
     "@pair/llm-provider": "0.3.0-rc.6",

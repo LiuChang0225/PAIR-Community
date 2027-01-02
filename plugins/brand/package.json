@@ -1,7 +1,7 @@
 {
   "name": "@pair/brand",
   "description": "PAIR workbench identity, bilingual start screen, session titles and reversible appearance",
-  "version": "0.2.1-alpha.4",
+  "version": "0.2.1-alpha.6",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/LiuChang0225/PAIR-Community.git",

@@ -166,7 +166,7 @@ export async function buildPlugins({root, upstream, outDir, expose=true, only, r
       writeFileSync(join(out,'src','assets.ts'),rc3BrandAssetSource(readFileSync(source,'utf8'),readFileSync(roster,'utf8')))
     }
     const manifest=readJSON(join(out,'package.json')), id=manifest.name
-    if(brandWithoutConnectors){if(manifest.version!=='0.2.1-alpha.4')throw Error('RC3 brand source version drift');manifest.version='0.2.1-alpha.5'}
+    if(brandWithoutConnectors){if(manifest.version!=='0.2.1-alpha.6')throw Error('RC3 brand source version drift');manifest.version='0.2.1-alpha.7'}
     if (id!=='@pair/'+key) throw new Error('Unexpected native PAIR component '+id)
     if(key==='meeting-notes') manifest.version=upstreamLock.packageVersion+'-pair.1'
     manifest.private=true
