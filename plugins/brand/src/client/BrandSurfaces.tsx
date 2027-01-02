@@ -1,6 +1,6 @@
 /** Original PAIR artwork and bilingual identity, composed through brand slots. */
 
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useEffect, useSyncExternalStore } from 'react'
 import { PAIR_DOCUMENT_TITLE } from '../identity.ts'
 import { symbols } from './graphics.ts'

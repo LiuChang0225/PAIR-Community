@@ -10,7 +10,7 @@
     "packages/client/ui-layout/src/client/AppFrame.tsx": {
       "source": "src/packages/client/ui-layout/src/client/AppFrame.tsx",
       "upstreamBefore": "8e1f7e9f61d3663d24ea037d46372e3fec044dbac50167a8aed15a1338df612e",
-      "sha256": "abb8d2f32a1c6d186b3ae5486b97b2be24b08165d96748b2040977d4685dd35a"
+      "sha256": "ee60cef3ce03572067c4df2737fd2aaca05da496c078c6dd612baa404f3ff1fe"
     },
     "packages/client/ui-layout/src/client/columns.ts": {
       "source": "src/packages/client/ui-layout/src/client/columns.ts",
@@ -20,7 +20,7 @@
     "packages/client/ui-layout/src/client/index.ts": {
       "source": "src/packages/client/ui-layout/src/client/index.ts",
       "upstreamBefore": "cd53d36e97c1be9a5d644f9743ed7ffa2b3945df1891ccfe7064c0c4407080fb",
-      "sha256": "cd1afbaf0dd96e267af43f41bdabace89c31b4c521ce4fbd33dabb219831be7a"
+      "sha256": "bf528f6b3f4e0ca9249b06f35c60e6d3e1bf4f8a60d5067499bac6b8336bf3df"
     },
     "packages/client/ui-layout/src/client/stores.ts": {
       "source": "src/packages/client/ui-layout/src/client/stores.ts",

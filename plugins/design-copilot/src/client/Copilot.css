@@ -1,0 +1,117 @@
+/* An opt-in visual recipe, not alternate application or component tree.
+ * Native layout, width preferences, typography scaling and action hit targets remain. */
+body[data-pair-appearance='pair-copilot'] {
+  --copilot-line: var(--dsw-alias-border-l2);
+  --copilot-quiet: var(--dsw-alias-label-secondary);
+  --copilot-surface: var(--dsw-alias-bg-layer-1);
+}
+body[data-pair-appearance='pair-copilot'] [data-slot='sidebar'] nav button {
+  min-height: 32px;
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-copilot'] [data-slot='sidebar'] nav button[aria-current='page'] {
+  background: var(--pair-selected);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+body[data-pair-appearance='pair-copilot'] [data-sidebar-list-area] [role='treeitem'][aria-selected='true'] {
+  background: var(--pair-selected);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-copilot'] [data-sidebar-workspace-header] {
+  color: var(--copilot-quiet);
+  font-weight: 500;
+}
+body[data-pair-appearance='pair-copilot'] [data-slot='sidebar.session.action'] button {
+  min-height: 32px;
+  border: 1px solid var(--copilot-line);
+  border-radius: 8px;
+  box-shadow: none;
+}
+body[data-pair-appearance='pair-copilot'] [data-slot='sidebar.session.action'] button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+body[data-pair-appearance='pair-copilot'] [data-conversation-tabs] [role='tab'] {
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-copilot'] [data-conversation-tabs] [role='tab'][aria-selected='true'] {
+  background: var(--pair-selected);
+  color: var(--dsw-alias-label-primary);
+}
+body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-brand='hero'] {
+  padding: 0 0 12px;
+  margin-block: 0;
+  gap: 12px;
+}
+body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-brand='hero'] svg {
+  inline-size: 40px;
+  block-size: 40px;
+}
+body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-brand='hero'] h1 {
+  font-size: clamp(20px, calc(var(--dsh-content-font-size, 14px) + 10px), 28px);
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] nav:has(> [data-pair-task]) {
+  gap: 6px;
+}
+body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-task] {
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--copilot-line);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+}
+body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-task]:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+body[data-pair-appearance='pair-copilot'] [data-composer-card] {
+  border: 1px solid var(--copilot-line);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px #0000000a;
+  background: var(--copilot-surface);
+}
+body[data-pair-appearance='pair-copilot'] [data-composer-card]:focus-within {
+  border-color: var(--copilot-focus-ring);
+  box-shadow: 0 0 0 2px var(--copilot-focus-ring);
+}
+body[data-pair-appearance='pair-copilot'] [data-chat-flow] [data-chat-group-part='response'] h1 {
+  font-size: 1.36em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+body[data-pair-appearance='pair-copilot'] [data-chat-flow] [data-chat-group-part='response'] h2 {
+  font-size: 1.18em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+body[data-pair-appearance='pair-copilot'] [data-chat-flow] [data-chat-group-part='response'] h3 {
+  font-size: 1.08em;
+  font-weight: 600;
+}
+body[data-pair-appearance='pair-copilot'] [data-chat-flow] button[data-turn-process] {
+  border-radius: 6px;
+}
+body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-task]:focus-visible {
+  outline: 2px solid var(--copilot-focus-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-task] {
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  body[data-pair-appearance='pair-copilot'] [data-composer-card] {
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+}
+@media (forced-colors: active) {
+  body[data-pair-appearance='pair-copilot'] [data-content-phase='hero'] [data-pair-task]:focus-visible {
+    outline: 2px solid Highlight;
+  }
+  body[data-pair-appearance='pair-copilot'] [data-composer-card]:focus-within {
+    border-color: Highlight;
+  }
+}

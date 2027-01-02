@@ -8,7 +8,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { ThemeTokenOverrides } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PanelInfo } from './service.ts'
 import { AppFrame } from './AppFrame.tsx'
@@ -27,6 +27,149 @@ import { ThemePresenter } from './theme-presenter.ts'
 export { LayoutController } from './service.ts'
 export type { ILayout, MainPanelId, PanelInfo } from './service.ts'
 
+/** PAIR presentation-only registration. The ordinary layout/slot/session owners
+ * never change when a design is selected. Plugins register via their own effect. */
+export interface PairAppearanceRecipe {
+  readonly id: string
+  readonly label: string
+  readonly contractVersion: 1
+  readonly tokens: ThemeTokenOverrides
+  readonly navigation: 'column' | 'drawer'
+  readonly canvasInset: number
+}
+export interface PairAppearanceSnapshot {
+  readonly active: PairAppearanceRecipe
+  readonly choices: readonly { readonly id: string; readonly label: string }[]
+  /** The saved design has not registered, or the selected design was removed. */
+  readonly unavailable: boolean
+}
+export interface PairAppearance extends HostObservable<PairAppearanceSnapshot> {
+  register(recipe: PairAppearanceRecipe): () => void
+  select(id: string): void
+}
+
+const DEFAULT_DESIGN = 'pair-default'
+const APPEARANCE_KEY = 'pair-native-appearance-v1'
+const APPEARANCE_ATTRIBUTE = 'data-pair-appearance'
+const APPEARANCE_SOURCE = '@pair/native-appearance'
+const stockAppearance: PairAppearanceRecipe = Object.freeze({
+  id: DEFAULT_DESIGN, label: 'PAIR', contractVersion: 1 as const,
+  tokens: Object.freeze({}), navigation: 'column' as const, canvasInset: 0,
+})
+
+function freezeRecipe(recipe: PairAppearanceRecipe): PairAppearanceRecipe {
+  if (recipe.contractVersion !== 1 || typeof recipe.id !== 'string'
+    || !/^[a-z][a-z0-9-]{0,79}$/.test(recipe.id)
+    || typeof recipe.label !== 'string' || !recipe.label.trim() || recipe.label.length > 80
+    || !['column', 'drawer'].includes(recipe.navigation)
+    || !Number.isInteger(recipe.canvasInset) || recipe.canvasInset < 0 || recipe.canvasInset > 24
+    || recipe.tokens === null || typeof recipe.tokens !== 'object' || Array.isArray(recipe.tokens)) {
+    throw new TypeError('Invalid PAIR appearance recipe')
+  }
+  const tokens: ThemeTokenOverrides = {}
+  for (const [name, value] of Object.entries(recipe.tokens)) {
+    if (!/^--[a-zA-Z0-9_-]+$/.test(name) || value === null || typeof value !== 'object'
+      || typeof value.light !== 'string' || typeof value.dark !== 'string') {
+      throw new TypeError('Invalid PAIR appearance token')
+    }
+    tokens[name] = Object.freeze({ light: value.light, dark: value.dark })
+  }
+  return Object.freeze({ ...recipe, tokens: Object.freeze(tokens) })
+}
+
+/** One selected layer above stock semantic tokens, not a second ThemeRuntime. */
+class AppearanceRegistry implements PairAppearance {
+  private readonly recipes = new Map<string, PairAppearanceRecipe>()
+  private readonly listeners = new Set<() => void>()
+  private readonly body = typeof document === 'undefined' ? undefined : document.body
+  private readonly priorAttribute = this.body?.getAttribute(APPEARANCE_ATTRIBUTE) ?? null
+  private desired: string
+  private snapshot: PairAppearanceSnapshot = Object.freeze({
+    active: stockAppearance, choices: Object.freeze([{ id: DEFAULT_DESIGN, label: 'PAIR' }]), unavailable: false,
+  })
+  private projectedBase?: PairAppearanceRecipe
+  private projectedActive?: PairAppearanceRecipe
+  private releaseTokens: (() => void) | undefined
+  private disposed = false
+
+  constructor(private readonly theme: ClientContext['theme'], initial: unknown, private readonly save: (id: string) => void) {
+    this.desired = typeof initial === 'string' && /^[a-z][a-z0-9-]{0,79}$/.test(initial) ? initial : DEFAULT_DESIGN
+    if (this.desired !== DEFAULT_DESIGN) this.snapshot = Object.freeze({ ...this.snapshot, unavailable: true })
+  }
+  getSnapshot = (): PairAppearanceSnapshot => this.snapshot
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private publish(desired: string, removed = this.snapshot.unavailable && this.desired === DEFAULT_DESIGN): void {
+    if (this.disposed) throw new Error('PAIR appearance owner disposed')
+    const base = this.recipes.get(DEFAULT_DESIGN) ?? stockAppearance
+    const next = this.recipes.get(desired) ?? base
+    if (base !== this.projectedBase || next !== this.projectedActive) {
+      // Brand contributes the stock PAIR baseline; the selected recipe is the
+      // sole visual override. The native theme composes light and dark.
+      const tokens = { ...base.tokens, ...next.tokens }
+      const release = Object.keys(tokens).length ? this.theme.overrideTokens(APPEARANCE_SOURCE, tokens) : undefined
+      this.releaseTokens?.()
+      this.releaseTokens = release
+      this.projectedBase = base
+      this.projectedActive = next
+      if (next.id === DEFAULT_DESIGN) this.body?.removeAttribute(APPEARANCE_ATTRIBUTE)
+      else this.body?.setAttribute(APPEARANCE_ATTRIBUTE, next.id)
+    }
+    const choices = [base, ...[...this.recipes.values()].filter(r => r.id !== DEFAULT_DESIGN)]
+      .map(({ id, label }) => Object.freeze({ id, label }))
+    this.desired = desired
+    this.snapshot = Object.freeze({
+      active: next, choices: Object.freeze(choices),
+      unavailable: removed || next.id !== desired,
+    })
+    // Subscription observers are downstream of a committed presentation.
+    // One broken observer cannot make a successful selection report failure
+    // or prevent another native view from observing the current snapshot.
+    for (const listener of [...this.listeners]) {
+      try { listener() } catch {
+        this.listeners.delete(listener)
+        console.warn('PAIR appearance observer detached after failure')
+      }
+    }
+  }
+
+  register(recipe: PairAppearanceRecipe): () => void {
+    const exact = freezeRecipe(recipe)
+    if (this.recipes.has(exact.id)) throw new Error('PAIR appearance id already registered')
+    this.recipes.set(exact.id, exact)
+    try { this.publish(this.desired) }
+    catch (reason) { this.recipes.delete(exact.id); throw reason }
+    return () => {
+      if (this.disposed || this.recipes.get(exact.id) !== exact) return
+      const selected = exact.id !== DEFAULT_DESIGN && this.snapshot.active.id === exact.id
+      this.recipes.delete(exact.id)
+      if (selected) {
+        this.publish(DEFAULT_DESIGN, true)
+        this.save(DEFAULT_DESIGN)
+      } else this.publish(this.desired)
+    }
+  }
+
+  select(id: string): void {
+    if (id !== DEFAULT_DESIGN && !this.recipes.has(id)) throw new Error('PAIR appearance is unavailable')
+    this.publish(id, false)
+    this.save(id)
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.releaseTokens?.()
+    if (this.priorAttribute === null) this.body?.removeAttribute(APPEARANCE_ATTRIBUTE)
+    else this.body?.setAttribute(APPEARANCE_ATTRIBUTE, this.priorAttribute)
+    this.recipes.clear()
+    this.listeners.clear()
+  }
+}
+
 /** Selector hook over root-scoped panel selection. */
 export type UsePanelInfo = SnapshotSelectorHook<PanelInfo>
 
@@ -38,7 +181,7 @@ export interface DocumentTitleOwnerProps {
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** The outward face only; the concrete service stays inside this plugin. */
-    layout: import('./service.ts').ILayout
+    layout: import('./service.ts').ILayout & { readonly appearance?: PairAppearance }
   }
 }
 
@@ -199,8 +342,10 @@ export function apply(ctx: ClientContext): void {
       getSnapshot: () => ctx.slots.entries('sidebar').length > 0,
       subscribe: listener => ctx.slots.subscribe('sidebar', listener),
     }
-    const layout = new LayoutController(instance.actions, id =>
-      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo)
+    const savedAppearance = createSnapshotStore<unknown>(null, { persist: { name: APPEARANCE_KEY } })
+    const appearance = new AppearanceRegistry(ctx.theme, savedAppearance.getSnapshot(), id => savedAppearance.set(id))
+    const layout = Object.assign(new LayoutController(instance.actions, id =>
+      ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo), { appearance })
     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
     const disposeService = ctx.reflect.provide('layout', layout)
     const disposeRegistration = ctx.slots.register({
@@ -216,7 +361,7 @@ export function apply(ctx: ClientContext): void {
         'shell.document-title': { kind: 'single', scope: 'root' },
       },
       store,
-      inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied } }),
+      inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied }, appearance }),
     }, AppFrame)
     const disposeShortcut = ctx.shortcuts.register({
       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],
@@ -237,6 +382,7 @@ export function apply(ctx: ClientContext): void {
     return () => {
       disposeShortcut()
       layout.dispose()
+      appearance.dispose()
       disposePanels()
       disposeRegistration()
       disposePanelInfo()

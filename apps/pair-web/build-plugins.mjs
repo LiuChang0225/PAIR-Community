@@ -16,12 +16,17 @@ const DSH_LOCK = upstreamLock.pnpmLockSha256
 // plugin-manager/catalog. Review actual plugin bundles on this exact ABI.
 const DSH_CLIENT_PRESET = '9f2e41956a302d21caa81fe11bff590f0ab9a69ca18c60c36c061114367fa481'
 const modules = ['brand', 'skill-center', 'meeting-notes', 'workflow-history']
+// Appearance bundles are explicit external package builds only, never installation aliases.
+const appearanceModules = ['design-console', 'appearance-focus', 'design-copilot']
 const extVersions = {
   brand: { parse5: '8.0.1', react: '19.3.1', 'react-dom': '19.3.1', '@types/react': '19.3.2', '@types/react-dom': '19.3.0' },
   'skill-center': { react: '19.3.1', clsx: '2.1.1', 'zod': '4.6.6', execa: '10.0.1',
     '@modelcontextprotocol/server-filesystem': '2026.8.31' },
   'meeting-notes': { react: '19.3.1', zod: '4.6.6', ws: '8.21.3', 'idb-keyval': '6.3.0' },
   'workflow-history': { react: '19.3.1', '@types/react': '19.3.2' },
+  'design-console': {},
+  'appearance-focus': { react: '19.3.1', '@types/react': '19.3.2' },
+  'design-copilot': {},
 }
 
 // Preserve the reviewed original license and ported client bytes in the
@@ -111,7 +116,7 @@ export function rc3BrandAssetSource(source, roster) {
 export async function buildPlugins({root, upstream, outDir, expose=true, only, rc3HostOnly=false,canonicalSourceOnly=false}) {
   if(rc3HostOnly&&((only&&JSON.stringify(only)!=='["brand"]')||(!only&&(outDir||!expose))))throw Error('RC3 host-only build requires the default exposed stage or exactly isolated brand')
   const selected=only??(rc3HostOnly?['brand','workflow-history']:modules)
-  if (!Array.isArray(selected) || !selected.length || new Set(selected).size!==selected.length || selected.some(key=>!modules.includes(key)))
+  if (!Array.isArray(selected) || !selected.length || new Set(selected).size!==selected.length || selected.some(key=>![...modules,...appearanceModules].includes(key)))
     throw new Error('Invalid native plugin build selection')
   // A component-scoped build never links into the prepared upstream installation.
   if(only && (!outDir || expose))throw new Error('Selected plugin builds require a fresh external outDir and expose:false')
@@ -193,9 +198,30 @@ export async function buildPlugins({root, upstream, outDir, expose=true, only, r
     const client=readFileSync(join(out,'lib','client.js'),'utf8')
     if (!client.includes('window.__ModuleLoader__.load(') || !client.includes(id))
       throw new Error('Wrong native browser ABI for '+id)
-    // Do not publish old optional TypeScript faces or the old separate catalog helper.
-    // Cordis loads these two built entries. Keep its declarative browser metadata.
-    manifest.exports={'.':'./lib/index.js','./client':'./lib/client.js','./package.json':'./package.json'}
+    if (appearanceModules.includes(key)) {
+      // Declaration-only emission from the exact current source. This is not
+      // a replacement for the independently checked native client tests.
+      const cfg=join(out,'tsconfig.appearance-types.json')
+      writeJSON(cfg,{extends:join(upstream,'tsconfig.base.json'),compilerOptions:{
+        composite:false,incremental:false,rootDir:'src',outDir:'lib/types',typeRoots:[join(upstream,'node_modules/@types')],noCheck:true,noEmit:false,declaration:true,emitDeclarationOnly:true,declarationMap:false,sourceMap:false
+      },include:['src/**/*.ts']})
+      execFileSync(process.execPath,[join(upstream,'node_modules/typescript/bin/tsc'),'-p',cfg],{cwd:out,stdio:'inherit'})
+      for(const file of ['lib/types/index.d.ts','lib/types/client/index.d.ts','cordis.patch.yml'])
+        if(!existsSync(join(out,file)))throw Error('Missing standard appearance bundle entry '+id+': '+file)
+      // CSS is embedded into the native client factory, not shipped as a
+      // separate module. Remove only that exact side-effect declaration.
+      const declaration=join(out,'lib/types/client/index.d.ts')
+      const raw=readFileSync(declaration,'utf8')
+      const cssImport=/^import ['"]\.\/[A-Za-z0-9-]+\.css['"];\r?\n/gm
+      if([...raw.matchAll(cssImport)].length!==1)throw Error('Unexpected appearance declaration CSS import '+id)
+      writeFileSync(declaration,raw.replace(cssImport,''))
+      // Native factory maps are local build evidence, not distributable files.
+      if(!manifest.files.includes('cordis.patch.yml')||manifest.files.some(file=>file.endsWith('.map')))
+        throw Error('Invalid appearance package files '+id)
+    } else {
+      // Existing plugin exports remain unchanged; Cordis owns these entries.
+      manifest.exports={'.':'./lib/index.js','./client':'./lib/client.js','./package.json':'./package.json'}
+    }
     writeJSON(join(out,'package.json'),manifest)
     if (!existsSync(join(out,'lib','index.js'))) throw new Error('Missing Cordis host entry for '+id)
     byName[id]=out

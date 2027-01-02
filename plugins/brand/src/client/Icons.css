@@ -1,7 +1,7 @@
 /* Preserve native hit targets, mirroring and forced-color mode. */
 @media (forced-colors: none) {
   @supports (mask-image: url('')) {
-    body[data-pair-workbench] :is([data-slot='sidebar'], [data-slot='conversation.header'],
+    body[data-pair-workbench]:where(:not([data-pair-appearance])) :is([data-slot='sidebar'], [data-slot='conversation.header'],
       [data-slot='conversation.header.leading'], [data-composer-seat], [data-dockkit-strip]) {
       & [data-icon='dsw-icon-layers-outline-regular'] { background: currentColor; mask: var(--pair-icon-layers) center / contain no-repeat; }
       & [data-icon='dsw-icon-link-outline-regular'] { background: currentColor; mask: var(--pair-icon-chain) center / contain no-repeat; }
@@ -18,13 +18,13 @@
 }
 
 /* Keep the clock and status announcements owned by ChatView. */
-body[data-pair-workbench] [data-chat-running] {
+body[data-pair-workbench]:where(:not([data-pair-appearance])) [data-chat-running] {
   --dsw-alias-label-deep-diving: var(--dsw-alias-label-secondary);
   --dsw-alias-label-deep-diving-shimmer: var(--dsw-alias-label-primary);
 }
 @media (forced-colors: none) {
   @supports (mask-image: url('')) {
-    body[data-pair-workbench] [data-chat-running] > span:last-child > span:first-child[aria-hidden] {
+    body[data-pair-workbench]:where(:not([data-pair-appearance])) [data-chat-running] > span:last-child > span:first-child[aria-hidden] {
       width: 17px;
       height: 19px;
       & > * { display: none; }
@@ -40,7 +40,7 @@ body[data-pair-workbench] [data-chat-running] {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  body[data-pair-workbench] [data-chat-running]:not([data-holding]) > span:last-child > span:first-child[aria-hidden] {
+  body[data-pair-workbench]:where(:not([data-pair-appearance])) [data-chat-running]:not([data-holding]) > span:last-child > span:first-child[aria-hidden] {
     &::before { animation: pair-pass 1.35s ease-in-out infinite alternate; }
     &::after { animation: pair-pass 1.35s ease-in-out infinite alternate-reverse; }
   }

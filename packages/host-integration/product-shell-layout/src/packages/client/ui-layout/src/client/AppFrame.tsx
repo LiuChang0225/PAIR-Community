@@ -3,18 +3,20 @@
  * reserves space for the independently positioned panel and can stay reserved during fullscreen.
  * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CENTER_MIN, clampWidth, computeColumns, defaultRightbarWidth, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT } from './columns.ts'
 import { DocumentTitle } from './DocumentTitle.tsx'
+import type { PairAppearanceSnapshot } from './index.ts'
 import type { createLayoutStore } from './stores.ts'
 import css from './AppFrame.module.css'
 
 /** Browser posture and sidebar occupancy supplied by the root registration. */
 export interface AppFrameInjected {
+  appearance?: HostObservable<PairAppearanceSnapshot>
   hooks: {
     foldedLandscape: HostObservable<boolean>
     /** Whether a plugin occupies the `sidebar` slot; an unoccupied frame reserves no sidebar column. */
@@ -40,9 +42,12 @@ function inertProps(inert: boolean): object {
 }
 
 /** Center column grid item (session-body building block). */
-function CenterColumn(props: { children?: ReactNode; inert: boolean }) {
-  return <div className={css.centerCol} {...inertProps(props.inert)}>{props.children}</div>
+function CenterColumn(props: { children?: ReactNode; inert: boolean; inset: number }) {
+  return <div className={css.centerCol} style={props.inset ? { padding: props.inset, boxSizing: 'border-box' } : undefined} data-pair-canvas-inset={props.inset || undefined} {...inertProps(props.inert)}>{props.children}</div>
 }
+
+const absentAppearance = () => undefined
+const noAppearanceSubscription = () => () => {}
 
 /** Subscribe to the main key without subscribing the column frame to each panel id. */
 function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'main'>) {
@@ -140,11 +145,13 @@ export function AppFrame({
   usePanelInfo,
   useFoldedLandscape,
   useSidebarOccupied,
+  appearance,
   actions,
   renderSlot,
   t,
 }: AppFrameProps) {
   const layoutInfo = useStore(state => state.layoutInfo)
+  const design = useSyncExternalStore<PairAppearanceSnapshot | undefined>(appearance?.subscribe ?? noAppearanceSubscription, appearance?.getSnapshot ?? absentAppearance)?.active
   const frameRef = useRef<HTMLDivElement | null>(null)
   const viewport = layoutInfo.viewportWidth
   const foldedLandscape = useFoldedLandscape(matches => matches)
@@ -179,8 +186,8 @@ export function AppFrame({
 
   const narrow = viewport < SIDEBAR_AUTO_COLLAPSE
   const windowsTitlebar = document.documentElement.hasAttribute('data-windows-titlebar')
-  const drawer = sidebarOccupied && viewport < SIDEBAR_DRAWER_BREAKPOINT && !windowsTitlebar
-  const centeredSidebar = foldedLandscape && viewport >= SIDEBAR_DRAWER_BREAKPOINT
+  const drawer = sidebarOccupied && (viewport < SIDEBAR_DRAWER_BREAKPOINT || design?.navigation === 'drawer') && !windowsTitlebar
+  const centeredSidebar = design?.navigation !== 'drawer' && foldedLandscape && viewport >= SIDEBAR_DRAWER_BREAKPOINT
   const sidebarCollapsed = !sidebarOccupied || (narrow ? !layoutInfo.narrowExpanded : layoutInfo.sidebar === 0)
   const drawerOpen = drawer && !sidebarCollapsed
   // Entering drawer mode from a collapsed rail hides the backing immediately.
@@ -198,12 +205,20 @@ export function AppFrame({
   const collapsedWidth = !sidebarOccupied || drawer || darwin || windowsTitlebar ? 0 : SIDEBAR_COLLAPSED
   // Opening on a narrow frame collapses the left sidebar. Eligibility must
   // include that space before the occupant's first shown report arrives.
+  // A presentation-forced drawer on a wider frame already overlays the
+  // center rather than taking a track. Use the same zero reservation for
+  // rightbar eligibility, rendered owner width and its drag base; keep the
+  // historical native narrow-drawer rule unchanged.
+  const forcedWideDrawer = drawer && viewport >= SIDEBAR_DRAWER_BREAKPOINT
+  const normalSidebar = forcedWideDrawer || (!layoutInfo.rightbarShown && narrow) ? 0 : sidebarPreference
   const normal = computeColumns(
-    viewport, !layoutInfo.rightbarShown && narrow ? 0 : sidebarPreference, rightbarPreference, collapsedWidth, centeredSidebar,
+    viewport, normalSidebar, rightbarPreference, collapsedWidth, centeredSidebar,
   )
   const cols = computeColumns(
     viewport, drawer ? 0 : sidebarPreference, layoutInfo.rightbarTrack ? rightbarPreference : 0, collapsedWidth, centeredSidebar,
   )
+  const requestedInset = design?.canvasInset ?? 0
+  const canvasInset = cols.center >= CENTER_MIN + 2 * requestedInset ? requestedInset : 0
   const colsRef = useRef(cols)
   colsRef.current = cols
   const rightbarWidth = useRef(normal.rightbar)
@@ -321,7 +336,7 @@ export function AppFrame({
         {sidebar}
       </div>
       <>
-        <CenterColumn inert={drawerOpen}>{main}</CenterColumn>
+        <CenterColumn inert={drawerOpen} inset={canvasInset}>{main}</CenterColumn>
         <RightbarColumn inert={drawerOpen}>
           {renderSlot('rightbar', { width: normal.rightbar, viewportWidth: viewport, canShow: normal.rightbar > 0 })}
         </RightbarColumn>
