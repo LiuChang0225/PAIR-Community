@@ -29,6 +29,23 @@ export interface PackageOperationContext {
   home?: string
 }
 
+type ExpectedPackage = { readonly name: string; readonly version: string }
+
+/** Normalize the caller-owned exact set before entering the native mutation. */
+function expectedPackages(expected: PackageOperationOptions['expected']): ReadonlyMap<string, string> | undefined {
+  if (expected === undefined) return
+  const rows: readonly ExpectedPackage[] = 'name' in expected ? [expected] : expected
+  if (rows.length === 0 || rows.length > 64) throw Error('Invalid expected package set')
+  const identities = new Map<string, string>()
+  for (const row of rows) {
+    if (!row || typeof row.name !== 'string' || !row.name || typeof row.version !== 'string' || !row.version || identities.has(row.name)) {
+      throw Error('Invalid expected package identity')
+    }
+    identities.set(row.name, row.version)
+  }
+  return identities
+}
+
 /** Output and cancellation policy for one pnpm operation. */
 export interface PackageOperationOptions {
   /** The pnpm executable name or path; resolved through `PATH` like the `dsh plugin` command. Defaults to `pnpm`. */
@@ -54,11 +71,11 @@ export interface PackageOperationOptions {
   /** Bound on the pre-install registry lookup, in milliseconds; without one a fixed bound applies. */
   lookupTimeoutMs?: number
   /**
-   * The bundle package and manifest version the run must install. A run that leaves this package missing, at another
-   * version, or without a bundle declaration or bundle patches that load, or that adds or changes another direct
-   * dependency, is undone like a compatibility rejection after it.
+   * Exact bundle package identity or the complete set for one atomic multi-package operation. A missing or wrong
+   * expected version/bundle, invalid bundle patches, or an unexpected direct dependency change is undone like a
+   * compatibility rejection. The single-package caller contract is retained.
    */
-  expected?: { readonly name: string; readonly version: string }
+  expected?: ExpectedPackage | readonly ExpectedPackage[]
 }
 
 /** Resolve relative package specs against the caller's directory.
@@ -409,9 +426,9 @@ function bundleComponentManifests(manifest: ProfileManifest, dir: string, anchor
 }
 
 /** Execute pnpm inside a profile whose caller already holds the profile write lock.
- * Newly installed or updated direct dependencies are checked even when activation is disabled. With `expected`, each
- * of them must be the expected package, which must be installed at its version with a bundle declaration. Any other
- * untouched dependency never blocks an unrelated operation and stays denied at startup.
+ * Newly installed or updated direct dependencies are checked even when activation is disabled. With `expected`, only
+ * the exact expected set may change, and every expected package must be installed at its version with a bundle
+ * declaration. Any other untouched dependency never blocks an unrelated operation and stays denied at startup.
  * A denial before pnpm runs changes nothing; one after it restores the profile manifest and lockfile and reinstalls
  * the restored lockfile, while downloaded files stay in the pnpm store.
  * @param context Launcher-owned profile and resolution locations.
@@ -427,6 +444,7 @@ function bundleComponentManifests(manifest: ProfileManifest, dir: string, anchor
 export async function runProfilePnpm(
   context: PackageOperationContext, args: readonly string[], options: PackageOperationOptions,
 ): Promise<PackageResult> {
+  const expected = expectedPackages(options.expected)
   const dir = context.dir ?? resolveProfileDir(context.profile, context.home)
   // Before any profile file is read: a recorded run that is still active may be rewriting them.
   const active = await activeRecordedRun(dir)
@@ -617,29 +635,37 @@ export async function runProfilePnpm(
     // A terminated run's exit status says nothing about what it wrote, so it never reconciles the selection.
     if (exitCode === 0 && !control.stalled) {
       const after = readProfileManifest('dsh', dir)
-      const { expected } = options
-      let seen = false
-      for (const [name, spec] of Object.entries(directDependencies(after))) {
+      const afterDependencies = directDependencies(after)
+      const seen = new Set<string>()
+      if (expected !== undefined) {
+        for (const name of Object.keys(beforeDependencies)) {
+          if (!Object.hasOwn(afterDependencies, name) && !expected.has(name)) fail('unexpected-package', `${name} was unexpectedly removed`)
+        }
+      }
+      for (const [name, spec] of Object.entries(afterDependencies)) {
         const packageDir = join(dir, 'node_modules', name)
         const installed = optionalFile(join(packageDir, 'package.json'))
-        if (installed === undefined) continue
         // A dependency this run did not touch never blocks an unrelated operation; profile startup denies it.
         const untouched = beforeDependencies[name] === spec && installedBefore.get(name) === installed
+        const wantedVersion = expected?.get(name)
+        if (installed === undefined) {
+          if (expected !== undefined && wantedVersion === undefined && !untouched) fail('unexpected-package', `${name} was unexpectedly changed or removed`)
+          continue
+        }
         const found: string[] = []
         const issues: IncompatiblePlugin[] = []
+        if (expected !== undefined && wantedVersion === undefined && !untouched) fail('unexpected-package', `${name} was unexpectedly changed`)
         try {
           const manifest = readProfileManifest('dsh', packageDir)
           const installedAs = `${name}@${String(manifest.version)}`
-          const wanted = expected === undefined ? undefined : `${expected.name}@${expected.version}`
-          // The expected package is checked even when the run left it as it was, as adding its saved spec again does.
-          if (name === expected?.name) {
-            seen = true
-            if (installedAs !== wanted) fail('unexpected-package', `${installedAs} is installed where ${String(wanted)} was expected`)
+          // Every expected package is checked even when adding its saved spec left it as it was.
+          if (wantedVersion !== undefined) {
+            seen.add(name)
+            const wanted = `${name}@${wantedVersion}`
+            if (manifest.name !== name || installedAs !== wanted) fail('unexpected-package', `${String(manifest.name)}@${String(manifest.version)} is installed where ${wanted} was expected`)
             else if (manifest.dsh?.bundle === undefined) fail('not-bundle', `${installedAs} declares no bundle`)
             // The caller loads these patches next; one that cannot load is refused here, while its modules can go back.
             else for (const file of bundlePatchPaths(packageDir, manifest.dsh.bundle)) loadOverlayPatches('dsh', file)
-          } else if (wanted !== undefined && !untouched) {
-            fail('unexpected-package', `${installedAs} is installed where ${wanted} was expected`)
           }
           for (const candidate of [manifest, ...bundleComponentManifests(manifest, packageDir, context.installAnchor)]) {
             const issue = evaluatePluginCompatibility(candidate, readProfileVersionExemptions(dir))
@@ -652,7 +678,7 @@ export async function runProfilePnpm(
           found.push(`Cannot validate installed package ${name}: ${String(error)}`)
         }
         if (found.length === 0) continue
-        if (!untouched) {
+        if (!untouched || wantedVersion !== undefined) {
           warnings.push(...found)
           incompatible.push(...issues)
         }
@@ -662,7 +688,9 @@ export async function runProfilePnpm(
           options.onOutput?.(notice, 'stderr')
         }
       }
-      if (expected !== undefined && !seen) fail('unexpected-package', `${expected.name}@${expected.version} is not installed`)
+      if (expected !== undefined) {
+        for (const [name, version] of expected) if (!seen.has(name)) fail('unexpected-package', `${name}@${version} is not installed`)
+      }
       if (warnings.length > 0) {
         // A bundle component's requirements need installed contents, so this rejection lands after pnpm
         // replaced the tree: restore the files, then reinstall the restored lockfile so the version

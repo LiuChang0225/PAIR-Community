@@ -782,11 +782,12 @@
       "target": "packages/boot/plugin-manager/src/operations.ts",
       "before": "6ea7875af03fec654327c3b547f32f6374d9481613f2715b1cebc0f49fb6d69d",
       "source": "packages/host-integration/canonical-native-sources/src/packages/boot/plugin-manager/src/operations.ts",
-      "after": "b4b8dfd09f27087fd5c5babd578245027722a086261d36106f73e9c2f1b987c7",
+      "after": "7e41641647d41234a250ce6e1a1c047ad04a455952d2d0cff075d6512e5d47a8",
       "origin": {
         "acceptedLane": "M28-native-manager-rollback-candidate",
         "owner": "@deepseek-ai/dsh-plugin-manager",
-        "profileSourceSelection": "M28-native-manager-rollback-candidate/source"
+        "profileSourceSelection": "M28-native-manager-rollback-candidate/source",
+        "successorSourceSelection": "RC5 exact native package group candidate"
       }
     },
     {
