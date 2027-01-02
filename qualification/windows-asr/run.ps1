@@ -22,7 +22,7 @@ function Invoke-Node($nodeArgs,$timeout=150) {
  foreach($key in @($psi.Environment.Keys)){if($key -notin @('SystemRoot','WINDIR','TEMP','TMP','PATH','COMSPEC')){$null=$psi.Environment.Remove($key)}}
  $psi.Environment['TEMP']=$root;$psi.Environment['TMP']=$root;$psi.Environment['PATH']=(Join-Path $env:SystemRoot 'System32');$psi.Environment['PAIR_ASR_ROOT']=$root
  $p=[Diagnostics.Process]::Start($psi)
- try{$o=$p.StandardOutput.ReadToEndAsync();$e=$p.StandardError.ReadToEndAsync();$ms=[Math]::Min($timeout*1000, [Math]::Max(1,[int](($deadline-[DateTime]::UtcNow).TotalMilliseconds)));if(-not $p.WaitForExit($ms)){$p.Kill($true);if(-not $p.WaitForExit(5000)){throw 'owned Node did not exit'};throw 'isolated Node deadline'};if(-not $o.Wait(5000) -or -not $e.Wait(5000)){throw 'owned output handles did not close'};$s=$o.GetAwaiter().GetResult();$errText=$e.GetAwaiter().GetResult();if($s.Length -gt 65536 -or $errText.Length -gt 65536){throw 'output bound exceeded'};if($p.ExitCode -ne 0){throw 'isolated Node failed'};return $s.Trim()}finally{if(-not $p.HasExited){$p.Kill($true);if(-not $p.WaitForExit(5000)){throw 'owned Node did not exit'}};$p.Dispose()}
+ try{$o=$p.StandardOutput.ReadToEndAsync();$e=$p.StandardError.ReadToEndAsync();$ms=[Math]::Min($timeout*1000, [Math]::Max(1,[int](($deadline-[DateTime]::UtcNow).TotalMilliseconds)));if(-not $p.WaitForExit($ms)){$p.Kill($true);if(-not $p.WaitForExit(5000)){throw 'owned Node did not exit'};throw 'isolated Node deadline'};if(-not $o.Wait(5000) -or -not $e.Wait(5000)){throw 'owned output handles did not close'};$s=$o.GetAwaiter().GetResult();$errText=$e.GetAwaiter().GetResult();if($s.Length -gt 65536 -or $errText.Length -gt 65536){throw 'output bound exceeded'};if($p.ExitCode -ne 0){if($phase -eq 'source-stage'){try{$typed=$s.Trim()|ConvertFrom-Json;if($typed.status -eq 'HOLD' -and $typed.code -in @('SOURCE_PINS','SOURCE_PATH','SOURCE_FILE_MISSING','SOURCE_FILE_TYPE','SOURCE_SHA_MISMATCH','SOURCE_WRITE','SOURCE_RECEIPT')){Write-Host ('Q_ASR_SOURCE_HOLD='+$typed.code)}}catch{}};throw 'isolated Node failed'};return $s.Trim()}finally{if(-not $p.HasExited){$p.Kill($true);if(-not $p.WaitForExit(5000)){throw 'owned Node did not exit'}};$p.Dispose()}
 }
 try {
  if(-not $IsWindows -or [Environment]::Is64BitProcess -ne $true){throw 'Windows x64/PowerShell7 required'}
@@ -44,13 +44,12 @@ try {
   Copy-Item -LiteralPath $file -Destination $root
   $fixtureSource[$lang]=@{culture=$culture;source=$meta.id;sha256=$meta.sha256;license='CC0-1.0'}
  }
- # stage.mjs only reads exact reviewed Git source; use normal Node before scoped firewall.
+ # stage.mjs reads only physically materialized exact reviewed local source bytes; no subprocess Git or network.
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'observe.mjs') -Destination $root
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'probe.mjs') -Destination $root
  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures.mjs') -Destination $root
- $gitExe=(Get-Command git.exe -CommandType Application).Source
  $phase='source-stage'
- $sourceRoster=Invoke-Node @((Join-Path $PSScriptRoot 'stage.mjs'),$root,$Repo,$gitExe)
+ $sourceRoster=Invoke-Node @((Join-Path $PSScriptRoot 'stage.mjs'),$root,$Repo)
  # Validate actual WAV format, content and duration before model/native downloads; shared parser returns metrics only.
  $phase='fixture-preflight'
  $fixtureProof=Invoke-Node @('--experimental-transform-types',(Join-Path $PSScriptRoot 'fixtures.mjs'),$root)
@@ -60,7 +59,7 @@ try {
  $npm=@(
  @{name='sherpa-onnx-node';ver='1.13.8';integrity='MsDMBdhLFTZ1GwvcGSSQhnS7g/EA8OMH6IYysCVUOM7j8Icty9KRc0E6YT1A5fWBsZwRfKOeh88QC95aRvS8ag==';sha='db2a7b8b18d950b6e9ca5c1c919afec33fd3dd2bfef1aade0bea5a9fe7a1f0f1'},
  @{name='sherpa-onnx-win-x64';ver='1.13.8';integrity='oZF1c9VPOKtMwn83Bboc5XSWL+76BRoyB3eUuVnCknBKxwSULZU2Foia9VHWzU+n4I12rPsP6z6H9Rp1hD9o8g==';sha='fe522f02a5c113c2567a43982107ef41ae517f9a431931e90731e7e4d4341073'},
- @{name='zod';ver='4.6.6';integrity='4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==';sha=$null}
+ @{name='zod';ver='4.6.6';integrity='4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==';sha='312553620ac82cbb25d505100fbb41c1e219b3cd6979cf93c3a1b4dd5b79e039'}
  )
  foreach($pkg in $npm){$a=Join-Path $root ($pkg.name+'.tgz');$u='https://registry.npmjs.org/'+$pkg.name+'/-/'+$pkg.name+'-'+$pkg.ver+'.tgz';Download-Integrity $u $a $pkg.integrity;if($pkg.sha -and (Hash-File $a) -ne $pkg.sha){throw 'official npm sha mismatch'};$stage=Join-Path $root ($pkg.name+'-extract');Extract-Tar $a $stage;Move-Item -LiteralPath (Join-Path $stage 'package') -Destination (Join-Path $nm $pkg.name)}
  $mt=Join-Path $root 'no-tts.tar.bz2'
