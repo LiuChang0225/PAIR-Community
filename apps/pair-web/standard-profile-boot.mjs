@@ -62,6 +62,37 @@ const specificProfileCodes=new Set([
  'PAIR_RC3_PROFILE_OWNER_UNQUALIFIED','PAIR_RC3_PROFILE_VERSION_REVIEW_REQUIRED','PAIR_RC3_SEED_UNQUALIFIED','PAIR_RC3_NATIVE_SEED_REPAIR_REQUIRED','PAIR_RC3_CANONICAL_REQUIRED_REPAIR','PAIR_RC3_MODELS_COHORT_REVIEW_REQUIRED'
 ])
 const checkpointCodes=new Set(['PAIR_RC3_CHECKPOINT_PATH', 'PAIR_RC3_CHECKPOINT_NATIVE_IMPORT', 'PAIR_RC3_CHECKPOINT_PROFILE_STORAGE', 'PAIR_RC3_CHECKPOINT_SEED_CATALOG', 'PAIR_RC3_CHECKPOINT_PROFILE_INIT', 'PAIR_RC3_CHECKPOINT_PROFILE_RESOLUTION', 'PAIR_RC3_CHECKPOINT_SEED_CACHE', 'PAIR_RC3_CHECKPOINT_NATIVE_ADD', 'PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE', 'PAIR_RC3_CHECKPOINT_SHIM_REFERENCE', 'PAIR_RC3_CHECKPOINT_SEED_TRANSITION', 'PAIR_RC3_CHECKPOINT_OWNER_RECEIPT', 'PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE'])
+// Aggregate elapsed spans under the existing checkpoint labels. A label can
+// be revisited: these are disjoint spans, not nested function timings. Stop
+// before receipt publication (and therefore before native activation).
+const timingLabels=[...checkpointCodes].filter(k=>!['PAIR_RC3_CHECKPOINT_OWNER_RECEIPT','PAIR_RC3_CHECKPOINT_CONTEXT_DISPOSE'].includes(k))
+const maxTimingMs=24*60*60*1000
+export function createProfileCheckpointTiming(now=()=>performance.now()){
+ const start=now(),spans=new Map(timingLabels.map(k=>[k,0]))
+ let offset=0,active='PAIR_RC3_CHECKPOINT_PATH',available=true,closed=false
+ function mark(next){
+  if(closed)return
+  const elapsed=Math.round(now()-start)
+  if(!Number.isSafeInteger(elapsed)||elapsed<offset||elapsed>maxTimingMs||!spans.has(active)){available=false;return}
+  spans.set(active,spans.get(active)+elapsed-offset)
+  active=next;offset=elapsed
+ }
+ return {mark,snapshot(initial,action){
+  mark('PAIR_RC3_CHECKPOINT_OWNER_RECEIPT');closed=true
+  if(!available||typeof initial!=='boolean'||!['seed-once','already-done'].includes(action))return null
+  return {journal:initial?'absent':'present',seedAction:action,elapsedMs:offset,checkpointMs:Object.fromEntries(spans)}
+ }}
+}
+// Optional observation only. Copy only the closed vocabulary and bounded
+// numeric spans; never return additional receipt fields or private data.
+export function summarizeProfileCheckpointTiming(row){
+ if(!row||!['absent','present'].includes(row.journal)||!['seed-once','already-done'].includes(row.seedAction))return null
+ const n=v=>Number.isSafeInteger(v)&&v>=0&&v<=maxTimingMs
+ if(!n(row.elapsedMs)||!row.checkpointMs||!timingLabels.every(k=>n(row.checkpointMs[k])))return null
+ const checkpointMs=Object.fromEntries(timingLabels.map(k=>[k,row.checkpointMs[k]]))
+ if(Object.values(checkpointMs).reduce((a,b)=>a+b,0)!==row.elapsedMs)return null
+ return {journal:row.journal,seedAction:row.seedAction,elapsedMs:row.elapsedMs,checkpointMs}
+}
 export function profileCheckpointCode(error,checkpoint){
  if(specificProfileCodes.has(error?.code))return error.code
  if((checkpoint==='PAIR_RC3_CHECKPOINT_PACKAGE_CLOSURE'||checkpoint==='PAIR_RC3_CHECKPOINT_SHIM_REFERENCE')&&isClosureFailureCode(error?.code))return error.code
@@ -136,13 +167,16 @@ export function standardSeedManagerEnvironment(managerEnv={},parentEnv=process.e
 }
 export async function prepareStandardProfileBoot(options){
  let checkpoint='PAIR_RC3_CHECKPOINT_PATH'
- try{return await boot(options,stage=>{checkpoint=stage})}
+ // Only the ordinary schema-2 startup receives this observation; no change
+ // to selected-update witness bytes or the original admission decisions.
+ const timing=options?.manifest?.platformScope==='win32-x64-canonical-standard-profile-candidate'&&options.selectedUpdate===undefined?createProfileCheckpointTiming():null
+ try{return await boot(options,stage=>{checkpoint=stage;timing?.mark(stage)},timing)}
  catch(error){
   if(options?.signal?.aborted)throw error
   fail(profileCheckpointCode(error,checkpoint))
  }
 }
-async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRuntimeManifestSha256,packageManager,cwd,signal,onStage=()=>{},selectedUpdate},mark){
+async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRuntimeManifestSha256,packageManager,cwd,signal,onStage=()=>{},selectedUpdate},mark,timing){
  assert(process.platform==='win32'&&process.arch==='x64'&&process.connected===true)
  assert(pin(manifestSha256)&&pin(documentRuntimeManifestSha256)&&signal instanceof AbortSignal)
  const schema=manifest.platformScope==='win32-x64-canonical-standard-profile-candidate'?2:1
@@ -368,9 +402,11 @@ async function boot({runtimeRoot,profileRoot,manifest,manifestSha256,documentRun
        final.originalSeedSha256!==selectedCandidate.originalSeedSha256)fail('PAIR_RC3_PROFILE_METADATA_CHANGED')
   }
   if(managedReference){mark('PAIR_RC3_CHECKPOINT_SHIM_REFERENCE');await managedReference.dispose();managedReference=null}
+  const profileStartupTiming=timing?.snapshot(initial,transition.action)
   const ownerReceipt=Object.freeze({
     schema,stage:'profile-resolved-before-native-activation',pid:process.pid,manifestSha256,
     catalogSha256:verified.catalogSha256,packages:Object.freeze(packageReceipts.map(Object.freeze)),noInstallationFallback:true,
+    ...(profileStartupTiming?{profileStartupTiming}:{}),
     ...(selectedCandidate?{selectedCatalogSha256:selectedCandidate.selectedCatalogSha256,originalSeedSha256:selectedCandidate.originalSeedSha256,
       updateIntentDigest:selectedCandidate.intentDigest}:{})
   })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {createStartupObserver,summarizeStartupDiagnostic,currentExitReceipt} from './startup-observer.mjs'
 import {isClosureFailureCode} from '../../apps/pair-web/standard-archive-roster.mjs'
-import {profileCheckpointCode,prepareStandardProfileBoot} from '../../apps/pair-web/standard-profile-boot.mjs'
+import {profileCheckpointCode,prepareStandardProfileBoot,createProfileCheckpointTiming,summarizeProfileCheckpointTiming} from '../../apps/pair-web/standard-profile-boot.mjs'
 import {startupVerification} from '../../distribution/windows/pair-carrier.mjs'
 import {readFile} from 'node:fs/promises'
 
@@ -46,7 +46,10 @@ test('actual CI preserves exact ready/status checks, deadline, stop, stale recei
  const s=await readFile(new URL('./native-e2e.mjs',import.meta.url),'utf8'),start=s.slice(s.indexOf('async function startHost('),s.indexOf('async function stopHost('))
  for(const x of ["'--no-open','--diagnostics'","observer.push('stdout',chunk)","observer.push('stderr',chunk)",'23*60_000',"assert.equal(s.state,'ready')","assert.equal(s.pair,expectedPair)","assert.equal(s.ready,true)",'throw e',"const exit=currentExitReceipt(prior,await readStartupExit())","childExit:outcome,...exit","phase='readiness-url'","phase='readiness-status'"])assert(start.includes(x),x)
  assert(s.includes("observations.normalCleanupUnconfirmed=true;process.exitCode=1"));assert(!start.includes('console.log(url)'));assert(!start.includes('.kill('))
- const workflow=await readFile(new URL('../../.github/workflows/community-windows-fresh.yml',import.meta.url),'utf8');assert(workflow.includes('qualification/windows-rc3/startup-observer.test.mjs'))
+ // The obsolete RC3 workflow was removed before this candidate. Follow the
+ // actual canonical job into its existing product-candidate runner.
+ const workflow=await readFile(new URL('../../.github/workflows/pair-win-canonical-native-job.yml',import.meta.url),'utf8');assert(workflow.includes('qualification/windows-rc3/community-canonical-product-candidate.mjs'))
+ const runner=await readFile(new URL('./community-canonical-product-candidate.mjs',import.meta.url),'utf8');assert(runner.includes('qualification/windows-rc3/native-e2e.mjs'))
 })
 
 test('fresh exit is bound to changed observed receipt bytes; previous successful stop or unknown prior bytes are never assigned to this start',()=>{
@@ -102,4 +105,52 @@ test('pre-host Windows child failure is a closed phase code and never readiness'
    assert(!JSON.stringify(observed.snapshot()).includes('PRIVATE'))
   }finally{o.close()}
  }
+})
+
+test('retained startup timings use only closed markers, bounded numbers, and detached rows',()=>{
+ const o=createStartupObserver()
+ for(const line of ['PAIR_STAGE=host-preflight-start elapsed-ms=12','PAIR_STAGE=host-preflight-done elapsed-ms=35','PAIR_STAGE=host-verify-start elapsed-ms=36','PAIR_STAGE=SECRET elapsed-ms=37','PAIR_STAGE=host-start elapsed-ms=99999999','PAIR_STAGE=host-ready elapsed-ms=71','PAIR_STAGE=host-ready elapsed-ms=72 PRIVATE'])o.push('stdout',Buffer.from(line+'\n'))
+ assert.deepEqual(o.timingSnapshot(),[
+  {stage:'host-preflight-start',elapsedMs:12},{stage:'host-preflight-done',elapsedMs:35},{stage:'host-verify-start',elapsedMs:36},{stage:'host-ready',elapsedMs:71}])
+ o.timingSnapshot()[0].stage='SECRET'
+ assert.equal(o.timingSnapshot()[0].stage,'host-preflight-start')
+ for(let i=0;i<100;i++)o.push('stderr',Buffer.from('PAIR_STAGE=host-start elapsed-ms='+i+'\n'))
+ assert.equal(o.timingSnapshot().length,32)
+ assert(!JSON.stringify(o.timingSnapshot()).includes('SECRET'))
+})
+test('existing checkpoint spans are disjoint, aggregate repeated stages and distinguish seed and ordinary reopen',()=>{
+ let clock=100.1
+ const timing=createProfileCheckpointTiming(()=>clock)
+ const key=name=>'PAIR_RC3_CHECKPOINT_'+name
+ clock=105.2;timing.mark(key('NATIVE_IMPORT'))
+ clock=110.4;timing.mark(key('PROFILE_STORAGE'))
+ clock=124.9;timing.mark(key('NATIVE_ADD'))
+ clock=130.2;timing.mark(key('PROFILE_STORAGE'))
+ clock=132.1
+ const row=timing.snapshot(true,'seed-once')
+ assert.equal(row.elapsedMs,32);assert.equal(row.journal,'absent');assert.equal(row.seedAction,'seed-once')
+ assert.equal(row.checkpointMs[key('PATH')],5)
+ assert.equal(row.checkpointMs[key('NATIVE_IMPORT')],5)
+ assert.equal(row.checkpointMs[key('PROFILE_STORAGE')],17)
+ assert.equal(row.checkpointMs[key('NATIVE_ADD')],5)
+ assert.equal(Object.values(row.checkpointMs).reduce((a,b)=>a+b),32)
+ const cold=createProfileCheckpointTiming(()=>clock);clock+=9
+ const reopened=cold.snapshot(false,'already-done')
+ assert.equal(reopened.journal,'present');assert.equal(reopened.seedAction,'already-done');assert.equal(reopened.checkpointMs[key('NATIVE_ADD')],0)
+ assert.deepEqual(summarizeProfileCheckpointTiming(row),row)
+ assert.deepEqual(summarizeProfileCheckpointTiming({...row,path:'SECRET',checkpointMs:{...row.checkpointMs,SECRET:987}}),row)
+ assert.equal(summarizeProfileCheckpointTiming({...row,elapsedMs:1}),null)
+ assert.equal(summarizeProfileCheckpointTiming({...row,seedAction:'SECRET'}),null)
+ assert.equal(summarizeProfileCheckpointTiming({...row,checkpointMs:{...row.checkpointMs,[key('NATIVE_ADD')]:-5}}),null)
+ assert.equal(summarizeProfileCheckpointTiming(undefined),null)
+ const unknown=createProfileCheckpointTiming(()=>clock);unknown.mark('SECRET');clock+=1;assert.equal(unknown.snapshot(false,'already-done'),null)
+ const backwards=createProfileCheckpointTiming(()=>clock);clock-=2;assert.equal(backwards.snapshot(false,'already-done'),null)
+})
+test('canonical lifecycle observes one true ordinary stop and reopen before repair and a separate postrepair cold start',async()=>{
+ const s=await readFile(new URL('./native-e2e.mjs',import.meta.url),'utf8')
+ const a=s.indexOf("mark('stop');await stopHost()"),b=s.indexOf("mark('ordinary-reopen-before-repair');await startHost();assert.equal(await observeSeedOwner('ordinary'),seedJournal)"),c=s.indexOf("mark('stop-ordinary-before-repair');await stopHost()"),d=s.indexOf("mark('repair');await installer"),e=s.indexOf("mark('cold-reopen');const second=await startHost();assert.equal(await observeSeedOwner('cold'),seedJournal)")
+ assert(a>=0&&b>a&&c>b&&d>c&&e>d)
+ const owner=s.slice(s.indexOf('async function observeSeedOwner('),s.indexOf('async function verifyCanonicalKb('))
+ assert(owner.includes('summarizeProfileCheckpointTiming(owner.profileStartupTiming)'))
+ assert(owner.indexOf('assert.equal(owner.pid,status.hostPid)')<owner.indexOf('summarizeProfileCheckpointTiming(owner.profileStartupTiming)'))
 })
