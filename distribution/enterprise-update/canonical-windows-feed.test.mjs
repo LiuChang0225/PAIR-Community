@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash,generateKeyPairSync,sign} from 'node:crypto'
-import {mkdirSync,mkdtempSync,rmSync,realpathSync,writeFileSync,readdirSync,readFileSync,unlinkSync,lstatSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,rmSync,realpathSync,writeFileSync,readdirSync,readFileSync,unlinkSync,lstatSync,linkSync,symlinkSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fixtureArchive} from '../../tests/fixtures/standard-roster-tar.mjs'
@@ -347,7 +347,18 @@ test('bounded KB qualification witness requires actual original, rejects extra v
  writeFileSync(join(vault,'CURRENT'),JSON.stringify({manifestId:'m-fixture',sha256:sha(manifest)}));writeFileSync(join(vault,'manifests','m-fixture.json'),manifest)
  const original=join(vault,'sources','original.txt'),snapshot=join(vault,'snapshots','scaffold.md')
  writeFileSync(original,bytes);writeFileSync(snapshot,'fixture snapshot')
+ // Exact starter names from KC init_vault.py, including literal spaces/&.
+ const bases=join(vault,'snapshots','bases');mkdirSync(bases)
+ const starter=['Architecture Catalog.base','Customer & Entity Directory.base','Recently Touched.base','Sources & Synthesis.base']
+ for(const name of starter)writeFileSync(join(bases,name),'KC starter '+name)
  const pin=inspectQualificationKbRetainedBytes(profile);assert.match(pin,/^[a-f0-9]{64}$/)
+ const {readUpdatePhysical}=await import('./local-source.mjs')
+ assert.throws(()=>readUpdatePhysical(bases,starter[0],1024),{code:'PAIR_UPDATE_LOCAL_PATH'})
+ const special=join(bases,starter[1]),specialBytes=readFileSync(special)
+ writeFileSync(special,'mutated KC starter');assert.notEqual(inspectQualificationKbRetainedBytes(profile),pin);writeFileSync(special,specialBytes)
+ const unexpected=join(bases,'Unexpected & arbitrary.base');writeFileSync(unexpected,'unexpected');assert.throws(()=>inspectQualificationKbRetainedBytes(profile));unlinkSync(unexpected)
+ const alias=join(bases,starter[0]),aliasBytes=readFileSync(alias);unlinkSync(alias);linkSync(special,alias);assert.throws(()=>inspectQualificationKbRetainedBytes(profile));unlinkSync(alias);writeFileSync(alias,aliasBytes)
+ if(process.platform!=='win32'){unlinkSync(alias);symlinkSync(special,alias);assert.throws(()=>inspectQualificationKbRetainedBytes(profile));unlinkSync(alias);writeFileSync(alias,aliasBytes)}
  writeFileSync(snapshot,'mutated snapshot');assert.notEqual(inspectQualificationKbRetainedBytes(profile),pin);writeFileSync(snapshot,'fixture snapshot')
  writeFileSync(original,'wrong original');assert.throws(()=>inspectQualificationKbRetainedBytes(profile));writeFileSync(original,bytes)
  const extra=join(vault,'scratch','unknown');writeFileSync(extra,'busy');assert.throws(()=>inspectQualificationKbRetainedBytes(profile));unlinkSync(extra)

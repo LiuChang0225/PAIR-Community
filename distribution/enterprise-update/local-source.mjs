@@ -2,7 +2,7 @@
  * install, updater activation, Graph/OneDrive client, key storage or network. */
 import {createHash,randomUUID} from 'node:crypto'
 import {constants,closeSync,fstatSync,fsyncSync,lstatSync,mkdirSync,openSync,readSync,readdirSync,realpathSync,renameSync,rmdirSync,unlinkSync,writeFileSync} from 'node:fs'
-import {dirname,isAbsolute,join,relative,sep} from 'node:path'
+import {basename,dirname,isAbsolute,join,relative,sep} from 'node:path'
 import {isDeepStrictEqual} from 'node:util'
 import {standardSeedOrder,modelsSeedOrder,verifyStandardSeedArchives,verifyStandardSeedCatalog} from '../../apps/pair-web/standard-profile-seeds.mjs'
 import {standardArchiveMemberRosterBytes} from '../../apps/pair-web/standard-archive-roster.mjs'
@@ -23,10 +23,10 @@ function safePath(root,rel){
  const pieces=typeof rel==='string'?rel.split('/'):[];check(pieces.length>0&&pieces.every(x=>/^[A-Za-z0-9_.-]{1,255}$/.test(x)&&x!=='.'&&x!=='..'&&!x.endsWith('.')),'PAIR_UPDATE_LOCAL_PATH')
  let p=directory(root);for(const part of pieces.slice(0,-1))p=directory(join(p,part));const target=join(p,pieces.at(-1));check(inside(root,target),'PAIR_UPDATE_LOCAL_PATH');return target
 }
-function physical(root,rel){const path=safePath(root,rel),s=io(()=>lstatSync(path,{bigint:true}));check(s.isFile()&&!s.isSymbolicLink()&&s.nlink===1n&&io(()=>realpathSync(path))===path,'PAIR_UPDATE_LOCAL_PATH');return {path,s}}
-function readPhysical(root,rel,limit,wanted,readMeter){
+function physical(root,rel,resolvePath=safePath){const path=resolvePath(root,rel),s=io(()=>lstatSync(path,{bigint:true}));check(s.isFile()&&!s.isSymbolicLink()&&s.nlink===1n&&io(()=>realpathSync(path))===path,'PAIR_UPDATE_LOCAL_PATH');return {path,s}}
+function readPhysical(root,rel,limit,wanted,readMeter,resolvePath=safePath){
  const kind=typeof rel==='string'&&rel.endsWith('.tgz')?'archive':'metadata';readMeter?.(kind,'attempt',0)
- const {path,s}=physical(root,rel);check(s.size>=1n&&s.size<=BigInt(limit),'PAIR_UPDATE_LOCAL_PIN')
+ const {path,s}=physical(root,rel,resolvePath);check(s.size>=1n&&s.size<=BigInt(limit),'PAIR_UPDATE_LOCAL_PIN')
  if(wanted)check(Number(s.size)===wanted.bytes&&hex(wanted.sha256),'PAIR_UPDATE_LOCAL_PIN')
  let fd;try{
   fd=io(()=>openSync(path,constants.O_RDONLY|(process.platform==='win32'?0:(constants.O_NOFOLLOW??0))))
@@ -35,7 +35,7 @@ function readPhysical(root,rel,limit,wanted,readMeter){
   const b=Buffer.alloc(Number(s.size));let offset=0
   // readFileSync on a single descriptor can allocate after growth; use fixed reads.
   while(offset<b.length){const n=readChunk(fd,b,offset,b.length-offset);check(n>0,'PAIR_UPDATE_LOCAL_PIN');offset+=n}
-  const after=physical(root,rel);check(stable(s,io(()=>fstatSync(fd,{bigint:true})))&&stable(s,after.s),'PAIR_UPDATE_LOCAL_PATH')
+  const after=physical(root,rel,resolvePath);check(stable(s,io(()=>fstatSync(fd,{bigint:true})))&&stable(s,after.s),'PAIR_UPDATE_LOCAL_PATH')
   readMeter?.(kind,'read',b.length);if(wanted)check(sha(b)===wanted.sha256,'PAIR_UPDATE_LOCAL_PIN');return b
  }finally{if(fd!==undefined)closeSync(fd)}
 }
@@ -154,7 +154,19 @@ export function stageLocalPluginObjects(input,stageRoot){
 
 // Shared bounded physical read for the private startup qualification. Not a
 // permission, Windows path observer, or public plugin service.
-export {readPhysical as readUpdatePhysical, directory as updatePhysicalDirectory}
+export function readUpdatePhysical(root,rel,limit,wanted,readMeter){return readPhysical(root,rel,limit,wanted,readMeter)}
+export {directory as updatePhysicalDirectory}
+
+// KC creates these four literal leaf names in a new vault's bases directory.
+// Only the disposable KB retained-byte witness uses this exact exception;
+// the synchronized update source's generic safePath remains unchanged.
+const kcStarterBaseLeaves=new Set(['Architecture Catalog.base','Customer & Entity Directory.base','Recently Touched.base','Sources & Synthesis.base'])
+export function readQualificationKbSnapshotPhysical(root,leaf,limit){
+ return readPhysical(root,leaf,limit,undefined,undefined,(dir,name)=>{
+  if(basename(dir)!=='bases'||!kcStarterBaseLeaves.has(name))return safePath(dir,name)
+  const path=join(directory(dir),name);check(inside(dir,path),'PAIR_UPDATE_LOCAL_PATH');return path
+ })
+}
 
 // Candidate rows only. The stopped native owner and its terminal journal
 // must separately prove which selected physical rows actually exist. This

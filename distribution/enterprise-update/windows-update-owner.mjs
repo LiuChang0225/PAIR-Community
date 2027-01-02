@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
 import {lstatSync,realpathSync,readFileSync,writeFileSync,readdirSync} from 'node:fs'
-import {join,dirname} from 'node:path'
+import {join,dirname,sep} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {isDeepStrictEqual as equal} from 'node:util'
 import {isCanonicalWindowsQualification} from './release-contract.mjs'
-import {readUpdatePhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline,canonicalWindowsQualificationRows} from './local-source.mjs'
+import {readUpdatePhysical,readQualificationKbSnapshotPhysical,updatePhysicalDirectory,verifyCanonicalWindowsBaseline,canonicalWindowsQualificationRows} from './local-source.mjs'
 import {createWindowsUpdateRevisionPublication,inspectWindowsUpdateRevisionSnapshot,windowsUpdateRevisionDirectory,windowsUpdateAdmissionLeaf} from './windows-update-publication.mjs'
 import {inspectCanonicalWindowsLiveStage,inspectCanonicalWindowsColdCandidate,readCanonicalWindowsTargetPackages} from './startup-update.mjs'
 import {bindWindowsNativeUpdateRoot,resolveNativeProfileUpdateParticipant,windowsNativeUpdateRootMatches} from './native-admission.mjs'
@@ -188,7 +188,8 @@ export function inspectQualificationKbRetainedBytes(profileRoot){
  for(const transient of ['drafts','scratch'])assert.equal(names(join(vault,transient)).length,0)
  const rows=[];let bytes=0
  const file=(dir,name)=>{
-   const raw=readUpdatePhysical(dir,name,16*1024*1024);bytes+=raw.length
+   const read=dir.startsWith(join(vault,'snapshots')+sep)?readQualificationKbSnapshotPhysical:readUpdatePhysical
+   const raw=read(dir,name,16*1024*1024);bytes+=raw.length
    assert(bytes<=32*1024*1024&&rows.length<1024);rows.push([dir.slice(vault.length),name,sha(raw)]);return raw
  }
  const pointer=JSON.parse(file(vault,'CURRENT'))
