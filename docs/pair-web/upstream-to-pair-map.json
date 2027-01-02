@@ -1483,7 +1483,7 @@
     },
     {
       "path": "apps/pair-web/canonical-product-cohort.mjs",
-      "sha256": "bdebbd83f944c134fabf204f6af52fccce093841f906035d2591dab8b1e0e46e"
+      "sha256": "1fbe80291b3fc558a779b22d95277d80bb60c0e7503c661dbf54de3328d46288"
     },
     {
       "path": "apps/pair-web/canonical-source-profile.mjs",
@@ -1707,7 +1707,7 @@
     },
     {
       "path": "plugins/kb-lite/package.json",
-      "sha256": "4a3874000157ccfdf79feaca7c3c834076c94660065f14102ba9c3d05d0da936"
+      "sha256": "af0b5e955c3bffe237c2653a4cc047956ffb541392fb229bc91cc7edab01308f"
     },
     {
       "path": "plugins/kb-lite/host/windows-standard-launcher-pin.mjs",

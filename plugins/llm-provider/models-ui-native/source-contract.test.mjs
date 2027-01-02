@@ -76,7 +76,8 @@ test('exact visible onboarding layer preserves upstream bytes until source compo
  const patch=join(repoRoot,rel+'.patch'), lock=JSON.parse(read(rel+'.lock.json'))
  const dir=await realpath(await mkdtemp(join(tmpdir(),'pair-visible-owner-')))
  t.after(()=>rm(dir,{recursive:true,force:true}))
- assert.equal(Object.keys(lock).length,11)
+ assert.equal(Object.keys(lock).length,12)
+ assert(Object.hasOwn(lock,'packages/client/ui-settings-general/src/client/SettingsRoot.module.css'),'compact Models retained by same exact source owner')
  const previous=JSON.parse(read('patches/dsh/native-ui-and-presets.lock.json'))
  for(const [path,[before,after]] of Object.entries(lock)){
   assert(!Object.hasOwn(previous,path),'independent source layer must not overlap previous patch')
